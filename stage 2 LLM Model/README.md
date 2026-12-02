@@ -1,26 +1,40 @@
-# PackGuard Stage 2 — LLM Semantic Malware Classifier (`ModernBERT-base`)
+# PackGuard Stage 2 — Neural NPM Supply-Chain Malware Classifier (`v1` → `v7.1`)
 
-This folder contains all iterations (`v1`, `v2`, `v3`) of **PackGuard Stage 2**, the neural code-analysis filter that inspects packages flagged by the Stage 1 C17 LZJD/NCD compression scanner.
+This folder contains all iterations (`v1` through `v7.1`) of **PackGuard Stage 2**, the neural code-analysis filter that inspects packages flagged by Stage 1 or runs standalone on CPU (`CPUExecutionProvider`).
+
+> **New to Stage 2?** Read [`STAGE2_V1_TO_V7_1_EVOLUTION.md`](STAGE2_V1_TO_V7_1_EVOLUTION.md) for a plain-English explanation and complete side-by-side record of every architecture change, bug fix, audit flaw resolution, and benchmark comparison from `v1` through `v7.1`.
+
+---
 
 ## Folder Structure
 
-| Folder | Status | Summary |
+| Folder / Doc | Status | Summary |
 |---|---|---|
-| [`v1/`](v1/README.md) | Completed | Initial `ModernBERT-base` fine-tuning (`970` packages: `520` malware from `data/v2`, `450` benign from `npm`), FP16 T4 training, and 8-bit dynamic ONNX export (`packguard_modernbert_int8.onnx`). |
-| [`v2/`](v2/README.md) | Completed | **99.40% Benign Specificity (`0.60%` False-Alarm Rate)**: Trained on `5,600` raw packages (`2,800` benign from `v6` manifests + `2,800` malware from `data/v2`, `10,703` augmented samples). Introduced leak-free chunk reassembly & `T4` Base64 unfolding, 1-command installer, and CLI report filter. |
-| [`v3/`](v3/README.md) | **Completed (Latest / Recommended)** | **T2 Identifier De-anonymization & 100% False-Alarm Elimination**: Fine-tuned on RTX PRO 6000 Blackwell GPU (`checkpoint-2932`, `calibrated_model`) and quantized to INT8 ONNX (`142 MB`). Features AST module length inference (detecting `child_process`, `https`, `net/dns` even when variable names and strings are mangled), multi-window sliding-window max-pooling for large/multi-file packages, and zero-sink data protection. Achieves **100% (20/20) Stage 1 false alarm elimination**, **0.00% Combined FPR** on real-life `experiments/v6/` benchmark, and **>97.5% Combined Recall across all tiers** (T1: >98.3%, T2: >97.5%, T3: >98.3%, T4: >98.3%). |
+| [`STAGE2_V1_TO_V7_1_EVOLUTION.md`](STAGE2_V1_TO_V7_1_EVOLUTION.md) | **Master Guide** | Complete `v1 → v7.1` history: every bug fixed, `STAGE2_V3/V5/V7_FLAWS.md` closures, latency/RAM, and benchmark tables. |
+| [`v7.1/`](v7.1/README.md) | **Latest / Recommended** | **Speculative Two-Tier Cascade (`Nano-Scout` `12.88 MB` + `Beast-Verifier` `77.69 MB`), Prototype Bank & `NeedleAttentionMIL`:** Trained from `ModernBERT-large` + `Qwen2.5-Coder-3B` LoRA. **`99.14%` benign specificity** (`22/2,549` FPs @ `0.50`; `99.61%` / `10` FPs @ `0.62`), **`94.66%` zero-day `new` recall**, **`0.4%–0.6%` transformed-benign FP**, **`77.22 ms` mixed median** (`2.2×` faster than `v7`), **`204.3 MB` Linux / `201.23 MB` Windows Peak RSS**, plus calibrated `threat_percent` & 12-class `package_type`. |
+| [`v7/`](v7/README.md) | Completed | Pretrained 6L `768d` ModernBERT RoPE Student (`39.41 MB`), static AST folder, and 25-feature MIL (`98.90%` benign spec, `92.33%` recall, `0.99131` AUC). |
+| [`v6/`](v6/README.md) | Completed | First 100% pure-neural (`rules_override: false`) `13.21 MB` INT8 model with real ModernBERT BPE tokenizer (`96.59%` benign spec, `85.91%` recall). |
+| [`v5/`](v5/README.md) | Completed | Sub-`8.5 MB` dynamic ONNX + `T9–T12` AST de-obfuscation (`0.205 ms` regex fast-path; audited in `docs/STAGE2_V5_FLAWS.md`). |
+| [`v4/`](v4/README.md) | Completed | `11.83 MB` Rank-128 SVD `Nano-INT8` + `T5–T8` AST de-obfuscation + 4 MITRE ATT&CK heads. |
+| [`v3/`](v3/README.md) | Completed | `254 MB` `ModernBERT-base` + `T2` length de-anonymizer + multi-window pooling (audited in `docs/STAGE2_V3_FLAWS.md`). |
+| [`v2/`](v2/README.md) | Completed | Leak-free `text_formatter.py`, `13,000` raw pkgs, calibrated `classifier.bias` (`99.48%` val spec). |
+| [`v1/`](v1/README.md) | Completed | Baseline `ModernBERT-base` (`8,192`-tok, `254.3 MB`, `900` pkgs). |
 
-## Quick Links
-- **Stage 2 `v3` (Latest / Recommended — T2 De-anonymization & 0.00% FPR):**
-  - [`v3/README.md`](v3/README.md) — Architecture, benchmark results against `v6`, and CLI usage
-  - [`v3/MODEL_DOWNLOAD.md`](v3/MODEL_DOWNLOAD.md) — Direct download links and SHA-256 checksums (`packguard-modernbert-v3-onnx.tar.gz`)
-  - [`v3/results.json`](v3/results.json) — Full evaluation metrics on `v6` real-life benchmark
-  - 1-command setup: `bash "stage 2 LLM Model/v3/install_model.sh"` or `pwsh "stage 2 LLM Model/v3/install_model.ps1"`
-- **Stage 2 `v2`:**
-  - [`v2/README.md`](v2/README.md) — Root-cause analysis, `v1` vs `v2` benchmark comparison, and architecture
-  - [`v2/INSTALL_GUIDE.md`](v2/INSTALL_GUIDE.md) — 1-command setup (`bash "stage 2 LLM Model/v2/install_model.sh"`) and CLI usage on Stage 1 reports
-  - [`v2/MODEL_DOWNLOAD.md`](v2/MODEL_DOWNLOAD.md) — Direct download links and SHA-256 checksums for `v2` ONNX INT8 (`147 MB`) and PyTorch (`228 MB`)
-  - [`v2/results.json`](v2/results.json) — Machine-readable `v2` training rounds and evaluation metrics
-- **Stage 2 `v1` (Baseline):**
-  - [`v1/README.md`](v1/README.md) — Baseline training & evaluation report
-  - [`v1/MODEL_DOWNLOAD.md`](v1/MODEL_DOWNLOAD.md) — Baseline model download links
+---
+
+## Quick Links (`v7.1` — Recommended)
+
+- [`v7.1/README.md`](v7.1/README.md) — Full `22,684`-package benchmark, `audit_report.json` results, new JSON schema, and CLI usage
+- [`v7.1/CHANGELOG_V6_V7_V71.md`](v7.1/CHANGELOG_V6_V7_V71.md) — `v6 → v7 → v7.1` engineering diff and per-category deltas
+- [`v7.1/MODEL_DOWNLOAD.md`](v7.1/MODEL_DOWNLOAD.md) — GitHub Release (`v2.0-model`) download links & verified SHA-256 checksums
+- **1-Command Setup:**
+  ```bash
+  # Linux / macOS
+  bash "stage 2 LLM Model/v7.1/install_model.sh"
+
+  # Windows (PowerShell)
+  powershell -ExecutionPolicy Bypass -File "stage 2 LLM Model/v7.1/install_model.ps1"
+
+  # Verify 20/20 CPU cascade probes
+  python "stage 2 LLM Model/v7.1/stage2_filter.py" --self-test
+  ```

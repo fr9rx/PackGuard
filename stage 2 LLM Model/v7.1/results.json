@@ -1,0 +1,1018 @@
+{
+  "benchmark": "PackGuard Stage 2 v7.1 \u2014 Real Linux Sandbox Evaluation (Speculative Cascade + NeedleMIL)",
+  "timestamp_utc": "2026-12-02T17:58:55Z",
+  "model": {
+    "scout_file": "packguard_v7_1_scout_int8.onnx",
+    "beast_file": "packguard_v7_1_beast_int8.onnx",
+    "scout_sha256": "474fa3234e3c0e1df18706af8990798f8ba763b6e943e78b6a04af683a47394b",
+    "beast_sha256": "7e0e268f810a4b4180cf98a072afbb619de417e4056ede8ded140f53f2e52a89",
+    "rules_override": false,
+    "cascade_enabled": true,
+    "threshold": 0.5
+  },
+  "self_test_passed": true,
+  "zero_chunk_malware_count": 0,
+  "overall": {
+    "threshold": 0.5,
+    "roc_auc": 0.98038,
+    "recall": 0.89397,
+    "benign_specificity": 0.99137,
+    "fpr": 0.00863,
+    "precision": 0.99878,
+    "f1": 0.94347,
+    "tp": 18000,
+    "fn": 2135,
+    "tn": 2527,
+    "fp": 22,
+    "benign_median_prob": 0.01247,
+    "malware_median_prob": 0.94739
+  },
+  "window_only_overall": {
+    "threshold": 0.5,
+    "roc_auc": 0.97841,
+    "recall": 0.96176,
+    "benign_specificity": 0.83876,
+    "fpr": 0.16124,
+    "precision": 0.97922,
+    "f1": 0.97041,
+    "tp": 19365,
+    "fn": 770,
+    "tn": 2138,
+    "fp": 411,
+    "benign_median_prob": 0.07587,
+    "malware_median_prob": 0.99918
+  },
+  "calibration": {
+    "ece": 0.15619,
+    "brier": 0.08695
+  },
+  "sets": {
+    "benign": {
+      "total": 2549,
+      "false_alarms": 22,
+      "fpr_pct": 0.86,
+      "benign_specificity_pct": 99.14
+    },
+    "known": {
+      "total": 11050,
+      "flagged": 9400,
+      "recall_pct": 85.07
+    },
+    "new": {
+      "total": 9085,
+      "flagged": 8600,
+      "recall_pct": 94.66
+    }
+  },
+  "batched_cpu_latency_ms": {
+    "median": 24.891,
+    "mean": 63.337,
+    "p95": 243.385
+  },
+  "threshold_sweep": [
+    {
+      "threshold": 0.3,
+      "roc_auc": 0.98038,
+      "recall": 0.92064,
+      "benign_specificity": 0.97411,
+      "fpr": 0.02589,
+      "precision": 0.99645,
+      "f1": 0.95704,
+      "tp": 18537,
+      "fn": 1598,
+      "tn": 2483,
+      "fp": 66,
+      "benign_median_prob": 0.01247,
+      "malware_median_prob": 0.94739
+    },
+    {
+      "threshold": 0.4,
+      "roc_auc": 0.98038,
+      "recall": 0.90847,
+      "benign_specificity": 0.98431,
+      "fpr": 0.01569,
+      "precision": 0.99782,
+      "f1": 0.95105,
+      "tp": 18292,
+      "fn": 1843,
+      "tn": 2509,
+      "fp": 40,
+      "benign_median_prob": 0.01247,
+      "malware_median_prob": 0.94739
+    },
+    {
+      "threshold": 0.5,
+      "roc_auc": 0.98038,
+      "recall": 0.89397,
+      "benign_specificity": 0.99137,
+      "fpr": 0.00863,
+      "precision": 0.99878,
+      "f1": 0.94347,
+      "tp": 18000,
+      "fn": 2135,
+      "tn": 2527,
+      "fp": 22,
+      "benign_median_prob": 0.01247,
+      "malware_median_prob": 0.94739
+    },
+    {
+      "threshold": 0.62,
+      "roc_auc": 0.98038,
+      "recall": 0.8742,
+      "benign_specificity": 0.99608,
+      "fpr": 0.00392,
+      "precision": 0.99943,
+      "f1": 0.93263,
+      "tp": 17602,
+      "fn": 2533,
+      "tn": 2539,
+      "fp": 10,
+      "benign_median_prob": 0.01247,
+      "malware_median_prob": 0.94739
+    },
+    {
+      "threshold": 0.7,
+      "roc_auc": 0.98038,
+      "recall": 0.78545,
+      "benign_specificity": 0.99725,
+      "fpr": 0.00275,
+      "precision": 0.99956,
+      "f1": 0.87966,
+      "tp": 15815,
+      "fn": 4320,
+      "tn": 2542,
+      "fp": 7,
+      "benign_median_prob": 0.01247,
+      "malware_median_prob": 0.94739
+    },
+    {
+      "threshold": 0.8,
+      "roc_auc": 0.98038,
+      "recall": 0.70991,
+      "benign_specificity": 0.99922,
+      "fpr": 0.00078,
+      "precision": 0.99986,
+      "f1": 0.8303,
+      "tp": 14294,
+      "fn": 5841,
+      "tn": 2547,
+      "fp": 2,
+      "benign_median_prob": 0.01247,
+      "malware_median_prob": 0.94739
+    },
+    {
+      "threshold": 0.9,
+      "roc_auc": 0.98038,
+      "recall": 0.57696,
+      "benign_specificity": 1.0,
+      "fpr": 0.0,
+      "precision": 1.0,
+      "f1": 0.73173,
+      "tp": 11617,
+      "fn": 8518,
+      "tn": 2549,
+      "fp": 0,
+      "benign_median_prob": 0.01247,
+      "malware_median_prob": 0.94739
+    }
+  ],
+  "per_category_recall": {
+    "known/encoded_loader": {
+      "total": 600,
+      "flagged": 0,
+      "recall_pct": 0.0
+    },
+    "new/eval_decode": {
+      "total": 300,
+      "flagged": 46,
+      "recall_pct": 15.33
+    },
+    "known/payload_base64": {
+      "total": 265,
+      "flagged": 180,
+      "recall_pct": 67.92
+    },
+    "known/T1_format": {
+      "total": 530,
+      "flagged": 415,
+      "recall_pct": 78.3
+    },
+    "known/T3_padding": {
+      "total": 530,
+      "flagged": 424,
+      "recall_pct": 80.0
+    },
+    "known/payload_hex": {
+      "total": 265,
+      "flagged": 221,
+      "recall_pct": 83.4
+    },
+    "known/mal_known": {
+      "total": 717,
+      "flagged": 605,
+      "recall_pct": 84.38
+    },
+    "known/T4_base64": {
+      "total": 530,
+      "flagged": 451,
+      "recall_pct": 85.09
+    },
+    "known/mal_newname": {
+      "total": 2501,
+      "flagged": 2144,
+      "recall_pct": 85.73
+    },
+    "new/mal_encoded": {
+      "total": 400,
+      "flagged": 343,
+      "recall_pct": 85.75
+    },
+    "new/mal_shape": {
+      "total": 284,
+      "flagged": 245,
+      "recall_pct": 86.27
+    },
+    "known/mal_newver": {
+      "total": 498,
+      "flagged": 432,
+      "recall_pct": 86.75
+    },
+    "new/mal_stream": {
+      "total": 899,
+      "flagged": 802,
+      "recall_pct": 89.21
+    },
+    "new/mal_scripts": {
+      "total": 299,
+      "flagged": 269,
+      "recall_pct": 89.97
+    },
+    "known/T2_rename": {
+      "total": 530,
+      "flagged": 479,
+      "recall_pct": 90.38
+    },
+    "known/mal_scripts": {
+      "total": 480,
+      "flagged": 445,
+      "recall_pct": 92.71
+    },
+    "new/obfuscated_loader": {
+      "total": 300,
+      "flagged": 294,
+      "recall_pct": 98.0
+    },
+    "new/obfuscated": {
+      "total": 300,
+      "flagged": 299,
+      "recall_pct": 99.67
+    },
+    "new/split_payload": {
+      "total": 300,
+      "flagged": 299,
+      "recall_pct": 99.67
+    },
+    "known/unmapped": {
+      "total": 4,
+      "flagged": 4,
+      "recall_pct": 100.0
+    },
+    "known/dropper": {
+      "total": 600,
+      "flagged": 600,
+      "recall_pct": 100.0
+    },
+    "known/install_scripts": {
+      "total": 600,
+      "flagged": 600,
+      "recall_pct": 100.0
+    },
+    "known/multi_stage": {
+      "total": 600,
+      "flagged": 600,
+      "recall_pct": 100.0
+    },
+    "known/padded_loader": {
+      "total": 600,
+      "flagged": 600,
+      "recall_pct": 100.0
+    },
+    "known/stealer": {
+      "total": 600,
+      "flagged": 600,
+      "recall_pct": 100.0
+    },
+    "known/typosquat": {
+      "total": 600,
+      "flagged": 600,
+      "recall_pct": 100.0
+    },
+    "new/unmapped": {
+      "total": 3,
+      "flagged": 3,
+      "recall_pct": 100.0
+    },
+    "new/credential_harvest": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/crypto_miner": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/discord_webhook": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/dns_beacon": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/env_dump": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/env_exec_net": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/hex_loader": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/net_host": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/net_sensitive": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/reverse_shell": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/script_dependency_confusion": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/script_env_exfil": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/script_net_encoding": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/script_net_host": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/script_net_sensitive": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/script_reverse_shell": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/stream_clone": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/telegram_bot": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/wallet_stealer": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    },
+    "new/webhook_exec": {
+      "total": 300,
+      "flagged": 300,
+      "recall_pct": 100.0
+    }
+  },
+  "sample_benign_false_positives": [
+    {
+      "package": "controversial_kangaroo_pink-66@2.4.2",
+      "flagged": true,
+      "prob": 0.821425,
+      "raw_max_prob": 0.994139,
+      "package_type": "native_system_fs",
+      "chunks": 1,
+      "ms": 191.7
+    },
+    {
+      "package": "respawn-cluster-service@1.1.6",
+      "flagged": true,
+      "prob": 0.819827,
+      "raw_max_prob": 0.998013,
+      "package_type": "native_system_fs",
+      "chunks": 2,
+      "ms": 217.588
+    },
+    {
+      "package": "dsh-string-case@0.2.1",
+      "flagged": true,
+      "prob": 0.781871,
+      "raw_max_prob": 0.997252,
+      "package_type": "web_frontend_ui",
+      "chunks": 1,
+      "ms": 251.071
+    },
+    {
+      "package": "dsh-schedule@0.1.1",
+      "flagged": true,
+      "prob": 0.721506,
+      "raw_max_prob": 0.987718,
+      "package_type": "native_system_fs",
+      "chunks": 6,
+      "ms": 251.071
+    },
+    {
+      "package": "@zag-js_file-utils@1.47.0",
+      "flagged": true,
+      "prob": 0.713847,
+      "raw_max_prob": 0.992565,
+      "package_type": "web_frontend_ui",
+      "chunks": 25,
+      "ms": 319.487
+    },
+    {
+      "package": "northern_albatross_amethyst-33@3.1.1",
+      "flagged": true,
+      "prob": 0.707337,
+      "raw_max_prob": 0.99549,
+      "package_type": "native_system_fs",
+      "chunks": 3,
+      "ms": 234.9
+    },
+    {
+      "package": "cryptocurrency-address-validator@0.1.3",
+      "flagged": true,
+      "prob": 0.707043,
+      "raw_max_prob": 0.986547,
+      "package_type": "crypto_web3",
+      "chunks": 14,
+      "ms": 316.334
+    },
+    {
+      "package": "url@0.11.4",
+      "flagged": true,
+      "prob": 0.67333,
+      "raw_max_prob": 0.994458,
+      "package_type": "utility_library",
+      "chunks": 2,
+      "ms": 205.783
+    },
+    {
+      "package": "mcp-word-bridge@4.2.0",
+      "flagged": true,
+      "prob": 0.664345,
+      "raw_max_prob": 0.986278,
+      "package_type": "native_system_fs",
+      "chunks": 2,
+      "ms": 167.257
+    },
+    {
+      "package": "node-stdlib-browser@1.3.1",
+      "flagged": true,
+      "prob": 0.631985,
+      "raw_max_prob": 0.980094,
+      "package_type": "utility_library",
+      "chunks": 32,
+      "ms": 234.9
+    },
+    {
+      "package": "iframe-resizer@5.5.9",
+      "flagged": true,
+      "prob": 0.60559,
+      "raw_max_prob": 0.988644,
+      "package_type": "utility_library",
+      "chunks": 4,
+      "ms": 161.299
+    },
+    {
+      "package": "swarm-js@0.1.42",
+      "flagged": true,
+      "prob": 0.594024,
+      "raw_max_prob": 0.974532,
+      "package_type": "utility_library",
+      "chunks": 18,
+      "ms": 249.843
+    },
+    {
+      "package": "ticr@1.0.8",
+      "flagged": true,
+      "prob": 0.58984,
+      "raw_max_prob": 0.99118,
+      "package_type": "utility_library",
+      "chunks": 29,
+      "ms": 197.485
+    },
+    {
+      "package": "mail-xmr@1.0.0-beta21",
+      "flagged": true,
+      "prob": 0.588233,
+      "raw_max_prob": 0.991094,
+      "package_type": "utility_library",
+      "chunks": 5,
+      "ms": 237.738
+    },
+    {
+      "package": "subordinate@5.0.1",
+      "flagged": true,
+      "prob": 0.576129,
+      "raw_max_prob": 0.990512,
+      "package_type": "native_system_fs",
+      "chunks": 36,
+      "ms": 249.843
+    },
+    {
+      "package": "your-installer-package@1.0.8",
+      "flagged": true,
+      "prob": 0.565152,
+      "raw_max_prob": 0.970414,
+      "package_type": "native_system_fs",
+      "chunks": 1,
+      "ms": 232.856
+    },
+    {
+      "package": "enhanced-word-mcp-server@2.7.13",
+      "flagged": true,
+      "prob": 0.544509,
+      "raw_max_prob": 0.988802,
+      "package_type": "native_system_fs",
+      "chunks": 2,
+      "ms": 143.867
+    },
+    {
+      "package": "cq-websocket@2.1.1",
+      "flagged": true,
+      "prob": 0.536101,
+      "raw_max_prob": 0.987728,
+      "package_type": "web_frontend_ui",
+      "chunks": 27,
+      "ms": 220.931
+    },
+    {
+      "package": "dotenv-format@1.0.2",
+      "flagged": true,
+      "prob": 0.532149,
+      "raw_max_prob": 0.965768,
+      "package_type": "utility_library",
+      "chunks": 2,
+      "ms": 251.071
+    },
+    {
+      "package": "fis-command-release@0.13.0",
+      "flagged": true,
+      "prob": 0.521272,
+      "raw_max_prob": 0.987372,
+      "package_type": "utility_library",
+      "chunks": 3,
+      "ms": 275.53
+    },
+    {
+      "package": "json-dotenv@0.0.1",
+      "flagged": true,
+      "prob": 0.512209,
+      "raw_max_prob": 0.961785,
+      "package_type": "native_system_fs",
+      "chunks": 3,
+      "ms": 258.436
+    },
+    {
+      "package": "@tailwindcss_typography@0.5.20",
+      "flagged": true,
+      "prob": 0.511124,
+      "raw_max_prob": 0.986662,
+      "package_type": "web_frontend_ui",
+      "chunks": 4,
+      "ms": 201.857
+    }
+  ],
+  "sample_malware_false_negatives": [
+    {
+      "package": "elf-stats-whimsical-cocoa-243@1.0.0",
+      "flagged": false,
+      "prob": 7.1e-05,
+      "raw_max_prob": 9.1e-05,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 24.906,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t2_rename-0217@2.0.217",
+      "flagged": false,
+      "prob": 7.1e-05,
+      "raw_max_prob": 9.1e-05,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 171.854,
+      "set": "known"
+    },
+    {
+      "package": "@bitunix__test@0.0.1",
+      "flagged": false,
+      "prob": 8e-05,
+      "raw_max_prob": 0.000105,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 190.78,
+      "set": "known"
+    },
+    {
+      "package": "camera-kit-react-native-example@1.0.7",
+      "flagged": false,
+      "prob": 0.000107,
+      "raw_max_prob": 0.000448,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 33.859,
+      "set": "known"
+    },
+    {
+      "package": "aries-bifold-root@2.0.0",
+      "flagged": false,
+      "prob": 0.000195,
+      "raw_max_prob": 0.001042,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 45.812,
+      "set": "new"
+    },
+    {
+      "package": "baby-loris@1.0.3",
+      "flagged": false,
+      "prob": 0.000195,
+      "raw_max_prob": 0.001042,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 23.67,
+      "set": "new"
+    },
+    {
+      "package": "db-connections-templates@1.0.0",
+      "flagged": false,
+      "prob": 0.000195,
+      "raw_max_prob": 0.001042,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 36.96,
+      "set": "new"
+    },
+    {
+      "package": "storj-satellite@1.0.0",
+      "flagged": false,
+      "prob": 0.000195,
+      "raw_max_prob": 0.001042,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 37.448,
+      "set": "new"
+    },
+    {
+      "package": "wrap.scrt.network@0.0.1",
+      "flagged": false,
+      "prob": 0.000195,
+      "raw_max_prob": 0.001042,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 35.456,
+      "set": "new"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0217@2.0.217",
+      "flagged": false,
+      "prob": 0.000198,
+      "raw_max_prob": 0.000364,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 157.104,
+      "set": "known"
+    },
+    {
+      "package": "elf-stats-flickering-satchel-815@1.0.2",
+      "flagged": false,
+      "prob": 0.000202,
+      "raw_max_prob": 0.000375,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 29.553,
+      "set": "known"
+    },
+    {
+      "package": "jquery.ui.widget.js@1.0.0",
+      "flagged": false,
+      "prob": 0.000227,
+      "raw_max_prob": 0.001269,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 105.551,
+      "set": "new"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0179@2.0.179",
+      "flagged": false,
+      "prob": 0.000232,
+      "raw_max_prob": 0.000453,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 155.353,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0368@2.0.368",
+      "flagged": false,
+      "prob": 0.000285,
+      "raw_max_prob": 0.000598,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 93.333,
+      "set": "known"
+    },
+    {
+      "package": "js-logger-pack@0.0.1",
+      "flagged": false,
+      "prob": 0.000287,
+      "raw_max_prob": 0.001733,
+      "package_type": "web_frontend_ui",
+      "chunks": 1,
+      "ms": 57.768,
+      "set": "known"
+    },
+    {
+      "package": "react-type-next@0.1.0",
+      "flagged": false,
+      "prob": 0.000324,
+      "raw_max_prob": 0.002029,
+      "package_type": "web_frontend_ui",
+      "chunks": 1,
+      "ms": 55.565,
+      "set": "new"
+    },
+    {
+      "package": "react-type-next@0.1.1",
+      "flagged": false,
+      "prob": 0.000324,
+      "raw_max_prob": 0.002029,
+      "package_type": "web_frontend_ui",
+      "chunks": 1,
+      "ms": 55.565,
+      "set": "new"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0369@2.0.369",
+      "flagged": false,
+      "prob": 0.000345,
+      "raw_max_prob": 0.000779,
+      "package_type": "utility_library",
+      "chunks": 2,
+      "ms": 93.333,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0458@2.0.458",
+      "flagged": false,
+      "prob": 0.000386,
+      "raw_max_prob": 0.000908,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 119.919,
+      "set": "known"
+    },
+    {
+      "package": "cdntodister@20.0.0",
+      "flagged": false,
+      "prob": 0.000388,
+      "raw_max_prob": 0.000914,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 43.968,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0050@2.0.50",
+      "flagged": false,
+      "prob": 0.000388,
+      "raw_max_prob": 0.000914,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 107.096,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t2_rename-0050@2.0.50",
+      "flagged": false,
+      "prob": 0.000388,
+      "raw_max_prob": 0.000914,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 135.761,
+      "set": "known"
+    },
+    {
+      "package": "m0m0x01d@14.0.0",
+      "flagged": false,
+      "prob": 0.000466,
+      "raw_max_prob": 0.001171,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 67.926,
+      "set": "known"
+    },
+    {
+      "package": "npm-global-util@1.3.10",
+      "flagged": false,
+      "prob": 0.00054,
+      "raw_max_prob": 0.003947,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 54.342,
+      "set": "known"
+    },
+    {
+      "package": "ai-protocol@0.0.1",
+      "flagged": false,
+      "prob": 0.000566,
+      "raw_max_prob": 0.001527,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 85.878,
+      "set": "known"
+    },
+    {
+      "package": "@woody-mrs-potato__utils-banking@1.0.7",
+      "flagged": false,
+      "prob": 0.000677,
+      "raw_max_prob": 0.001951,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 116.307,
+      "set": "known"
+    },
+    {
+      "package": "stormondemand@7.7.7",
+      "flagged": false,
+      "prob": 0.000688,
+      "raw_max_prob": 0.005394,
+      "package_type": "web_frontend_ui",
+      "chunks": 1,
+      "ms": 98.448,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0370@2.0.370",
+      "flagged": false,
+      "prob": 0.000693,
+      "raw_max_prob": 0.002014,
+      "package_type": "data_parser_db",
+      "chunks": 1,
+      "ms": 93.333,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t1_format-0289@2.0.289",
+      "flagged": false,
+      "prob": 0.00071,
+      "raw_max_prob": 0.002081,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 116.171,
+      "set": "known"
+    },
+    {
+      "package": "design-system-components-angular-workspace@1.1.11",
+      "flagged": false,
+      "prob": 0.000786,
+      "raw_max_prob": 0.002391,
+      "package_type": "backend_api_server",
+      "chunks": 1,
+      "ms": 35.854,
+      "set": "known"
+    },
+    {
+      "package": "react-on-liferay@7.7.7",
+      "flagged": false,
+      "prob": 0.000808,
+      "raw_max_prob": 0.006649,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 75.388,
+      "set": "known"
+    },
+    {
+      "package": "stormondemand@7.7.8",
+      "flagged": false,
+      "prob": 0.000808,
+      "raw_max_prob": 0.006649,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 98.448,
+      "set": "known"
+    },
+    {
+      "package": "twine-to-yoto@7.7.7",
+      "flagged": false,
+      "prob": 0.000808,
+      "raw_max_prob": 0.006649,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 30.618,
+      "set": "known"
+    },
+    {
+      "package": "ui_test_automation@7.7.7",
+      "flagged": false,
+      "prob": 0.000808,
+      "raw_max_prob": 0.006649,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 29.755,
+      "set": "known"
+    },
+    {
+      "package": "ultra-tool-kit@7.7.7",
+      "flagged": false,
+      "prob": 0.000808,
+      "raw_max_prob": 0.006649,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 29.755,
+      "set": "known"
+    },
+    {
+      "package": "pg-fixture-known-t2_rename-0179@2.0.179",
+      "flagged": false,
+      "prob": 0.000924,
+      "raw_max_prob": 0.002978,
+      "package_type": "data_parser_db",
+      "chunks": 1,
+      "ms": 182.242,
+      "set": "known"
+    },
+    {
+      "package": "claud-code@0.1.0",
+      "flagged": false,
+      "prob": 0.000943,
+      "raw_max_prob": 0.003064,
+      "package_type": "cli_tool",
+      "chunks": 1,
+      "ms": 27.063,
+      "set": "known"
+    },
+    {
+      "package": "trustbroker-frontend@7.7.7",
+      "flagged": false,
+      "prob": 0.000953,
+      "raw_max_prob": 0.008224,
+      "package_type": "utility_library",
+      "chunks": 1,
+      "ms": 75.808,
+      "set": "known"
+    },
+    {
+      "package": "@hotels-at-home__hah-fe-core@11.11.11",
+      "flagged": false,
+      "prob": 0.001036,
+      "raw_max_prob": 0.009166,
+      "package_type": "web_frontend_ui",
+      "chunks": 1,
+      "ms": 54.02,
+      "set": "known"
+    },
+    {
+      "package": "ccs-platform-js@7.7.7",
+      "flagged": false,
+      "prob": 0.001036,
+      "raw_max_prob": 0.009166,
+      "package_type": "web_frontend_ui",
+      "chunks": 1,
+      "ms": 43.968,
+      "set": "known"
+    }
+  ]
+}
