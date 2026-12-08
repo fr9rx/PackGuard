@@ -8,7 +8,7 @@ Ideas for improving the compression scanner over about three months, collected o
 - The room is outside it. Known gaps:
   - `mal_newver`: 125/200 (62.5%) in the validation sample. New versions often move the attack into an install script with a new endpoint.
   - Real obfuscators and bundlers are untested; T1–T4 are transforms from `mangle.py`.
-  - The false-alarm figure rests on a small benign set.
+  - The false-alarm figure rests on a small benign set. On 600 held-out benign packages of up to 128 KiB (section 6), known mode flags 11.5%; the causes are in [`stage1-false-alarms.md`](stage1-false-alarms.md).
   - The 20,135-package test sets were only sampled (10–20 per category).
   - New mode's primitive channel is keyword matching, so ordinary code that uses `child_process` plus network can trigger it.
   - A family that is not in the references is invisible to known mode by design.
@@ -22,6 +22,7 @@ Without these, it is not possible to tell where the ceiling is.
 - Split by time: references from before a date, test packages from after it.
 - Test real tools: `javascript-obfuscator`, `terser`, and bundled output from webpack or esbuild.
 - Check for leakage: no test package name or code shape may appear in the references.
+- False-alarm triage (done 2026-12-08): causes of the 69/600 and 92/600 benign false alarms from section 6 in [`stage1-false-alarms.md`](stage1-false-alarms.md) and [`experiments/v10/`](../experiments/v10/README.md).
 
 Papers:
 - Pendlebury et al., "TESSERACT: Eliminating Experimental Bias in Malware Classification across Space and Time" (USENIX Security 2019)
@@ -70,7 +71,7 @@ Papers:
 ## 5. The distance
 
 - Check compressor window and block-size effects against the 64 KiB dictionary and 8 KB chunks.
-- Short-chunk bias: NCD is unreliable on small inputs, which is why chunks under 256 bytes are ignored. A length-dependent threshold may recover some of them.
+- Short-chunk bias: NCD is unreliable on small inputs, which is why raw JavaScript chunks under 256 bytes are ignored. Normalised-view chunks (including normalised decoded payloads) have no such floor, and they cause 36 of the 69 benign false alarms at 100% references (`experiments/v10/`). A length-dependent threshold may recover some of them.
 - Try the successors of LZJD and other compression distances.
 - Use the k nearest references instead of the single closest: several close references from one family are stronger evidence than one accidental match.
 - Compressor comparison (xz, zstd, PPMd) and chunk size (4, 8, 16 KB) are already on the evaluation list in the README.

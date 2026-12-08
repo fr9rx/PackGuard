@@ -1,6 +1,6 @@
 # Spec: Stage 1 false-alarm triage
 
-Status: confirmed 2026-12-08, not started.
+Status: confirmed 2026-12-08, done 2026-12-08. Result: [`experiments/v10/`](../experiments/v10/README.md).
 Plan item: `docs/stage1-improvement-plan.md`, section 1 ("Measure first").
 
 ## Purpose
