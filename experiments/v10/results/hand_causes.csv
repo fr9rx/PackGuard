@@ -1,0 +1,99 @@
+package,cause,secondary,note
+0x0lobersyko@1.1.5,1,3,create-next-app next.config.mjs template (92 B raw via the low-confidence fallback; 28 B normalised); the malware reference is another Next.js app
+@playwright_mcp@0.0.84,7,,"index.js CLI launcher matches @ejazullah_browser-mcp@0.0.59 index.js, a copy of Microsoft's playwright-mcp CLI"
+@uppy_core@6.3.1,3,,five normalised chunks of 27-80 B (one-line re-exports and helpers)
+angular-mocks@1.8.3,3,,31 B normalised two-line require/export stubs
+bijoy-unicode-converter@0.1.2,3,,38-39 B one-line functions
+brave-crypto@1.0.2,3,,6 B normalised decoded payload from a test vector
+byu-jwt@3.1.2,3,7,153 B custom error class; the reference jsonwebjstoken@9.0.3 is a jsonwebtoken typosquat clone
+camo@0.12.5,3,,122 B class stub in a test fixture
+domain-glossary-phone@1.4.1,1,,625 B TypeScript __createBinding/__exportStar emit helpers identical to a TypeScript barrel file; postinstall only installs husky hooks
+eslint@10.14.0,7,3,deciding chunk: lib/cli-engine/hash.js (1057 B raw) vs hash.cjs in stylelint-recommended@13.10.9 (a stylelint clone); 14 other chunks are short ESLint-rule shapes
+makula-schedule@2.3.12,1,3,deciding chunk: 2560 B Babel-compiled class with _typeof/_classCallCheck helpers; also a 14 B require stub
+mongo-message@0.0.30,1,,istanbul coverage/lcov-report/block-navigation.js shipped in both packages
+mysql-native@0.4.7,3,,30 B config object
+ncjsm@4.3.2,3,,14-231 B playground stubs
+nwb@0.25.2,3,,24-31 B project-template config objects (module.exports = {type: ...})
+qunit@3.0.0,3,,42 B destructure-and-export wrapper
+react-format-currency@0.1.2,3,,28 B jest.config.js object
+smart-geo@0.1.8,3,,60 B import/export object
+ts-timeframe@1.0.0,3,,143 B TypeScript enum emit
+unenv@1.10.0,2,3,deciding chunk: runtime/node/util/types/_types.mjs (1167 B) of repeated instanceof one-liners; also 14 B and 96 B chunks
+ut-port-schedule@7.1.3,1,,istanbul coverage/lcov-report block-navigation.js and sorter.js
+vue-i18n-scanner@1.0.5,3,,15-24 B jest config and console.log stubs
+vue-timezone-picker@0.0.2,3,,26 B config/prod.env.js object
+@kafkajs_confluent-schema-registry@4.1.0,2,,296 B TypeScript-compiled cache class vs an unrelated Deferred class
+jwalker@3.0.93,1,,503 B ESLint flat-config (FlatCompat) template
+n8n-nodes-yaml@0.2.0,1,,n8n community-node scaffold (description object and execute method) vs another n8n node; NCD 0.67 just under the 0.70 threshold
+path-unified@0.2.0,2,,818 B list of numeric constants (repetitive normalised stream) vs a two-line constants file
+@ardatan_sync-fetch@0.0.1,7,,browserify bundle with the feross/buffer polyfill vs pupeteer-web@0.0.3 bundle containing the same library (NCD 0.06 on 8 KiB)
+@hey-api_openapi-ts@0.99.0,2,,268 B Node CLI launcher (spawn with path checks) vs a build script
+ajv@8.20.0,2,7,deciding chunk: allOf.js (269 B) vs an unrelated test fixture; three other chunks match arjvg@6.12.18 (an ajv clone)
+cool-countdown-timer@0.0.12,7,4,Vite library build bundling React's JSX runtime vs frontend-layout@1.13.0 dist bundling the same code (NCD 0.04)
+cryptocurrency-address-validator@0.1.3,7,,bundled js-sha3 vs supersignaturenature@1.0.5 UMD bundle that contains js-sha3
+escope@4.0.0,7,,lib/*.js vs eslint-scope-util@7.3.2 (a clone of eslint-scope; escope is its ancestor)
+eth-block-tracker@8.1.0,7,,dist/*.js identical to ethblk-tracker@8.1.0 (typosquat clone of the same version)
+express@5.3.0,7,,lib/*.js identical to express-js-web@5.2.4 and epxresso@5.1.3 (express clones)
+fetch@1.1.0,7,3,deciding chunk: lib/cookiejar.js (1837 B) vs nodemailer-helper@1.0.6 lib/fetch/cookies.js (a nodemailer clone; same original author)
+filtrex@3.1.0,2,,376 B test file vs an unrelated test file
+happn-service-mongo-2@4.0.1,1,,istanbul coverage/lcov-report/block-navigation.js
+minimist-options@4.1.0,7,,"index.js vs @0xengine_meow@1.2.7 build/dependencies.js, a meow clone whose bundle contains minimist-options' own code (passthroughOptions, availableTypes) and its dependency kind-of"
+nornj@5.3.5,2,,357 B string-hash helper vs a different hash helper
+swarm-js@0.1.42,2,4,deciding chunk: examples/run_node.js (351 B); also a Closure-compiled swarm.min.js vs bcrypts-js@2.4.4 (a bcryptjs clone)
+your-installer-package@1.0.8,2,,347 B CLI that runs git via execSync and copies files vs a malicious setup.js using execSync; label checked and benign (component-cloning CLI)
+gatsby-i18n@1.1.8,3,,127 B async plugin hook
+mimetext@3.0.28,3,,55 B prettier config object
+@aws-amplify_auth@6.21.2,3,,79-155 B enum and helper emits
+@jsdoc_salty@0.2.12,3,,60 B factory export
+@webassemblyjs_utf8@1.14.1,3,,115 B test describe/it shape
+adjust-sourcemap-loader@5.0.0,3,,121 B type-check helper
+apollo-utilities@1.3.4,3,,35 B jest config spread
+c-toml@0.1.5,3,,194 B CLI script
+cardinal@2.1.1,3,,52 B test fixture function
+chion@0.3.0,3,,ten 191-223 B bower component stubs
+chop-template-engine@1.6.0,3,,105 B try/require/console test script
+glob-js@0.0.1,3,,198 B prototype methods
+grunt-cipher@0.2.2,3,,69 B nodeunit test object
+node-argv-to-object@1.0.0,3,,38 B require-and-log sample
+promake@5.0.0,3,,78 B try/require fallback
+reactstrap@9.2.3,3,,98 B test spec shapes
+schedulejs@0.6.3,3,,63-147 B memoise helper and import list
+tiny-unique-id@1.0.6,3,,67 B id helper
+trez-sms-client@2.0.0,3,,236 B sample script
+virtual-audio-graph@1.6.3,3,,110 B arrays of strings
+@remix-run_router@1.23.4,7,4,minified UMD build; the matched malware bundle @brewnet_cli@0.0.10/0.0.11 admin-ui assets contains @remix-run/router's own history code (raw chunk matched its createBrowserHistory region; v5Compat present)
+egg-born-module-a-mail@4.8.5,4,,webpack bundle vs webpack bundles; deciding normalised chunk is the webpack runtime and module table; raw chunks also match bundled regenerator-runtime
+encrypt-kit@1.0.2,4,,webpack UMD wrapper and runtime vs another webpack UMD bundle
+is-svg-path@1.0.2,3,,175 B test file (long SVG path strings made the script call it minified)
+process-browserify@0.0.12,4,,webpack runtime (async module loader) vs a Next.js webpack runtime chunk; label checked (browser process polyfill with an fs worker; no evidence of malice)
+react-html-attributes@1.4.6,7,4,minified list of HTML attribute names vs express-dompurify@3.1.4 dist/purify.min.js (a DOMPurify clone)
+react-nano-spinner@1.3.0,4,,Rollup output with style-inject and interop helpers vs a Rollup bundle
+@aws-sdk_client-iam@3.1162.0,6,1,generated 525 B export-star barrel; malware text unavailable
+@oclif_table@1.0.8,6,3,125 B constants; malware text unavailable
+@percy_monitoring@1.32.12,6,3,140 B async helper; malware text unavailable
+@portabletext_editor@8.2.11,6,2,318 B helper module; malware text unavailable
+@storybook_manager-webpack4@6.5.16,6,1,Babel/core-js compiled module (about 10 KiB raw); malware text unavailable
+@swaggerexpert_json-pointer@3.0.2,6,2,2896 B Babel-compiled module; malware text unavailable
+angular-password@1.0.3,6,3,"150 B karma.conf.js; the malware file is also named karma.conf.js but its text is unavailable, so judged a short chunk by the rule; malware text unavailable"
+angular2-cookie-law@7.0.1,6,1,ng-packagr Angular module output; malware text unavailable
+ansi-x9-42@1.0.4,6,3,64 B TypeScript constant emits; malware text unavailable
+apollo-client@2.6.10,6,3,136 B TypeScript enum emit; malware text unavailable
+bee-progress-bar@2.0.2,6,3,155 B Babel interop re-export; malware text unavailable
+css-font@1.2.0,6,3,52 B require map; malware text unavailable
+firebase-functions@7.4.0,6,4,esbuild __export maps (123-276 B); malware text unavailable
+flux@4.0.4,6,1,Babel helpers (_defineProperty and friends); malware text unavailable
+grunt-legacy-util@2.0.2,6,1,Gruntfile.js template; malware text unavailable
+import-sort-style-python@1.0.2,6,1,.eslintrc.js config; malware text unavailable
+less-loader@13.1.0,6,7,webpack loader vs mos-sass-loader@1.0.1 (looks like a sass-loader clone); malware text unavailable
+mixing@1.3.0,6,1,JSDoc template scripts in docs/ identical (NCD 0) to the same files in dahsjs@4.7.4; malware text unavailable
+npm-run-all@4.1.5,6,3,64 B help stubs; malware text unavailable
+ovh-angular-input-number-spinner@2.1.1,6,3,"167 B karma.conf.js; the malware file is also named karma.conf.js but its text is unavailable, so judged a short chunk by the rule; malware text unavailable"
+qrcode-terminal@0.12.0,6,3,59 B example; malware text unavailable
+safevalues@1.2.0,6,2,261 B compiled helper; malware text unavailable
+ssf@0.11.2,6,7,ssf.js vs xlsx-enhanced@0.20.0 (a SheetJS clone that contains SSF); malware text unavailable
+strong-password-check@1.0.2,6,3,72 B config object; malware text unavailable
+trace-log-mcp@1.8.1,6,2,256 B path helper vs a same-named helper; malware text unavailable
+union-class-names@1.0.0,6,1,Babel _typeof helpers; malware text unavailable
+universalify@2.0.1,6,7,index.js vs anis-regex@6.0.1 index.js (name suggests an ansi-regex typosquat carrying copied code); malware text unavailable
+yaml-crypt@0.7.8,6,2,452 B test file; malware text unavailable
+zipscene-geo-utils@1.0.0,6,2,106 B and 606 B class shapes; malware text unavailable
