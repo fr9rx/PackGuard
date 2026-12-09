@@ -1,0 +1,113 @@
+{
+  "transformed_benign_500": {
+    "unchanged": {
+      "total": 500,
+      "false_positives": 0,
+      "fpr_pct": 0.0,
+      "median_prob": 0.00604
+    },
+    "t1_reformat": {
+      "total": 500,
+      "false_positives": 2,
+      "fpr_pct": 0.4,
+      "median_prob": 0.00519
+    },
+    "t2_full_rename": {
+      "total": 500,
+      "false_positives": 0,
+      "fpr_pct": 0.0,
+      "median_prob": 0.00998
+    },
+    "t3_320_pg_pad": {
+      "total": 500,
+      "false_positives": 0,
+      "fpr_pct": 0.0,
+      "median_prob": 0.00682
+    },
+    "t3_320_neutral": {
+      "total": 500,
+      "false_positives": 0,
+      "fpr_pct": 0.0,
+      "median_prob": 0.00705
+    },
+    "t4_eval_b64": {
+      "total": 500,
+      "false_positives": 0,
+      "fpr_pct": 0.0,
+      "median_prob": 0.01746
+    },
+    "ox_identifiers": {
+      "total": 500,
+      "false_positives": 0,
+      "fpr_pct": 0.0,
+      "median_prob": 0.00736
+    }
+  },
+  "fresh_unseen_audit": {
+    "available": true,
+    "total": 1495,
+    "false_positives": 8,
+    "specificity_pct": 99.46,
+    "install_hook_total": 300,
+    "install_hook_fps": 1,
+    "install_hook_specificity_pct": 99.67
+  },
+  "fresh_heldout_v7_1": {
+    "available": true,
+    "total": 1731,
+    "mil_overall": {
+      "threshold": 0.5,
+      "roc_auc": 0.99157,
+      "recall": 0.9322,
+      "benign_specificity": 0.99465,
+      "fpr": 0.00535,
+      "precision": 0.96491,
+      "f1": 0.94828,
+      "tp": 220,
+      "fn": 16,
+      "tn": 1487,
+      "fp": 8,
+      "benign_median_prob": 0.01077,
+      "malware_median_prob": 0.96077
+    },
+    "window_only_overall": {
+      "threshold": 0.5,
+      "roc_auc": 0.98954,
+      "recall": 0.98729,
+      "benign_specificity": 0.85351,
+      "fpr": 0.14649,
+      "precision": 0.51549,
+      "f1": 0.67733,
+      "tp": 233,
+      "fn": 3,
+      "tn": 1276,
+      "fp": 219,
+      "benign_median_prob": 0.08114,
+      "malware_median_prob": 0.99964
+    },
+    "calibration": {
+      "ece": 0.02416,
+      "brier": 0.01264
+    },
+    "pkg_type_top1_acc_pct": 42.29
+  },
+  "benign_hook_probes_14_fps": 0,
+  "whole_pkg_coverage_pct": 80.0,
+  "single_pkg_3thr_latency_ms": {
+    "benign_median_ms": 556.67,
+    "benign_mean_ms": 713.08,
+    "benign_p95_ms": 1930.06,
+    "malware_median_ms": 70.22,
+    "mixed_median_ms": 194.26,
+    "mixed_p95_ms": 1750.83,
+    "tier_exit_counts": {
+      "tier3_titan_judge": 140,
+      "tier2_beast_mil": 220,
+      "tier1_scout_benign": 115,
+      "tier1_scout_malware": 116,
+      "tier2_beast_top1": 9
+    }
+  },
+  "single_model_3thr_peak_rss_mb": 743.52,
+  "peak_rss_mb": 8232.62
+}
