@@ -159,3 +159,15 @@ python "stage 2 LLM Model/v7.1/stage2_filter.py" --self-test
 ```
 
 See [`v7.1/README.md`](v7.1/README.md) for full `results.json` / `audit_report.json` tables and JSON output schema (`threat_percent`, `is_harmful`, `risk_level`, `package_type`, `package_type_top3`, `predicted_tactic`, `tier_used`).
+
+---
+
+## `v7.2`: 3-Tier Speculative Cascade (`Titan-Judge` 398M) & Dense Dual Prototype Bank
+
+- **Why `v7.2` was built:** Put the `3.0 GB` server RAM budget to work with a 3rd heavy-reasoning tier (`Titan-Judge`, `28L x 1024d` `ModernBERT-large` `398M`, `385.61 MB` INT8 ONNX) + a `32,768`-benign / `6,500`-malware dual `float16` prototype bank (`8.64 MB`) + `128,000`-entry LRU window cache, while keeping median speed fast via `Nano-Scout` early exits (`59.9%` `dev_val` clean-benign exit).
+- **Zero-leakage `DoRA + rsLoRA` (`r=64, alpha=16`) & balanced `pkg_type_head`:** Patched strictly on `train_ids` with `dev_val` acceptance gates, lifting `fresh_heldout_v7_1` `pkg_type_top1_acc_pct` (`39.57% → 42.29%`), plus legacy `new Buffer` and 2-element array-join de-obfuscation in `ast_deobfuscator.py` (`22/22` self-tests).
+- **Measured `22,684`-package sandbox results:**
+  - **Benign Specificity (`2,549` pkgs):** **`99.61%` (`10` FPs @ `0.50`)**, **`99.80%` (`5` FPs @ `0.62`)**, **`100.00%` (`0` FPs @ `0.80`)** — cutting `v7.1` false alarms in half.
+  - **Transformed-Benign Stress Tests (`n=500` × 7):** **`0.0%` FP** on 6 of 7 transforms (`unchanged`, `t2_full_rename`, `t3_320_pg_pad`, `t3_320_neutral`, `t4_eval_b64`, `ox_identifiers`) and **`0.4%`** on `t1_reformat`.
+  - **Unseen Audits:** `fresh_unseen_audit` **`99.46%` specificity** (`8/1495` FPs, **`1/300` install-hook FP**); `fresh_heldout_v7_1` **`0.99157` ROC-AUC**, **`99.47%` specificity**, **`0.94828` F1**, **`ECE = 0.02416`**.
+  - **3-Tier Memory (`VmHWM`):** **`743.52 MB`** (`0.73 GB`, `4×` below the `3.0 GB` limit). See [`v7.2/README.md`](v7.2/README.md).

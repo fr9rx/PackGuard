@@ -1,8 +1,8 @@
-# PackGuard Stage 2 — Neural NPM Supply-Chain Malware Classifier (`v1` → `v7.1`)
+# PackGuard Stage 2 — Neural NPM Supply-Chain Malware Classifier (`v1` → `v7.2`)
 
-This folder contains all iterations (`v1` through `v7.1`) of **PackGuard Stage 2**, the neural code-analysis filter that inspects packages flagged by Stage 1 or runs standalone on CPU (`CPUExecutionProvider`).
+This folder contains all iterations (`v1` through `v7.2`) of **PackGuard Stage 2**, the neural code-analysis filter that inspects packages flagged by Stage 1 or runs standalone on CPU (`CPUExecutionProvider`).
 
-> **New to Stage 2?** Read [`STAGE2_V1_TO_V7_1_EVOLUTION.md`](STAGE2_V1_TO_V7_1_EVOLUTION.md) for a plain-English explanation and complete side-by-side record of every architecture change, bug fix, audit flaw resolution, and benchmark comparison from `v1` through `v7.1`.
+> **New to Stage 2?** Read [`STAGE2_V1_TO_V7_1_EVOLUTION.md`](STAGE2_V1_TO_V7_1_EVOLUTION.md) for a plain-English explanation and complete side-by-side record of every architecture change, bug fix, audit flaw resolution, and benchmark comparison from `v1` through `v7.2`.
 
 ---
 
@@ -10,8 +10,9 @@ This folder contains all iterations (`v1` through `v7.1`) of **PackGuard Stage 2
 
 | Folder / Doc | Status | Summary |
 |---|---|---|
-| [`STAGE2_V1_TO_V7_1_EVOLUTION.md`](STAGE2_V1_TO_V7_1_EVOLUTION.md) | **Master Guide** | Complete `v1 → v7.1` history: every bug fixed, `STAGE2_V3/V5/V7_FLAWS.md` closures, latency/RAM, and benchmark tables. |
-| [`v7.1/`](v7.1/README.md) | **Latest / Recommended** | **Speculative Two-Tier Cascade (`Nano-Scout` `12.88 MB` + `Beast-Verifier` `77.69 MB`), Prototype Bank & `NeedleAttentionMIL`:** Trained from `ModernBERT-large` + `Qwen2.5-Coder-3B` LoRA. **`99.14%` benign specificity** (`22/2,549` FPs @ `0.50`; `99.61%` / `10` FPs @ `0.62`), **`94.66%` zero-day `new` recall**, **`0.4%–0.6%` transformed-benign FP**, **`77.22 ms` mixed median** (`2.2×` faster than `v7`), **`204.3 MB` Linux / `201.23 MB` Windows Peak RSS**, plus calibrated `threat_percent` & 12-class `package_type`. |
+| [`STAGE2_V1_TO_V7_1_EVOLUTION.md`](STAGE2_V1_TO_V7_1_EVOLUTION.md) | **Master Guide** | Complete `v1 → v7.2` history: every bug fixed, `STAGE2_V3/V5/V7_FLAWS.md` closures, latency/RAM, and benchmark tables. |
+| [`v7.2/`](v7.2/README.md) | **Latest / Recommended** | **3-Tier Speculative Cascade (`Nano-Scout` `12.88 MB` + `Beast-Verifier` `77.69 MB` + `Titan-Judge` `385.61 MB` 398M `ModernBERT-large`), Dense Dual `32k` Prototype Bank & `NeedleAttentionMIL`:** **`99.61%` benign specificity** (`10/2,549` FPs @ `0.50`; `99.80%` / `5` FPs @ `0.62`; `100.00%` @ `0.80`), **`0.0%–0.4%` transformed-benign FP** (`0.0%` on 6 of 7 transforms), **`99.46%` unseen specificity** (`1/300` install-hook FP), **`0.99157` fresh held-out AUC**, **`743.52 MB` Linux 3-tier `VmHWM`**. |
+| [`v7.1/`](v7.1/README.md) | Completed | Speculative Two-Tier Cascade (`Nano-Scout` + `Beast-Verifier`), `99.14%` benign spec, `94.66%` `new` recall, `77.22 ms` mixed median, `204.3 MB` Linux RSS. |
 | [`v7/`](v7/README.md) | Completed | Pretrained 6L `768d` ModernBERT RoPE Student (`39.41 MB`), static AST folder, and 25-feature MIL (`98.90%` benign spec, `92.33%` recall, `0.99131` AUC). |
 | [`v6/`](v6/README.md) | Completed | First 100% pure-neural (`rules_override: false`) `13.21 MB` INT8 model with real ModernBERT BPE tokenizer (`96.59%` benign spec, `85.91%` recall). |
 | [`v5/`](v5/README.md) | Completed | Sub-`8.5 MB` dynamic ONNX + `T9–T12` AST de-obfuscation (`0.205 ms` regex fast-path; audited in `docs/STAGE2_V5_FLAWS.md`). |
@@ -22,19 +23,19 @@ This folder contains all iterations (`v1` through `v7.1`) of **PackGuard Stage 2
 
 ---
 
-## Quick Links (`v7.1` — Recommended)
+## Quick Links (`v7.2` — Recommended)
 
-- [`v7.1/README.md`](v7.1/README.md) — Full `22,684`-package benchmark, `audit_report.json` results, new JSON schema, and CLI usage
-- [`v7.1/CHANGELOG_V6_V7_V71.md`](v7.1/CHANGELOG_V6_V7_V71.md) — `v6 → v7 → v7.1` engineering diff and per-category deltas
-- [`v7.1/MODEL_DOWNLOAD.md`](v7.1/MODEL_DOWNLOAD.md) — GitHub Release (`v2.0-model`) download links & verified SHA-256 checksums
+- [`v7.2/README.md`](v7.2/README.md) — Full `22,684`-package benchmark, `audit_report.json` results, 3-tier cascade, and CLI usage
+- [`v7.2/CHANGELOG_V71_V72.md`](v7.2/CHANGELOG_V71_V72.md) — `v7.1 → v7.2` engineering diff and measured gains
+- [`v7.2/MODEL_DOWNLOAD.md`](v7.2/MODEL_DOWNLOAD.md) — GitHub Release (`v2.0-model`) download links & verified SHA-256 checksums
 - **1-Command Setup:**
   ```bash
   # Linux / macOS
-  bash "stage 2 LLM Model/v7.1/install_model.sh"
+  bash "stage 2 LLM Model/v7.2/install_model.sh"
 
   # Windows (PowerShell)
-  powershell -ExecutionPolicy Bypass -File "stage 2 LLM Model/v7.1/install_model.ps1"
+  powershell -ExecutionPolicy Bypass -File "stage 2 LLM Model/v7.2/install_model.ps1"
 
-  # Verify 20/20 CPU cascade probes
-  python "stage 2 LLM Model/v7.1/stage2_filter.py" --self-test
+  # Verify 22/22 CPU cascade probes
+  python "stage 2 LLM Model/v7.2/stage2_filter.py" --self-test
   ```
