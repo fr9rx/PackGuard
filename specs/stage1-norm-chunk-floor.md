@@ -1,6 +1,6 @@
 # Spec: minimum length for normalised chunks
 
-Status: confirmed 2026-12-11.
+Status: confirmed 2026-12-11, done 2026-12-11. Result: [`experiments/v11/`](../experiments/v11/README.md).
 Plan item: `docs/stage1-improvement-plan.md`, section 5 (short-chunk bias), chosen from the
 false-alarm triage in [`experiments/v10/`](../experiments/v10/README.md).
 
