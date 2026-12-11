@@ -1,0 +1,13 @@
+{
+  "package": "short_norm",
+  "version": "1.0.0",
+  "score": 0.9949,
+  "low_confidence": true,
+  "seconds": 0.0008,
+  "matched_packages": [
+    { "package": "evilcfg@1.0.0", "group": "groupA", "ncd": 0.9949, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "cfg.js", "kind": "js", "start": 0, "ncd": 0.9949, "match": { "file": "groupA/evilcfg@1.0.0/index.js", "package": "evilcfg@1.0.0", "start": 0 }, "text": "var a = require('x');\n" }
+  ]
+}

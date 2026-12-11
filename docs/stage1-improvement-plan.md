@@ -13,7 +13,7 @@ Ideas for improving the compression scanner over about three months, collected o
   - New mode's primitive channel is keyword matching, so ordinary code that uses `child_process` plus network can trigger it.
   - A family that is not in the references is invisible to known mode by design.
 
-## 1. Measure first
+## 1. Measure first (finished)
 
 Without these, it is not possible to tell where the ceiling is.
 
@@ -23,6 +23,8 @@ Without these, it is not possible to tell where the ceiling is.
 - Test real tools: `javascript-obfuscator`, `terser`, and bundled output from webpack or esbuild.
 - Check for leakage: no test package name or code shape may appear in the references.
 - False-alarm triage (done 2026-12-08): causes of the 69/600 and 92/600 benign false alarms from section 6 in [`stage1-false-alarms.md`](stage1-false-alarms.md) and [`experiments/v10/`](../experiments/v10/README.md).
+
+Still open from this list: real obfuscators and bundlers (`javascript-obfuscator`, `terser`, webpack, esbuild) are untested; only the synthetic T1–T4 transforms from `mangle.py` have been run.
 
 Papers:
 - Pendlebury et al., "TESSERACT: Eliminating Experimental Bias in Malware Classification across Space and Time" (USENIX Security 2019)
@@ -72,6 +74,7 @@ Papers:
 
 - Check compressor window and block-size effects against the 64 KiB dictionary and 8 KB chunks.
 - Short-chunk bias: NCD is unreliable on small inputs, which is why raw JavaScript chunks under 256 bytes are ignored. Normalised-view chunks (including normalised decoded payloads) have no such floor, and they cause 36 of the 69 benign false alarms at 100% references (`experiments/v10/`). A length-dependent threshold may recover some of them.
+  - Done 2026-12-11: known mode leaves normalised chunks under 256 bytes out (`-M 256`); benign flagged 69 → 33 of 600, recall 98.0% → 97.6% at 100% references ([`experiments/v11/`](../experiments/v11/README.md)).
 - Try the successors of LZJD and other compression distances.
 - Use the k nearest references instead of the single closest: several close references from one family are stronger evidence than one accidental match.
 - Compressor comparison (xz, zstd, PPMd) and chunk size (4, 8, 16 KB) are already on the evaluation list in the README.

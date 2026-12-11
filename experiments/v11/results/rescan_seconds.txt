@@ -1,0 +1,6 @@
+benign 1001
+known_mal_newname 242
+new_mal_encoded 359
+new_mal_scripts 140
+new_mal_shape 179
+new_mal_stream 197

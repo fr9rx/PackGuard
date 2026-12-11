@@ -44,5 +44,14 @@ u = load("not_flagged.json")
 check(u["flagged"] is False and u["score"] == 0.9, "score above threshold not flagged")
 check("seconds" not in u and "seconds" not in e, "seconds omitted when not set")
 check(e["matched_packages"] == [] and "matched_packages" not in u, "matched_packages empty or omitted")
+m = load("norm_ignored.json")
+nc = {x["file"]: x for x in m["normalized_chunks"]}
+check(m["ignored_small_norm_chunks"] == 1 and "ignored_small_chunks" not in m,
+      "normalised ignored count written apart from the raw count")
+check(nc["short.js"]["ignored"] is True and nc["short.js"]["flagged"] is True,
+      "ignored normalised chunk keeps its own flagged result")
+check("ignored" not in nc["long.js"], "kept normalised chunk has no ignored key")
+check("ignored_small_norm_chunks" not in a and "ignored_small_norm_chunks" not in u,
+      "normalised ignored count omitted when zero")
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)

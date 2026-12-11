@@ -60,6 +60,44 @@ def main():
     check("ignored_small_chunks" not in off, "-m 0 writes no ignored count")
     check(off["score"] == min(x["ncd"] for x in off["chunks"]), "-m 0 scores every chunk")
 
+    with open(os.path.join(HERE, "short_norm_length.txt"), encoding="utf-8") as f:
+        short_len = int(f.read())
+    check(0 < short_len < 256, "short normalised chunk is under 256 bytes")
+
+    def norm(report):
+        return {c["file"]: c for c in report["normalized_chunks"]}
+
+    m0 = load("reports_norm_m0", "short_norm@1.0.0")
+    n0 = norm(m0)
+    check(n0["cfg.js"]["flagged"] is True and "ignored" not in n0["cfg.js"],
+          "-M 0: short normalised chunk is kept and flagged")
+    check(m0["flagged"] is True, "-M 0: package flagged by the short normalised chunk alone")
+    check(not any(c.get("flagged") and not c.get("ignored") for c in m0["chunks"]),
+          "-M 0: no raw chunk sets the flag")
+    check("ignored_small_norm_chunks" not in m0, "-M 0: no normalised ignored count")
+
+    meq = load("reports_norm_meq", "short_norm@1.0.0")
+    check("ignored" not in norm(meq)["cfg.js"] and meq["flagged"] is True,
+          "-M equal to the chunk length keeps the chunk")
+
+    above = load("reports_norm_mabove", "short_norm@1.0.0")
+    na = norm(above)
+    check(na["cfg.js"]["ignored"] is True, "-M one above the length marks the chunk ignored")
+    check(na["cfg.js"]["flagged"] is True, "ignored chunk keeps its own flagged result")
+    check("ignored" not in na["body.js"], "longer normalised chunk is kept")
+    check(above["flagged"] is False, "package not flagged once the short chunk is ignored")
+    check(above["ignored_small_norm_chunks"] == 1, "one normalised chunk counted as ignored")
+    check(above["score_normalized"] == na["body.js"]["ncd"],
+          "normalised score comes from the kept chunk only")
+    check(above["normalized_match"]["file"] == na["body.js"]["match"],
+          "normalised match comes from the kept chunk only")
+
+    b0 = load("reports_norm_b_m0", "short_norm@1.0.0")
+    babove = load("reports_norm_b_mabove", "short_norm@1.0.0")
+    check(norm(b0)["cfg.js"]["flagged"] is False and b0["benign_vetoed"] == 1,
+          "-B -M 0: the short chunk is vetoed and counted")
+    check(babove["benign_vetoed"] == 0, "-B: an ignored normalised chunk is not counted as vetoed")
+
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

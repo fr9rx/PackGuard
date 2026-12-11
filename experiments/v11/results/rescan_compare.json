@@ -1,0 +1,45 @@
+{
+ "benign_flagged": 33,
+ "benign_total": 600,
+ "categories": {
+  "benign": {
+   "flagged": 33,
+   "total": 600
+  },
+  "known_mal_newname": {
+   "flagged": 481,
+   "total": 500
+  },
+  "new_mal_encoded": {
+   "flagged": 335,
+   "total": 336
+  },
+  "new_mal_scripts": {
+   "flagged": 280,
+   "total": 285
+  },
+  "new_mal_shape": {
+   "flagged": 214,
+   "total": 225
+  },
+  "new_mal_stream": {
+   "flagged": 492,
+   "total": 500
+  }
+ },
+ "false_alarms": 5.5,
+ "false_alarms_ci": [
+  3.9427897903584608,
+  7.623422275852282
+ ],
+ "malware_flagged": 1802,
+ "malware_total": 1846,
+ "minimum": 256,
+ "recall": 97.61646803900325,
+ "recall_ci": [
+  96.81546197577205,
+  98.21970211611558
+ ],
+ "report_problems": [],
+ "verdict_mismatches": []
+}

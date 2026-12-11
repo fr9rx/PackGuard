@@ -1,0 +1,15 @@
+{
+  "package": "norm-pkg",
+  "version": "1.0.0",
+  "score": 0.8000,
+  "ignored_small_norm_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": false,
+  "chunks": [
+    { "file": "utf8_valid.txt", "kind": "js", "start": 4096, "ncd": 0.2500, "threshold": 0.5000, "flagged": false, "match": { "file": "ref\"dir\\x.js", "package": "pkg@1.0.0", "start": 8192 }, "text": "café € 😀 مرحبا\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "short.js", "start": 0, "length": 24, "ncd": 0.0000, "match": "m.js", "threshold": 0.6500, "flagged": true, "ignored": true },
+    { "file": "long.js", "start": 0, "length": 300, "ncd": 0.8000, "match": "m.js", "threshold": 0.6500, "flagged": false }
+  ]
+}

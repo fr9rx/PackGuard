@@ -1,0 +1,715 @@
+{
+ "p100": {
+  "0": {
+   "benign_flagged": 69,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 69,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 336,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 218,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 494,
+     "total": 500
+    }
+   },
+   "false_alarms": 11.5,
+   "false_alarms_ci": [
+    9.188599063642892,
+    14.301269802629326
+   ],
+   "malware_flagged": 1810,
+   "malware_total": 1846,
+   "recall": 98.0498374864572,
+   "recall_ci": [
+    97.31204442871703,
+    98.58805858550862
+   ],
+   "unflagged_vs_0": {}
+  },
+  "128": {
+   "benign_flagged": 43,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 43,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 335,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 280,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 214,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 492,
+     "total": 500
+    }
+   },
+   "false_alarms": 7.166666666666667,
+   "false_alarms_ci": [
+    5.363865314483356,
+    9.51447364063335
+   ],
+   "malware_flagged": 1802,
+   "malware_total": 1846,
+   "recall": 97.61646803900325,
+   "recall_ci": [
+    96.81546197577205,
+    98.21970211611558
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "@jsdoc_salty@0.2.12",
+     "@uppy_core@6.3.1",
+     "@webassemblyjs_utf8@1.14.1",
+     "adjust-sourcemap-loader@5.0.0",
+     "angular-mocks@1.8.3",
+     "apollo-utilities@1.3.4",
+     "bijoy-unicode-converter@0.1.2",
+     "brave-crypto@1.0.2",
+     "camo@0.12.5",
+     "cardinal@2.1.1",
+     "chop-template-engine@1.6.0",
+     "gatsby-i18n@1.1.8",
+     "grunt-cipher@0.2.2",
+     "mimetext@3.0.28",
+     "mysql-native@0.4.7",
+     "node-argv-to-object@1.0.0",
+     "nwb@0.25.2",
+     "promake@5.0.0",
+     "qunit@3.0.0",
+     "react-format-currency@0.1.2",
+     "reactstrap@9.2.3",
+     "smart-geo@0.1.8",
+     "tiny-unique-id@1.0.6",
+     "virtual-audio-graph@1.6.3",
+     "vue-i18n-scanner@1.0.5",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_encoded": [
+     "@linx-ui__admin@1.0.0"
+    ],
+    "new_mal_scripts": [
+     "ua.unitedforbusiness.frontend@9.9.9"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5",
+     "node-calculator-68f8@2.2.5",
+     "node-calculator-8ddb@1.0.11",
+     "pizza-delivery@0.0.1"
+    ],
+    "new_mal_stream": [
+     "focal-examples@9.9.14",
+     "ua.unitedforbusiness.frontend@9.9.12"
+    ]
+   }
+  },
+  "256": {
+   "benign_flagged": 33,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 33,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 335,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 280,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 214,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 492,
+     "total": 500
+    }
+   },
+   "false_alarms": 5.5,
+   "false_alarms_ci": [
+    3.9427897903584608,
+    7.623422275852282
+   ],
+   "malware_flagged": 1802,
+   "malware_total": 1846,
+   "recall": 97.61646803900325,
+   "recall_ci": [
+    96.81546197577205,
+    98.21970211611558
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "@aws-amplify_auth@6.21.2",
+     "@jsdoc_salty@0.2.12",
+     "@uppy_core@6.3.1",
+     "@webassemblyjs_utf8@1.14.1",
+     "adjust-sourcemap-loader@5.0.0",
+     "angular-mocks@1.8.3",
+     "apollo-utilities@1.3.4",
+     "bijoy-unicode-converter@0.1.2",
+     "brave-crypto@1.0.2",
+     "byu-jwt@3.1.2",
+     "c-toml@0.1.5",
+     "camo@0.12.5",
+     "cardinal@2.1.1",
+     "chion@0.3.0",
+     "chop-template-engine@1.6.0",
+     "gatsby-i18n@1.1.8",
+     "glob-js@0.0.1",
+     "grunt-cipher@0.2.2",
+     "is-svg-path@1.0.2",
+     "mimetext@3.0.28",
+     "mysql-native@0.4.7",
+     "ncjsm@4.3.2",
+     "node-argv-to-object@1.0.0",
+     "nwb@0.25.2",
+     "promake@5.0.0",
+     "qunit@3.0.0",
+     "react-format-currency@0.1.2",
+     "reactstrap@9.2.3",
+     "schedulejs@0.6.3",
+     "smart-geo@0.1.8",
+     "tiny-unique-id@1.0.6",
+     "trez-sms-client@2.0.0",
+     "ts-timeframe@1.0.0",
+     "virtual-audio-graph@1.6.3",
+     "vue-i18n-scanner@1.0.5",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_encoded": [
+     "@linx-ui__admin@1.0.0"
+    ],
+    "new_mal_scripts": [
+     "ua.unitedforbusiness.frontend@9.9.9"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5",
+     "node-calculator-68f8@2.2.5",
+     "node-calculator-8ddb@1.0.11",
+     "pizza-delivery@0.0.1"
+    ],
+    "new_mal_stream": [
+     "focal-examples@9.9.14",
+     "ua.unitedforbusiness.frontend@9.9.12"
+    ]
+   }
+  },
+  "32": {
+   "benign_flagged": 62,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 62,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 336,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 217,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 494,
+     "total": 500
+    }
+   },
+   "false_alarms": 10.333333333333334,
+   "false_alarms_ci": [
+    8.144713052104727,
+    13.026666991933315
+   ],
+   "malware_flagged": 1809,
+   "malware_total": 1846,
+   "recall": 97.99566630552546,
+   "recall_ci": [
+    97.24959082280378,
+    98.54239482612964
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "angular-mocks@1.8.3",
+     "brave-crypto@1.0.2",
+     "mysql-native@0.4.7",
+     "nwb@0.25.2",
+     "react-format-currency@0.1.2",
+     "vue-i18n-scanner@1.0.5",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5"
+    ]
+   }
+  },
+  "64": {
+   "benign_flagged": 54,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 54,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 335,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 216,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 494,
+     "total": 500
+    }
+   },
+   "false_alarms": 9.0,
+   "false_alarms_ci": [
+    6.963349218876427,
+    11.558329314036841
+   ],
+   "malware_flagged": 1807,
+   "malware_total": 1846,
+   "recall": 97.88732394366197,
+   "recall_ci": [
+    97.12503000958569,
+    98.4507209087632
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "@jsdoc_salty@0.2.12",
+     "angular-mocks@1.8.3",
+     "apollo-utilities@1.3.4",
+     "bijoy-unicode-converter@0.1.2",
+     "brave-crypto@1.0.2",
+     "cardinal@2.1.1",
+     "mimetext@3.0.28",
+     "mysql-native@0.4.7",
+     "node-argv-to-object@1.0.0",
+     "nwb@0.25.2",
+     "qunit@3.0.0",
+     "react-format-currency@0.1.2",
+     "smart-geo@0.1.8",
+     "vue-i18n-scanner@1.0.5",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_encoded": [
+     "@linx-ui__admin@1.0.0"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5",
+     "node-calculator-68f8@2.2.5"
+    ]
+   }
+  }
+ },
+ "p125": {
+  "0": {
+   "benign_flagged": 92,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 92,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 336,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 218,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 494,
+     "total": 500
+    }
+   },
+   "false_alarms": 15.333333333333334,
+   "false_alarms_ci": [
+    12.67154723585276,
+    18.436213474903173
+   ],
+   "malware_flagged": 1810,
+   "malware_total": 1846,
+   "recall": 98.0498374864572,
+   "recall_ci": [
+    97.31204442871703,
+    98.58805858550862
+   ],
+   "unflagged_vs_0": {}
+  },
+  "128": {
+   "benign_flagged": 63,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 63,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 335,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 214,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 493,
+     "total": 500
+    }
+   },
+   "false_alarms": 10.5,
+   "false_alarms_ci": [
+    8.293293781237026,
+    13.209298951691611
+   ],
+   "malware_flagged": 1804,
+   "malware_total": 1846,
+   "recall": 97.72481040086674,
+   "recall_ci": [
+    96.93899301048408,
+    98.31240581198804
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "@jsdoc_salty@0.2.12",
+     "@oclif_table@1.0.8",
+     "@webassemblyjs_utf8@1.14.1",
+     "adjust-sourcemap-loader@5.0.0",
+     "angular-mocks@1.8.3",
+     "ansi-x9-42@1.0.4",
+     "apollo-utilities@1.3.4",
+     "bijoy-unicode-converter@0.1.2",
+     "brave-crypto@1.0.2",
+     "camo@0.12.5",
+     "cardinal@2.1.1",
+     "chop-template-engine@1.6.0",
+     "css-font@1.2.0",
+     "grunt-cipher@0.2.2",
+     "makula-schedule@2.3.12",
+     "mysql-native@0.4.7",
+     "node-argv-to-object@1.0.0",
+     "npm-run-all@4.1.5",
+     "promake@5.0.0",
+     "qrcode-terminal@0.12.0",
+     "qunit@3.0.0",
+     "react-format-currency@0.1.2",
+     "reactstrap@9.2.3",
+     "smart-geo@0.1.8",
+     "strong-password-check@1.0.2",
+     "tiny-unique-id@1.0.6",
+     "virtual-audio-graph@1.6.3",
+     "vue-i18n-scanner@1.0.5",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_encoded": [
+     "@linx-ui__admin@1.0.0"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5",
+     "node-calculator-68f8@2.2.5",
+     "node-calculator-8ddb@1.0.11",
+     "pizza-delivery@0.0.1"
+    ],
+    "new_mal_stream": [
+     "focal-examples@9.9.14"
+    ]
+   }
+  },
+  "256": {
+   "benign_flagged": 47,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 47,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 335,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 214,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 493,
+     "total": 500
+    }
+   },
+   "false_alarms": 7.833333333333333,
+   "false_alarms_ci": [
+    5.941709815161043,
+    10.26147989551805
+   ],
+   "malware_flagged": 1804,
+   "malware_total": 1846,
+   "recall": 97.72481040086674,
+   "recall_ci": [
+    96.93899301048408,
+    98.31240581198804
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "@aws-amplify_auth@6.21.2",
+     "@jsdoc_salty@0.2.12",
+     "@oclif_table@1.0.8",
+     "@percy_monitoring@1.32.12",
+     "@uppy_core@6.3.1",
+     "@webassemblyjs_utf8@1.14.1",
+     "adjust-sourcemap-loader@5.0.0",
+     "angular-mocks@1.8.3",
+     "angular-password@1.0.3",
+     "ansi-x9-42@1.0.4",
+     "apollo-client@2.6.10",
+     "apollo-utilities@1.3.4",
+     "bee-progress-bar@2.0.2",
+     "bijoy-unicode-converter@0.1.2",
+     "brave-crypto@1.0.2",
+     "byu-jwt@3.1.2",
+     "c-toml@0.1.5",
+     "camo@0.12.5",
+     "cardinal@2.1.1",
+     "chion@0.3.0",
+     "chop-template-engine@1.6.0",
+     "css-font@1.2.0",
+     "glob-js@0.0.1",
+     "grunt-cipher@0.2.2",
+     "is-svg-path@1.0.2",
+     "makula-schedule@2.3.12",
+     "mysql-native@0.4.7",
+     "ncjsm@4.3.2",
+     "node-argv-to-object@1.0.0",
+     "npm-run-all@4.1.5",
+     "ovh-angular-input-number-spinner@2.1.1",
+     "promake@5.0.0",
+     "qrcode-terminal@0.12.0",
+     "qunit@3.0.0",
+     "react-format-currency@0.1.2",
+     "reactstrap@9.2.3",
+     "schedulejs@0.6.3",
+     "smart-geo@0.1.8",
+     "strong-password-check@1.0.2",
+     "tiny-unique-id@1.0.6",
+     "trez-sms-client@2.0.0",
+     "ts-timeframe@1.0.0",
+     "virtual-audio-graph@1.6.3",
+     "vue-i18n-scanner@1.0.5",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_encoded": [
+     "@linx-ui__admin@1.0.0"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5",
+     "node-calculator-68f8@2.2.5",
+     "node-calculator-8ddb@1.0.11",
+     "pizza-delivery@0.0.1"
+    ],
+    "new_mal_stream": [
+     "focal-examples@9.9.14"
+    ]
+   }
+  },
+  "32": {
+   "benign_flagged": 86,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 86,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 336,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 217,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 494,
+     "total": 500
+    }
+   },
+   "false_alarms": 14.333333333333334,
+   "false_alarms_ci": [
+    11.756096265477348,
+    17.364388311935013
+   ],
+   "malware_flagged": 1809,
+   "malware_total": 1846,
+   "recall": 97.99566630552546,
+   "recall_ci": [
+    97.24959082280378,
+    98.54239482612964
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "angular-mocks@1.8.3",
+     "brave-crypto@1.0.2",
+     "makula-schedule@2.3.12",
+     "mysql-native@0.4.7",
+     "react-format-currency@0.1.2",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5"
+    ]
+   }
+  },
+  "64": {
+   "benign_flagged": 77,
+   "benign_total": 600,
+   "categories": {
+    "benign": {
+     "flagged": 77,
+     "total": 600
+    },
+    "known_mal_newname": {
+     "flagged": 481,
+     "total": 500
+    },
+    "new_mal_encoded": {
+     "flagged": 335,
+     "total": 336
+    },
+    "new_mal_scripts": {
+     "flagged": 281,
+     "total": 285
+    },
+    "new_mal_shape": {
+     "flagged": 216,
+     "total": 225
+    },
+    "new_mal_stream": {
+     "flagged": 494,
+     "total": 500
+    }
+   },
+   "false_alarms": 12.833333333333334,
+   "false_alarms_ci": [
+    10.391611275495638,
+    15.74795910190135
+   ],
+   "malware_flagged": 1807,
+   "malware_total": 1846,
+   "recall": 97.88732394366197,
+   "recall_ci": [
+    97.12503000958569,
+    98.4507209087632
+   ],
+   "unflagged_vs_0": {
+    "benign": [
+     "@jsdoc_salty@0.2.12",
+     "angular-mocks@1.8.3",
+     "apollo-utilities@1.3.4",
+     "bijoy-unicode-converter@0.1.2",
+     "brave-crypto@1.0.2",
+     "cardinal@2.1.1",
+     "css-font@1.2.0",
+     "makula-schedule@2.3.12",
+     "mysql-native@0.4.7",
+     "node-argv-to-object@1.0.0",
+     "qrcode-terminal@0.12.0",
+     "qunit@3.0.0",
+     "react-format-currency@0.1.2",
+     "smart-geo@0.1.8",
+     "vue-timezone-picker@0.0.2"
+    ],
+    "new_mal_encoded": [
+     "@linx-ui__admin@1.0.0"
+    ],
+    "new_mal_shape": [
+     "@shadowmonarchx__eslint_plugin_react@7.29.5",
+     "node-calculator-68f8@2.2.5"
+    ]
+   }
+  }
+ }
+}
