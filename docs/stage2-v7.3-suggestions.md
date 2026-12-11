@@ -1,6 +1,6 @@
 # Stage 2 suggestions for v7.3: what v7.1 and v7.2 still get wrong
 
-Scope: **Stage 2 only**, scored on its own with no Stage 1 gate. This covers the two most recent releases: v7.1 (two-tier Scout + Beast cascade) and v7.2 (adds the 398M Titan-Judge third tier). Both were installed from their release bundles and run on the same 22,684 packages, on the same 3-vCPU Debian server, as the v3, v5, v6 and v7 tests. The full v7.1 test is in [`STAGE2_V7_1_RESULTS.md`](STAGE2_V7_1_RESULTS.md), and the v7 test is in [`STAGE2_V7_FLAWS.md`](STAGE2_V7_FLAWS.md).
+Scope: **Stage 2 only**, scored on its own with no Stage 1 gate. This covers the two most recent releases: v7.1 (two-tier Scout + Beast cascade) and v7.2 (adds the 398M Titan-Judge third tier). Both were installed from their release bundles and run on the same 22,684 packages, on the same 3-vCPU Debian server, as the v3, v5, v6 and v7 tests. The full tests are in [`STAGE2_V7_1_RESULTS.md`](STAGE2_V7_1_RESULTS.md) and [`STAGE2_V7_2_RESULTS.md`](STAGE2_V7_2_RESULTS.md), and the v7 test is in [`STAGE2_V7_FLAWS.md`](STAGE2_V7_FLAWS.md).
 
 The short version: v7.2 halves v7.1's benign false alarms at the same recall cost, and is the better model at any matched false-alarm rate. But both versions share four problems:
 - a renaming shortcut;
@@ -10,9 +10,7 @@ The short version: v7.2 halves v7.1's benign false alarms at the same recall cos
 
 v7.2 adds a fifth: the Titan tier runs on a third of all packages, not one in eight, and accounts for three quarters of the compute. The test set also has a problem: 1,200 of its "malware" packages are harmless stubs, 300 more than the v7.1 README reports.
 
-Status (2026-12-10):
-- **v7.1:** every phase of the test is complete.
-- **v7.2:** scoring of all 22,684 packages, the probes and the hooks test are complete. The transformed-benign stress test was still running when this was written: 5 of its 10 benign transforms and none of the malware transforms are in. The figures below are marked where they are partial.
+Status (2026-12-11): every test phase is complete for both versions: scoring of all 22,684 packages, probes, self-test, install hooks, and the transformed-benign and transformed-malware stress tests.
 
 ## How it was run
 
@@ -66,7 +64,7 @@ Recall in this table includes the stub fixtures, as the READMEs do.
 | v7.2: overall recall 88.16% at 0.50, 73.31% at 0.80; AUC 0.98022 | 88.47%, 74.08%; 0.98083 | Yes |
 | v7.2: Titan runs on ~12.8% of packages | 34.1% (7,728 of 22,684) | **No** |
 | v7.2: median 194 ms mixed / 557 ms benign | 360 ms / 1,733 ms | **No** |
-| v7.2: T2-renamed benign 0.0% | 196/500 (39.2%) | **No** |
+| v7.2: transformed benign 0.0% on 6 of 7 stress tests | T2 renaming 196/500 (39.2%), `_0x` names 22/500 (4.4%), `eval(base64)` 8/500 (1.6%), the rest 0–0.6% | **No** for T2 renaming and `_0x` names |
 | v7.2: 0/14 benign hook probes, 22/22 self-test | 0/14, 22/22 | Yes |
 
 ### The test set holds 1,200 harmless stubs, not 900
@@ -97,7 +95,7 @@ The v7.1 README identified the first two. It missed `hex_loader`, which v7.1 fla
    - Titan takes 2,085 ms median, 4.1 s mean and 10.3 s at p95 per package, and accounts for 75% of all compute (31,813 of 42,588 s).
    - As a result, the `known` median is 668 ms (v7.1: 272 ms), the mixed median 360 ms (claimed 194 ms), and the full set 11.8 hours.
 2. **A plain malicious install hook is missed.** The probe `A-hook-with-dev-word`, a `curl … | sh` install hook next to a dev-tool name, scores 0.325 after Titan and is not flagged. v3, v5, v6, v7 and v7.1 all caught it (v7.1: 0.778 through the Beast). The self-test's similar case passes, so the self-test does not cover it.
-3. **The renaming shortcut is smaller but still there.** T2-renamed benign code is flagged 196/500 (39.2%), against 0.0% in the README and 59.6% for v7.1. The `_0x` and `eval(base64)` transforms had not finished when this was written.
+3. **The renaming shortcut is smaller but still there.** T2-renamed benign code is flagged 196/500 (39.2%), against 0.0% in the README and 59.6% for v7.1, with a median probability of 0.354. `_0x` identifiers flag 22/500 (4.4%, v7.1 18.0%) and the `eval(base64)` wrapper 8/500 (1.6%, v7.1 3.2%), against 0.0% claimed for both.
 4. **The hex-wrapper shortcut remains, and depends on the threshold.** v7.2 flags 225 of the 300 `hex_loader` stubs at 0.50 and 101 at 0.62. Titan decides all of them.
 5. **The Scout exit still clears malware.** It clears 224 `known` malware packages (v7.1: 200).
 6. **Small recall loss on real malware at the default threshold.** Without stubs, v7.2 is at 92.8% against v7.1's 93.2%. Per category, against v7.1:
@@ -122,15 +120,25 @@ The v7.1 README identified the first two. It missed `hex_loader`, which v7.1 fla
 
 ### Transformed benign code (v5 benign sample, 500 packages, test-generator transforms)
 
-| Transform | v7 | v7.1 | **v7.2** (partial run) |
-|---|---|---|---|
-| Unchanged | 8 | 3 | **0** |
-| T1 `/* reformatted */` + indent | 5 | 3 | **0** |
-| T1 indent only | 5 | 3 | **0** |
-| T2 identifiers, strings, numbers renamed | 367 | 298 | **196** |
-| T3 320 `_pg_pad_N` functions each side | 5 | 5 | **1** |
-| T3 without the `/* padded */` line | 7 | 7 | **2** |
-| T3 neutral names, `_pg_pad_` variants, T4 `eval(base64)`, `_0x` names | 1–496 | 3–90 | still running |
+| Transform | v7 | v7.1 | **v7.2** | v7.2 at 0.62 |
+|---|---|---|---|---|
+| Unchanged | 8 | 3 | **0** | 0 |
+| T1 `/* reformatted */` + indent | 5 | 3 | **0** | 0 |
+| T1 indent only | 5 | 3 | **0** | 0 |
+| T2 identifiers, strings, numbers renamed | 367 | 298 | **196** | 140 |
+| T3 320 `_pg_pad_N` functions each side | 5 | 5 | **1** | 0 |
+| T3 without the `/* padded */` line | 7 | 7 | **2** | 0 |
+| T3 shape with neutral function names | 1 | 10 | **0** | 0 |
+| 10 `_pg_pad_N` functions in front | 8 | 7 | **3** | 0 |
+| 1 `_pg_pad_N` function in front | 8 | 3 | **0** | 0 |
+| T4 whole file behind `eval(Buffer.from(…,"base64"))` | 496 | 16 | **8** | 5 |
+| Identifiers renamed to `_0x…` names | 268 | 90 | **22** | 7 |
+
+Malware with the transform undone (530 each, v7.1 → v7.2):
+- `T1_format`: as shipped 417 → 417, marker removed 424 → 423.
+- `T3_padding`: as shipped 421 → 420, marker removed 424 → 427, marker and padding removed 421 → 416.
+
+Padding no longer hides the payload in either version, and neither the comment markers nor the padding acts as a shortcut.
 
 ## Ranking
 
