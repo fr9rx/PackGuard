@@ -53,6 +53,7 @@ typedef struct {
     double threshold;
     int has_threshold;
     int flagged;
+    int ignored;
 } report_view_chunk;
 
 /* Stage 1 result for one package, as written by write_report(). */
@@ -71,6 +72,7 @@ typedef struct {
     size_t normalized_match_start;
     double normalized_match_ncd;
     size_t ignored_small_chunks;
+    size_t ignored_small_norm_chunks;
     int low_confidence;
     double threshold;
     int has_threshold;
@@ -94,7 +96,8 @@ typedef struct {
 /*
  * Writes r to out as the JSON object stage 2 reads:
  * package, version, score (null when has_score is 0), ignored_small_chunks
- * (only when positive), low_confidence (only when set), threshold and flagged
+ * and ignored_small_norm_chunks (each only when positive: raw and normalised
+ * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the
  * per-chunk rules and the primitive rule), primitive_score,
  * primitive_flagged and primitive_hits (only when has_primitive is set),
@@ -112,7 +115,9 @@ typedef struct {
  * near_count > 0: a list of {group, ncd}, closest first) and text; and,
  * when norm_chunks is not NULL, normalized_chunks: one entry per normalised
  * chunk with file, start, length, ncd, match, benign_ncd and benign_match
- * (when it has_benign), and threshold and flagged (when has_threshold).
+ * (when it has_benign), threshold and flagged (when has_threshold; as for
+ * raw chunks, flagged is the chunk's own rule result) and ignored (only when
+ * set).
  * r and everything it points to are only borrowed for the call.
  * Strings are escaped per RFC 8259. Chunk text is raw file bytes cut at
  * fixed offsets, so any byte that is not part of a valid UTF-8 sequence is

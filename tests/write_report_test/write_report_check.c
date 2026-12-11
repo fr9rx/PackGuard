@@ -62,6 +62,18 @@ int main(int argc, char **argv)
     snprintf(path, sizeof path, "%s/not_flagged.json", dir);
     fails += write_report_file(path, &unflagged) != 0;
 
+    report_view_chunk norm_rows[2] = {
+        {.file = "short.js", .start = 0, .length = 24, .ncd = 0.0, .match_file = "m.js",
+         .threshold = 0.65, .has_threshold = 1, .flagged = 1, .ignored = 1},
+        {.file = "long.js", .start = 0, .length = 300, .ncd = 0.8, .match_file = "m.js",
+         .threshold = 0.65, .has_threshold = 1, .flagged = 0},
+    };
+    package_report norm = {.package = "norm-pkg", .version = "1.0.0", .score = 0.8, .has_score = 1,
+                           .ignored_small_norm_chunks = 1, .threshold = 0.7, .has_threshold = 1,
+                           .chunks = rows + 1, .count = 1, .norm_chunks = norm_rows, .norm_count = 2};
+    snprintf(path, sizeof path, "%s/norm_ignored.json", dir);
+    fails += write_report_file(path, &norm) != 0;
+
     fails += write_report(NULL, &all) != -1;
     fails += write_report(stdout, NULL) != -1;
     package_report broken = {.package = "x", .version = "y", .count = 3};

@@ -134,6 +134,8 @@ int write_report(FILE *out, const package_report *r)
     }
     if (r->ignored_small_chunks > 0)
         fprintf(out, ",\n  \"ignored_small_chunks\": %zu", r->ignored_small_chunks);
+    if (r->ignored_small_norm_chunks > 0)
+        fprintf(out, ",\n  \"ignored_small_norm_chunks\": %zu", r->ignored_small_norm_chunks);
     if (r->low_confidence)
         fputs(",\n  \"low_confidence\": true", out);
     if (r->has_threshold) {
@@ -238,6 +240,8 @@ int write_report(FILE *out, const package_report *r)
                 json_number(out, c->threshold);
                 fprintf(out, ", \"flagged\": %s", c->flagged ? "true" : "false");
             }
+            if (c->ignored)
+                fputs(", \"ignored\": true", out);
             fputs(" }", out);
         }
         fputs(r->norm_count ? "\n  ]" : "]", out);

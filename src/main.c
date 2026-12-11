@@ -24,6 +24,7 @@ typedef struct {
     size_t candidates;
     long benign_candidates;
     size_t min_js_bytes;
+    size_t min_norm_bytes;
     int drop_boilerplate;
     int use_cdc;
     int normalised;
@@ -49,7 +50,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n"
-            "                 [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n"
+            "                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n"
             "                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n"
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
             "                 [-k groups]\n"
@@ -62,7 +63,8 @@ static void usage(void)
             "                payload files (-e 2), repeat collapsing (-x 1); thresholds\n"
             "                0.70 raw, 0.65 normalised, 0.50 install scripts; with -B,\n"
             "                benign margins 0.10 raw and 0.07 normalised, benign\n"
-            "                prefilter -q 64. Options after --mode override it.\n"
+            "                prefilter -q 64, normalised chunks under 256 bytes\n"
+            "                left out (-M 256). Options after --mode override it.\n"
             "  --mode new    raw NCD plus behavioural primitives, no normalised view;\n"
             "                threshold 0.50\n"
             "  -j  worker threads (default: all logical processors)\n"
@@ -70,6 +72,8 @@ static void usage(void)
             "      chunks per chunk (default %d; 0 scores every reference, exact)\n"
             "  -m  leave JavaScript chunks shorter than this many bytes out of the\n"
             "      package score (default 256; 0 scores every chunk)\n"
+            "  -M  leave normalised-view chunks shorter than this many bytes out of\n"
+            "      the verdict and the normalised score (default 0, every chunk)\n"
             "  -b  drop reference chunks that hold only a compiled module stub\n"
             "      (default 1; 0 keeps every reference chunk)\n"
             "  -t  also report each chunk's threshold and flagged state, and whether\n"
@@ -101,7 +105,7 @@ static void usage(void)
 static int parse_args(int argc, char **argv, options *opt)
 {
     *opt = (options){.nthreads = cpu_count(), .candidates = DEFAULT_CANDIDATES,
-                     .min_js_bytes = 256, .drop_boilerplate = 1, .use_cdc = 0,
+                     .min_js_bytes = 256, .min_norm_bytes = 0, .drop_boilerplate = 1, .use_cdc = 0,
                      .normalised = 0, .decode = 1, .primitives = 0, .threshold = -1.0,
                      .script_threshold = 0.45, .norm_threshold = -1.0, .benign_candidates = -1};
     int i = 1;
@@ -132,6 +136,7 @@ static int parse_args(int argc, char **argv, options *opt)
                 opt->margin = 0.10;
                 opt->norm_margin = 0.07;
                 opt->benign_candidates = 64;
+                opt->min_norm_bytes = 256;
                 opt->known_mode = 1;
             } else if (strcmp(mode, "new") == 0) {
                 opt->use_cdc = 0;
@@ -147,7 +152,7 @@ static int parse_args(int argc, char **argv, options *opt)
             }
             continue;
         }
-        if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmbscneBuxgG", a[1]) == NULL) {
+        if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmMbscneBuxgG", a[1]) == NULL) {
             fprintf(stderr, "packguard: bad option %s\n", a);
             return -1;
         }
@@ -177,13 +182,16 @@ static int parse_args(int argc, char **argv, options *opt)
                 opt->candidates = (size_t)n;
             else
                 opt->benign_candidates = (long)n;
-        } else if (a[1] == 'm') {
+        } else if (a[1] == 'm' || a[1] == 'M') {
             long n = strtol(value, &end, 10);
             if (*end != '\0' || n < 0 || n > (long)SPLIT_THRESHOLD) {
-                fprintf(stderr, "packguard: -m needs 0 to %u\n", SPLIT_THRESHOLD);
+                fprintf(stderr, "packguard: -%c needs 0 to %u\n", a[1], SPLIT_THRESHOLD);
                 return -1;
             }
-            opt->min_js_bytes = (size_t)n;
+            if (a[1] == 'm')
+                opt->min_js_bytes = (size_t)n;
+            else
+                opt->min_norm_bytes = (size_t)n;
         } else if (a[1] == 'b') {
             long n = strtol(value, &end, 10);
             if (*end != '\0' || (n != 0 && n != 1)) {
@@ -489,8 +497,10 @@ static int chunk_flagged(double ncd, double limit, int has_benign, double benign
  * scripts are judged on their malware distance alone. JavaScript chunks
  * shorter than opt->min_js_bytes are marked ignored and left out of the
  * package score; when a package has no other chunk, its largest JavaScript
- * chunk sets the score and the report is marked low_confidence. Progress goes
- * to stderr.
+ * chunk sets the score and the report is marked low_confidence. Normalised
+ * chunks shorter than opt->min_norm_bytes are marked ignored and left out of
+ * the verdict, the normalised score and the veto count, with no such
+ * fallback. Progress goes to stderr.
  * Returns 0 on success, -1 on failure.
  */
 static int write_package(const reference_set *refs, const reference_set *norm_refs,
@@ -601,6 +611,7 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
     double best_norm = DBL_MAX;
     size_t norm_best = SIZE_MAX;
     int norm_flagged = 0;
+    size_t norm_ignored = 0;
     size_t ns = 0;
     for (size_t i = 0; i < job->norm_targets.count && ns < norm_count; i++) {
         const loaded_file *target = &job->norm_targets.items[i];
@@ -609,12 +620,14 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
             const file_chunk *c = &target->chunks.chunks[j];
             const ref_chunk *m = &norm_refs->refs[norm_scores[ns].ref];
             double bncd = ben != NULL ? ben->norm_scores[ns].ncd : DBL_MAX;
+            int skip = c->length < opt->min_norm_bytes;
             int flag = has_threshold
                        && chunk_flagged(norm_scores[ns].ncd, opt->norm_threshold, ben != NULL, bncd,
                                         opt->norm_margin);
-            if (has_threshold && !flag && norm_scores[ns].ncd <= opt->norm_threshold)
+            if (!skip && has_threshold && !flag && norm_scores[ns].ncd <= opt->norm_threshold)
                 vetoed++;
-            norm_flagged |= flag;
+            if (!skip)
+                norm_flagged |= flag;
             const ref_chunk *bm = ben != NULL ? &ben->norm_refs->refs[ben->norm_scores[ns].ref] : NULL;
             norm_rows[ns] = (report_view_chunk){
                 .file = file,
@@ -629,8 +642,11 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
                 .threshold = opt->norm_threshold,
                 .has_threshold = has_threshold,
                 .flagged = flag,
+                .ignored = skip,
             };
-            if (norm_scores[ns].ncd < best_norm) {
+            if (skip) {
+                norm_ignored++;
+            } else if (norm_scores[ns].ncd < best_norm) {
                 best_norm = norm_scores[ns].ncd;
                 norm_best = ns;
             }
@@ -678,6 +694,7 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
         .normalized_match_start = nm ? nm->chunk->offset : 0,
         .normalized_match_ncd = nm ? norm_scores[norm_best].ncd : 0.0,
         .ignored_small_chunks = ignored,
+        .ignored_small_norm_chunks = norm_ignored,
         .low_confidence = low_confidence,
         .threshold = opt->threshold,
         .has_threshold = opt->threshold >= 0.0,

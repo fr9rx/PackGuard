@@ -50,3 +50,49 @@ run(["-j", "2", "-m", "0", "-t", "0.19", "-s", "0.45", "-d", os.path.join(HERE, 
 
 print("generated", len(packages), "reports in", out, "and reports_m0")
 print(json.dumps({"tiny": len(tiny), "largest": len(largest), "smaller": len(smaller), "exact": len(exact)}))
+
+body = (
+    "function area(width, height) {\n"
+    "    if (width < 0 || height < 0) {\n"
+    "        throw new Error('negative size');\n"
+    "    }\n"
+    "    return width * height;\n"
+    "}\n"
+    "function perimeter(width, height) {\n"
+    "    return 2 * (width + height);\n"
+    "}\n"
+    "class Box {\n"
+    "    constructor(w, h) { this.w = w; this.h = h; }\n"
+    "    get size() { return area(this.w, this.h); }\n"
+    "}\n"
+    "for (let i = 0; i < 3; i++) {\n"
+    "    console.log(new Box(i, i + 1).size, perimeter(i, i));\n"
+    "}\n"
+)
+norm_refs = os.path.join(HERE, "refs_norm")
+norm_benign = os.path.join(HERE, "benign_norm")
+norm_target = os.path.join(HERE, "targets_norm", "short_norm@1.0.0")
+norm_outs = {name: os.path.join(HERE, name) for name in
+             ("reports_norm_m0", "reports_norm_meq", "reports_norm_mabove", "reports_norm_b_m0",
+              "reports_norm_b_mabove")}
+for path in [norm_refs, norm_benign, os.path.dirname(norm_target)] + list(norm_outs.values()):
+    shutil.rmtree(path, ignore_errors=True)
+for path in norm_outs.values():
+    os.makedirs(path)
+
+write(os.path.join(norm_refs, "groupB", "evilcfg@1.0.0", "cfg.js"), "var b = require('y');\n")
+write(os.path.join(norm_benign, "okcfg@1.0.0", "cfg.js"), "var c = require('z');\n")
+write(os.path.join(norm_target, "cfg.js"), "var a = require('x');\n")
+write(os.path.join(norm_target, "body.js"), body)
+
+norm_args = ["-j", "2", "-n", "1", "-b", "0", "-t", "0.19", "-u", "0.30"]
+run(norm_args + ["-M", "0", "-d", norm_outs["reports_norm_m0"], norm_refs, norm_target])
+with open(os.path.join(norm_outs["reports_norm_m0"], "short_norm@1.0.0.json"), encoding="utf-8") as f:
+    short_len = next(c["length"] for c in json.load(f)["normalized_chunks"] if c["file"] == "cfg.js")
+run(norm_args + ["-M", str(short_len), "-d", norm_outs["reports_norm_meq"], norm_refs, norm_target])
+run(norm_args + ["-M", str(short_len + 1), "-d", norm_outs["reports_norm_mabove"], norm_refs, norm_target])
+run(norm_args + ["-B", norm_benign, "-M", "0", "-d", norm_outs["reports_norm_b_m0"], norm_refs, norm_target])
+run(norm_args + ["-B", norm_benign, "-M", str(short_len + 1), "-d", norm_outs["reports_norm_b_mabove"],
+                 norm_refs, norm_target])
+write(os.path.join(HERE, "short_norm_length.txt"), "%d\n" % short_len)
+print("normalised short chunk length", short_len)
