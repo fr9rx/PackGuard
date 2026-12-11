@@ -1,0 +1,26 @@
+{
+  "package": "short_norm",
+  "version": "1.0.0",
+  "score": 0.9804,
+  "score_raw": 1.0000,
+  "score_normalized": 0.9804,
+  "score_view": "normalized",
+  "normalized_match": { "file": "groupB/evilcfg@1.0.0/cfg.js", "package": "evilcfg@1.0.0", "start": 0, "ncd": 0.9804 },
+  "ignored_small_chunks": 1,
+  "ignored_small_norm_chunks": 1,
+  "threshold": 0.1900,
+  "flagged": false,
+  "benign_vetoed": 0,
+  "seconds": 0.0039,
+  "matched_packages": [
+    { "package": "evilcfg@1.0.0", "group": "groupB", "ncd": 1.0000, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "body.js", "kind": "js", "start": 0, "ncd": 1.0000, "threshold": 0.1900, "flagged": false, "match": { "file": "groupB/evilcfg@1.0.0/cfg.js", "package": "evilcfg@1.0.0", "start": 0 }, "benign_ncd": 1.0000, "benign_match": "okcfg@1.0.0/cfg.js", "text": "function area(width, height) {\n    if (width < 0 || height < 0) {\n        throw new Error('negative size');\n    }\n    return width * height;\n}\nfunction perimeter(width, height) {\n    return 2 * (width + height);\n}\nclass Box {\n    constructor(w, h) { this.w = w; this.h = h; }\n    get size() { return area(this.w, this.h); }\n}\nfor (let i = 0; i < 3; i++) {\n    console.log(new Box(i, i + 1).size, perimeter(i, i));\n}\n" },
+    { "file": "cfg.js", "kind": "js", "start": 0, "ncd": 0.6923, "threshold": 0.1900, "flagged": false, "ignored": true, "match": { "file": "groupB/evilcfg@1.0.0/cfg.js", "package": "evilcfg@1.0.0", "start": 0 }, "benign_ncd": 0.6923, "benign_match": "okcfg@1.0.0/cfg.js", "text": "var a = require('x');\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "body.js", "start": 0, "length": 253, "ncd": 0.9804, "match": "groupB/evilcfg@1.0.0/cfg.js", "benign_ncd": 0.9804, "benign_match": "okcfg@1.0.0/cfg.js", "threshold": 0.3000, "flagged": false },
+    { "file": "cfg.js", "start": 0, "length": 19, "ncd": 0.0000, "match": "groupB/evilcfg@1.0.0/cfg.js", "benign_ncd": 0.0000, "benign_match": "okcfg@1.0.0/cfg.js", "threshold": 0.3000, "flagged": false, "ignored": true }
+  ]
+}

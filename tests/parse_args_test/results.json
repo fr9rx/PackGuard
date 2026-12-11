@@ -1,0 +1,90 @@
+{
+ "known": {
+  "args": [
+   "--mode",
+   "known",
+   "-j",
+   "1",
+   "-d",
+   "reports_known",
+   "refs",
+   "targets/short_norm@1.0.0"
+  ],
+  "code": 0,
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
+ },
+ "known_m0": {
+  "args": [
+   "--mode",
+   "known",
+   "-j",
+   "1",
+   "-M",
+   "0",
+   "-d",
+   "reports_known_m0",
+   "refs",
+   "targets/short_norm@1.0.0"
+  ],
+  "code": 0,
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.1 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
+ },
+ "largest": {
+  "args": [
+   "-M",
+   "16384",
+   "-o",
+   "largest.json",
+   "refs",
+   "targets/short_norm@1.0.0"
+  ],
+  "code": 0,
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.1 s on 3 threads, no prefilter: NCD on every chunk\npackguard:   cfg.js @0: ncd 0.9949\npackguard: ./targets/short_norm@1.0.0: 1 files, 1 chunks, score 0.9949 (low confidence), raw 0.9949, 0.0 s\n"
+ },
+ "m0_then_known": {
+  "args": [
+   "-M",
+   "0",
+   "--mode",
+   "known",
+   "-j",
+   "1",
+   "-d",
+   "reports_m0_then_known",
+   "refs",
+   "targets/short_norm@1.0.0"
+  ],
+  "code": 0,
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
+ },
+ "negative": {
+  "args": [
+   "-M",
+   "-1",
+   "refs",
+   "targets/short_norm@1.0.0"
+  ],
+  "code": 2,
+  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups]\n                 [-o report.json | "
+ },
+ "not_a_number": {
+  "args": [
+   "-M",
+   "abc",
+   "refs",
+   "targets/short_norm@1.0.0"
+  ],
+  "code": 2,
+  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups]\n                 [-o report.json | "
+ },
+ "too_large": {
+  "args": [
+   "-M",
+   "16385",
+   "refs",
+   "targets/short_norm@1.0.0"
+  ],
+  "code": 2,
+  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups]\n                 [-o report.json | "
+ }
+}

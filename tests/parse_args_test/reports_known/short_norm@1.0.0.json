@@ -1,0 +1,21 @@
+{
+  "package": "short_norm",
+  "version": "1.0.0",
+  "score": 0.9949,
+  "score_raw": 0.9949,
+  "score_view": "raw",
+  "ignored_small_norm_chunks": 1,
+  "low_confidence": true,
+  "threshold": 0.7000,
+  "flagged": false,
+  "seconds": 0.0004,
+  "matched_packages": [
+    { "package": "evilcfg@1.0.0", "group": "groupA", "ncd": 0.9949, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "cfg.js", "kind": "js", "start": 0, "ncd": 0.9949, "threshold": 0.7000, "flagged": false, "match": { "file": "groupA/evilcfg@1.0.0/index.js", "package": "evilcfg@1.0.0", "start": 0 }, "text": "var a = require('x');\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "cfg.js", "start": 0, "length": 19, "ncd": 0.9355, "match": "groupA/evilcfg@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ]
+}
