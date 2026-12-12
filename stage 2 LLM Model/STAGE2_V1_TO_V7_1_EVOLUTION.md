@@ -171,3 +171,15 @@ See [`v7.1/README.md`](v7.1/README.md) for full `results.json` / `audit_report.j
   - **Transformed-Benign Stress Tests (`n=500` × 7):** **`0.0%` FP** on 6 of 7 transforms (`unchanged`, `t2_full_rename`, `t3_320_pg_pad`, `t3_320_neutral`, `t4_eval_b64`, `ox_identifiers`) and **`0.4%`** on `t1_reformat`.
   - **Unseen Audits:** `fresh_unseen_audit` **`99.46%` specificity** (`8/1495` FPs, **`1/300` install-hook FP**); `fresh_heldout_v7_1` **`0.99157` ROC-AUC**, **`99.47%` specificity**, **`0.94828` F1**, **`ECE = 0.02416`**.
   - **3-Tier Memory (`VmHWM`):** **`743.52 MB`** (`0.73 GB`, `4×` below the `3.0 GB` limit). See [`v7.2/README.md`](v7.2/README.md).
+
+
+---
+
+### `v7.3` — 3-Stage Funnel, Decoded-Literal Redaction & PR `#38` Hardening (Latest)
+- **What Changed:** Built directly to close every gap in `docs/stage2-v7.3-suggestions.md` (PR `#38`): lowered short-stub AST decode thresholds (`120 -> 32`), added `redact_decoded_literals()` (`[DECODED_HEX]` / `[DECODED_B64]`), trained WiSE-FT DoRA `Beast` (`alpha=0.50`) + rsLoRA `Titan` (`alpha=1.00`) on `common.py`-exact `T2_rename`, `_0x`, `javascript-obfuscator`, and `split_payload` augmentations, added guarded Scout benign exit (`scout_max_spread=2.5`) + sequential Tier-3 early-stop (`0.18`/`0.82`), and calibrated `tier3.cal_bias = 1.367277` strictly on full `dev_val_clean` (`2,882` pkgs).
+- **Measured Impact (`22,684`-pkg benchmark, AMD EPYC 9B45 + Windows 11 verification):**
+  - **Benign Specificity (`0.50`):** **`99.33%`** (`17/2,549` FPs, down from `24` in `v7.2`; `11` FPs @ `0.62`, `4` FPs @ `0.80`).
+  - **`common.py` Obfuscated Benign FPs:** **`T2_rename` dropped from `39.2%` to `0.8%` (`4/500`)** (49x reduction), **`_0x` dropped from `4.4%` to `0.2%` (`1/500`)**, and all 7 transforms are `<= 0.8%`.
+  - **Harmless Wrapper Stubs:** **`0/1,200`** primary stubs and **`0/3,000`** across all 7 harmless wrapper-stub categories (`89.88%` recall on the `17,135` true non-stub malware packages; `81.34%` on `18,935` excluding only the 3 primary stubs).
+  - **Tier Routing & Titan Audit:** `Scout` cleared `17` malware (`0` new), `Titan` escalation dropped from `24.1%` to **`10.95%`**, Titan hard-benign stress audit **`0/50` FPs**, **`10/10`** adversarial probes, **`31/31`** self-test.
+  - **Speed & Memory:** `178.00 ms` mixed median, **`655.67 MB`** Windows 3-thread `PeakWorkingSetSize` (`819.47 MB` Linux `VmHWM`). See [`v7.3/README.md`](v7.3/README.md).
