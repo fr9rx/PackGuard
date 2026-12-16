@@ -1,6 +1,6 @@
 # Spec: Stage 2 v8 handoff for an outside tester
 
-Status: in progress (confirmed 2026-12-16)
+Status: done (confirmed and built 2026-12-16)
 
 ## Purpose
 
@@ -46,7 +46,7 @@ A finished change, pushed as a pull request to the public `fr9rx/PackGuard` repo
 - [x] `paperplane.fr9rx.org` answers 200; `n8n.fr9rx.org` answers 404 outside its one webhook path,
       as its tunnel rule intends, and its rules are unchanged.
 - [x] Every command in the docs matches real script names and flags in the repository.
-- [ ] The PR is open, with no Claude credit in commits or the PR.
+- [x] The PR is open (fr9rx/PackGuard#42), with no Claude credit in commits or the PR.
 
 ## Scope
 
