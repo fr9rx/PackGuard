@@ -54,10 +54,8 @@ that its benign label is right.
 
 Apply the 256-byte floor (or a length-dependent threshold) to normalised-view chunks,
 including normalised payloads (plan section 5). It could remove at most 36 of the 69
-false alarms (11.5% → 5.5%). Its cost in malware recall must be measured first. Then
-remove copied library code from the malware references by diffing each clone against
-the original library (plan section 3): at most 12 more, so at least 21 of 69 (3.5%)
-would remain. These are upper bounds, not re-scored results.
+false alarms (11.5% → 5.5%). Its cost in malware recall must be measured first. This
+is an upper bound, not a re-scored result.
 
 ## Result of the next step (2026-12-11)
 
@@ -69,6 +67,3 @@ alarms and costs 8 of 1,846 malware detections:
 |---|---|---|
 | 100% | 98.0% → 97.6% (1,810 → 1,802) | 11.5% → 5.5% (69 → 33 of 600) |
 | 125% | 98.0% → 97.7% (1,810 → 1,804) | 15.3% → 7.8% (92 → 47 of 600) |
-
-The next cause to address is library code copied into malware references (12 of the
-remaining 33 at 100%).

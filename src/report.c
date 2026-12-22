@@ -1,6 +1,7 @@
 #include "report.h"
 
 #include <errno.h>
+#include <float.h>
 #include <math.h>
 #include <string.h>
 
@@ -96,6 +97,34 @@ static void json_number(FILE *out, double x)
         fputs("null", out);
 }
 
+/* Writes ', "rule_ncd": x' to out when has_rule is set, with null for DBL_MAX. */
+static void write_rule_ncd(FILE *out, int has_rule, double x)
+{
+    if (!has_rule)
+        return;
+    fputs(", \"rule_ncd\": ", out);
+    if (x < DBL_MAX)
+        json_number(out, x);
+    else
+        fputs("null", out);
+}
+
+/* Writes ', "near": [...]' with count groups to out when there are any. */
+static void write_near(FILE *out, const report_near *near, size_t count)
+{
+    if (near == NULL || count == 0)
+        return;
+    fputs(", \"near\": [", out);
+    for (size_t k = 0; k < count; k++) {
+        fputs(k ? ", { \"group\": " : "{ \"group\": ", out);
+        json_string(out, near[k].group);
+        fputs(", \"ncd\": ", out);
+        json_number(out, near[k].ncd);
+        fputs(" }", out);
+    }
+    fputc(']', out);
+}
+
 int write_report(FILE *out, const package_report *r)
 {
     if (out == NULL || r == NULL || (r->chunks == NULL && r->count > 0)
@@ -143,6 +172,10 @@ int write_report(FILE *out, const package_report *r)
         json_number(out, r->threshold);
         fprintf(out, ",\n  \"flagged\": %s", r->flagged ? "true" : "false");
     }
+    if (r->rule != NULL) {
+        fputs(",\n  \"rule\": ", out);
+        json_string(out, r->rule);
+    }
     if (r->has_primitive) {
         fprintf(out, ",\n  \"primitive_score\": %u", r->primitive_score);
         fprintf(out, ",\n  \"primitive_flagged\": %s", r->primitive_flagged ? "true" : "false");
@@ -182,6 +215,7 @@ int write_report(FILE *out, const package_report *r)
         }
         fprintf(out, ", \"start\": %zu, \"ncd\": ", c->start);
         json_number(out, c->ncd);
+        write_rule_ncd(out, c->has_rule, c->rule_ncd);
         if (c->has_threshold) {
             fputs(", \"threshold\": ", out);
             json_number(out, c->threshold);
@@ -202,17 +236,7 @@ int write_report(FILE *out, const package_report *r)
             fputs(", \"benign_match\": ", out);
             json_string(out, c->benign_match);
         }
-        if (c->near != NULL && c->near_count > 0) {
-            fputs(", \"near\": [", out);
-            for (size_t k = 0; k < c->near_count; k++) {
-                fputs(k ? ", { \"group\": " : "{ \"group\": ", out);
-                json_string(out, c->near[k].group);
-                fputs(", \"ncd\": ", out);
-                json_number(out, c->near[k].ncd);
-                fputs(" }", out);
-            }
-            fputc(']', out);
-        }
+        write_near(out, c->near, c->near_count);
         fputs(", \"text\": \"", out);
         if (c->text != NULL)
             json_escape(out, c->text, c->text_len);
@@ -227,6 +251,7 @@ int write_report(FILE *out, const package_report *r)
             json_string(out, c->file);
             fprintf(out, ", \"start\": %zu, \"length\": %zu, \"ncd\": ", c->start, c->length);
             json_number(out, c->ncd);
+            write_rule_ncd(out, c->has_rule, c->rule_ncd);
             fputs(", \"match\": ", out);
             json_string(out, c->match_file);
             if (c->has_benign) {
@@ -242,6 +267,7 @@ int write_report(FILE *out, const package_report *r)
             }
             if (c->ignored)
                 fputs(", \"ignored\": true", out);
+            write_near(out, c->near, c->near_count);
             fputs(" }", out);
         }
         fputs(r->norm_count ? "\n  ]" : "]", out);

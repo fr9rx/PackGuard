@@ -60,8 +60,8 @@ typedef struct {
 
 ## Agnets Selection based on Jobs
 
-- Orchestartor (Opus 5.5): Plan a Feature, Auth and Payments, Secuirty Audit, FrontEnd & UI, Nasty bug, Code Review
-- Sonnet 5.5: Building a Feature, Write Tests
+- Orchestartor (Opus 5.6): Plan a Feature, Auth and Payments, Secuirty Audit, FrontEnd & UI, Nasty bug, Code Review
+- Sonnet 5.6: Building a Feature, Write Tests
 - Haiku 5.5: Searching The Codebase, Renames and Boilerplate
 
 ## Running Tests

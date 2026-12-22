@@ -1,3 +1,5 @@
+#include "calibrate.h"
+#include "decide.h"
 #include "platform.h"
 #include "primitives.h"
 #include "report.h"
@@ -16,6 +18,10 @@
 #define DEFAULT_CANDIDATES 256
 #define BATCH_PACKAGES     64
 #define BATCH_CHUNKS       256
+#define DEFAULT_SAMPLE     2000
+#define DEFAULT_SEED       1
+#define DEFAULT_TOLERANCE  1.0
+#define DEFAULT_OUT        "calibration.json"
 
 /* Command-line settings. */
 typedef struct {
@@ -37,6 +43,9 @@ typedef struct {
     double norm_threshold;
     double margin;
     double norm_margin;
+    const char *calibration_file;
+    calibration calibrated;
+    const decision_rule *rule;
     const char *out_file;
     const char *out_dir;
     const char *ref_dir;
@@ -49,13 +58,16 @@ typedef struct {
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n"
+            "usage: packguard [scan] [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n"
             "                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n"
             "                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n"
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
-            "                 [-k groups]\n"
+            "                 [-k groups] [-C calibration.json]\n"
             "                 [-o report.json | -d report_dir]\n"
             "                 <reference_dir> <package_path>...\n"
+            "       packguard calibrate [-B benign_dir] [--sample n] [--seed s]\n"
+            "                 [--recall-tolerance points] [-j threads] [--packages file.csv]\n"
+            "                 [-o calibration.json] <reference_dir>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
             "  references are loaded once for all packages.\n"
@@ -90,11 +102,52 @@ static void usage(void)
             "      (default: -p)\n"
             "  -g  with -B, the margin for raw chunks (default 0)\n"
             "  -G  with -B, the margin for normalised-view chunks (default 0)\n"
-            "  -k  also list, per chunk, the closest reference groups (first folder\n"
-            "      below reference_dir) and their lowest NCD, up to this many\n"
+            "  -k  also list, per chunk of either view, the closest reference groups\n"
+            "      (first folder below reference_dir, or the package name when that is\n"
+            "      a <package>@<version> folder) and their lowest NCD, up to this many\n"
+            "  -C  judge chunks by the rule that packguard calibrate chose (default R1,\n"
+            "      the closest group alone)\n"
             "  -o  write the report of a single package to this file (default: stdout)\n"
-            "  -d  write one report per package to report_dir/<package dir name>.json\n",
-            DEFAULT_CANDIDATES);
+            "  -d  write one report per package to report_dir/<package dir name>.json\n"
+            "\n"
+            "  calibrate chooses how many close reference groups a chunk needs, from the\n"
+            "  references alone, with the views and limits of --mode known: it holds\n"
+            "  sampled packages out, one at a time, and measures recall and false alarms.\n"
+            "  --sample            packages drawn from each reference set (default %d)\n"
+            "  --seed              seed of that draw (default %d)\n"
+            "  --recall-tolerance  recall points a rule may lose against R1 (default %.0f)\n"
+            "  --packages          also write every sampled package's verdicts as CSV\n"
+            "  -o                  where to write the result (default %s)\n",
+            DEFAULT_CANDIDATES, DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_OUT);
+}
+
+/* Sets opt to what --mode known stands for (v6, with the short-chunk minimum of v11). */
+static void set_known_mode(options *opt)
+{
+    opt->use_cdc = 2;
+    opt->normalised = 1;
+    opt->decode = 2;
+    opt->collapse = 1;
+    opt->drop_boilerplate = 1;
+    opt->primitives = 0;
+    opt->threshold = 0.70;
+    opt->norm_threshold = 0.65;
+    opt->script_threshold = 0.50;
+    opt->margin = 0.10;
+    opt->norm_margin = 0.07;
+    opt->benign_candidates = 64;
+    opt->min_norm_bytes = 256;
+    opt->known_mode = 1;
+}
+
+/* Returns the options a scan starts from before any argument is read. */
+static options default_options(void)
+{
+    return (options){.nthreads = cpu_count(), .candidates = DEFAULT_CANDIDATES,
+                     .min_js_bytes = 256, .min_norm_bytes = 0, .drop_boilerplate = 1, .use_cdc = 0,
+                     .normalised = 0, .decode = 1, .primitives = 0, .threshold = -1.0,
+                     .script_threshold = 0.45, .norm_threshold = -1.0, .benign_candidates = -1,
+                     .rule = &decision_rules[0]};
 }
 
 /*
@@ -104,10 +157,7 @@ static void usage(void)
  */
 static int parse_args(int argc, char **argv, options *opt)
 {
-    *opt = (options){.nthreads = cpu_count(), .candidates = DEFAULT_CANDIDATES,
-                     .min_js_bytes = 256, .min_norm_bytes = 0, .drop_boilerplate = 1, .use_cdc = 0,
-                     .normalised = 0, .decode = 1, .primitives = 0, .threshold = -1.0,
-                     .script_threshold = 0.45, .norm_threshold = -1.0, .benign_candidates = -1};
+    *opt = default_options();
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1] != '\0'; i++) {
         const char *a = argv[i];
@@ -124,20 +174,7 @@ static int parse_args(int argc, char **argv, options *opt)
                 return -1;
             }
             if (strcmp(mode, "known") == 0) {
-                opt->use_cdc = 2;
-                opt->normalised = 1;
-                opt->decode = 2;
-                opt->collapse = 1;
-                opt->drop_boilerplate = 1;
-                opt->primitives = 0;
-                opt->threshold = 0.70;
-                opt->norm_threshold = 0.65;
-                opt->script_threshold = 0.50;
-                opt->margin = 0.10;
-                opt->norm_margin = 0.07;
-                opt->benign_candidates = 64;
-                opt->min_norm_bytes = 256;
-                opt->known_mode = 1;
+                set_known_mode(opt);
             } else if (strcmp(mode, "new") == 0) {
                 opt->use_cdc = 0;
                 opt->normalised = 0;
@@ -152,7 +189,7 @@ static int parse_args(int argc, char **argv, options *opt)
             }
             continue;
         }
-        if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmMbscneBuxgG", a[1]) == NULL) {
+        if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmMbscneBuxgGC", a[1]) == NULL) {
             fprintf(stderr, "packguard: bad option %s\n", a);
             return -1;
         }
@@ -237,6 +274,8 @@ static int parse_args(int argc, char **argv, options *opt)
                 opt->norm_margin = x;
         } else if (a[1] == 'B') {
             opt->benign_dir = value;
+        } else if (a[1] == 'C') {
+            opt->calibration_file = value;
         } else if (a[1] == 't') {
             opt->threshold = strtod(value, &end);
             if (*end != '\0' || opt->threshold < 0.0) {
@@ -270,6 +309,85 @@ static int parse_args(int argc, char **argv, options *opt)
         fprintf(stderr, "packguard: more than one package needs -d report_dir\n");
         return -1;
     }
+    if (opt->calibration_file != NULL && opt->threshold < 0.0) {
+        fprintf(stderr, "packguard: -C needs --mode known or -t\n");
+        return -1;
+    }
+    return 0;
+}
+
+/*
+ * Reads the whole of value as a whole number from low to high into *out.
+ * Returns 0 on success, -1 (with a message naming option) otherwise.
+ */
+static int parse_count(const char *option, const char *value, unsigned long long low, unsigned long long high,
+                       unsigned long long *out)
+{
+    char *end;
+    errno = 0;
+    *out = strtoull(value, &end, 10);
+    if (*value >= '0' && *value <= '9' && *end == '\0' && errno == 0 && *out >= low && *out <= high)
+        return 0;
+    fprintf(stderr, "packguard: %s needs a whole number from %llu to %llu\n", option, low, high);
+    return -1;
+}
+
+/*
+ * Parses the arguments after "calibrate" into opt.
+ * Returns 0 on success, 1 after -h, -1 on a usage error.
+ */
+static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt)
+{
+    *opt = (calibrate_options){.out_file = DEFAULT_OUT, .nthreads = cpu_count(), .sample = DEFAULT_SAMPLE,
+                               .seed = DEFAULT_SEED, .tolerance = DEFAULT_TOLERANCE};
+    int i = 2;
+    for (; i < argc && argv[i][0] == '-'; i++) {
+        const char *a = argv[i];
+        if (strcmp(a, "--") == 0) {
+            i++;
+            break;
+        }
+        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0)
+            return 1;
+        if (i + 1 >= argc) {
+            fprintf(stderr, "packguard: bad option %s\n", a);
+            return -1;
+        }
+        const char *value = argv[++i];
+        unsigned long long n;
+        if (strcmp(a, "-B") == 0) {
+            opt->benign_dir = value;
+        } else if (strcmp(a, "-o") == 0) {
+            opt->out_file = value;
+        } else if (strcmp(a, "--packages") == 0) {
+            opt->packages_file = value;
+        } else if (strcmp(a, "-j") == 0) {
+            if (parse_count(a, value, 1, MAX_THREADS, &n) != 0)
+                return -1;
+            opt->nthreads = (size_t)n;
+        } else if (strcmp(a, "--sample") == 0) {
+            if (parse_count(a, value, 1, UINT32_MAX, &n) != 0)
+                return -1;
+            opt->sample = (size_t)n;
+        } else if (strcmp(a, "--seed") == 0) {
+            if (parse_count(a, value, 0, UINT64_MAX, &n) != 0)
+                return -1;
+            opt->seed = n;
+        } else if (strcmp(a, "--recall-tolerance") == 0) {
+            char *end;
+            opt->tolerance = strtod(value, &end);
+            if (end == value || *end != '\0' || !(opt->tolerance >= 0.0 && opt->tolerance <= 100.0)) {
+                fprintf(stderr, "packguard: --recall-tolerance needs a number from 0 to 100\n");
+                return -1;
+            }
+        } else {
+            fprintf(stderr, "packguard: bad option %s\n", a);
+            return -1;
+        }
+    }
+    if (argc - i != 1)
+        return -1;
+    opt->ref_dir = argv[i];
     return 0;
 }
 
@@ -332,32 +450,35 @@ static void package_id(const char *path, char *name, char *version, size_t size)
 }
 
 /*
- * Fills near with up to k groups from group_best[0..group_count) with the
- * lowest NCD, closest first (lower group index first on ties). Group names
- * are borrowed from names. Returns how many entries were written.
+ * Fills near with up to k groups (at most MAX_NEAR) from
+ * group_best[0..group_count) with the lowest NCD, closest first (see
+ * nearest_groups()). Group names are borrowed from names. Returns how many
+ * entries were written.
  */
 static size_t closest_groups(const double *group_best, char *const *names, size_t group_count,
                              size_t k, report_near *near)
 {
-    size_t n = 0;
-    size_t last = SIZE_MAX;
-    for (; n < k; n++) {
-        size_t pick = SIZE_MAX;
-        for (size_t g = 0; g < group_count; g++) {
-            double v = group_best[g];
-            if (v >= DBL_MAX)
-                continue;
-            if (last != SIZE_MAX && (v < group_best[last] || (v == group_best[last] && g <= last)))
-                continue;
-            if (pick == SIZE_MAX || v < group_best[pick])
-                pick = g;
-        }
-        if (pick == SIZE_MAX)
-            break;
-        near[n] = (report_near){names[pick], group_best[pick]};
-        last = pick;
-    }
+    size_t groups[MAX_NEAR];
+    size_t n = nearest_groups(group_best, group_count, k, groups);
+    for (size_t i = 0; i < n; i++)
+        near[i] = (report_near){names[groups[i]], group_best[groups[i]]};
     return n;
+}
+
+/*
+ * Returns the distance rule judges a chunk by: ncd, its distance to the
+ * closest reference, for a rule that reads one group, otherwise what
+ * rule_distance() makes of its near_count nearest groups.
+ */
+static double judged_distance(const decision_rule *rule, double ncd, const report_near *near, size_t near_count)
+{
+    if (rule->k == 1)
+        return ncd;
+    double nearest[NEAR_GROUPS];
+    size_t n = near_count < NEAR_GROUPS ? near_count : NEAR_GROUPS;
+    for (size_t i = 0; i < n; i++)
+        nearest[i] = near[i].ncd;
+    return rule_distance(rule, nearest, n);
 }
 
 /* qsort() comparator for report_matches: lowest NCD first, then most chunks, then name. */
@@ -388,7 +509,7 @@ static size_t matched_packages(const reference_set *refs, const chunk_score *sco
         while (j < n && matched[j].package != pkg)
             j++;
         if (j == n)
-            matched[n++] = (report_match){pkg, refs->group_names[m->group], scores[s].ncd, 0};
+            matched[n++] = (report_match){pkg, refs->group_names[m->holder.group], scores[s].ncd, 0};
         if (scores[s].ncd < matched[j].ncd)
             matched[j].ncd = scores[s].ncd;
         matched[j].chunks++;
@@ -426,6 +547,13 @@ typedef struct {
     const chunk_score *scores;
     const chunk_score *norm_scores;
 } benign_scores;
+
+/* The nearest groups of a run of chunks in one view: up to k entries per chunk, and how many each has. */
+typedef struct {
+    report_near *entries;
+    size_t *counts;
+    size_t k;
+} near_lists;
 
 /* Returns how the raw view reads files: fixed or CDC chunks, with payload files when -e 2. */
 static view_options raw_view_options(const options *opt)
@@ -475,22 +603,12 @@ static primitive_hits package_primitive_hits(const package_job *job, primitive_h
 }
 
 /*
- * Returns 1 when a chunk at malware distance ncd is within limit and, when
- * benign references were scored (has_benign), closer to malware than to the
- * nearest benign reference (benign) by more than margin; otherwise 0.
- */
-static int chunk_flagged(double ncd, double limit, int has_benign, double benign, double margin)
-{
-    if (limit < 0.0 || ncd > limit)
-        return 0;
-    return !has_benign || ncd + margin < benign;
-}
-
-/*
  * Builds the report of a scored package and writes it to
  * opt->out_dir/<package folder>.json, to opt->out_file, or to stdout.
- * scores, and nears and near_counts when k > 0, hold the package's own
- * chunks in walk order; norm_scores its normalised chunks. With benign
+ * scores and near hold the package's own chunks in walk order; norm_scores
+ * and norm_near its normalised chunks. A chunk is judged by the distance
+ * opt->rule makes of its nearest groups (see judged_distance()); scores in
+ * the report stay the distance to the closest reference. With benign
  * references, ben holds both views' benign scores for the same chunks, and a
  * JavaScript or normalised chunk only counts as flagged when it is closer to
  * malware than to benign code by the margin (see chunk_flagged()); install
@@ -506,10 +624,10 @@ static int chunk_flagged(double ncd, double limit, int has_benign, double benign
 static int write_package(const reference_set *refs, const reference_set *norm_refs,
                          const options *opt, const package_job *job,
                          const chunk_score *scores, const chunk_score *norm_scores,
-                         const benign_scores *ben,
-                         report_near *nears, const size_t *near_counts, size_t k)
+                         const benign_scores *ben, near_lists near, near_lists norm_near)
 {
     int status = -1;
+    int has_rule = opt->calibration_file != NULL;
     size_t count = job->count;
     size_t norm_count = norm_scores != NULL ? job->norm_count : 0;
     const char *pkg = job->path;
@@ -561,8 +679,11 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
             double limit = target->kind == FILE_INSTALL_SCRIPT ? opt->script_threshold : opt->threshold;
             int judged_benign = ben != NULL && target->kind != FILE_INSTALL_SCRIPT;
             double bncd = ben != NULL ? ben->scores[s].ncd : DBL_MAX;
-            int flag = has_threshold && chunk_flagged(scores[s].ncd, limit, judged_benign, bncd, opt->margin);
-            if (!skip && has_threshold && !flag && scores[s].ncd <= limit)
+            const report_near *nearest = near.k > 0 ? near.entries + s * near.k : NULL;
+            size_t near_count = near.k > 0 ? near.counts[s] : 0;
+            double judged = judged_distance(opt->rule, scores[s].ncd, nearest, near_count);
+            int flag = has_threshold && chunk_flagged(judged, limit, judged_benign, bncd, opt->margin);
+            if (!skip && has_threshold && !flag && judged <= limit)
                 vetoed++;
             const ref_chunk *bm = ben != NULL ? &ben->refs->refs[ben->scores[s].ref] : NULL;
             rows[s] = (report_chunk){
@@ -582,11 +703,11 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
                 .benign_ncd = bncd,
                 .has_benign = ben != NULL,
                 .benign_match = bm ? relative_to(ben->refs->files.items[bm->file].path, opt->benign_dir) : NULL,
+                .near = nearest,
+                .near_count = near_count < opt->near_k ? near_count : opt->near_k,
+                .rule_ncd = judged,
+                .has_rule = has_rule,
             };
-            if (k > 0) {
-                rows[s].near = nears + s * k;
-                rows[s].near_count = near_counts[s];
-            }
             if (skip) {
                 ignored++;
                 if (c->length > fallback_len) {
@@ -621,10 +742,12 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
             const ref_chunk *m = &norm_refs->refs[norm_scores[ns].ref];
             double bncd = ben != NULL ? ben->norm_scores[ns].ncd : DBL_MAX;
             int skip = c->length < opt->min_norm_bytes;
+            const report_near *nearest = norm_near.k > 0 ? norm_near.entries + ns * norm_near.k : NULL;
+            size_t near_count = norm_near.k > 0 ? norm_near.counts[ns] : 0;
+            double judged = judged_distance(opt->rule, norm_scores[ns].ncd, nearest, near_count);
             int flag = has_threshold
-                       && chunk_flagged(norm_scores[ns].ncd, opt->norm_threshold, ben != NULL, bncd,
-                                        opt->norm_margin);
-            if (!skip && has_threshold && !flag && norm_scores[ns].ncd <= opt->norm_threshold)
+                       && chunk_flagged(judged, opt->norm_threshold, ben != NULL, bncd, opt->norm_margin);
+            if (!skip && has_threshold && !flag && judged <= opt->norm_threshold)
                 vetoed++;
             if (!skip)
                 norm_flagged |= flag;
@@ -643,6 +766,10 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
                 .has_threshold = has_threshold,
                 .flagged = flag,
                 .ignored = skip,
+                .near = nearest,
+                .near_count = near_count < opt->near_k ? near_count : opt->near_k,
+                .rule_ncd = judged,
+                .has_rule = has_rule,
             };
             if (skip) {
                 norm_ignored++;
@@ -699,6 +826,7 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
         .threshold = opt->threshold,
         .has_threshold = opt->threshold >= 0.0,
         .flagged = flagged,
+        .rule = has_rule ? opt->rule->name : NULL,
         .primitive_score = primitive_score,
         .has_primitive = opt->primitives,
         .primitive_flagged = primitive_flagged,
@@ -767,12 +895,69 @@ static int score_against(reference_set *set, const file_chunk **chunks, size_t c
 }
 
 /*
+ * Allocates near for count chunks of a view scored against set, with room
+ * for as many groups per chunk as -k and the decision rule need (none when
+ * neither reads more than the closest reference).
+ * Returns 0 on success, -1 if memory runs out.
+ */
+static int init_near(near_lists *near, const reference_set *set, const options *opt, size_t count)
+{
+    size_t k = opt->rule->k > 1 && opt->rule->k > opt->near_k ? opt->rule->k : opt->near_k;
+    near->k = k < set->group_count ? k : set->group_count;
+    if (near->k == 0)
+        return 0;
+    near->entries = malloc((count ? count : 1) * near->k * sizeof *near->entries);
+    near->counts = malloc((count ? count : 1) * sizeof *near->counts);
+    return near->entries == NULL || near->counts == NULL ? -1 : 0;
+}
+
+/* Frees what init_near() allocated. */
+static void free_near(near_lists *near)
+{
+    free(near->entries);
+    free(near->counts);
+}
+
+/* Returns the part of near that starts at chunk first. */
+static near_lists near_from(near_lists near, size_t first)
+{
+    if (near.k == 0)
+        return near;
+    return (near_lists){near.entries + first * near.k, near.counts + first, near.k};
+}
+
+/*
+ * Scores chunks[0..count) against the malware references set into out,
+ * timing each in seconds, and fills near when it has room for groups. Then
+ * the chunks are scored BATCH_CHUNKS at a time, which bounds the per-group
+ * results held at once. Returns 0 on success, -1 on failure.
+ */
+static int score_malware(reference_set *set, const file_chunk **chunks, size_t count, chunk_score *out,
+                         double *seconds, near_lists near, const char *what)
+{
+    if (near.k == 0)
+        return score_against(set, chunks, count, out, seconds, what);
+    double *rows = malloc(BATCH_CHUNKS * set->group_count * sizeof *rows);
+    int rc = rows == NULL ? -1 : 0;
+    for (size_t at = 0; at < count && rc == 0; at += BATCH_CHUNKS) {
+        size_t m = count - at < BATCH_CHUNKS ? count - at : BATCH_CHUNKS;
+        rc = score_chunks(set, chunks + at, m, out + at, rows, seconds + at);
+        for (size_t i = 0; i < m && rc == 0; i++)
+            near.counts[at + i] = closest_groups(rows + i * set->group_count, set->group_names, set->group_count,
+                                                 near.k, near.entries + (at + i) * near.k);
+    }
+    free(rows);
+    if (rc != 0)
+        fprintf(stderr, "packguard: scoring the %s failed\n", what);
+    return rc;
+}
+
+/*
  * Scans packages[0..n) as one batch: loads every package, scores all their
  * chunks together with score_chunks() (so with enough chunks each thread
  * takes whole chunks and no thread waits on another), then writes each
- * package's report in order. With -k the chunks are scored BATCH_CHUNKS at a
- * time, which bounds the per-group results held at once. A package's
- * seconds are its load time plus the scoring time of its chunks.
+ * package's report in order. A package's seconds are its load time plus the
+ * scoring time of its chunks.
  * Returns the number of packages that failed.
  */
 static int scan_batch(const reference_views *views, const options *opt, char **packages, size_t n)
@@ -780,7 +965,6 @@ static int scan_batch(const reference_views *views, const options *opt, char **p
     int failures = 0;
     reference_set *refs = views->refs;
     reference_set *norm_refs = views->norm_refs;
-    size_t k = opt->near_k < refs->group_count ? opt->near_k : refs->group_count;
     package_job *jobs = calloc(n, sizeof *jobs);
     const file_chunk **chunks = NULL;
     const file_chunk **norm_chunks = NULL;
@@ -792,11 +976,9 @@ static int scan_batch(const reference_views *views, const options *opt, char **p
     double *norm_seconds = NULL;
     double *ben_seconds = NULL;
     double *ben_norm_seconds = NULL;
-    double *group_rows = NULL;
-    report_near *nears = NULL;
-    size_t *near_counts = NULL;
+    near_lists near = {0};
+    near_lists norm_near = {0};
     int scored = 0;
-    int norm_scored = 0;
     int has_benign = views->ben_refs != NULL;
     view_options raw_view = raw_view_options(opt);
     view_options norm_view = norm_view_options(opt);
@@ -828,7 +1010,6 @@ static int scan_batch(const reference_views *views, const options *opt, char **p
         jobs[j].seconds = now_seconds() - t0;
     }
 
-    size_t slice = k > 0 ? BATCH_CHUNKS : (total ? total : 1);
     chunks = malloc((total ? total : 1) * sizeof *chunks);
     scores = malloc((total ? total : 1) * sizeof *scores);
     seconds = calloc(total ? total : 1, sizeof *seconds);
@@ -843,16 +1024,12 @@ static int scan_batch(const reference_views *views, const options *opt, char **p
         ben_norm_scores = malloc((norm_total ? norm_total : 1) * sizeof *ben_norm_scores);
         ben_norm_seconds = calloc(norm_total ? norm_total : 1, sizeof *ben_norm_seconds);
     }
-    if (k > 0) {
-        group_rows = malloc(slice * refs->group_count * sizeof *group_rows);
-        nears = malloc((total ? total : 1) * k * sizeof *nears);
-        near_counts = malloc((total ? total : 1) * sizeof *near_counts);
-    }
     if (chunks == NULL || scores == NULL || seconds == NULL
         || (norm_refs != NULL && (norm_chunks == NULL || norm_scores == NULL || norm_seconds == NULL))
         || (has_benign && (ben_scores == NULL || ben_seconds == NULL || ben_norm_scores == NULL
                            || ben_norm_seconds == NULL))
-        || (k > 0 && (group_rows == NULL || nears == NULL || near_counts == NULL)))
+        || init_near(&near, refs, opt, total) != 0
+        || (norm_refs != NULL && init_near(&norm_near, norm_refs, opt, norm_total) != 0))
         goto report;
 
     size_t s = 0;
@@ -866,33 +1043,19 @@ static int scan_batch(const reference_views *views, const options *opt, char **p
                 norm_chunks[ns++] = &jobs[j].norm_targets.items[i].chunks.chunks[c];
     }
 
-    scored = 1;
-    for (size_t at = 0; at < total; at += slice) {
-        size_t m = total - at < slice ? total - at : slice;
-        if (score_chunks(refs, chunks + at, m, scores + at, group_rows, seconds + at) != 0) {
-            fprintf(stderr, "packguard: scoring a batch of %zu packages failed\n", n);
-            scored = 0;
-            break;
-        }
-        for (size_t i = 0; k > 0 && i < m; i++)
-            near_counts[at + i] = closest_groups(group_rows + i * refs->group_count, refs->group_names,
-                                                 refs->group_count, k, nears + (at + i) * k);
-    }
-    norm_scored = scored;
-    if (norm_scored && norm_refs != NULL
-        && score_against(norm_refs, norm_chunks, norm_total, norm_scores, norm_seconds, "normalised view") != 0)
-        norm_scored = 0;
-    if (norm_scored && has_benign
-        && score_against(views->ben_refs, chunks, total, ben_scores, ben_seconds, "benign references") != 0)
-        norm_scored = 0;
-    if (norm_scored && has_benign && norm_refs != NULL
-        && score_against(views->ben_norm_refs, norm_chunks, norm_total, ben_norm_scores, ben_norm_seconds,
-                      "normalised benign references") != 0)
-        norm_scored = 0;
+    scored = score_malware(refs, chunks, total, scores, seconds, near, "malware references") == 0;
+    if (scored && norm_refs != NULL)
+        scored = score_malware(norm_refs, norm_chunks, norm_total, norm_scores, norm_seconds, norm_near,
+                               "normalised view") == 0;
+    if (scored && has_benign)
+        scored = score_against(views->ben_refs, chunks, total, ben_scores, ben_seconds, "benign references") == 0;
+    if (scored && has_benign && norm_refs != NULL)
+        scored = score_against(views->ben_norm_refs, norm_chunks, norm_total, ben_norm_scores, ben_norm_seconds,
+                               "normalised benign references") == 0;
 
 report:
     for (size_t j = 0; j < n; j++) {
-        if (jobs == NULL || !jobs[j].loaded || !scored || !norm_scored) {
+        if (jobs == NULL || !jobs[j].loaded || !scored) {
             fprintf(stderr, "packguard: %s: scan failed\n", packages[j]);
             failures++;
             continue;
@@ -909,9 +1072,8 @@ report:
         };
         if (write_package(refs, norm_refs, opt, &jobs[j], scores + jobs[j].first,
                           norm_refs != NULL ? norm_scores + jobs[j].norm_first : NULL,
-                          has_benign ? &ben : NULL,
-                          k > 0 ? nears + jobs[j].first * k : NULL,
-                          k > 0 ? near_counts + jobs[j].first : NULL, k) != 0) {
+                          has_benign ? &ben : NULL, near_from(near, jobs[j].first),
+                          near_from(norm_near, jobs[j].norm_first)) != 0) {
             fprintf(stderr, "packguard: %s: scan failed\n", packages[j]);
             failures++;
         }
@@ -920,9 +1082,8 @@ report:
         free_files(&jobs[j].targets);
         free_files(&jobs[j].norm_targets);
     }
-    free(near_counts);
-    free(nears);
-    free(group_rows);
+    free_near(&norm_near);
+    free_near(&near);
     free(ben_norm_seconds);
     free(ben_norm_scores);
     free(ben_seconds);
@@ -937,6 +1098,70 @@ report:
     return failures;
 }
 
+/* Returns the limits opt judges chunks with. */
+static verdict_limits option_limits(const options *opt)
+{
+    return (verdict_limits){.threshold = opt->threshold, .norm_threshold = opt->norm_threshold,
+                            .script_threshold = opt->script_threshold, .margin = opt->margin,
+                            .norm_margin = opt->norm_margin, .min_js_bytes = opt->min_js_bytes,
+                            .min_norm_bytes = opt->min_norm_bytes};
+}
+
+/* Returns how many prefilter candidates opt asks for in the benign references: -q, or -p without it. */
+static size_t benign_candidates(const options *opt)
+{
+    return opt->benign_candidates < 0 ? opt->candidates : (size_t)opt->benign_candidates;
+}
+
+/*
+ * Runs "packguard calibrate" on argv with the views, prefilter and limits of
+ * --mode known. Returns the exit status: 0 on success, 1 on failure, 2 on a
+ * usage error.
+ */
+static int run_calibrate(int argc, char **argv)
+{
+    calibrate_options cal;
+    int rc = parse_calibrate_args(argc, argv, &cal);
+    if (rc != 0) {
+        usage();
+        return rc > 0 ? 0 : 2;
+    }
+    options opt = default_options();
+    set_known_mode(&opt);
+    if (cal.benign_dir == NULL)
+        fprintf(stderr, "packguard: warning: calibrate without -B cannot measure false alarms, so it keeps R1\n");
+    scan_settings settings = {
+        .raw_view = raw_view_options(&opt),
+        .norm_view = norm_view_options(&opt),
+        .candidates = opt.candidates,
+        .benign_candidates = benign_candidates(&opt),
+        .drop_boilerplate = opt.drop_boilerplate,
+        .limits = option_limits(&opt),
+    };
+    return calibrate(&cal, &settings) == 0 ? 0 : 1;
+}
+
+/* Warns when the loaded references or the limits are not the ones opt's calibration file was made with. */
+static void check_calibration(const options *opt, const reference_views *views)
+{
+    reference_print benign = {0};
+    verdict_limits limits = option_limits(opt);
+    if (views->ben_refs != NULL)
+        benign = fingerprint_references(views->ben_refs, opt->benign_dir);
+    if (!same_references(opt->calibrated.malware, fingerprint_references(views->refs, opt->ref_dir)))
+        fprintf(stderr, "packguard: warning: the malware references changed since %s was made; "
+                "run packguard calibrate again\n", opt->calibration_file);
+    if (!same_references(opt->calibrated.benign, benign))
+        fprintf(stderr, "packguard: warning: the benign references changed since %s was made; "
+                "run packguard calibrate again\n", opt->calibration_file);
+    if (!opt->known_mode)
+        fprintf(stderr, "packguard: warning: %s was made for --mode known\n", opt->calibration_file);
+    else if (!same_limits(&opt->calibrated, &limits, opt->candidates, benign_candidates(opt)))
+        fprintf(stderr, "packguard: warning: %s was made with other thresholds, margins, minimum lengths or "
+                "prefilter sizes than this scan uses\n", opt->calibration_file);
+    fprintf(stderr, "packguard: judging chunks by rule %s from %s\n", opt->rule->name, opt->calibration_file);
+}
+
 /*
  * Stage 1 of PackGuard. Loads the known-malware references once, caching
  * C(x) for each distinct chunk on a pool of threads that stays up for the
@@ -944,15 +1169,28 @@ report:
  * is scored by its lowest NCD to any reference and the package score is the
  * lowest chunk score. Reports are written by write_report() in the order the
  * packages were given. A package that fails is skipped and the exit status
- * is 1; a usage error exits with 2. Stage 2 (the AI filter) is not wired in yet.
+ * is 1; a usage error exits with 2. "calibrate" as the first argument runs
+ * run_calibrate() instead, and "scan" is accepted and skipped. Stage 2 (the
+ * AI filter) is not wired in yet.
  */
 int main(int argc, char **argv)
 {
+    if (argc > 1 && strcmp(argv[1], "calibrate") == 0)
+        return run_calibrate(argc, argv);
+    if (argc > 1 && strcmp(argv[1], "scan") == 0) {
+        argv++;
+        argc--;
+    }
     options opt;
     int rc = parse_args(argc, argv, &opt);
     if (rc != 0) {
         usage();
         return rc > 0 ? 0 : 2;
+    }
+    if (opt.calibration_file != NULL) {
+        if (read_calibration(opt.calibration_file, &opt.calibrated) != 0)
+            return 1;
+        opt.rule = opt.calibrated.rule;
     }
     stdout_binary();
 
@@ -997,7 +1235,7 @@ int main(int argc, char **argv)
                 "so expect many more false alarms\n");
     if (opt.benign_dir != NULL) {
         double t1 = now_seconds();
-        size_t ben_candidates = opt.benign_candidates < 0 ? opt.candidates : (size_t)opt.benign_candidates;
+        size_t ben_candidates = benign_candidates(&opt);
         if (load_references_ex(&ben_refs, opt.benign_dir, opt.nthreads, ben_candidates, 0, &raw_view, 1) != 0) {
             fprintf(stderr, "packguard: loading benign references failed\n");
             failures = -1;
@@ -1018,6 +1256,9 @@ int main(int argc, char **argv)
                 ben_refs.files.count, ben_refs.count, views.ben_norm_refs ? ben_norm_refs.count : 0,
                 ben_refs.package_count, now_seconds() - t1);
     }
+
+    if (opt.calibration_file != NULL)
+        check_calibration(&opt, &views);
 
     for (size_t i = 0; i < opt.package_count; i += BATCH_PACKAGES) {
         size_t n = opt.package_count - i < BATCH_PACKAGES ? opt.package_count - i : BATCH_PACKAGES;

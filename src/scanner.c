@@ -31,7 +31,8 @@ typedef struct {
     const file_chunk *target;
     size_t target_csize;
     size_t group_count;
-    const size_t *extra_groups;
+    const ref_holder *extra_holders;
+    ref_holder hidden;
     int want_groups;
     const size_t *subset;
     uint32_t *digests;
@@ -41,10 +42,10 @@ typedef struct {
     uint32_t *slots;
 } pass;
 
-/* A group that held a dropped copy of the kept reference chunk at index kept. */
+/* A holder of a dropped copy of the kept reference chunk at index kept. */
 typedef struct {
     size_t kept;
-    size_t group;
+    ref_holder holder;
 } extra_pair;
 
 /* One pool thread's own encoder, LZJD scratch, ranking buffers and best results. */
@@ -70,12 +71,21 @@ typedef struct {
     reference_set *set;
     const file_chunk *const *chunks;
     size_t count;
+    const ref_holder *hidden;
     chunk_score *out;
     double *group_best;
     double *seconds;
     atomic_size_t next;
     atomic_int failed;
 } chunk_batch;
+
+/* The group or package name of one reference file, used only while numbering them. */
+typedef struct {
+    char *text;
+    size_t file;
+} file_label;
+
+static const ref_holder hide_nothing = {SIZE_MAX, SIZE_MAX};
 
 /* A reference chunk with its content hash, used only while removing repeats. */
 typedef struct {
@@ -409,10 +419,10 @@ static int same_chunk(const chunk_key *a, const chunk_key *b)
 }
 
 /*
- * Appends (kept, group) to the growing array *pairs.
+ * Appends (kept, holder) to the growing array *pairs.
  * Returns 0 on success, -1 if memory runs out.
  */
-static int push_pair(extra_pair **pairs, size_t *len, size_t *cap, size_t kept, size_t group)
+static int push_pair(extra_pair **pairs, size_t *len, size_t *cap, size_t kept, ref_holder holder)
 {
     if (*len == *cap) {
         size_t bigger_cap = *cap ? *cap * 2 : 1024;
@@ -422,18 +432,20 @@ static int push_pair(extra_pair **pairs, size_t *len, size_t *cap, size_t kept, 
         *pairs = bigger;
         *cap = bigger_cap;
     }
-    (*pairs)[(*len)++] = (extra_pair){kept, group};
+    (*pairs)[(*len)++] = (extra_pair){kept, holder};
     return 0;
 }
 
 /*
  * Removes byte-identical repeats from refs[0..*count), keeping the first of
  * each in the original order, and records for every kept chunk the other
- * groups that held a copy: they go into *extra_out (owned by the caller,
+ * holders of a copy: they go into *extra_out (owned by the caller,
  * *extra_len entries) and each kept chunk's extra_first and extra_count
- * point into it. Returns 0 on success, -1 if memory runs out.
+ * point into it. A holder with several copies is recorded once per run of
+ * them, so it can appear more than once.
+ * Returns 0 on success, -1 if memory runs out.
  */
-static int drop_repeats(ref_chunk *refs, size_t *count, size_t **extra_out, size_t *extra_len)
+static int drop_repeats(ref_chunk *refs, size_t *count, ref_holder **extra_out, size_t *extra_len)
 {
     size_t n = *count;
     *extra_out = NULL;
@@ -445,7 +457,7 @@ static int drop_repeats(ref_chunk *refs, size_t *count, size_t **extra_out, size
     size_t *cursor = malloc((n ? n : 1) * sizeof *cursor);
     extra_pair *pairs = NULL;
     size_t npairs = 0, cap = 0;
-    size_t *extra = NULL;
+    ref_holder *extra = NULL;
     if (keys == NULL || keep == NULL || nextra == NULL || cursor == NULL)
         goto done;
 
@@ -459,14 +471,14 @@ static int drop_repeats(ref_chunk *refs, size_t *count, size_t **extra_out, size
             end++;
         size_t kept = keys[i].index;
         keep[kept] = 1;
-        size_t prev = refs[kept].group;
+        ref_holder prev = refs[kept].holder;
         for (size_t t = i + 1; t < end; t++) {
-            size_t g = refs[keys[t].index].group;
-            if (g != prev) {
-                if (push_pair(&pairs, &npairs, &cap, kept, g) != 0)
+            ref_holder h = refs[keys[t].index].holder;
+            if (h.group != prev.group || h.name != prev.name) {
+                if (push_pair(&pairs, &npairs, &cap, kept, h) != 0)
                     goto done;
                 nextra[kept]++;
-                prev = g;
+                prev = h;
             }
         }
         i = end;
@@ -482,7 +494,7 @@ static int drop_repeats(ref_chunk *refs, size_t *count, size_t **extra_out, size
             pos += nextra[i];
     }
     for (size_t i = 0; i < npairs; i++)
-        extra[cursor[pairs[i].kept]++] = pairs[i].group;
+        extra[cursor[pairs[i].kept]++] = pairs[i].holder;
 
     size_t k = 0;
     for (size_t i = 0; i < n; i++) {
@@ -591,11 +603,42 @@ static double ncd(size_t cx, size_t cy, size_t cy_given_x)
     return ((double)(cx + cy_given_x) - (double)lo) / (double)hi;
 }
 
+/* Returns 1 when hidden hides holder by its group or its package name, otherwise 0. */
+static int is_hidden(ref_holder hidden, ref_holder holder)
+{
+    return holder.group == hidden.group || holder.name == hidden.name;
+}
+
+/* Returns 1 when at least one holder of ref is not hidden, otherwise 0. */
+static int is_visible(const ref_chunk *ref, const ref_holder *extra_holders, ref_holder hidden)
+{
+    if (!is_hidden(hidden, ref->holder))
+        return 1;
+    for (size_t e = 0; e < ref->extra_count; e++)
+        if (!is_hidden(hidden, extra_holders[ref->extra_first + e]))
+            return 1;
+    return 0;
+}
+
+/* Lowers group_best to d for the group of every holder of ref that is not hidden. */
+static void lower_groups(const ref_chunk *ref, const ref_holder *extra_holders, ref_holder hidden, double d,
+                         double *group_best)
+{
+    if (!is_hidden(hidden, ref->holder) && d < group_best[ref->holder.group])
+        group_best[ref->holder.group] = d;
+    for (size_t e = 0; e < ref->extra_count; e++) {
+        ref_holder h = extra_holders[ref->extra_first + e];
+        if (!is_hidden(hidden, h) && d < group_best[h.group])
+            group_best[h.group] = d;
+    }
+}
+
 /*
  * Scores the target of p against candidates begin..end (positions in
- * p->subset when it is set, otherwise reference indexes) with encoder comp.
- * Keeps the lowest NCD in *best (the earliest reference on ties) and, when
- * p->want_groups, the lowest NCD per group in group_best.
+ * p->subset when it is set, otherwise reference indexes) with encoder comp,
+ * skipping references that p->hidden hides. Lowers *best to the lowest NCD
+ * found (the earliest reference on ties) and, when p->want_groups, each
+ * group's entry of group_best to its lowest NCD.
  * Returns 0 on success, -1 if compression fails.
  */
 static int score_range(const pass *p, compressor *comp, size_t begin, size_t end,
@@ -603,23 +646,18 @@ static int score_range(const pass *p, compressor *comp, size_t begin, size_t end
 {
     for (size_t pos = begin; pos < end; pos++) {
         size_t i = p->subset ? p->subset[pos] : pos;
-        const file_chunk *r = p->refs[i].chunk;
+        const ref_chunk *ref = &p->refs[i];
+        const file_chunk *r = ref->chunk;
         size_t given;
+        if (!is_visible(ref, p->extra_holders, p->hidden))
+            continue;
         if (compressed_size_given(comp, r->data, r->length, p->target->data, p->target->length, &given) != 0)
             return -1;
-        double d = ncd(p->refs[i].csize, p->target_csize, given);
+        double d = ncd(ref->csize, p->target_csize, given);
         if (d < best->ncd || (d == best->ncd && i < best->ref))
             *best = (chunk_score){d, i};
-        if (p->want_groups) {
-            const ref_chunk *ref = &p->refs[i];
-            if (d < group_best[ref->group])
-                group_best[ref->group] = d;
-            for (size_t e = 0; e < ref->extra_count; e++) {
-                size_t g = p->extra_groups[ref->extra_first + e];
-                if (d < group_best[g])
-                    group_best[g] = d;
-            }
-        }
+        if (p->want_groups)
+            lower_groups(ref, p->extra_holders, p->hidden, d, group_best);
     }
     return 0;
 }
@@ -723,38 +761,232 @@ static void package_key(const char *path, const char *dir, const char **start, s
 }
 
 /*
- * Gives every reference file an id from key and fills *names (owned by the
- * caller, *count entries) with one copy of each distinct key in walk order;
- * consecutive files with the same key share an id. Returns 0 on success,
- * -1 if memory runs out (*names and *count then hold what was made so far).
+ * Gives every reference file its package id in set->file_package and fills
+ * set->package_names with one copy of each distinct package_key() in walk
+ * order; consecutive files with the same key share an id. Returns 0 on
+ * success, -1 if memory runs out (package_names and package_count then hold
+ * what was made so far).
  */
-static int assign_names(const reference_set *set, const char *dir,
-                        void (*key)(const char *, const char *, const char **, size_t *),
-                        char ***names, size_t *count, size_t *file_id)
+static int assign_packages(reference_set *set, const char *dir)
 {
-    *names = malloc(set->files.count * sizeof **names);
-    *count = 0;
-    if (*names == NULL)
+    set->package_names = malloc(set->files.count * sizeof *set->package_names);
+    if (set->package_names == NULL)
         return -1;
     const char *prev = NULL;
     size_t prev_len = 0;
     for (size_t i = 0; i < set->files.count; i++) {
         const char *k;
         size_t len;
-        key(set->files.items[i].path, dir, &k, &len);
+        package_key(set->files.items[i].path, dir, &k, &len);
         if (prev == NULL || len != prev_len || memcmp(k, prev, len) != 0) {
             char *name = malloc(len + 1);
             if (name == NULL)
                 return -1;
             memcpy(name, k, len);
             name[len] = '\0';
-            (*names)[(*count)++] = name;
+            set->package_names[set->package_count++] = name;
             prev = k;
             prev_len = len;
         }
-        file_id[i] = *count - 1;
+        set->file_package[i] = set->package_count - 1;
     }
     return 0;
+}
+
+/*
+ * Returns the length of the part of the path component part (len bytes)
+ * before its version: up to its last '@', not counting one at the very
+ * start. A component with no version is returned whole.
+ */
+static size_t versionless(const char *part, size_t len)
+{
+    for (size_t i = len; i > 1; i--)
+        if (part[i - 1] == '@')
+            return i - 1;
+    return len;
+}
+
+/*
+ * Returns a malloc'd package name for len bytes of name: lower case, leading
+ * '@' removed and every run of '/', '@' and '_' written as one '/'. This is
+ * norm_name() of experiments/v9/scripts/build_refs.py, which keeps test
+ * packages out of the references. Returns NULL if memory runs out.
+ */
+static char *normal_name(const char *name, size_t len)
+{
+    char *out = malloc(len + 1);
+    if (out == NULL)
+        return NULL;
+    size_t n = 0;
+    size_t i = 0;
+    while (i < len && name[i] == '@')
+        i++;
+    for (; i < len; i++) {
+        char c = name[i];
+        if (c == '/' || c == '@' || c == '_') {
+            if (n == 0 || out[n - 1] != '/')
+                out[n++] = '/';
+        } else {
+            out[n++] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+        }
+    }
+    out[n] = '\0';
+    return out;
+}
+
+/*
+ * Returns the malloc'd label of the reference file at path loaded from dir
+ * under key (group_key() or package_key()): the normalised package name when
+ * the key is a <package>@<version> folder, otherwise the key itself.
+ * Returns NULL if memory runs out.
+ */
+static char *holder_label(const char *path, const char *dir,
+                          void (*key)(const char *, const char *, const char **, size_t *))
+{
+    const char *k;
+    size_t len;
+    key(path, dir, &k, &len);
+    size_t bare = versionless(k, len);
+    if (bare < len && is_path_sep(k[len]))
+        return normal_name(k, bare);
+    char *copy = malloc(len + 1);
+    if (copy == NULL)
+        return NULL;
+    memcpy(copy, k, len);
+    copy[len] = '\0';
+    return copy;
+}
+
+/* qsort() comparator that orders file_labels by text, then by file. */
+static int compare_labels(const void *pa, const void *pb)
+{
+    const file_label *a = pa, *b = pb;
+    int c = strcmp(a->text, b->text);
+    if (c != 0)
+        return c;
+    return a->file < b->file ? -1 : a->file > b->file;
+}
+
+/*
+ * Numbers the distinct holder_label()s of the reference files under key in
+ * walk order, storing each file's number in id[file], and fills *names
+ * (owned by the caller, *count entries) with them. Files with equal labels
+ * share a number wherever they are in the walk. Returns 0 on success, -1 if
+ * memory runs out (*names and *count then hold what was made so far).
+ */
+static int number_labels(const reference_set *set, const char *dir,
+                         void (*key)(const char *, const char *, const char **, size_t *),
+                         char ***names, size_t *count, size_t *id)
+{
+    size_t n = set->files.count;
+    int rc = -1;
+    file_label *labels = calloc(n, sizeof *labels);
+    size_t *first = malloc(n * sizeof *first);
+    *names = calloc(n, sizeof **names);
+    *count = 0;
+    if (labels == NULL || first == NULL || *names == NULL)
+        goto done;
+    for (size_t i = 0; i < n; i++) {
+        labels[i] = (file_label){holder_label(set->files.items[i].path, dir, key), i};
+        if (labels[i].text == NULL)
+            goto done;
+    }
+    qsort(labels, n, sizeof *labels, compare_labels);
+    for (size_t i = 0, start = 0; i < n; i++) {
+        if (strcmp(labels[i].text, labels[start].text) != 0)
+            start = i;
+        first[labels[i].file] = i == start ? i : labels[start].file;
+        id[labels[i].file] = i == start;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (id[i]) {
+            (*names)[*count] = labels[first[i]].text;
+            labels[first[i]].text = NULL;
+            id[i] = (*count)++;
+        } else {
+            id[i] = id[first[i]];
+        }
+    }
+    rc = 0;
+
+done:
+    for (size_t i = 0; labels != NULL && i < n; i++)
+        free(labels[i].text);
+    free(labels);
+    free(first);
+    return rc;
+}
+
+/*
+ * Gives every reference file its group and package name (see
+ * load_references()) in set->file_holder. Returns 0 on success, -1 if memory
+ * runs out.
+ */
+static int assign_holders(reference_set *set, const char *dir)
+{
+    size_t n = set->files.count;
+    int rc = -1;
+    size_t *group = malloc(n * sizeof *group);
+    size_t *name = malloc(n * sizeof *name);
+    set->file_holder = malloc(n * sizeof *set->file_holder);
+    if (group != NULL && name != NULL && set->file_holder != NULL
+        && number_labels(set, dir, group_key, &set->group_names, &set->group_count, group) == 0
+        && number_labels(set, dir, package_key, &set->names, &set->name_count, name) == 0) {
+        for (size_t i = 0; i < n; i++)
+            set->file_holder[i] = (ref_holder){group[i], name[i]};
+        rc = 0;
+    }
+    free(group);
+    free(name);
+    return rc;
+}
+
+/*
+ * Counts in set->group_refs and set->name_refs how many kept references have
+ * each group and package name as their first holder.
+ * Returns 0 on success, -1 if memory runs out.
+ */
+static int count_holder_refs(reference_set *set)
+{
+    set->group_refs = calloc(set->group_count, sizeof *set->group_refs);
+    set->name_refs = calloc(set->name_count, sizeof *set->name_refs);
+    if (set->group_refs == NULL || set->name_refs == NULL)
+        return -1;
+    for (size_t i = 0; i < set->count; i++) {
+        set->group_refs[set->refs[i].holder.group]++;
+        set->name_refs[set->refs[i].holder.name]++;
+    }
+    return 0;
+}
+
+/*
+ * Returns how many of the most similar references must be ranked so that at
+ * least set->candidates of them stay visible under hidden: a reference can
+ * only be hidden when its first holder is. Never more than set->count.
+ */
+static size_t ranked_count(const reference_set *set, ref_holder hidden)
+{
+    size_t n = set->candidates;
+    if (hidden.group < set->group_count)
+        n += set->group_refs[hidden.group];
+    if (hidden.name < set->name_count)
+        n += set->name_refs[hidden.name];
+    return n < set->count ? n : set->count;
+}
+
+/* Returns the largest ranked_count() any hidden group and package name can need. */
+static size_t max_ranked_count(const reference_set *set)
+{
+    size_t group = 0;
+    size_t name = 0;
+    for (size_t i = 0; i < set->group_count; i++)
+        if (set->group_refs[i] > group)
+            group = set->group_refs[i];
+    for (size_t i = 0; i < set->name_count; i++)
+        if (set->name_refs[i] > name)
+            name = set->name_refs[i];
+    size_t n = set->candidates + group + name;
+    return n < set->count ? n : set->count;
 }
 
 /*
@@ -797,8 +1029,9 @@ static int build_digests(reference_set *set)
     if (lzjd_index_fill(&set->index, slots, first) != 0)
         goto done;
 
+    size_t ranked = max_ranked_count(set);
     for (size_t i = 0; i < set->nthreads; i++) {
-        set->workers[i].subset = malloc(set->candidates * sizeof *set->workers[i].subset);
+        set->workers[i].subset = malloc(ranked * sizeof *set->workers[i].subset);
         if (set->workers[i].subset == NULL || lzjd_query_init(&set->workers[i].query, set->count) != 0)
             goto done;
     }
@@ -877,23 +1110,32 @@ static size_t exact_hash_find(const reference_set *set, const file_chunk *chunk)
     return SIZE_MAX;
 }
 
-/* Marks an exact reference hit as distance zero in the group results. */
-static void group_hit(const reference_set *set, size_t ref, double *group_best)
+/*
+ * Prepares *out and, when not NULL, group_best for scoring chunk: no
+ * reference and every group at DBL_MAX, except that a byte-identical
+ * reference that is visible under hidden sets *out and its visible groups to
+ * distance 0. Returns 1 when such a reference settles the result, which it
+ * does unless group_best still needs the other groups' distances, otherwise 0.
+ */
+static int start_score(const reference_set *set, const file_chunk *chunk, ref_holder hidden, chunk_score *out,
+                       double *group_best)
 {
-    if (group_best == NULL)
-        return;
-    for (size_t g = 0; g < set->group_count; g++)
+    *out = (chunk_score){DBL_MAX, SIZE_MAX};
+    for (size_t g = 0; group_best != NULL && g < set->group_count; g++)
         group_best[g] = DBL_MAX;
-    const ref_chunk *r = &set->refs[ref];
-    group_best[r->group] = 0.0;
-    for (size_t e = 0; e < r->extra_count; e++)
-        group_best[set->extra_groups[r->extra_first + e]] = 0.0;
+    size_t exact = exact_hash_find(set, chunk);
+    if (exact == SIZE_MAX || !is_visible(&set->refs[exact], set->extra_holders, hidden))
+        return 0;
+    *out = (chunk_score){0.0, exact};
+    if (group_best == NULL)
+        return 1;
+    lower_groups(&set->refs[exact], set->extra_holders, hidden, 0.0, group_best);
+    return 0;
 }
 
 int load_references_ex(reference_set *set, const char *dir, size_t nthreads, size_t candidates,
                        int drop_boilerplate, const view_options *view, int use_exact_hash)
 {
-    size_t *file_group = NULL;
     *set = (reference_set){0};
     if (nthreads == 0)
         nthreads = 1;
@@ -920,12 +1162,8 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
         goto fail;
     }
 
-    file_group = malloc(set->files.count * sizeof *file_group);
     set->file_package = malloc(set->files.count * sizeof *set->file_package);
-    if (file_group == NULL || set->file_package == NULL
-        || assign_names(set, dir, group_key, &set->group_names, &set->group_count, file_group) != 0
-        || assign_names(set, dir, package_key, &set->package_names, &set->package_count,
-                        set->file_package) != 0)
+    if (set->file_package == NULL || assign_holders(set, dir) != 0 || assign_packages(set, dir) != 0)
         goto fail;
     for (size_t i = 0; i < set->nthreads; i++)
         lzjd_builder_init(&set->workers[i].builder);
@@ -940,10 +1178,9 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
         goto fail;
     for (size_t i = 0; i < set->files.count; i++)
         for (size_t j = 0; j < set->files.items[i].chunks.count; j++)
-            set->refs[set->count++] = (ref_chunk){&set->files.items[i].chunks.chunks[j], i, file_group[i], 0, 0, 0};
-    free(file_group);
-    file_group = NULL;
-    if (drop_repeats(set->refs, &set->count, &set->extra_groups, &set->extra_count) != 0)
+            set->refs[set->count++] = (ref_chunk){&set->files.items[i].chunks.chunks[j], i, set->file_holder[i],
+                                                  0, 0, 0};
+    if (drop_repeats(set->refs, &set->count, &set->extra_holders, &set->extra_count) != 0)
         goto fail;
     if (drop_boilerplate) {
         size_t kept = 0;
@@ -957,7 +1194,7 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
             goto fail;
         }
     }
-    if (use_exact_hash && exact_hash_build(set) != 0)
+    if (count_holder_refs(set) != 0 || (use_exact_hash && exact_hash_build(set) != 0))
         goto fail;
 
     pass p = {.refs = set->refs, .count = set->count};
@@ -971,7 +1208,6 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
     return 0;
 
 fail:
-    free(file_group);
     free_references(set);
     return -1;
 }
@@ -984,50 +1220,63 @@ int load_references(reference_set *set, const char *dir, size_t nthreads, size_t
 }
 
 /*
- * Puts in w->subset the set->candidates references whose LZJD digests are
- * most similar to chunk's (see lzjd_top()), using worker w's scratch space.
+ * Puts in w->subset the set->candidates references visible under hidden
+ * whose LZJD digests are most similar to chunk's (see lzjd_top()), using
+ * worker w's scratch space, and stores how many there are in *count: fewer
+ * only when fewer references are visible.
  * Returns 0 on success, -1 if memory runs out.
  */
-static int pick_candidates(const reference_set *set, struct scan_worker *w, const file_chunk *chunk)
+static int pick_candidates(const reference_set *set, struct scan_worker *w, const file_chunk *chunk,
+                           ref_holder hidden, size_t *count)
 {
     uint32_t digest[LZJD_K];
     long n = lzjd_digest(&w->builder, chunk->data, chunk->length, digest);
     if (n < 0)
         return -1;
-    lzjd_top(&set->index, &w->query, digest, (size_t)n, set->candidates, w->subset);
+    size_t ranked = ranked_count(set, hidden);
+    lzjd_top(&set->index, &w->query, digest, (size_t)n, ranked, w->subset);
+    size_t kept = 0;
+    for (size_t i = 0; i < ranked && kept < set->candidates; i++)
+        if (is_visible(&set->refs[w->subset[i]], set->extra_holders, hidden))
+            w->subset[kept++] = w->subset[i];
+    *count = kept;
     return 0;
 }
 
 /*
- * Scores chunk on the calling thread alone with worker w's encoder and
- * buffers, exactly as score_chunk() does across all threads: the same
- * candidates, the same lowest NCD and the same tie rule. When group_best is
- * not NULL it receives set->group_count per-group results.
+ * Fills *p for scoring chunk under hidden with worker w's encoder and
+ * candidate list: the compressed size of the chunk and the references to
+ * score it against. Returns 0 on success, -1 on failure.
+ */
+static int prepare_pass(const reference_set *set, struct scan_worker *w, const file_chunk *chunk,
+                        ref_holder hidden, int want_groups, pass *p)
+{
+    *p = (pass){.refs = set->refs, .count = set->count, .target = chunk, .group_count = set->group_count,
+                .extra_holders = set->extra_holders, .hidden = hidden, .want_groups = want_groups};
+    if (set->candidates > 0) {
+        p->subset = w->subset;
+        if (pick_candidates(set, w, chunk, hidden, &p->count) != 0)
+            return -1;
+    }
+    return compressed_size(&w->comp, chunk->data, chunk->length, &p->target_csize);
+}
+
+/*
+ * Scores chunk under hidden on the calling thread alone with worker w's
+ * encoder and buffers, exactly as score_split() does across all threads: the
+ * same candidates, the same lowest NCD and the same tie rule. When
+ * group_best is not NULL it receives set->group_count per-group results.
  * Returns 0 on success, -1 on failure.
  */
 static int score_alone(const reference_set *set, struct scan_worker *w, const file_chunk *chunk,
-                       chunk_score *out, double *group_best)
+                       ref_holder hidden, chunk_score *out, double *group_best)
 {
-    size_t exact = exact_hash_find(set, chunk);
-    if (exact != SIZE_MAX) {
-        *out = (chunk_score){0.0, exact};
-        group_hit(set, exact, group_best);
+    if (start_score(set, chunk, hidden, out, group_best))
         return 0;
-    }
-    pass p = {.refs = set->refs, .count = set->candidates ? set->candidates : set->count,
-              .target = chunk, .group_count = set->group_count, .extra_groups = set->extra_groups,
-              .want_groups = group_best != NULL, .subset = set->candidates ? w->subset : NULL};
-    if (compressed_size(&w->comp, chunk->data, chunk->length, &p.target_csize) != 0)
+    pass p;
+    if (prepare_pass(set, w, chunk, hidden, group_best != NULL, &p) != 0)
         return -1;
-    if (set->candidates > 0 && pick_candidates(set, w, chunk) != 0)
-        return -1;
-    *out = (chunk_score){DBL_MAX, SIZE_MAX};
-    if (group_best != NULL)
-        for (size_t g = 0; g < set->group_count; g++)
-            group_best[g] = DBL_MAX;
-    if (score_range(&p, &w->comp, 0, p.count, out, group_best) != 0)
-        return -1;
-    return out->ref == SIZE_MAX ? -1 : 0;
+    return score_range(&p, &w->comp, 0, p.count, out, group_best);
 }
 
 /* Pool job: each thread takes the next chunk of a chunk_batch and scores it alone. */
@@ -1041,7 +1290,8 @@ static void batch_worker(void *arg, size_t worker)
             break;
         double t0 = now_seconds();
         double *row = b->group_best ? b->group_best + i * b->set->group_count : NULL;
-        if (score_alone(b->set, w, b->chunks[i], &b->out[i], row) != 0) {
+        ref_holder hidden = b->hidden ? b->hidden[i] : hide_nothing;
+        if (score_alone(b->set, w, b->chunks[i], hidden, &b->out[i], row) != 0) {
             atomic_store(&b->failed, 1);
             break;
         }
@@ -1050,8 +1300,34 @@ static void batch_worker(void *arg, size_t worker)
     }
 }
 
-int score_chunks(reference_set *set, const file_chunk *const *chunks, size_t count,
-                 chunk_score *out, double *group_best, double *seconds)
+/*
+ * Scores chunk under hidden with its candidates split across all threads
+ * (see score_chunk() and score_chunks_without()).
+ * Returns 0 on success, -1 on failure.
+ */
+static int score_split(reference_set *set, const file_chunk *chunk, ref_holder hidden, chunk_score *out,
+                       double *group_best)
+{
+    if (start_score(set, chunk, hidden, out, group_best))
+        return 0;
+    pass p;
+    if (prepare_pass(set, &set->workers[0], chunk, hidden, group_best != NULL, &p) != 0)
+        return -1;
+    if (run_pass(set, &p, score_worker) != 0)
+        return -1;
+    for (size_t i = 0; i < set->nthreads; i++) {
+        chunk_score b = set->workers[i].best;
+        if (b.ncd < out->ncd || (b.ncd == out->ncd && b.ref < out->ref))
+            *out = b;
+        for (size_t g = 0; group_best != NULL && g < set->group_count; g++)
+            if (set->workers[i].group_best[g] < group_best[g])
+                group_best[g] = set->workers[i].group_best[g];
+    }
+    return 0;
+}
+
+int score_chunks_without(reference_set *set, const file_chunk *const *chunks, size_t count,
+                         const ref_holder *hidden, chunk_score *out, double *group_best, double *seconds)
 {
     if (set == NULL || set->count == 0 || (chunks == NULL && count > 0) || (out == NULL && count > 0))
         return -1;
@@ -1059,14 +1335,14 @@ int score_chunks(reference_set *set, const file_chunk *const *chunks, size_t cou
         for (size_t i = 0; i < count; i++) {
             double t0 = now_seconds();
             double *row = group_best ? group_best + i * set->group_count : NULL;
-            if (score_chunk(set, chunks[i], &out[i], row) != 0)
+            if (score_split(set, chunks[i], hidden ? hidden[i] : hide_nothing, &out[i], row) != 0)
                 return -1;
             if (seconds != NULL)
                 seconds[i] = now_seconds() - t0;
         }
         return 0;
     }
-    chunk_batch b = {.set = set, .chunks = chunks, .count = count, .out = out,
+    chunk_batch b = {.set = set, .chunks = chunks, .count = count, .hidden = hidden, .out = out,
                      .group_best = group_best, .seconds = seconds};
     atomic_init(&b.next, 0);
     atomic_init(&b.failed, 0);
@@ -1074,42 +1350,17 @@ int score_chunks(reference_set *set, const file_chunk *const *chunks, size_t cou
     return atomic_load(&b.failed) ? -1 : 0;
 }
 
+int score_chunks(reference_set *set, const file_chunk *const *chunks, size_t count,
+                 chunk_score *out, double *group_best, double *seconds)
+{
+    return score_chunks_without(set, chunks, count, NULL, out, group_best, seconds);
+}
+
 int score_chunk(reference_set *set, const file_chunk *chunk, chunk_score *out, double *group_best)
 {
     if (set == NULL || set->count == 0 || chunk == NULL || out == NULL)
         return -1;
-    size_t exact = exact_hash_find(set, chunk);
-    if (exact != SIZE_MAX) {
-        *out = (chunk_score){0.0, exact};
-        group_hit(set, exact, group_best);
-        return 0;
-    }
-    struct scan_worker *lead = &set->workers[0];
-    if (set->candidates > 0 && pick_candidates(set, lead, chunk) != 0)
-        return -1;
-    pass p = {.refs = set->refs, .count = set->candidates ? set->candidates : set->count,
-              .target = chunk, .group_count = set->group_count, .extra_groups = set->extra_groups,
-              .want_groups = group_best != NULL, .subset = set->candidates ? lead->subset : NULL};
-    if (compressed_size(&lead->comp, chunk->data, chunk->length, &p.target_csize) != 0)
-        return -1;
-    if (run_pass(set, &p, score_worker) != 0)
-        return -1;
-
-    *out = (chunk_score){DBL_MAX, SIZE_MAX};
-    for (size_t i = 0; i < set->nthreads; i++) {
-        chunk_score b = set->workers[i].best;
-        if (b.ncd < out->ncd || (b.ncd == out->ncd && b.ref < out->ref))
-            *out = b;
-    }
-    if (group_best != NULL) {
-        for (size_t g = 0; g < set->group_count; g++) {
-            group_best[g] = DBL_MAX;
-            for (size_t i = 0; i < set->nthreads; i++)
-                if (set->workers[i].group_best[g] < group_best[g])
-                    group_best[g] = set->workers[i].group_best[g];
-        }
-    }
-    return out->ref == SIZE_MAX ? -1 : 0;
+    return score_split(set, chunk, hide_nothing, out, group_best);
 }
 
 void free_references(reference_set *set)
@@ -1131,11 +1382,17 @@ void free_references(reference_set *set)
     for (size_t i = 0; i < set->group_count; i++)
         free(set->group_names[i]);
     free(set->group_names);
+    for (size_t i = 0; i < set->name_count; i++)
+        free(set->names[i]);
+    free(set->names);
     for (size_t i = 0; i < set->package_count; i++)
         free(set->package_names[i]);
     free(set->package_names);
     free(set->file_package);
-    free(set->extra_groups);
+    free(set->file_holder);
+    free(set->group_refs);
+    free(set->name_refs);
+    free(set->extra_holders);
     lzjd_index_free(&set->index);
     free(set->digest_len);
     free(set->exact_hash);

@@ -1,0 +1,11 @@
+{
+  "name": "withscript",
+  "version": "1.0.0",
+  "description": "Lab package for the PackGuard study guide: an inert install script.",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test.js",
+    "postinstall": "echo \"building calendar tables\" && node scripts/tables.js --year 2026 --locale fr"
+  },
+  "license": "MIT"
+}

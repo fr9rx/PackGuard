@@ -4,7 +4,7 @@ CFLAGS   ?= -std=c17 -O2 -Wall -Wextra -Wpedantic
 CFLAGS   += -pthread
 CPPFLAGS += $(shell pkg-config --cflags liblzma) -DLZMA_API_STATIC
 LDFLAGS  += -pthread
-LDLIBS   += $(LZMA_LIBDIR)/liblzma.a $(filter-out -llzma,$(shell pkg-config --static --libs liblzma))
+LDLIBS   += $(LZMA_LIBDIR)/liblzma.a $(filter-out -llzma,$(shell pkg-config --static --libs liblzma)) -lm
 
 SRC_DIR   := src
 BUILD_DIR := build

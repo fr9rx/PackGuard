@@ -1,0 +1,19 @@
+{
+ "packages": 95,
+ "repeat_calibrate": 664,
+ "verdicts": 665,
+ "rules": {
+  "M2": {
+   "lost": 52,
+   "still_lost": 41,
+   "recovered": 11,
+   "most_allowed": 20
+  },
+  "M3": {
+   "lost": 95,
+   "still_lost": 76,
+   "recovered": 19,
+   "most_allowed": 20
+  }
+ }
+}

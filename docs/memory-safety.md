@@ -8,19 +8,20 @@ The scanner is C, but it follows Rust's ownership and borrowing rules by convent
 |---|---|---|---|
 | `chunk_list` | the file buffer and the `file_chunk` array | `file_chunk.data` points into the buffer | `free_chunks()` |
 | `loaded_file` / `file_list` | the path string and its `chunk_list`; the item array | | `free_files()` |
-| `reference_set` | `files`, `refs`, `group_names`, `package_names`, `file_package`, `extra_groups`, `digest_len`, the LZJD `index`, the thread `pool`, and `workers` (each worker owns its `compressor`, `group_best`, `lzjd_builder`, `lzjd_query` and candidate `subset`) | `ref_chunk.chunk` borrows from `files`; the index borrows `digest_len`; group and package names are lent to reports | `free_references()`, which stops the pool first |
+| `reference_set` | `files`, `refs`, `group_names`, `names`, `package_names`, `file_package`, `file_holder`, `extra_holders`, `group_refs`, `name_refs`, `digest_len`, the LZJD `index`, the thread `pool`, and `workers` (each worker owns its `compressor`, `group_best`, `lzjd_builder`, `lzjd_query` and candidate `subset`) | `ref_chunk.chunk` borrows from `files`; the index borrows `digest_len`; group and package names are lent to reports | `free_references()`, which stops the pool first |
 | `thread_pool` | its threads, mutex and condition variables | each job borrows its argument until `pool_run()` returns | `pool_free()` |
 | `lzjd_index` | the distinct values, the posting offsets and the posting lists | `digest_len` is borrowed from its owner | `lzjd_index_free()` |
 | `lzjd_builder` | the phrase hash set and hash list, grown on demand and reused | | `lzjd_builder_free()` |
 | `compressor` | the liblzma encoder state | `compressed_size_given()` borrows `dict` only for the call and clears `preset_dict` before returning | `compressor_free()` |
 | `list_dir()` caller | the returned name array | | `free_names()` |
-| `scan_batch()` | the batch's target files, chunk pointers, scores, timings, group rows, near lists | `write_package()` builds report rows and the matched-package list that borrow target text, paths, group and package names | rows freed in `write_package()`, the rest before the targets they borrow from |
+| `scan_batch()` | the batch's target files, chunk pointers, scores, timings, near lists (group rows live only inside `score_malware()`) | `write_package()` builds report rows and the matched-package list that borrow target text, paths, near lists, group and package names | rows freed in `write_package()`, the rest at the end of `scan_batch()`; nothing reads a borrow after its owner is freed |
+| `calibrate()` | both `reference_side`s (a raw and a normalised `reference_set` each, plus the package map), the samples, the group rows and the open CSV | the sampled packages are not read again: `view_batch.chunks` borrows chunks from the reference sets themselves | `free_batch()` when a sample is done, then `free_side()` |
 | `package_report` | nothing | everything, for the duration of `write_report()` | |
 
 Rules the code keeps:
 
 - **Moves leave an empty value.** Every `free_*()` resets its struct to `{0}`, like `Option::take()`, so a second free or a use after free finds an empty value instead of a dangling pointer. Failed constructors (`split_file()`, `load_references()`, `list_dir()`) leave their output empty.
-- **Ownership transfers are explicit.** `add_file()` moves the path copy and the `chunk_list` into the list. `drop_repeats()` hands its `extra_groups` array to the reference set through an out-parameter and clears its local pointer before the shared cleanup.
+- **Ownership transfers are explicit.** `add_file()` moves the path copy and the `chunk_list` into the list. `drop_repeats()` hands its `extra_holders` array to the reference set through an out-parameter and clears its local pointer before the shared cleanup.
 - **Pinned values.** `compressor` points into itself (`filters[0].options == &options`) and Win32 `thread_handle` is passed to `CreateThread()` by address, so neither may be moved after it is initialised. Both live in a heap array that is never reallocated while in use (the workers, and the pool's thread array). This is documented on `compressor_init()` and `thread_start()`.
 - **No mutable globals.** The de-duplication sort used to pass data to its `qsort()` comparator through a file-scope pointer (a `static mut`). Each sort key now carries a borrowed pointer to its chunk instead.
 - **Borrows end with their owner.** Each pool thread clears its worker's pointer to the stack-allocated `pass` as soon as its part of the job ends (`run_body()`), and `pool_run()` returns only after every thread has done so. No struct holds a reference that outlives its referent.
@@ -34,7 +35,7 @@ The threads are started once, in `load_references()`, and kept in a pool until `
 
 Rules:
 
-- **Shared, read-only:** the reference chunks and their C(x), `extra_groups`, the LZJD index and `digest_len`, the target chunks, the pass or batch settings, and during a pass the lead worker's candidate `subset`.
+- **Shared, read-only:** the reference chunks and their C(x), `extra_holders`, the holder counts, what each target chunk hides, the LZJD index and `digest_len`, the target chunks, the pass or batch settings, and during a pass the lead worker's candidate `subset`.
 - **Exclusive per thread (`&mut`):** the worker's own `compressor`, `lzjd_builder`, `lzjd_query`, `subset`, `best` and `group_best`. Pool thread `i` only ever uses worker `i`.
 - **Disjoint writes:** each slot is written only by the thread that claimed it: `refs[i].csize` while C(x) is cached, a reference's digest block and `digest_len[i]` while digests are built, the reference's slots while the index is built, and `out[i]`, `seconds[i]` and group row `i` for a chunk of a batch. This is the `chunks_mut()` pattern. Packing the digests, sorting the distinct values and filling the posting lists happen on the main thread between passes.
 - **Synchronisation:** the pool's mutex and two condition variables, which order each job's writes before `pool_run()` returns, plus `atomic_size_t next` and `atomic_int failed` inside a job.
@@ -70,6 +71,19 @@ The pool, the batch scoring and the index changed how threads share memory, so t
 | Strict warnings `-Wall -Wextra -Wpedantic -Wshadow` (GCC) and the zig Windows build | 0 warnings |
 | Output identity: batch mode against split mode, 195 v1 detailed-test packages, `-k 5` | 195 of 195 reports identical apart from `seconds` |
 | Output identity: new build against the 1 MiB, thread-per-pass, full-comparison build, 195 packages, `-k 32` | 195 of 195 reports identical apart from `seconds` |
+
+### Rerun after the k nearest rules and calibrate mode (2026-12-22)
+
+New here: the hold-outs in `score_chunks_without()`, whose candidate list is longer than the prefilter size by as many references as one name and one group can hide (`max_ranked_count()`), the near lists of both views, and `calibrate()`. The runs used the made-up packages of `tests/calibrate_test/`.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports in 6 runs: calibrate on the flat and the group-folder layout and without `-B`, `scan -C -k 7 -p 4`, a missing calibration file, a missing benign folder |
+| ThreadSanitizer, 4 threads | 0 data races in calibrate and in `scan -C -k 5 -p 4` |
+| Strict warnings `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wcast-qual -Wnull-dereference` (GCC) and the zig Windows build | 0 warnings |
+| Output identity: calibrate with 3 and with 4 threads | the same verdict for every package and rule |
+
+The limits check of `scan -C` (`read_limits()`, `same_limits()`) was added after these sanitizer runs; it only reads numbers from the already checked text buffer.
 
 ### Bugs the tools found and that were fixed
 

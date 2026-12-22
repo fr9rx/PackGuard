@@ -53,5 +53,22 @@ check(nc["short.js"]["ignored"] is True and nc["short.js"]["flagged"] is True,
 check("ignored" not in nc["long.js"], "kept normalised chunk has no ignored key")
 check("ignored_small_norm_chunks" not in a and "ignored_small_norm_chunks" not in u,
       "normalised ignored count omitted when zero")
+q = load("rules.json")
+qc = {x["file"]: x for x in q["chunks"]}
+qn = {x["file"]: x for x in q["normalized_chunks"]}
+check(q["rule"] == "M2", "rule written")
+check(qc["judged.js"]["rule_ncd"] == 0.5 and qc["judged.js"]["ncd"] == 0.125, "rule_ncd number beside ncd")
+check("rule_ncd" in qc["few.js"] and qc["few.js"]["rule_ncd"] is None, "rule_ncd of DBL_MAX -> null")
+check(qn["judged.js"]["rule_ncd"] == 0.3125, "normalised rule_ncd number")
+check("rule_ncd" in qn["few.js"] and qn["few.js"]["rule_ncd"] is None, "normalised rule_ncd of DBL_MAX -> null")
+check(qc["judged.js"]["near"] == [{"group": 'group"a', "ncd": 0.125}, {"group": "groupb", "ncd": 0.5}],
+      "near list on a raw chunk")
+check(qn["judged.js"]["near"] == [{"group": 'group"a', "ncd": 0.125}], "near list on a normalised chunk")
+check("near" not in qc["few.js"] and "near" not in qn["few.js"], "no near key without near groups")
+unset = [a, e, n, u, m]
+check(all("rule" not in r for r in unset), "no rule key when unset")
+view = [x for r in unset for x in r["chunks"] + r.get("normalized_chunks", [])]
+check(len(view) > 0 and all("rule_ncd" not in x and "near" not in x for x in view),
+      "no rule_ncd or near keys when unset")
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)

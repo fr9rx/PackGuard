@@ -1,0 +1,118 @@
+{
+ "calibrate_seconds": 8967.7,
+ "categories": {
+  "benign": {
+   "newly_flagged": [],
+   "no_longer_flagged": [],
+   "seconds": 848,
+   "total": 600,
+   "v11": 33,
+   "v12": 33
+  },
+  "known_mal_newname": {
+   "newly_flagged": [],
+   "no_longer_flagged": [],
+   "seconds": 210,
+   "total": 500,
+   "v11": 481,
+   "v12": 481
+  },
+  "new_mal_encoded": {
+   "newly_flagged": [],
+   "no_longer_flagged": [],
+   "seconds": 310,
+   "total": 336,
+   "v11": 335,
+   "v12": 335
+  },
+  "new_mal_scripts": {
+   "newly_flagged": [],
+   "no_longer_flagged": [],
+   "seconds": 114,
+   "total": 285,
+   "v11": 280,
+   "v12": 280
+  },
+  "new_mal_shape": {
+   "newly_flagged": [],
+   "no_longer_flagged": [],
+   "seconds": 150,
+   "total": 225,
+   "v11": 214,
+   "v12": 214
+  },
+  "new_mal_stream": {
+   "newly_flagged": [],
+   "no_longer_flagged": [],
+   "seconds": 137,
+   "total": 500,
+   "v11": 492,
+   "v12": 492
+  }
+ },
+ "predicted": {
+  "R1": {
+   "false_alarms": {
+    "flagged": 121,
+    "interval": [
+     5.221,
+     7.368
+    ],
+    "percent": 6.208,
+    "total": 1949
+   },
+   "recall": {
+    "flagged": 1502,
+    "interval": [
+     73.158,
+     76.946
+    ],
+    "percent": 75.1,
+    "total": 2000
+   }
+  }
+ },
+ "rule": "R1",
+ "v11": {
+  "false_alarms": {
+   "flagged": 33,
+   "interval": [
+    3.9427897903584608,
+    7.623422275852282
+   ],
+   "percent": 5.5,
+   "total": 600
+  },
+  "recall": {
+   "flagged": 1802,
+   "interval": [
+    96.81546197577205,
+    98.21970211611558
+   ],
+   "percent": 97.61646803900325,
+   "total": 1846
+  },
+  "seconds": 2118
+ },
+ "v12": {
+  "false_alarms": {
+   "flagged": 33,
+   "interval": [
+    3.9427897903584608,
+    7.623422275852282
+   ],
+   "percent": 5.5,
+   "total": 600
+  },
+  "recall": {
+   "flagged": 1802,
+   "interval": [
+    96.81546197577205,
+    98.21970211611558
+   ],
+   "percent": 97.61646803900325,
+   "total": 1846
+  },
+  "seconds": 1769
+ }
+}

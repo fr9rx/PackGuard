@@ -1,0 +1,73 @@
+packguard: malware references: 8440 packages in 5038 groups, 5038 names, 91639 raw and 19213 normalised chunks, loaded in 83.6 s
+packguard: benign references: 1949 packages in 1949 groups, 1949 names, 27493 raw and 17356 normalised chunks, loaded in 11.2 s
+packguard: malware, name held out: 64 of 2000 packages, 19 s
+packguard: malware, name held out: 128 of 2000 packages, 204 s
+packguard: malware, name held out: 192 of 2000 packages, 223 s
+packguard: malware, name held out: 256 of 2000 packages, 264 s
+packguard: malware, name held out: 320 of 2000 packages, 283 s
+packguard: malware, name held out: 384 of 2000 packages, 645 s
+packguard: malware, name held out: 448 of 2000 packages, 1767 s
+packguard: malware, name held out: 512 of 2000 packages, 1812 s
+packguard: malware, name held out: 576 of 2000 packages, 1827 s
+packguard: malware, name held out: 640 of 2000 packages, 1955 s
+packguard: malware, name held out: 704 of 2000 packages, 2349 s
+packguard: malware, name held out: 768 of 2000 packages, 2351 s
+packguard: malware, name held out: 832 of 2000 packages, 2410 s
+packguard: malware, name held out: 896 of 2000 packages, 2467 s
+packguard: malware, name held out: 960 of 2000 packages, 2489 s
+packguard: malware, name held out: 1024 of 2000 packages, 2597 s
+packguard: malware, name held out: 1088 of 2000 packages, 2703 s
+packguard: malware, name held out: 1152 of 2000 packages, 2830 s
+packguard: malware, name held out: 1216 of 2000 packages, 2935 s
+packguard: malware, name held out: 1280 of 2000 packages, 3224 s
+packguard: malware, name held out: 1344 of 2000 packages, 3284 s
+packguard: malware, name held out: 1408 of 2000 packages, 3552 s
+packguard: malware, name held out: 1472 of 2000 packages, 3614 s
+packguard: malware, name held out: 1536 of 2000 packages, 3685 s
+packguard: malware, name held out: 1600 of 2000 packages, 3761 s
+packguard: malware, name held out: 1664 of 2000 packages, 3769 s
+packguard: malware, name held out: 1728 of 2000 packages, 4159 s
+packguard: malware, name held out: 1792 of 2000 packages, 4259 s
+packguard: malware, name held out: 1856 of 2000 packages, 4639 s
+packguard: malware, name held out: 1920 of 2000 packages, 5757 s
+packguard: malware, name held out: 1984 of 2000 packages, 6171 s
+packguard: malware, name held out: 2000 of 2000 packages, 6172 s
+packguard: benign: 64 of 1949 packages, 134 s
+packguard: benign: 128 of 1949 packages, 287 s
+packguard: benign: 192 of 1949 packages, 389 s
+packguard: benign: 256 of 1949 packages, 506 s
+packguard: benign: 320 of 1949 packages, 610 s
+packguard: benign: 384 of 1949 packages, 732 s
+packguard: benign: 448 of 1949 packages, 807 s
+packguard: benign: 512 of 1949 packages, 873 s
+packguard: benign: 576 of 1949 packages, 980 s
+packguard: benign: 640 of 1949 packages, 1055 s
+packguard: benign: 704 of 1949 packages, 1148 s
+packguard: benign: 768 of 1949 packages, 1237 s
+packguard: benign: 832 of 1949 packages, 1316 s
+packguard: benign: 896 of 1949 packages, 1385 s
+packguard: benign: 960 of 1949 packages, 1440 s
+packguard: benign: 1024 of 1949 packages, 1514 s
+packguard: benign: 1088 of 1949 packages, 1614 s
+packguard: benign: 1152 of 1949 packages, 1672 s
+packguard: benign: 1216 of 1949 packages, 1754 s
+packguard: benign: 1280 of 1949 packages, 1830 s
+packguard: benign: 1344 of 1949 packages, 1908 s
+packguard: benign: 1408 of 1949 packages, 1985 s
+packguard: benign: 1472 of 1949 packages, 2046 s
+packguard: benign: 1536 of 1949 packages, 2134 s
+packguard: benign: 1600 of 1949 packages, 2222 s
+packguard: benign: 1664 of 1949 packages, 2282 s
+packguard: benign: 1728 of 1949 packages, 2353 s
+packguard: benign: 1792 of 1949 packages, 2446 s
+packguard: benign: 1856 of 1949 packages, 2534 s
+packguard: benign: 1920 of 1949 packages, 2660 s
+packguard: benign: 1949 of 1949 packages, 2701 s
+rule  package recall  group recall  false alarms
+R1            75.10%        75.10%         6.21%  <- chosen
+R2            65.60%        65.60%         1.64%
+R3            59.30%        59.30%         0.87%
+R5            52.05%        52.05%         0.41%
+M2            72.50%        72.50%         3.18%
+M3            70.35%        70.35%         2.15%
+M5            66.80%        66.80%         1.49%

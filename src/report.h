@@ -38,6 +38,8 @@ typedef struct {
     double benign_ncd;
     int has_benign;
     const char *benign_match;
+    double rule_ncd;
+    int has_rule;
 } report_chunk;
 
 /* One scored normalised-view chunk: where it is, its closest malware and benign references and its verdict. */
@@ -54,6 +56,10 @@ typedef struct {
     int has_threshold;
     int flagged;
     int ignored;
+    const report_near *near;
+    size_t near_count;
+    double rule_ncd;
+    int has_rule;
 } report_view_chunk;
 
 /* Stage 1 result for one package, as written by write_report(). */
@@ -77,6 +83,7 @@ typedef struct {
     double threshold;
     int has_threshold;
     int flagged;
+    const char *rule;
     unsigned primitive_score;
     int has_primitive;
     int primitive_flagged;
@@ -99,25 +106,27 @@ typedef struct {
  * and ignored_small_norm_chunks (each only when positive: raw and normalised
  * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the
- * per-chunk rules and the primitive rule), primitive_score,
+ * per-chunk rules and the primitive rule), rule (only when not NULL: the
+ * decision rule chunks were judged by), primitive_score,
  * primitive_flagged and primitive_hits (only when has_primitive is set),
  * benign_vetoed (only when has_benign is set: how many chunks were within
  * their threshold but no closer to malware than to benign code by the
  * margin), seconds (scan time, only when has_seconds is set),
  * matched_packages (only when matched is not NULL: a list of {package,
  * group, ncd, chunks} in the given order), then one entry per chunk with
- * file, kind (when not NULL), start, ncd, threshold and flagged (each only
- * when has_threshold is set; a chunk's flagged is its own rule result, so an
- * ignored chunk can show flagged without counting towards the package),
- * ignored (only when set), match {file, package
+ * file, kind (when not NULL), start, ncd, rule_ncd (only when has_rule is
+ * set: the distance the rule judged, null when too few groups were near),
+ * threshold and flagged (each only when has_threshold is set; a chunk's
+ * flagged is its own rule result, so an ignored chunk can show flagged
+ * without counting towards the package), ignored (only when set), match {file, package
  * (when match_package is not NULL), start}, benign_ncd and benign_match
  * (only when the chunk has_benign), near (only when the chunk has
  * near_count > 0: a list of {group, ncd}, closest first) and text; and,
  * when norm_chunks is not NULL, normalized_chunks: one entry per normalised
- * chunk with file, start, length, ncd, match, benign_ncd and benign_match
- * (when it has_benign), threshold and flagged (when has_threshold; as for
- * raw chunks, flagged is the chunk's own rule result) and ignored (only when
- * set).
+ * chunk with file, start, length, ncd, rule_ncd (when has_rule), match,
+ * benign_ncd and benign_match (when it has_benign), threshold and flagged
+ * (when has_threshold; as for raw chunks, flagged is the chunk's own rule
+ * result), ignored (only when set) and near (as for raw chunks).
  * r and everything it points to are only borrowed for the call.
  * Strings are escaped per RFC 8259. Chunk text is raw file bytes cut at
  * fixed offsets, so any byte that is not part of a valid UTF-8 sequence is
