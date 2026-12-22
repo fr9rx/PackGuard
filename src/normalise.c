@@ -1,71 +1,11 @@
 #include "normalise.h"
 
+#include "outbuf.h"
+
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* A growable byte buffer for the normalised token stream. */
-typedef struct {
-    unsigned char *data;
-    size_t len;
-    size_t cap;
-    int failed;
-} out_buffer;
-
-/* Ensures that extra more bytes fit in b, growing it when needed. */
-static int reserve(out_buffer *b, size_t extra)
-{
-    if (b->failed)
-        return -1;
-    if (extra > SIZE_MAX - b->len) {
-        b->failed = 1;
-        return -1;
-    }
-    size_t need = b->len + extra;
-    if (need <= b->cap)
-        return 0;
-    size_t cap = b->cap ? b->cap : 256;
-    while (cap < need) {
-        if (cap > SIZE_MAX / 2) {
-            b->failed = 1;
-            return -1;
-        }
-        cap *= 2;
-    }
-    unsigned char *bigger = realloc(b->data, cap);
-    if (bigger == NULL) {
-        b->failed = 1;
-        return -1;
-    }
-    b->data = bigger;
-    b->cap = cap;
-    return 0;
-}
-
-/* Appends one byte to b. */
-static void push_byte(out_buffer *b, unsigned char c)
-{
-    if (reserve(b, 1) != 0)
-        return;
-    b->data[b->len++] = c;
-}
-
-/* Appends n bytes of s to b. */
-static void push_text(out_buffer *b, const unsigned char *s, size_t n)
-{
-    if (reserve(b, n) != 0)
-        return;
-    memcpy(b->data + b->len, s, n);
-    b->len += n;
-}
-
-/* Appends one token and a separator space to b. */
-static void push_token(out_buffer *b, const unsigned char *s, size_t n)
-{
-    push_text(b, s, n);
-    push_byte(b, ' ');
-}
 
 /* Returns 1 for a JavaScript whitespace byte, otherwise 0. */
 static int is_space(unsigned char c)
@@ -97,11 +37,7 @@ static int is_hex(unsigned char c)
     return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
 
-/*
- * Returns 1 when s holds a JavaScript keyword or a built-in name that the
- * normalised view keeps, otherwise 0.
- */
-static int is_keyword(const unsigned char *s, size_t n)
+int is_kept_name(const unsigned char *s, size_t n)
 {
     static const char *const words[] = {
         "async", "await", "break", "case", "catch", "class", "const", "continue",
@@ -112,6 +48,8 @@ static int is_keyword(const unsigned char *s, size_t n)
         "yield", "require", "module", "exports", "process", "console", "Buffer", "global",
         "window", "document",
     };
+    if (n < 2 || n > 10)
+        return 0;
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
         size_t len = strlen(words[i]);
         if (len == n && memcmp(words[i], s, n) == 0)
@@ -273,12 +211,14 @@ static int decode_hex(const unsigned char *s, size_t n, unsigned char **out, siz
     return 0;
 }
 
-/*
- * Decodes s as base64 or hex when it looks encoded and the result is mostly
- * printable text. Returns 1 with a malloc'd *out on success, otherwise 0.
- */
-static int decode_encoded(const unsigned char *s, size_t n, unsigned char **out, size_t *out_len)
+int decode_payload(const unsigned char *s, size_t n, int trim, unsigned char **out, size_t *out_len)
 {
+    while (trim && n > 0 && is_space(s[0])) {
+        s++;
+        n--;
+    }
+    while (trim && n > 0 && is_space(s[n - 1]))
+        n--;
     unsigned char *buf = NULL;
     size_t len = 0;
     if (looks_base64(s, n) && decode_base64(s, n, &buf, &len) == 0) {
@@ -309,15 +249,9 @@ static int decode_encoded(const unsigned char *s, size_t n, unsigned char **out,
 static void normalise_core(out_buffer *out, const unsigned char *data, size_t len, int decode, int depth)
 {
     if (decode && depth == 0) {
-        size_t start = 0;
-        size_t end = len;
-        while (start < end && is_space(data[start]))
-            start++;
-        while (end > start && is_space(data[end - 1]))
-            end--;
         unsigned char *decoded = NULL;
         size_t decoded_len = 0;
-        if (decode_encoded(data + start, end - start, &decoded, &decoded_len)) {
+        if (decode_payload(data, len, 1, &decoded, &decoded_len)) {
             normalise_core(out, decoded, decoded_len, 0, depth + 1);
             free(decoded);
             return;
@@ -361,7 +295,7 @@ static void normalise_core(out_buffer *out, const unsigned char *data, size_t le
             if (decode && content_len >= 16) {
                 unsigned char *decoded = NULL;
                 size_t decoded_len = 0;
-                if (decode_encoded(data + i + 1, content_len, &decoded, &decoded_len)) {
+                if (decode_payload(data + i + 1, content_len, 0, &decoded, &decoded_len)) {
                     normalise_core(out, decoded, decoded_len, 0, depth + 1);
                     push_byte(out, ' ');
                     free(decoded);
@@ -395,7 +329,7 @@ static void normalise_core(out_buffer *out, const unsigned char *data, size_t le
             size_t j = i + 1;
             while (j < len && is_ident_char(data[j]))
                 j++;
-            if (is_keyword(data + i, j - i))
+            if (is_kept_name(data + i, j - i))
                 push_token(out, data + i, j - i);
             else
                 push_token(out, (const unsigned char *)"I", 1);
@@ -453,20 +387,10 @@ unsigned char *normalise_js(const unsigned char *data, size_t len, int decode, s
     }
     out_buffer out = {0};
     normalise_core(&out, data, len, decode, 0);
-    if (out.failed) {
-        free(out.data);
+    unsigned char *stream = take_bytes(&out, out_len);
+    if (stream == NULL)
         errno = ENOMEM;
-        return NULL;
-    }
-    if (out.data == NULL) {
-        out.data = malloc(1);
-        if (out.data == NULL) {
-            errno = ENOMEM;
-            return NULL;
-        }
-    }
-    *out_len = out.len;
-    return out.data;
+    return stream;
 }
 
 /* Hands the malloc'd payload s of n bytes to list, or frees it when list is full. */
@@ -491,15 +415,9 @@ static void collect_payloads(const unsigned char *data, size_t len, int depth, p
     if (depth >= PAYLOAD_MAX_DEPTH || list->count >= PAYLOAD_MAX_COUNT)
         return;
     size_t first = list->count;
-    size_t start = 0;
-    size_t end = len;
-    while (start < end && is_space(data[start]))
-        start++;
-    while (end > start && is_space(data[end - 1]))
-        end--;
     unsigned char *decoded = NULL;
     size_t decoded_len = 0;
-    if (decode_encoded(data + start, end - start, &decoded, &decoded_len)) {
+    if (decode_payload(data, len, 1, &decoded, &decoded_len)) {
         add_payload(list, decoded, decoded_len);
     } else {
         size_t i = 0;
@@ -528,7 +446,7 @@ static void collect_payloads(const unsigned char *data, size_t len, int depth, p
                 j++;
             }
             size_t content_len = (j < len ? j : len) - (i + 1);
-            if (content_len >= 16 && decode_encoded(data + i + 1, content_len, &decoded, &decoded_len))
+            if (content_len >= 16 && decode_payload(data + i + 1, content_len, 0, &decoded, &decoded_len))
                 add_payload(list, decoded, decoded_len);
             i = j < len ? j + 1 : len;
         }

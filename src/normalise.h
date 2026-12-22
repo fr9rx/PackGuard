@@ -28,6 +28,21 @@ typedef struct {
 unsigned char *normalise_js(const unsigned char *data, size_t len, int decode, size_t *out_len);
 
 /*
+ * Returns 1 when s (n bytes) is a JavaScript keyword or a built-in name that
+ * the token streams of normalise_js() and ast_js() keep, otherwise 0.
+ */
+int is_kept_name(const unsigned char *s, size_t n);
+
+/*
+ * Decodes s, the text of a string literal or a whole file, when it is one
+ * base64 or hex payload of at least 16 characters whose decoded bytes are
+ * mostly printable text. With trim nonzero, whitespace around it is ignored.
+ * Returns 1 with a malloc'd *out on success, otherwise 0, also when memory
+ * runs out.
+ */
+int decode_payload(const unsigned char *s, size_t n, int trim, unsigned char **out, size_t *out_len);
+
+/*
  * Finds the encoded payloads of len bytes of JavaScript and decodes them
  * into out: the whole file when it is one base64 or hex payload, and every
  * string literal of at least 16 bytes that is one, as long as the decoded
