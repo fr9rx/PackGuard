@@ -59,9 +59,24 @@ Papers:
 
 The normalised view is lexical (identifiers to `I`, strings to `S`, numbers to `N`). Stronger obfuscation changes structure, not only names.
 
-- Parse to an AST (for example with tree-sitter), normalise there, and compress a serialised AST or token-type stream.
 - Add a de-obfuscation pre-pass: constant folding, string-array unpacking, dead-code removal. This extends the base64 and hex decoding already in place.
 - Score slices around sensitive calls: only the code that flows into `child_process`, network or file APIs.
+
+### Layered view pipeline
+
+Work like an interpreter: each layer strips more of what an attacker can change for free (names, layout, literal values, how a construct is written) and keeps what the attack needs to work.
+
+```
+file → normalise → tokens → AST → grammar rules → count models → one score in bits
+```
+
+Every step only transforms; only the last one decides.
+
+- **Trade-off.** Deeper layers are harder to fool by rewriting (invariance) but make more programs look alike, benign ones included (discrimination). Example: `module .exports ={I :S }` already matches malware after token normalisation. Keep the raw and token views; add the deeper layers next to them, not in their place.
+- **AST layer.** Parse with tree-sitter or an own parser, serialise the node types in a fixed order, and compare with xz as the token view does today.
+- **Grammar layer.** Run Re-Pair or BPE on the serialised AST: the most frequent pair of symbols repeatedly becomes a new rule, so repeated code becomes named building blocks. The rules are the vocabulary for the next layer. A rule matches wherever the code sits in the file, so moved or split code still matches. Rules shared with a reference explain a hit; they do not vote on it.
+- **Count-model layer.** One context model of malware and one of benign code (PPM or CTW, counts in hashed tables, no learned weights), read over the rule sequence. Score = bits under the benign model − bits under the malware model, per token: positive looks like malware. The per-position difference is a surprise map that shows where in a file the code looks malicious, which counters dilution and tells Stage 2 where to look. Scan cost does not grow with the number of references, and a new sample is added by adding its counts.
+- **Combining.** The grammar feeds the count model instead of judging separately, so the same evidence is not counted twice. Final rule: flag if NCD gives a known hit **or** the count-model score is above τ, with τ chosen on the validation split for a target false-alarm rate; report which channel fired.
 
 Papers:
 - Fass et al., "JaSt: Fully Syntactic Detection of Malicious (Obfuscated) JavaScript" (DIMVA 2018)
@@ -69,6 +84,11 @@ Papers:
 - Moog et al., "Statically Detecting JavaScript Obfuscation and Minification Techniques in the Wild" (DSN 2021)
 - Sejfia and Schäfer, "Practical Automated Detection of Malicious npm Packages" (ICSE 2022, Amalfi)
 - Huang et al., "DONAPI: Malicious NPM Packages Detector using Behavior Sequence Knowledge Mapping" (USENIX Security 2024)
+- Gage, "A New Algorithm for Data Compression" (C Users Journal, 1994): byte pair encoding
+- Larsson and Moffat, "Off-Line Dictionary-Based Compression" (Proceedings of the IEEE, 2000): Re-Pair
+- Cleary and Witten, "Data Compression Using Adaptive Coding and Partial String Matching" (IEEE Transactions on Communications, 1984): PPM
+- Willems, Shtarkov and Tjalkens, "The Context-Tree Weighting Method: Basic Properties" (IEEE Transactions on Information Theory, 1995)
+- Bratko et al., "Spam Filtering Using Statistical Data Compression Models" (JMLR 2006)
 
 ## 5. The distance
 
@@ -76,8 +96,17 @@ Papers:
 - Short-chunk bias: NCD is unreliable on small inputs, which is why raw JavaScript chunks under 256 bytes are ignored. Normalised-view chunks (including normalised decoded payloads) have no such floor, and they cause 36 of the 69 benign false alarms at 100% references (`experiments/v10/`). A length-dependent threshold may recover some of them.
   - Done 2026-12-11: known mode leaves normalised chunks under 256 bytes out (`-M 256`); benign flagged 69 → 33 of 600, recall 98.0% → 97.6% at 100% references ([`experiments/v11/`](../experiments/v11/README.md)).
 - Try the successors of LZJD and other compression distances.
-- Use the k nearest references instead of the single closest: several close references from one family are stronger evidence than one accidental match.
-- Compressor comparison (xz, zstd, PPMd) and chunk size (4, 8, 16 KB) are already on the evaluation list in the README.
+- Use the k nearest references instead of the single closest: several close references from one family are stronger evidence than one accidental match. Plan: [`specs/stage1-k-nearest.md`](../specs/stage1-k-nearest.md).
+  - Done 2026-12-23: built with `packguard calibrate`, which chose the single closest reference (R1) on the p100 references, so there is no gain on this dataset: 97.6% recall and 5.5% benign flagged, as in v11. The nearest alternative halved the false alarms in calibrate's own measurement but lost 2.6 points of recall. Kept in the code, because Stage 1 is not optimised for this dataset; rerun calibrate when the references change or a new view is added ([`experiments/v12/`](../experiments/v12/README.md)).
+
+### Compressor improvement in stages
+
+Today: raw LZMA2 (xz) with a 64 KiB dictionary, 8 KiB chunks with 4 KiB overlap, NCD on top. Each stage answers one question; the result decides whether the next is worth doing. Do stages 0–2 first: they need little code and show how much the later stages can gain. Stop by the rule in "When to stop".
+
+- **Stage 0: one fixed bench.** Every compressor stage is judged on the same time-split validation set (the one in [`specs/stage1-k-nearest.md`](../specs/stage1-k-nearest.md)): recall at a fixed false-alarm rate, plus scan time. The test sets are scored only at the end, so no stage is tuned on them.
+- **Stage 1: measure the compressor.** Is NCD(x, x) close to 0 on 8 KiB chunks? Is NCD(x, y) close to NCD(y, x)? How does NCD move with chunk length on unrelated code? That curve is the noise floor and shows whether a fixed threshold makes sense.
+- **Stage 2: tune LZMA.** Literal and position bits (`lc`, `lp`, `pb`), `nice_len`, preset, chunk size (4, 8, 16 KB) and chunk overlap, together with the dictionary bullet above.
+- **Stage 3: other compressors.** Compare xz with zstd, PPMd and brotli. Brotli's built-in dictionary of web text already covers common JavaScript boilerplate, which may cut accidental matches on shared or generated code. Judge on accuracy against time; the answer may be a fast compressor as a first pass and an accurate one as the second.
 
 Papers:
 - Cebrián et al., "Common Pitfalls Using the Normalized Compression Distance: What to Watch Out for in a Compressor" (2005)
@@ -122,7 +151,6 @@ The full registry archive is over 20 TB. Do not mirror it; sample it.
 - Fetch tarballs one at a time from `registry.npmjs.org` with parallel connections; take names and metadata from the registry's replication feed and download counts from npm's downloads API.
 - Only take packages that are a few months old and have real download numbers, so that malware not yet taken down does not become a benign reference.
 - Record every publish date, for the time split.
-- Grow in steps (5k, 10k, 25k, 50k, 100k packages) and re-run the same test set each time. Stop when false alarms stop dropping.
 - Rough size estimate, not measured: 50,000–100,000 packages should be a few GB to a few tens of GB.
 
 ## 7. Robustness against an attacker who knows the design
@@ -148,7 +176,7 @@ Paper:
 | 1–2 | Measurement: full sets, held-out benign, time split, real obfuscators, learning curve |
 | 3–5 | Version-diff scoring |
 | 6–8 | AST view and de-obfuscation pre-pass |
-| 9–10 | Distance and k-nearest experiments, reference selection, benign growth steps |
+| 9–10 | Distance and k-nearest experiments, reference selection |
 | 11–12 | Robustness tests, single combined mode, final numbers against GuardDog |
 
 ## When to stop

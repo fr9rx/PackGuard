@@ -107,8 +107,7 @@ explained by it; it was not investigated.
 (69 → 33 of 600) for 8 lost malware detections (0.4 points of recall; the budget was
 1 point). All 33 remaining false alarms have other causes: library code copied into
 malware references (12), accidental matches (9), shared templates (8) and minified or
-bundled code (4), from the v10 triage. The next plan step is cleaning copied library
-code out of the malware references.
+bundled code (4), from the v10 triage.
 
 ## Limits
 
