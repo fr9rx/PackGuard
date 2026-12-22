@@ -473,12 +473,14 @@ static int is_empty_body(const ast_writer *w, uint32_t n)
  * Adds the steps for "if (test) yes; else no;" (no is 0 without an else, and
  * negate stands for a '!' before test), by rules 1, 5, 8 and 9 of ast_js().
  * The branches are statements, or expressions that kind turns into statements.
+ * Whether they are empty is looked up once, however many '!' are stripped.
  */
 static void push_if(ast_writer *w, uint32_t test, int negate, uint32_t yes, uint32_t no, task_kind kind)
 {
+    int yes_empty = is_empty_body(w, yes);
+    if (is_empty_body(w, no))
+        no = 0;
     for (;;) {
-        if (is_empty_body(w, no))
-            no = 0;
         if (!negate && is_type(w, test, JS_SEQUENCE_EXPRESSION)) {
             test = push_effects(w, test);
             continue;
@@ -491,7 +493,8 @@ static void push_if(ast_writer *w, uint32_t test, int negate, uint32_t yes, uint
         negate = 0;
         uint32_t other = yes;
         yes = no;
-        no = other;
+        no = yes_empty ? 0 : other;
+        yes_empty = 0;
     }
     push_word(w, "if");
     push_condition(w, test, negate);
@@ -523,7 +526,7 @@ static void write_effect(ast_writer *w, uint32_t n)
 /* Writes a return or throw of expression n, by rules 5 and 7 of ast_js(). */
 static void write_return(ast_writer *w, uint32_t n, task_kind kind)
 {
-    if (is_type(w, n, JS_SEQUENCE_EXPRESSION))
+    while (is_type(w, n, JS_SEQUENCE_EXPRESSION))
         n = push_effects(w, n);
     if (kind == TASK_RETURN && is_type(w, n, JS_CONDITIONAL_EXPRESSION)) {
         uint32_t yes = next_of(w, first_of(w, n));
@@ -546,9 +549,9 @@ static void write_for(ast_writer *w, uint32_t n)
     uint32_t init = first_of(w, n);
     uint32_t test = next_of(w, init);
     uint32_t update = next_of(w, test);
-    if (is_type(w, init, JS_SEQUENCE_EXPRESSION)) {
+    while (is_type(w, init, JS_SEQUENCE_EXPRESSION))
         init = push_effects(w, init);
-    } else if (is_type(w, init, JS_VARIABLE_DECLARATION)) {
+    if (is_type(w, init, JS_VARIABLE_DECLARATION)) {
         init = first_of(w, init);
         for (; next_of(w, init) != 0; init = next_of(w, init))
             push_node(w, TASK_NODE, init);
