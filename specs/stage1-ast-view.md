@@ -202,8 +202,10 @@ Steps, each in its own tmux session:
    test packages (seed 1; only packages every tool can process), each rewritten by
    terser 5.51.4 (`--compress --mangle`), esbuild 0.28.2 (`--minify`) and
    javascript-obfuscator 5.12.2 (default options, and the `high-obfuscation` preset). Scan
-   them once and count flagged packages with and without the AST view. Nothing is chosen
-   from this result.
+   them once, next to the unchanged originals, and count flagged packages with and without
+   the AST view. Only packages with 512 bytes to 64 KiB of JavaScript are drawn, and only
+   their JavaScript is scanned: an install script would flag the package whatever the tools
+   did to its code. Nothing is chosen from this result.
 
 Report recall and benign flagged with 95% intervals next to v12, which packages the view
 adds, scan time and memory.
