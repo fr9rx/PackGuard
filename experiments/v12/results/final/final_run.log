@@ -1,0 +1,13 @@
+2026-12-22T22:29:13+01:00 p100 benign start
+2026-12-22T22:43:21+01:00 p100 benign finished 848s
+2026-12-22T22:43:21+01:00 p100 known_mal_newname start
+2026-12-22T22:46:51+01:00 p100 known_mal_newname finished 210s
+2026-12-22T22:46:51+01:00 p100 new_mal_encoded start
+2026-12-22T22:52:01+01:00 p100 new_mal_encoded finished 310s
+2026-12-22T22:52:01+01:00 p100 new_mal_scripts start
+2026-12-22T22:53:55+01:00 p100 new_mal_scripts finished 114s
+2026-12-22T22:53:55+01:00 p100 new_mal_shape start
+2026-12-22T22:56:25+01:00 p100 new_mal_shape finished 150s
+2026-12-22T22:56:25+01:00 p100 new_mal_stream start
+2026-12-22T22:58:42+01:00 p100 new_mal_stream finished 137s
+ALL DONE 2026-12-22T22:58:42+01:00
