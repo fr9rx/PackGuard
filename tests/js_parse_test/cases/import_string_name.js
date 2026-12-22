@@ -1,0 +1,1 @@
+import { "a b" as c } from "m"; export { d as "e f" }; var d;

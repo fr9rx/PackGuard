@@ -1,0 +1,1 @@
+class A extends mix(B, C) { constructor() { super(); super.x = super.y(); } }

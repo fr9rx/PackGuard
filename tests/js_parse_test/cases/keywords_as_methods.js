@@ -1,0 +1,1 @@
+x = { delete() {}, new() {}, in: 1 }; class A { delete() {} new() {} static in() {} }

@@ -1,0 +1,1 @@
+var async = 1; async = 2; x = async + 1; y = { async }; async.b();

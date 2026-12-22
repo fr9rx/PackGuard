@@ -1,0 +1,1 @@
+const a = await b; if (!a) return;

@@ -1,0 +1,1 @@
+class A { #x; #y = 1; #m() { return this.#x + this?.#y; } static #s; has(o) { return #x in o; } }

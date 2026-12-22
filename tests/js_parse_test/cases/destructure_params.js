@@ -1,0 +1,1 @@
+function f([a, b], { c, d: e = 1 }, ...[g, h]) {} function i({ j } = {}, k = 1) {}

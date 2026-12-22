@@ -1,0 +1,1 @@
+class A { static { var a = 1; this.b = a; } static {} }

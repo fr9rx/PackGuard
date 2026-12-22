@@ -1,0 +1,10 @@
+const city = user?.address?.city ?? 'unknown';
+const first = list?.[0]?.name?.toUpperCase?.();
+cache.entry ??= new Map();
+flags.debug &&= env?.debug;
+options.retries ||= 3;
+const size = (a?.b).c + delete cache?.entry.stale;
+const pow = (-base) ** exponent ** 2;
+const half = value?.5:1;
+if (ready?.() || !queue?.length) start(...(args ?? []));
+export default { city, first, size, pow, half };

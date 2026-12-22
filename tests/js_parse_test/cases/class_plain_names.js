@@ -1,0 +1,1 @@
+class A { static() {} get() {} set() {} async() {} await() {} static = 1; get; set; static async; }

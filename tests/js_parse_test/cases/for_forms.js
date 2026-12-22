@@ -1,0 +1,1 @@
+for (;;) {} for (var a = 0; a < 1; a++) {} for (let b = 0, c = 1; ; ) {} for (d = 0; d; d--) e(); for (var f in g); for (h of i); for (const j of k) {}

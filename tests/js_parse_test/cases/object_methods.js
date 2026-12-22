@@ -1,0 +1,1 @@
+x = { a() {}, async b() {}, *c() {}, async *d() {}, get e() { return 1 }, set e(v) {}, [f]() {}, "g"() {}, 1() {} };

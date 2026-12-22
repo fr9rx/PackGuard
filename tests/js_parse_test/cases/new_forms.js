@@ -1,0 +1,1 @@
+new A; new B(); new C.d(); new (e())(); new f.g[h](i); new new J()(); new K().l; new (M.n())();

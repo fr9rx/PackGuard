@@ -1,0 +1,1 @@
+async a => 1; async () => 2; async (b, c) => { await b }; x = async (d) => await d;

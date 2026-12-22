@@ -1,0 +1,1 @@
+x = { get: 1, set: 2, async: 3, static: 4, await: 5, of: 6, let: 7, yield: 8 }; y = { get, set, async, of };

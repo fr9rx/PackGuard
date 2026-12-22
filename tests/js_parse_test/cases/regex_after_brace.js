@@ -1,0 +1,1 @@
+{ } /a/.test(b); function c() {} /d/.test(e); if (f) {} /g/; class H {} /i/;

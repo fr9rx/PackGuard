@@ -1,0 +1,1 @@
+import("a"); import("b", { with: { type: "json" } }); x = await import(c);

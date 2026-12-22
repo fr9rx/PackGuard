@@ -1,0 +1,1 @@
+await a(); const b = await c; for await (const d of e) {}
