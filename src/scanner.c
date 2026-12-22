@@ -1,5 +1,6 @@
 #include "scanner.h"
 
+#include "ast_view.h"
 #include "boilerplate.h"
 #include "compresser.h"
 #include "manifest.h"
@@ -167,16 +168,18 @@ static int add_buffer(file_list *list, const char *path, unsigned char *buf, siz
 }
 
 /*
- * Returns a malloc'd normalised copy of len bytes of JavaScript as view asks
- * for it (inline payload decoding whenever view->decode is set, so a file
- * that only wraps a payload still carries that payload's code, and repeated
- * blocks removed when view->collapse is set), storing its length in
- * *out_len. Returns NULL on failure.
+ * Returns a malloc'd token stream of len bytes of JavaScript as view asks
+ * for it: the syntax tree (see ast_js()) when view->normalise is 2,
+ * otherwise the normalised copy (inline payload decoding whenever
+ * view->decode is set, so a file that only wraps a payload still carries
+ * that payload's code, and repeated blocks removed when view->collapse is
+ * set), storing its length in *out_len. Returns NULL on failure.
  */
 static unsigned char *normalised_copy(const unsigned char *data, size_t len, const view_options *view,
                                       size_t *out_len)
 {
-    unsigned char *norm = normalise_js(data, len, view->decode != 0, out_len);
+    unsigned char *norm = view->normalise == 2 ? ast_js(data, len, view->decode != 0, out_len)
+                                               : normalise_js(data, len, view->decode != 0, out_len);
     if (norm != NULL && view->collapse)
         *out_len = collapse_repeats(norm, *out_len);
     return norm;

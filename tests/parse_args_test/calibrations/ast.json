@@ -1,0 +1,9 @@
+{
+  "rule": "R1",
+  "k": 1,
+  "malware_references": {"files": 1, "hash": "00000000000000ff"},
+  "benign_references": null,
+  "limits": {"threshold": 0.7000, "norm_threshold": 0.6500, "script_threshold": 0.5000, "margin": 0.1000, "norm_margin": 0.0700, "min_js_bytes": 256, "min_norm_bytes": 256, "candidates": 256, "benign_candidates": 64},
+  "seconds": 1.0,
+  "ast": {"threshold": 0.45, "margin": 0.0700}
+}

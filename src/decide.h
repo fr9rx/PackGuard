@@ -3,8 +3,9 @@
 
 #include <stddef.h>
 
-#define NEAR_GROUPS 5u
-#define RULE_COUNT  7u
+#define NEAR_GROUPS    5u
+#define RULE_COUNT     7u
+#define AST_CANDIDATES 12u
 
 /* One decision rule: its name, how many nearest groups it reads, and whether it averages them or takes the k-th. */
 typedef struct {
@@ -30,6 +31,12 @@ typedef struct {
     size_t group_caught;
     size_t benign_flagged;
 } rule_counts;
+
+/* How many sampled packages are flagged at one AST setting: malware with its name held out, and benign. */
+typedef struct {
+    size_t caught;
+    size_t benign_flagged;
+} ast_counts;
 
 extern const decision_rule decision_rules[RULE_COUNT];
 
@@ -68,6 +75,27 @@ size_t nearest_groups(const double *group_best, size_t group_count, size_t k, si
  * benign packages to measure on, the answer is R1.
  */
 size_t choose_rule(const rule_counts *counts, size_t malware, size_t benign, double tolerance);
+
+/*
+ * Returns the AST threshold that calibration tries as candidate index (below
+ * AST_CANDIDATES): 0.10, 0.15 and so on up to 0.65, ascending, each the
+ * double that its two-decimal text reads back as.
+ */
+double ast_candidate(size_t index);
+
+/*
+ * Returns the index of the AST threshold calibration chooses, or count for
+ * off. base counts the packages flagged without the AST view and
+ * with[0..count) those flagged with it at each candidate threshold, in
+ * ascending order of threshold, out of malware and benign sampled packages. A
+ * candidate qualifies when its false-alarm rate in percent is at most base's
+ * plus tolerance points; among those the highest recall wins and ties go to
+ * the lower threshold. The answer is off when none qualifies, when the best
+ * one catches no more than base, or without malware or benign packages to
+ * measure on.
+ */
+size_t choose_ast_threshold(const ast_counts *base, const ast_counts *with, size_t count, size_t malware,
+                            size_t benign, double tolerance);
 
 /*
  * Stores in *low and *high the 95% Wilson interval of hits out of total, in

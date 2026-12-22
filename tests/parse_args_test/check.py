@@ -19,6 +19,43 @@ def load(folder):
         return json.load(f)
 
 
+def check_ast(r):
+    """Checks how packguard parses -a, --ast and --alarm-tolerance and when a calibration file turns the view on."""
+    on = {"good": 0.35, "zero": 0.0, "before_mode": 0.3, "with_n_and_t": 0.3, "file": 0.45, "a_before_file": 0.45,
+          "a_after_file": 0.2, "a_before_v12": 0.2, "a_before_off": 0.2}
+    for name, threshold in on.items():
+        got = r["ast_" + name]
+        check(got["code"] == 0 and got["ast"].get("ast_threshold") == threshold and got["ast_chunks"] == 1
+              and "score_ast" in got["ast"] and "ast_flagged" in got["ast"],
+              "%s: AST view on at %s" % (name.replace("_", " "), threshold))
+    good = r["ast_good"]["ast"]
+    check(good["ignored_small_ast_chunks"] == 1 and good["score_ast"] is None and good["ast_flagged"] is False,
+          "a short AST chunk is left out as a normalised one is")
+    for name in ("negative", "not_a_number", "nan", "empty", "trailing"):
+        got = r["ast_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: -a needs a number of 0 or more",
+              "-a rejects %s" % name.replace("_", " "))
+    for name in ("alone", "without_n", "without_t", "mode_new", "n_off_again"):
+        got = r["ast_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: -a needs --mode known or -n 1 -t",
+              "-a without a normalised view and -t is a usage error: %s" % name.replace("_", " "))
+    for name in ("v12_file", "off_file"):
+        got = r["ast_" + name]
+        check(got["code"] == 0 and got["ast"] == {} and got["ast_chunks"] is None,
+              "%s leaves the AST view off" % name.replace("_", " "))
+    got = r["ast_file_without_normalised"]
+    check(got["code"] == 0 and got["ast"] == {} and any("AST threshold" in w for w in got["warnings"]),
+          "a file's AST threshold without a normalised view warns and stays off")
+    for name in ("two", "word", "negative"):
+        got = r["calibrate_ast_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: --ast needs a whole number from 0 to 1",
+              "--ast rejects %s" % name)
+    for name in ("word", "negative", "large", "nan", "empty"):
+        got = r["calibrate_alarm_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: --alarm-tolerance needs a number from 0 to 100",
+              "--alarm-tolerance rejects %s" % name)
+
+
 def main():
     """Checks how packguard parses -M and how --mode known sets it."""
     with open(os.path.join(HERE, "results.json"), encoding="utf-8") as f:
@@ -47,6 +84,7 @@ def main():
     cfgb = next(c for c in before["normalized_chunks"] if c["file"] == "cfg.js")
     check(cfgb.get("ignored") is True, "--mode known overrides an earlier -M")
 
+    check_ast(r)
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

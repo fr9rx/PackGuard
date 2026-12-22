@@ -16,6 +16,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "build", "packguard.exe"))
 RULES = [("R1", 1), ("R2", 2), ("R3", 3), ("R5", 5), ("M2", 2), ("M3", 3), ("M5", 5)]
 REFS, BENIGN, SHAPED = (os.path.join(HERE, f) for f in ("refs", "benign", "shapes"))
+REWRITTEN, REWRITTEN_BENIGN = (os.path.join(HERE, f) for f in ("rewritten", "rewritten_benign"))
 OUT = os.path.join(HERE, "results")
 ok = True
 
@@ -62,10 +63,11 @@ def rule_files(name, result):
     return paths
 
 
-def scan(refs, benign, package, calibration=None):
+def scan(refs, benign, package, calibration=None, extra=()):
     """Scans one package folder in known mode and returns its report and stderr."""
     args = ["scan", "--mode", "known", "-j", "1", "-B", benign]
     args += ["-C", calibration] if calibration else []
+    args += list(extra)
     p = run(args + [refs, package])
     if p.returncode != 0:
         raise SystemExit("scan of %s failed:\n%s" % (package, p.stderr))
@@ -82,6 +84,10 @@ def held_out(layout, row):
     package = row["package"]
     name = safe(name_of(package))
     loo = os.path.join(HERE, "loo")
+    if layout == "rewritten":
+        if row["sample"] == "benign":
+            return REWRITTEN, os.path.join(loo, "rewritten_ben", name), os.path.join(REWRITTEN_BENIGN, package)
+        return os.path.join(loo, "rewritten", name), REWRITTEN_BENIGN, os.path.join(REWRITTEN, package)
     if row["sample"] == "benign":
         refs = REFS if layout == "flat" else SHAPED
         return refs, os.path.join(loo, "ben", name), os.path.join(BENIGN, package)
@@ -264,6 +270,99 @@ def check_changed(files):
     check("the benign references changed" in stderr, "-B given to a calibration made without it warns")
 
 
+CANDIDATES = [(10 + 5 * i) / 100.0 for i in range(12)]
+AST_COLUMNS = ["ast_%.2f" % t for t in CANDIDATES]
+
+
+def expected_threshold(result, tolerance):
+    """Returns the AST threshold choose_ast_threshold() should pick from the totals of a calibration file."""
+    ast = result["ast"]
+    base = ast["base"]
+    if base["package_recall"]["total"] == 0 or base["false_alarms"] is None:
+        return None
+    limit = base["false_alarms"]
+    allowed = [(-c["package_recall"]["caught"], c["threshold"]) for c in ast["candidates"]
+               if 100.0 * (c["false_alarms"]["flagged"] - limit["flagged"]) / limit["total"] <= tolerance + 1e-9]
+    if not allowed or -min(allowed)[0] <= base["package_recall"]["caught"]:
+        return None
+    return min(allowed)[1]
+
+
+def check_ast_totals(label, result, rows, tolerance=1.0):
+    """Checks the "ast" object of a calibration file against its CSV and recomputes the choice."""
+    ast = result["ast"]
+    rule = result["rule"]
+    benign = result["benign_references"] is not None
+    good = list(result)[-1] == "ast" and [c["threshold"] for c in ast["candidates"]] == CANDIDATES
+    good &= ast["margin"] == 0.07 and ast["min_bytes"] == 256 and ast["alarm_tolerance"] == tolerance
+    good &= list(rows[0])[-12:] == AST_COLUMNS
+    for counts, key in [(ast["base"], rule)] + list(zip(ast["candidates"], AST_COLUMNS)):
+        good &= counts["package_recall"]["caught"] == column(rows, "malware", "name", key)
+        if benign:
+            good &= counts["false_alarms"]["flagged"] == column(rows, "benign", "name", key)
+        else:
+            good &= counts["false_alarms"] is None
+    check(good, label + ": the ast object agrees with the CSV columns")
+    steps = [[int(r[k]) for k in [rule] + AST_COLUMNS] for r in rows]
+    check(all(s == sorted(s) for s in steps), label + ": a higher AST threshold never flags less")
+    check(ast["threshold"] == expected_threshold(result, tolerance),
+          "%s: AST threshold %s follows choose_ast_threshold" % (label, ast["threshold"]))
+
+
+def check_ast_removal(layout, result, rows, rule_file):
+    """Scans CSV rows with their package physically removed and -a at a few thresholds, and compares."""
+    jobs = []
+    for row in rows:
+        refs, benign, package = held_out(layout, row)
+        for t in (0.10, 0.30, 0.50, 0.65):
+            jobs.append((row, t, refs, benign, package))
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        reports = list(pool.map(lambda j: scan(j[2], j[3], j[4], rule_file, ["-a", "%.2f" % j[1]])[0], jobs))
+    wrong = ["%s %s %s at %.2f" % (j[0]["sample"], j[0]["held_out"], j[0]["package"], j[1])
+             for j, got in zip(jobs, reports) if int(j[0]["ast_%.2f" % j[1]]) != int(got["flagged"])]
+    for line in wrong[:20]:
+        print("  differs: " + line)
+    check(not wrong, "%s layout: %d leave-one-out scans with -a under rule %s equal the ast_ columns, %d differ"
+          % (layout, len(jobs), result["rule"], len(wrong)))
+    check(all(r["ast_threshold"] == j[1] for j, r in zip(jobs, reports)), layout + " layout: the view was on")
+
+
+def without_ast(result, rows):
+    """Returns a calibration with its AST view measurements and the run time taken out."""
+    plain = {k: v for k, v in without_seconds(result).items() if k != "ast"}
+    return plain, [{k: v for k, v in r.items() if k not in AST_COLUMNS} for r in rows]
+
+
+def check_ast():
+    """Runs calibrate with --ast 1 on the three reference layouts and everything that must agree with it."""
+    for layout, refs, benign, name in (("flat", REFS, BENIGN, "calibration"), ("shape", SHAPED, BENIGN, "shapes"),
+                                       ("rewritten", REWRITTEN, REWRITTEN_BENIGN, "rewritten")):
+        plain, plain_rows = calibrate(name + "_plain", refs=refs, benign=benign,
+                                      extra=["--sample", "1000", "--ast", "0"])
+        result, rows = calibrate(name + "_ast", refs=refs, benign=benign, extra=["--sample", "1000", "--ast", "1"])
+        check("ast" not in plain and not any(k.startswith("ast_") for k in plain_rows[0]),
+              layout + " layout: without --ast 1 there is no ast object and no ast column")
+        check(without_ast(result, rows) == (without_seconds(plain), plain_rows),
+              layout + " layout: --ast 1 changes nothing else")
+        check_ast_totals(layout, result, rows)
+        check_ast_removal(layout, result, rows, rule_files(name + "_ast_rules", plain)[plain["rule"]])
+        report, stderr = scan(refs, benign, os.path.join(REFS, "a1@1.0.0"), out(name + "_ast.json"))
+        check(report.get("ast_threshold") == result["ast"]["threshold"] and "warning" not in stderr,
+              layout + " layout: scan -C takes the file's AST threshold and gives no warning")
+
+    one, one_rows = calibrate("calibration_ast_j1", extra=["--sample", "1000", "--ast", "1", "-j", "1"])
+    four, four_rows = calibrate("calibration_ast_j4", extra=["--sample", "1000", "--ast", "1", "-j", "4"])
+    check(without_seconds(one) == without_seconds(four) and one_rows == four_rows
+          and read_bytes("calibration_ast_j1.csv") == read_bytes("calibration_ast_j4.csv"),
+          "--ast 1: -j 1 and -j 4 give the same result")
+    wide, wide_rows = calibrate("calibration_ast_t100",
+                                extra=["--sample", "1000", "--ast", "1", "--alarm-tolerance", "100"])
+    check_ast_totals("alarm tolerance 100", wide, wide_rows, 100.0)
+    alone, alone_rows = calibrate("no_benign_ast", benign=None, extra=["--sample", "1000", "--ast", "1"])
+    check_ast_totals("without -B", alone, alone_rows)
+    check(alone["ast"]["threshold"] is None, "without -B: the AST view stays off")
+
+
 def check_arguments():
     """Checks the exit status of bad arguments and of corrupt calibration files."""
     target = out("unused.json")
@@ -309,6 +408,7 @@ def main():
     files = check_flat()
     check_shapes()
     check_changed(files)
+    check_ast()
     check_arguments()
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1

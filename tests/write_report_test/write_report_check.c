@@ -47,6 +47,54 @@ static int write_rules(const char *dir)
     return write_report_file(path, &r) != 0;
 }
 
+/*
+ * Writes the reports of the AST view: dir/ast_chunks.json with the view on
+ * and two AST chunks, dir/ast_none.json with the view on and nothing counted,
+ * and dir/ast_off.json with the AST fields filled but the view off.
+ * Returns the number of writes that did not do what they should.
+ */
+static int write_ast(const char *dir)
+{
+    report_near near[1] = {{"groupa", 0.125}};
+    report_view_chunk norm[1] = {
+        {.file = "n.js", .length = 300, .ncd = 0.5, .match_file = "m.js", .threshold = 0.65, .has_threshold = 1},
+    };
+    report_view_chunk ast[2] = {
+        {.file = "a.js", .length = 300, .ncd = 0.125, .match_file = "m.js", .threshold = 0.35, .has_threshold = 1,
+         .flagged = 1, .benign_ncd = 0.75, .has_benign = 1, .benign_match = "b.js", .near = near, .near_count = 1,
+         .rule_ncd = 0.25, .has_rule = 1},
+        {.file = "s.js", .length = 24, .ncd = 0.0, .match_file = "m.js", .threshold = 0.35, .has_threshold = 1,
+         .ignored = 1},
+    };
+    package_report r = {.package = "ast-pkg", .version = "1.0.0", .score = 0.5, .has_score = 1,
+                        .score_normalized = 0.5, .has_score_normalized = 1, .score_view = "normalized",
+                        .normalized_match_file = "m.js", .normalized_match_package = "pkg@1.0.0",
+                        .normalized_match_ncd = 0.5, .ignored_small_norm_chunks = 2, .threshold = 0.7,
+                        .has_threshold = 1, .flagged = 1, .rule = "R2", .norm_chunks = norm, .norm_count = 1,
+                        .has_ast = 1, .score_ast = 0.125, .has_score_ast = 1, .ast_threshold = 0.35,
+                        .ast_flagged = 1, .ast_match_file = "am\"q.js", .ast_match_package = "evil@1.0.0",
+                        .ast_match_start = 4096, .ast_match_ncd = 0.125, .ignored_small_ast_chunks = 1,
+                        .ast_chunks = ast, .ast_count = 2};
+    char path[4096];
+    snprintf(path, sizeof path, "%s/ast_chunks.json", dir);
+    int fails = write_report_file(path, &r) != 0;
+
+    package_report none = {.package = "ast-none", .version = "1.0.0", .threshold = 0.7, .has_threshold = 1,
+                           .has_ast = 1, .ast_threshold = 0.4};
+    snprintf(path, sizeof path, "%s/ast_none.json", dir);
+    fails += write_report_file(path, &none) != 0;
+
+    r.has_ast = 0;
+    r.ast_chunks = NULL;
+    r.ast_count = 0;
+    snprintf(path, sizeof path, "%s/ast_off.json", dir);
+    fails += write_report_file(path, &r) != 0;
+
+    package_report broken = {.package = "x", .version = "y", .has_ast = 1, .ast_count = 1};
+    fails += write_report(stdout, &broken) != -1;
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -104,6 +152,7 @@ int main(int argc, char **argv)
     fails += write_report_file(path, &norm) != 0;
 
     fails += write_rules(dir);
+    fails += write_ast(dir);
 
     fails += write_report(NULL, &all) != -1;
     fails += write_report(stdout, NULL) != -1;

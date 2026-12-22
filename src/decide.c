@@ -87,6 +87,25 @@ size_t choose_rule(const rule_counts *counts, size_t malware, size_t benign, dou
     return best;
 }
 
+double ast_candidate(size_t index)
+{
+    return (double)(10 + 5 * index) / 100.0;
+}
+
+size_t choose_ast_threshold(const ast_counts *base, const ast_counts *with, size_t count, size_t malware,
+                            size_t benign, double tolerance)
+{
+    size_t best = count;
+    if (malware == 0 || benign == 0)
+        return best;
+    for (size_t i = 0; i < count; i++) {
+        double added = 100.0 * ((double)with[i].benign_flagged - (double)base->benign_flagged) / (double)benign;
+        if (added <= tolerance + ROUNDING && (best == count || with[i].caught > with[best].caught))
+            best = i;
+    }
+    return best < count && with[best].caught > base->caught ? best : count;
+}
+
 void wilson_interval(size_t hits, size_t total, double *low, double *high)
 {
     *low = 0.0;

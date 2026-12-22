@@ -23,6 +23,18 @@ TEMPLATES = [
 ]
 
 
+REWRITES = [
+    ("if ({a}.{b} > {n}) {{ {c}('{s}'); }}\n", "{a}[\"{b}\"]>{n}&&{c}(\"{s}\");"),
+    ("const {a} = function ({b}) {{ return {b}.{c}({n}); }};\n", "const {a}={b}=>{b}[\"{c}\"]({n});"),
+    ("while ({a} < {n}) {{ {a} = {a} + {b}; }}\n", "for(;{n}>{a};){a}+={b};"),
+    ("if ({a}) {{ {b}({n}); }} else {{ {c}('{s}'); }}\n", "{a}?{b}({n}):{c}(\"{s}\");"),
+    ("{a}.{b} = true;\n{c} = false;\n{d} = {n};\n", "{a}[\"{b}\"]=!0,{c}=!1,{d}={n};"),
+    ("if (!{a}) {{ {b}(); }} else {{ {c}({n}); }}\n", "{a}?{c}({n}):{b}();"),
+    ("var {a} = require('{s}');\nvar {b} = new {c}({n});\n", "var {a}=require(\"{s}\"),{b}=new {c}({n});"),
+    ("if ({a} === '{s}') {{ {b}({n}); {c}(); }}\n", "\"{s}\"==={a}&&({b}({n}),{c}());"),
+]
+
+
 def word(rng):
     """Returns a random lower-case identifier."""
     return "".join(rng.choice(string.ascii_lowercase) for _ in range(rng.randint(3, 9)))
@@ -41,6 +53,41 @@ def code(seed, size):
 def variant(family, member, size=520, extra=60):
     """Returns a member of a code family: the family's code and a little of its own."""
     return code(family, size) + code(member, extra)
+
+
+def rewritten(family, member, style, size=3000):
+    """
+    Returns one program of a family, written plainly (style 0) or as a minifier would (1, with hexadecimal numbers),
+    with its own names and strings.
+    """
+    shape = random.Random(family)
+    names = random.Random(member)
+    out = ""
+    while len(out) < size:
+        pair = shape.choice(REWRITES)
+        n = shape.randint(2, 999999)
+        parts = {k: word(names) for k in "abcds"}
+        out += pair[style].format(n=hex(n) if style else n, **parts)
+    return out
+
+
+def rewritten_files():
+    """Returns malware references whose families are one plain program and its minified rewrite."""
+    out = {}
+    for family in ("g", "h", "i"):
+        for style in (0, 1):
+            folder = "%s%d@1.0.0" % (family, style + 1)
+            out[folder] = {"index.js": rewritten("family-" + family, folder, style, 3000 if style == 0 else 1800)}
+    return out
+
+
+def rewritten_benign_files():
+    """Returns benign references written with the same statements as rewritten_files(), in other orders."""
+    out = {}
+    for i in range(8):
+        folder = "usual%d@1.0.0" % i
+        out[folder] = {"index.js": rewritten("benign-%d" % i, folder, i % 2, 3000 if i % 2 == 0 else 1800)}
+    return out
 
 
 def malware_files():
@@ -122,8 +169,8 @@ def link_packages(source, target, keep):
 
 
 def main():
-    """Writes refs/, benign/, shapes/ and the copies under loo/."""
-    for folder in ("refs", "benign", "shapes", "loo"):
+    """Writes refs/, benign/, shapes/, rewritten/, rewritten_benign/ and the copies under loo/."""
+    for folder in ("refs", "benign", "shapes", "rewritten", "rewritten_benign", "loo"):
         shutil.rmtree(os.path.join(HERE, folder), ignore_errors=True)
     refs, benign, shapes, loo = (os.path.join(HERE, f) for f in ("refs", "benign", "shapes", "loo"))
     malware = malware_files()
@@ -137,6 +184,18 @@ def main():
     for folder, files in benign_files().items():
         for name, data in files.items():
             write(os.path.join(benign, folder, name), data)
+    for folder, files in rewritten_files().items():
+        for name, data in files.items():
+            write(os.path.join(HERE, "rewritten", folder, name), data)
+    for name in sorted({name_of(f) for f in rewritten_files()}):
+        link_packages(os.path.join(HERE, "rewritten"), os.path.join(loo, "rewritten", safe(name)),
+                      lambda p: name_of(p[0]) != name)
+    for folder, files in rewritten_benign_files().items():
+        for name, data in files.items():
+            write(os.path.join(HERE, "rewritten_benign", folder, name), data)
+    for name in sorted({name_of(f) for f in rewritten_benign_files()}):
+        link_packages(os.path.join(HERE, "rewritten_benign"), os.path.join(loo, "rewritten_ben", safe(name)),
+                      lambda p: name_of(p[0]) != name)
     for name in sorted({name_of(f) for f in malware}):
         link_packages(refs, os.path.join(loo, "mal", safe(name)), lambda p: name_of(p[0]) != name)
         link_packages(shapes, os.path.join(loo, "shape_name", safe(name)), lambda p: name_of(p[1]) != name)

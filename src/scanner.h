@@ -13,7 +13,7 @@ typedef enum {
     FILE_OTHER
 } file_kind;
 
-/* How JavaScript is read: chunking, normalised view, payload decoding (0 off, 1 inline, 2 separate) and repeat collapsing. */
+/* How JavaScript is read: chunking, view (0 raw, 1 normalised, 2 AST), decoding (0 off, 1 inline, 2 separate), collapsing. */
 typedef struct {
     int use_cdc;
     int normalise;
@@ -111,14 +111,15 @@ int collect_files(file_list *list, const char *path);
 /*
  * Like collect_files(), with content-defined chunking when view->use_cdc is
  * nonzero. When view->normalise is nonzero only JavaScript files are
- * collected and each is replaced by its normalised token stream (see
- * normalise_js()), with repeated blocks removed (see collapse_repeats())
+ * collected and each is replaced by the token stream of that view: the
+ * normalised one (1, see normalise_js()) or the syntax tree (2, see
+ * ast_js()), with repeated blocks removed (see collapse_repeats())
  * when view->collapse is nonzero. view->decode 1 appends decoded payloads
- * to the normalised stream inline; 2 does that too and also adds every
+ * to the token stream inline; 2 does that too and also adds every
  * payload that find_payloads() finds in a JavaScript file as a file of its
  * own, named
- * <path>#payload<n> (n from 1), in either view: the decoded bytes in the raw
- * view, their normalised copy in the normalised view.
+ * <path>#payload<n> (n from 1), in any view: the decoded bytes in the raw
+ * view, their token stream in the other two.
  *
  * Returns 0 on success, -1 on failure.
  */
