@@ -29,7 +29,7 @@ int main(int argc, char **argv)
         return 1;
     }
     FILE *fp = fopen(argv[2], "wb");
-    if (fp == NULL || fwrite(text, 1, text_len, fp) != text_len || fclose(fp) != 0) {
+    if (fp == NULL || (text_len > 0 && fwrite(text, 1, text_len, fp) != text_len) || fclose(fp) != 0) {
         perror(argv[2]);
         free(text);
         return 1;
