@@ -1,0 +1,1 @@
+echo "building calendar tables" && node scripts/tables.js --year 2027 --locale en
