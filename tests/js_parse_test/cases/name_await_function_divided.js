@@ -1,0 +1,1 @@
+function await() {} await / 1; keep.me();

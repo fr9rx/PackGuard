@@ -57,7 +57,10 @@ static const feature_case features[] = {
     { "class_methods", "class A { m() {} static n(a, b) {} *g() {} async h() {} async *i() {} static async *j() {} [k]() {} \"l\"() {} 5() {} }" },
     { "class_plain_names", "class A { static() {} get() {} set() {} async() {} await() {} static = 1; get; set; static async; }" },
     { "class_expression", "const a = class {}; const b = class C extends D { m() {} };" },
-    { "class_semicolons", "class A { ;; m() {};; a = 1; }" },
+    { "class_computed_await", "async function f() { class A { [await x]() {} static [await y] = 1; get [await z]() {} } }" },
+    { "class_computed_yield", "function* f() { x = class { [yield]() {} [yield 1] = 2; static async *[yield* a]() {} }; }" },
+    { "class_computed_top_await", "class A { [await x]() {} [await y] = 1; }" },
+    { "class_semicolons","class A { ;; m() {};; a = 1; }" },
     { "function_forms", "function a(b, c) { return b } async function d() {} function* e() {} async function* f() {} (function () {}); (function g() {});" },
     { "generator_yield", "function* a() { yield; yield 1; yield* b(); const c = yield d; yield\ne }" },
     { "async_await", "async function a() { await b; await (await c)(); for await (const d of e) {} }" },
@@ -164,7 +167,9 @@ static const feature_case features[] = {
     { "name_of", "var of = 1; for (of of of) {} for (const of in a) {}" },
     { "name_get_set_static", "var get = 1, set = 2, static = 3; get = set + static; get(set, static);" },
     { "name_await", "var await = 1; x = await;" },
-    { "name_await_function", "function f(await) { return await }" },
+    { "name_await_divided", "var await = 1; await / 1; keep.me(); x = await /2/ 3;" },
+    { "name_await_function_divided", "function await() {} await / 1; keep.me();" },
+    { "name_await_function","function f(await) { return await }" },
     { "name_yield", "var yield = 1; x = yield + 1;" },
     { "name_keyword_property", "a.if; a.class; a.default; a.new; a.return; a.null; a.true; a.this; a.super; a.import; a.let; a.await; x = { if: 1, new: 2 };" },
     { "labels", "a: b: for (;;) { continue a; } c: { break c; } d: e(); yield_: ;" },
@@ -221,7 +226,9 @@ static const broken_case broken[] = {
     BROKEN("nul_byte", "a\0b;\n", "", 1),
     BROKEN("nul_bytes_only", "\0\0\0\0;\n", "", 1),
     BROKEN("lone_backslash", "x = \\;", "", 1),
-    BROKEN("bad_escape_name", "var \\u00zz = 1;", "", 1),
+    BROKEN("division_after_increment", "x y a++ / 2; keep.me();", "CallExpression MemberExpression Identifier Identifier", 1),
+    BROKEN("division_after_decrement", "x y a-- /2; keep.me();", "CallExpression MemberExpression Identifier Identifier", 1),
+    BROKEN("bad_escape_name","var \\u00zz = 1;", "", 1),
 };
 
 static const hostile_case hostile[] = {
@@ -271,6 +278,50 @@ static const hostile_case hostile[] = {
     AFTER_START("negations in an if head", "if(", "!"),
     REPEAT("comma then and", "a(),b&&c(),"),
     REPEAT("returns after a jumping if", "if(a)return;else{b()}"),
+};
+
+/* A text and how often it is repeated. */
+typedef struct {
+    const char *text;
+    size_t count;
+} piece;
+
+/* An input in which a part that one rule strips or swaps is large, so that looking at it again and again is slow. */
+typedef struct {
+    const char *name;
+    piece pieces[8];
+} rescan_case;
+
+static const rescan_case rescans[] = {
+    { "negations over long empty starts",
+      { { "if(", 1 }, { "!", 200000 }, { "a){", 1 }, { ";", 100000 }, { "b}else{", 1 }, { ";", 100000 }, { "c}", 1 } } },
+    { "negations over empty branches",
+      { { "if(", 1 }, { "!", 200000 }, { "a){", 1 }, { ";", 100000 }, { "}else{", 1 }, { ";", 100000 }, { "}", 1 } } },
+    { "negations over one empty branch",
+      { { "if(", 1 }, { "!", 200001 }, { "a){", 1 }, { ";", 100000 }, { "}else{", 1 }, { ";", 100000 }, { "c}", 1 } } },
+    { "negations over jumping branches",
+      { { "if(", 1 }, { "!", 200000 }, { "a){", 1 }, { ";", 100000 }, { "return}else{", 1 }, { ";", 100000 },
+        { "return}", 1 } } },
+    { "commas and negations in turn",
+      { { "if(", 1 }, { "a,!(", 200 }, { "a", 1 }, { ")", 200 }, { "){", 1 }, { ";", 200000 }, { "b}else{;", 1 },
+        { "c}", 1 } } },
+    { "negations over long ternary branches",
+      { { "!", 200000 }, { "a?(", 1 }, { "b,", 100000 }, { "b):(", 1 }, { "c,", 100000 }, { "c)", 1 } } },
+    { "negations over a returned ternary",
+      { { "return ", 1 }, { "!", 200000 }, { "a?(", 1 }, { "b,", 100000 }, { "b):(", 1 }, { "c,", 100000 }, { "c)", 1 } } },
+    { "many small ifs with empty branches", { { "if(!!!a){;;;;}else{;;;b}", 40000 } } },
+    { "else-if chain with long empty branches", { { "if(!a){;;;;;;;;}else ", 40000 }, { ";", 100000 } } },
+    { "nested commas in a return", { { "return ", 1 }, { "(a,a,", 200 }, { "b", 1 }, { ")", 200 } } },
+    { "long nested commas in a return",
+      { { "return ", 1 }, { "a,", 200000 }, { "(", 1 }, { "b,", 200000 }, { "(", 1 }, { "c,", 200000 }, { "d))", 1 } } },
+    { "long nested commas in a for head",
+      { { "for(", 1 }, { "a,", 200000 }, { "(", 1 }, { "b,", 200000 }, { "(", 1 }, { "c,", 200000 }, { "d));;);", 1 } } },
+    { "long payload as a member name", { { "x[\"", 1 }, { "YWFh", 250000 }, { "\"]", 1 } } },
+    { "long payload as a key", { { "x={\"", 1 }, { "YWFh", 250000 }, { "\":1}", 1 } } },
+    { "many await using", { { "await using   \t   ", 60000 } } },
+    { "names after await", { { "var await;", 1 }, { "await/1;", 100000 } } },
+    { "computed class keys", { { "async()=>{", 1 }, { "class A{[await a]=1}", 40000 }, { "}", 1 } } },
+    { "divisions while recovering", { { "x y ", 1 }, { "a++/2 ", 100000 } } },
 };
 
 static int failures;
@@ -487,9 +538,34 @@ static double now(void)
 }
 
 /*
- * Runs every hostile input through js_parse(), a walk of the tree, ast_js()
- * with decoding and collapse_repeats(), printing and limiting the times.
+ * Runs one input through js_parse(), a walk of the tree, ast_js() with
+ * decoding and collapse_repeats(), printing and limiting the times.
  */
+static void run_timed(const char *group, const char *name, const unsigned char *src, size_t size)
+{
+    printf("run  %s\n", name);
+    fflush(stdout);
+    js_tree tree;
+    double start = now();
+    int status = js_parse(src, size, &tree);
+    double parse_time = now() - start;
+    const char *wrong = status == 0 ? walk_tree(&walker, &tree, size) : "js_parse failed";
+    js_tree_free(&tree);
+    start = now();
+    size_t len = 0;
+    unsigned char *stream = ast_js(src, size, 1, &len);
+    double view_time = now() - start;
+    if (stream != NULL)
+        collapse_repeats(stream, len);
+    printf("  js_parse %.3f s, ast_js %.3f s, stream %zu bytes\n", parse_time, view_time, len);
+    if (wrong != NULL)
+        printf("  %s\n", wrong);
+    check(group, name, wrong == NULL && stream != NULL && parse_time < TIME_LIMIT && view_time < TIME_LIMIT);
+    free(stream);
+    fflush(stdout);
+}
+
+/* Runs every hostile input. */
 static void check_hostile(void)
 {
     unsigned char *src = malloc(HOSTILE_BYTES);
@@ -498,31 +574,34 @@ static void check_hostile(void)
         return;
     }
     for (size_t i = 0; i < sizeof hostile / sizeof hostile[0]; i++) {
-        const hostile_case *c = &hostile[i];
-        fill(src, HOSTILE_BYTES, c);
-        printf("run  %s\n", c->name);
-        fflush(stdout);
-        js_tree tree;
-        double start = now();
-        int status = js_parse(src, HOSTILE_BYTES, &tree);
-        double parse_time = now() - start;
-        const char *wrong = status == 0 ? walk_tree(&walker, &tree, HOSTILE_BYTES) : "js_parse failed";
-        js_tree_free(&tree);
-        start = now();
-        size_t len = 0;
-        unsigned char *stream = ast_js(src, HOSTILE_BYTES, 1, &len);
-        double view_time = now() - start;
-        if (stream != NULL)
-            collapse_repeats(stream, len);
-        printf("  js_parse %.3f s, ast_js %.3f s, stream %zu bytes\n", parse_time, view_time, len);
-        if (wrong != NULL)
-            printf("  %s\n", wrong);
-        check("hostile", c->name,
-              wrong == NULL && stream != NULL && parse_time < TIME_LIMIT && view_time < TIME_LIMIT);
-        free(stream);
-        fflush(stdout);
+        fill(src, HOSTILE_BYTES, &hostile[i]);
+        run_timed("hostile", hostile[i].name, src, HOSTILE_BYTES);
     }
     free(src);
+}
+
+/* Runs every input in which a large part is stripped or swapped again and again. */
+static void check_rescans(void)
+{
+    for (size_t i = 0; i < sizeof rescans / sizeof rescans[0]; i++) {
+        const rescan_case *c = &rescans[i];
+        size_t size = 0;
+        for (size_t p = 0; p < 8 && c->pieces[p].text != NULL; p++)
+            size += strlen(c->pieces[p].text) * c->pieces[p].count;
+        unsigned char *src = malloc(size);
+        if (src == NULL) {
+            check("rescan", c->name, 0);
+            continue;
+        }
+        size_t at = 0;
+        for (size_t p = 0; p < 8 && c->pieces[p].text != NULL; p++) {
+            size_t n = strlen(c->pieces[p].text);
+            for (size_t k = 0; k < c->pieces[p].count; k++, at += n)
+                memcpy(src + at, c->pieces[p].text, n);
+        }
+        run_timed("rescan", c->name, src, size);
+        free(src);
+    }
 }
 
 /* Prints the size of the main thread's stack, which must be 1 MiB on Windows for the hostile inputs to prove anything. */
@@ -545,6 +624,7 @@ int main(int argc, char **argv)
     check_broken();
     check_stack_size();
     check_hostile();
+    check_rescans();
     walker_free(&walker);
     printf("%s (%d failed)\n", failures ? "SOME FAILED" : "ALL PASS", failures);
     return failures != 0;

@@ -24,8 +24,9 @@ typedef struct {
 /*
  * Parser state: the current token, one token read ahead, the tree so far, the
  * nesting depth, whether a syntax error is being unwound (and whether its node
- * is in the tree already), and whether the expression just read is an arrow
- * function without brackets around it, which no operator can follow.
+ * is in the tree already), whether the expression just read is an arrow
+ * function without brackets around it, which no operator can follow, and
+ * whether the file has declared something called await.
  */
 typedef struct {
     js_lexer lex;
@@ -38,6 +39,7 @@ typedef struct {
     uint8_t previous;
     uint8_t panic;
     uint8_t arrow;
+    uint8_t await_declared;
     uint8_t oom;
 } js_parser;
 
@@ -252,6 +254,14 @@ static uint32_t parse_identifier(js_parser *p)
     return parse_leaf(p, JS_IDENTIFIER);
 }
 
+/* Reads the name that a variable, a function or a class declares, noting one called await (see allows_await()). */
+static uint32_t parse_declared_name(js_parser *p)
+{
+    if (!p->panic && p->tok.id == W_AWAIT)
+        p->await_declared = 1;
+    return parse_identifier(p);
+}
+
 /*
  * Turns node n, read as an expression, into the pattern that the same text
  * is when it stands on the left of an assignment or in a parameter list. A
@@ -292,7 +302,7 @@ static uint32_t parse_binding(js_parser *p)
 {
     if (!p->panic && (p->tok.id == P_LBRACKET || p->tok.id == P_LBRACE))
         return to_pattern(p, parse_primary(p));
-    return parse_identifier(p);
+    return parse_declared_name(p);
 }
 
 /* Reads "..." and the expression after it. */
@@ -354,7 +364,7 @@ static uint32_t parse_function(js_parser *p, js_type type, uint32_t start, unsig
         flags |= JS_GENERATOR;
     if (is_identifier(p->tok.id)) {
         flags |= JS_HAS_NAME;
-        append(p, n, parse_identifier(p));
+        append(p, n, parse_declared_name(p));
     }
     set_flags(p, n, flags);
     parse_function_rest(p, n);
@@ -569,20 +579,28 @@ static uint32_t parse_class_member(js_parser *p)
         append(p, n, parse_method(p, modifiers));
         return n;
     }
-    if (eat(p, P_ASSIGN))
+    if (eat(p, P_ASSIGN)) {
+        js_context saved = p->ctx;
+        p->ctx = (js_context){0};
         append(p, n, parse_assign(p));
+        p->ctx = saved;
+    }
     end_statement(p);
     return n;
 }
 
-/* Reads a class whose "class" is the current token into a node of the given type. */
+/*
+ * Reads a class whose "class" is the current token into a node of the given
+ * type. The names of its members in brackets belong to the code around the
+ * class, so await and yield are operators there when they are outside, while
+ * a field's value, a method and a static block each start afresh.
+ */
 static uint32_t parse_class(js_parser *p, js_type type)
 {
-    js_context saved = p->ctx;
     uint32_t n = parse_leaf(p, type);
     if (is_identifier(p->tok.id)) {
         set_flags(p, n, JS_HAS_NAME);
-        append(p, n, parse_identifier(p));
+        append(p, n, parse_declared_name(p));
     }
     if (eat(p, W_EXTENDS)) {
         set_flags(p, n, JS_HAS_SUPER);
@@ -590,13 +608,11 @@ static uint32_t parse_class(js_parser *p, js_type type)
     }
     uint32_t body = node_here(p, JS_CLASS_BODY);
     append(p, n, body);
-    p->ctx = (js_context){0};
     expect(p, P_LBRACE);
     while (!p->panic && p->tok.id != P_RBRACE)
         if (!eat(p, P_SEMICOLON))
             append(p, body, parse_class_member(p));
     expect(p, P_RBRACE);
-    p->ctx = saved;
     return n;
 }
 
@@ -790,12 +806,22 @@ static uint32_t parse_primary(js_parser *p)
     }
 }
 
+/*
+ * Returns 1 when await can be an operator here, otherwise 0: in an async
+ * function, and at the top of a file that has not declared the name await,
+ * which only a script can do, where await is never an operator at the top.
+ */
+static int allows_await(const js_parser *p)
+{
+    return p->ctx.await_operator || (p->ctx.await_unsure && !p->await_declared);
+}
+
 /* Returns 1 when the current token is an await operator, judging by what follows where it can be a name too. */
 static int at_await(js_parser *p)
 {
-    if (p->tok.id != W_AWAIT)
+    if (p->tok.id != W_AWAIT || !allows_await(p))
         return 0;
-    return p->ctx.await_operator || (p->ctx.await_unsure && starts_expression(peek(p)->id));
+    return p->ctx.await_operator || starts_expression(peek(p)->id);
 }
 
 /*
@@ -1025,8 +1051,8 @@ static int starts_statement(uint8_t id)
 static int ends_operand(uint8_t id)
 {
     return id == TOK_NUMBER || id == TOK_STRING || id == TOK_REGEX || id == TOK_TEMPLATE || id == TOK_TEMPLATE_NEXT
-           || id == P_RPAREN || id == P_RBRACKET || id == P_RBRACE || is_identifier(id) || id == W_THIS
-           || id == W_SUPER || id == W_NULL || id == W_TRUE || id == W_FALSE;
+           || id == P_RPAREN || id == P_RBRACKET || id == P_RBRACE || id == P_INCREMENT || id == P_DECREMENT
+           || is_identifier(id) || id == W_THIS || id == W_SUPER || id == W_NULL || id == W_TRUE || id == W_FALSE;
 }
 
 /*
@@ -1137,7 +1163,7 @@ static uint32_t parse_variables(js_parser *p)
 /* Returns 1 when the current token starts "await using" and a name, all on one line, otherwise 0. */
 static int at_await_using(js_parser *p)
 {
-    if (p->tok.id != W_AWAIT || !(p->ctx.await_operator || p->ctx.await_unsure))
+    if (p->tok.id != W_AWAIT || !allows_await(p))
         return 0;
     const js_token *after = peek(p);
     if (after->id != W_USING || after->newline)

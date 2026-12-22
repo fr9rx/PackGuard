@@ -1,0 +1,1 @@
+async function f() { class A { [await x]() {} static [await y] = 1; get [await z]() {} } }
