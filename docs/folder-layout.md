@@ -30,7 +30,12 @@ its report `text` shows invalid bytes as U+FFFD.
 
 Reference paths also define the identities used in reports:
 
-- **Group** = the first path component below the reference directory.
+- **Group** = the first path component below the reference directory. When that component is
+  itself a `<package>@<version>` folder (a flat set, such as the combined malware references),
+  the group is the package name without its version, so several versions of one package count
+  as one group. The name is normalised (lower case, no leading `@`, and every run of `/`, `@`
+  and `_` written as one `/`), so `@scope@tool@1.0.0` and `@scope_tool@1.1.0` share the group
+  `scope/tool`.
 - **Package** = the second path component, when the file sits at least two folders below the
   reference directory; otherwise the group key.
 
@@ -38,7 +43,8 @@ So a reference set needs **one folder per package**, and each package's files mu
 directly inside that folder. In the malware set the package folder is the second level; in
 the flat benign set it is the first level. `match.file` in a report is the path relative to
 the reference directory, and `matched_packages[].package` / `matched_packages[].group` are
-the two keys above. `-k` ranks groups by their lowest NCD.
+the two keys above. `-k` ranks groups by their lowest NCD, and the rules `packguard calibrate`
+chooses between count groups.
 
 > Never extract malware on Windows. Antivirus quarantines the files and long paths exceed
 > 260 characters. Do all malware work inside WSL (or a VM).
@@ -171,8 +177,8 @@ benign_refs/                           <- -B <benign_dir>
     └── index.js
 ```
 
-Why flat matters: with no group folder, the first component is both the group and the
-package name, so **files must sit directly inside `name@version/`**. If you keep real
+Why flat matters: with no group folder, the first component gives both the group and the
+package, so **files must sit directly inside `name@version/`**. If you keep real
 subfolders there, the first file's package key becomes the subfolder name and the benign
 references are grouped wrongly. Flatten with `__` as shown, which is what
 `experiments/v6/scripts/build_benign.py` does.

@@ -151,8 +151,10 @@ docker run --rm --network none -v "$PWD/refs:/refs:ro" -v "$PWD/samples:/work:ro
 build/packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes] [-M bytes] [-b 0|1] \
                 [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1] [-t threshold] [-s script_threshold] \
                 [-u norm_threshold] [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin] \
-                [-k groups] [-o report.json | -d report_dir] \
+                [-k groups] [-C calibration.json] [-o report.json | -d report_dir] \
                 <reference_dir> <package_path>...
+build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tolerance points] \
+                [-j threads] [--packages file.csv] [-o calibration.json] <reference_dir>
 ```
 
 | Option | Meaning |
@@ -173,7 +175,8 @@ build/packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes] [-M b
 | `-B` | Benign reference directory: a JavaScript or normalised chunk only counts when it is closer to malware than to any benign chunk by the margin |
 | `-q` | With `-B`, LZJD prefilter candidates for the benign references (default: `-p`; 64 in `--mode known`) |
 | `-g` / `-G` | With `-B`, the margin for raw / normalised chunks (default 0) |
-| `-k` | Per chunk, also list the `k` closest reference groups (first folder below `reference_dir`, the code-shape folder in v1) |
+| `-k` | Per chunk of either view, also list the `k` closest reference groups (first folder below `reference_dir`, the code-shape folder in v1; the package name without its version when that folder is `<package>@<version>`) |
+| `-C` | Judge chunks by the rule `packguard calibrate` chose and wrote to this file (default: R1, the closest reference alone). Warns when the references changed since |
 | `-o` | Write the report of a single package to a file (default: stdout) |
 | `-d` | Write one report per package to `report_dir/<package folder>.json` |
 
@@ -182,6 +185,8 @@ The references are loaded and their C(x) cached once, then every package is scan
 **Folder layout.** The scanner does not create these folders; it expects a fixed structure. The malware reference directory uses `<group>/<package>@<version>/<file>`, where `<group>` is any label for the first folder below the reference directory — in the shipped v1 and v2 sets it is the 12-hex-digit code-shape id, one folder per shape — and the benign `-B` directory is flat (`<package>@<version>/<file>`), with every package path being one package root. See [`docs/folder-layout.md`](docs/folder-layout.md) for the three trees, the exact file and folder rules, the shipped group ids and the commands that build them from the shipped zips or the npm corpus.
 
 **Modes.** `--mode known` (v6) is for renamed and mangled known families: `-c 2 -n 1 -e 2 -x 1 -b 1 -t 0.70 -u 0.65 -s 0.50 -g 0.10 -G 0.07 -q 64`, and it needs `-B <benign_dir>` for the benign veto (it warns without it). On the v4 mangling benchmark it flags T1 97.5%, T2 94.2%, T3 94.2% and T4 96.7% of the malware variants and 2.2% of the benign controls (1.3% with `-q 256`, at 700 s instead of 469 s); v5 flagged 35.3% of the benign controls. See [`experiments/v6/`](experiments/v6/README.md). `--mode new` is the new-campaign path: it scores the raw view, adds an install-script/JavaScript behavioural-primitive flag, and does not load the normalised view, at 0.50 ([`experiments/v5/`](experiments/v5/README.md)).
+
+**Calibrate mode.** By default a chunk is judged by its single closest malware reference, so one accidental match is enough to flag it. `packguard calibrate` measures, on the references alone, whether asking for several close groups is better, and writes the answer to `calibration.json` for `-C`. The candidates are R1, R2, R3 and R5 (the k-th closest group is within the threshold) and M2, M3 and M5 (the mean of the k closest is). It holds sampled packages out one at a time: a malware package is scored without any version of its name in the references (recall), a benign one without itself (false alarms). Then it takes the rule with the fewest false alarms among those that lose at most `--recall-tolerance` points of recall against R1; when none does better, the answer is R1. The thresholds and margins are those of `--mode known` and are not tuned. Rerun it whenever the references change. Result on the p100 references: [`experiments/v12/`](experiments/v12/README.md).
 
 **Benign references.** `-B` loads a second reference set of benign npm code (v6: 5,211 packages, 171 MB of JavaScript, built by `experiments/v6/scripts/build_benign.py`) and scores every chunk against it as well, in both views. A JavaScript or normalised chunk is flagged only when `ncd_malware <= threshold` and `ncd_malware + margin < ncd_benign`; install scripts are judged on their malware distance alone. Malware often ships copies of real libraries and generic stubs, and this two-class rule keeps those from raising alarms. Each chunk in the report adds `benign_ncd` and `benign_match`, and the package adds `benign_vetoed`.
 

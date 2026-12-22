@@ -1,0 +1,7 @@
+sample,held_out,package,R1,R2,R3,R5,M2,M3,M5
+malware,name,a1@1.0.0,1,1,1,0,1,1,1
+malware,name,a2@1.0.0,1,1,1,0,1,1,1
+malware,name,b2@1.0.0,0,0,0,0,0,0,0
+benign,name,copyd@1.0.0,1,1,1,0,1,1,1
+benign,name,loadercopy@1.0.0,1,0,0,0,1,1,1
+benign,name,plain4@1.0.0,0,0,0,0,0,0,0

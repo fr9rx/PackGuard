@@ -1,5 +1,6 @@
 #include "report.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,34 @@ static unsigned char *slurp(const char *path, size_t *len)
     *len = fread(buf, 1, (size_t)n, fp);
     fclose(fp);
     return buf;
+}
+
+/*
+ * Writes dir/rules.json: a report judged by a decision rule, with rule_ncd as
+ * a number and as DBL_MAX and near lists on raw and normalised chunks.
+ * Returns 0 on success, 1 on failure.
+ */
+static int write_rules(const char *dir)
+{
+    report_near near[2] = {{"group\"a", 0.125}, {"groupb", 0.5}};
+    report_chunk chunks[2] = {
+        {.file = "judged.js", .ncd = 0.125, .match_file = "m.js", .threshold = 0.7, .has_threshold = 1,
+         .flagged = 1, .near = near, .near_count = 2, .rule_ncd = 0.5, .has_rule = 1},
+        {.file = "few.js", .ncd = 0.25, .match_file = "m.js", .threshold = 0.7, .has_threshold = 1,
+         .rule_ncd = DBL_MAX, .has_rule = 1},
+    };
+    report_view_chunk norm[2] = {
+        {.file = "judged.js", .length = 300, .ncd = 0.125, .match_file = "m.js", .threshold = 0.65,
+         .has_threshold = 1, .flagged = 1, .near = near, .near_count = 1, .rule_ncd = 0.3125, .has_rule = 1},
+        {.file = "few.js", .length = 300, .ncd = 0.25, .match_file = "m.js", .threshold = 0.65,
+         .has_threshold = 1, .rule_ncd = DBL_MAX, .has_rule = 1},
+    };
+    package_report r = {.package = "rule-pkg", .version = "1.0.0", .score = 0.125, .has_score = 1,
+                        .threshold = 0.7, .has_threshold = 1, .flagged = 1, .rule = "M2",
+                        .chunks = chunks, .count = 2, .norm_chunks = norm, .norm_count = 2};
+    char path[4096];
+    snprintf(path, sizeof path, "%s/rules.json", dir);
+    return write_report_file(path, &r) != 0;
 }
 
 int main(int argc, char **argv)
@@ -73,6 +102,8 @@ int main(int argc, char **argv)
                            .chunks = rows + 1, .count = 1, .norm_chunks = norm_rows, .norm_count = 2};
     snprintf(path, sizeof path, "%s/norm_ignored.json", dir);
     fails += write_report_file(path, &norm) != 0;
+
+    fails += write_rules(dir);
 
     fails += write_report(NULL, &all) != -1;
     fails += write_report(stdout, NULL) != -1;

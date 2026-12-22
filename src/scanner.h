@@ -35,17 +35,23 @@ typedef struct {
     size_t cap;
 } file_list;
 
-/* One distinct reference chunk, its first file and group, other groups holding it, and its C(x). */
+/* Who holds a copy of a reference chunk: a group and a package name, as indexes into the set. */
+typedef struct {
+    size_t group;
+    size_t name;
+} ref_holder;
+
+/* One distinct reference chunk, its first file and holder, the other holders of a copy, and its C(x). */
 typedef struct {
     const file_chunk *chunk;
     size_t file;
-    size_t group;
+    ref_holder holder;
     size_t extra_first;
     size_t extra_count;
     size_t csize;
 } ref_chunk;
 
-/* Lowest NCD found for one chunk and the index of the reference that gave it. */
+/* Lowest NCD found for one chunk and the index of the reference that gave it (SIZE_MAX when none was scored). */
 typedef struct {
     double ncd;
     size_t ref;
@@ -63,11 +69,16 @@ typedef struct {
     size_t boilerplate_chunks;
     char **group_names;
     size_t group_count;
-    size_t *extra_groups;
+    char **names;
+    size_t name_count;
+    ref_holder *extra_holders;
     size_t extra_count;
+    size_t *group_refs;
+    size_t *name_refs;
     char **package_names;
     size_t package_count;
     size_t *file_package;
+    ref_holder *file_holder;
     size_t candidates;
     uint32_t *digest_len;
     lzjd_index index;
@@ -126,15 +137,23 @@ void free_files(file_list *list);
  * dropped next, and boilerplate_chunks counts them. Then caches C(x) for
  * every kept chunk using a pool of nthreads threads that is started once
  * here and reused by every later call, each thread with its own encoder.
- * Each reference file also gets a group: the first path component below
- * dir (in v1, the code-shape folder), or its own name when it sits
- * directly in dir. group_names holds them in walk order. A kept chunk
- * belongs to its own group plus, in ascending order,
- * extra_groups[extra_first .. extra_first + extra_count) for every other
- * group that held a dropped copy, so per-group results stay exact.
- * Each file also gets a package: the second path component below dir when
- * there is one (in v1, <package>@<version>), otherwise the group;
- * package_names[file_package[file]] names it.
+ * Each reference file also gets a group, a package name and a package.
+ * The group is the first path component below dir (in v1, the code-shape
+ * folder), or the file's own name when it sits directly in dir. When that
+ * component is itself a <package>@<version> folder, as in the flat reference
+ * sets, the group is the normalised package name instead, so the versions of
+ * one package never count as several groups. The package is the second path
+ * component below dir when there is one (in v1, <package>@<version>),
+ * otherwise the first; package_names[file_package[file]] names it. The
+ * package name is that component without its version, normalised: lower case,
+ * leading '@' removed and every run of '/', '@' and '_' written as one '/',
+ * so "@scope@name" and "@scope_name" are the same package.
+ * file_holder[file] gives each file's group and package name; group_names
+ * and names hold them in walk order. A kept chunk belongs to its own holder
+ * plus extra_holders[extra_first .. extra_first + extra_count) for the
+ * other holders of a dropped copy, so per-group results stay exact.
+ * group_refs and name_refs count the kept chunks whose first holder has each
+ * group and package name.
  * With candidates > 0 the LZJD digest of every kept chunk is computed too
  * (see lzjd_digest()) and turned into an inverted index from digest value
  * to references (see lzjd_top()); only the digest lengths are kept. Then
@@ -173,7 +192,10 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
  * keep the earlier reference), so the result can miss the true minimum.
  * When group_best is not NULL it must hold set->group_count entries and
  * receives the lowest NCD within each reference group among the
- * references scored; groups with none scored get DBL_MAX.
+ * references scored; groups with none scored get DBL_MAX. A byte-identical
+ * reference found by the exact hash then gives its own groups 0 and the
+ * other candidates are still scored, so the remaining groups keep their
+ * distances; without group_best such a hit ends the search.
  * set is used exclusively for the duration of the call.
  *
  * Returns 0 on success, -1 on failure.
@@ -196,6 +218,22 @@ int score_chunk(reference_set *set, const file_chunk *chunk, chunk_score *out, d
  */
 int score_chunks(reference_set *set, const file_chunk *const *chunks, size_t count,
                  chunk_score *out, double *group_best, double *seconds);
+
+/*
+ * Scores chunks as score_chunks() does, but chunk i sees only the references
+ * that would be left if every file of package name hidden[i].name and every
+ * file of group hidden[i].group had not been loaded (SIZE_MAX in either
+ * hides nothing by it). A chunk that a visible package also holds stays
+ * visible, hidden groups get DBL_MAX, and the prefilter picks its
+ * set->candidates references among the visible ones. The one difference from
+ * really removing them is the order of equally similar references at the
+ * prefilter's cut-off, where a chunk also held by a hidden package keeps its
+ * earlier place. When nothing visible is scored, out[i] is {DBL_MAX, SIZE_MAX}. hidden may be NULL to hide nothing.
+ *
+ * Returns 0 on success, -1 on failure.
+ */
+int score_chunks_without(reference_set *set, const file_chunk *const *chunks, size_t count,
+                         const ref_holder *hidden, chunk_score *out, double *group_best, double *seconds);
 
 /* Frees everything load_references() allocated and resets set to empty. */
 void free_references(reference_set *set);
