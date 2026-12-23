@@ -62,7 +62,7 @@ Papers:
 The normalised view is lexical (identifiers to `I`, strings to `S`, numbers to `N`). Stronger obfuscation changes structure, not only names.
 
 - Add a de-obfuscation pre-pass: constant folding, string-array unpacking, dead-code removal. This extends the base64 and hex decoding already in place. The AST view of v13 gains nothing on obfuscated code without it.
-- Put obfuscated copies of benign packages into the benign references, so that the benign check can cancel the code `javascript-obfuscator` itself adds. Suggested by v13, not tried.
+- Put obfuscated copies of benign packages into the benign references, so that the benign check can cancel the code `javascript-obfuscator` itself adds. Suggested by v13, not tried; queued last (see "Queue").
 - Score slices around sensitive calls: only the code that flows into `child_process`, network or file APIs.
 
 ### Layered view pipeline
@@ -182,6 +182,17 @@ Paper:
 | 6–8 | AST view and de-obfuscation pre-pass |
 | 9–10 | Distance and k-nearest experiments, reference selection |
 | 11–12 | Robustness tests, single combined mode, final numbers against GuardDog |
+
+### Queue
+
+Order set by the repository owner on 2026-12-23, after the AST view (v13):
+
+1. De-obfuscation pre-pass (section 4).
+2. Grammar layer (section 4).
+3. Count-model layer (section 4).
+4. Obfuscated benign references. **Starts only when the owner says so**, and is decided again after steps 1 to 3.
+
+Why step 4 can wait: the 162 of 200 flagged benign packages in v13 were obfuscated on purpose. None of the 600 benign test packages and none of the 1,949 benign references holds `javascript-obfuscator` output (names such as `_0x1a2b` 20 times or more in one file), so the case looks rare in practice. Step 1 may also shrink the problem, because it removes part of the code the tool adds. When step 1 is built, repeat v13's real-tools test on packages that were not used there, so that nothing is tuned on them.
 
 ## When to stop
 
