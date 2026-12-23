@@ -281,17 +281,18 @@ function main() {
     result.files++;
     if (before.equals(after)) continue;
     result.changed++;
-    result.changed_files.push(path.relative(option("folder"), file));
+    const name = path.relative(option("folder"), file).replace(/\\/g, "/");
+    result.changed_files.push(name);
     const a = parse(before.toString("utf8")), b = parse(after.toString("utf8"));
     if (!a || !b) {
       result.unparsed++;
-      result.different.push({ file, at: "does not parse" });
+      result.different.push({ file: name, at: "does not parse" });
       continue;
     }
     resolve(a);
     resolve(b);
     const found = difference(fold(a), fold(b), "");
-    if (found) result.different.push({ file, ...found });
+    if (found) result.different.push({ file: name, ...found });
     else result.same++;
   }
   fs.writeFileSync(option("out"), JSON.stringify(result, null, 1) + "\n");

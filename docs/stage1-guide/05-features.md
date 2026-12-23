@@ -20,6 +20,7 @@ same story in time order.
 | Tiny normalised chunks left out | `-M` | 0 | 256 | v11 |
 | Closest groups | `-k` | 0 | 0 | v1 |
 | AST view | `-a`, or `-C` | off | off | v13 |
+| De-obfuscation | `--clean` | off | off | v14 |
 
 ## 5.1 Two views: raw and normalised
 
@@ -545,6 +546,65 @@ fixture, not the device under test. (The raw view is better here: it flags 46 of
 and 1 benign one.) A detection rate means something only next to the false alarms measured under the
 same conditions.
 
+## 5.14 De-obfuscation: `--clean`
+
+### Problem
+
+An obfuscator such as `javascript-obfuscator` moves the strings of a program into one table and reads
+them through a function. This line
+
+```js
+console.log('Invoice for ' + s.customer);
+```
+
+becomes something like this, plus about a kilobyte of table, decoder and rotation loop that is the same in
+every file the tool touches:
+
+```js
+console[_0x1be196(0x17f)](_0x1be196(0x178) + _0x46f4ef[_0x1be196(0x177)]);
+```
+
+No view of chapter 5 survives that. The words are gone from the raw view, and the normalised and AST views
+see calls where there were properties and strings. Worse, the tool's own kilobyte is what stays the same,
+so the scanner recognises the tool.
+
+### Idea
+
+Take the tool's work off first, then compare as before.
+
+**Hardware picture: descrambling a link.** A serial link sends its data through a scrambler, a known shift
+register with an unknown start value. You do not compare scrambled captures with each other. You find the
+start value, using the frame's CRC to know when you have the right one, and compare the frames.
+
+**Software reality.** `clean_js()` (chapter 4, section 4.15) works on the syntax tree and returns new source
+text. It never runs the package's code. The rotation of the table is the unknown start value, and the
+tool's own `parseInt` checksum is the CRC.
+
+| Step | Example | Where |
+|---|---|---|
+| String tables, rotated, in base64 or RC4 | `d(0x17f)` → `'log'` | files that show the tool |
+| Lookup objects | `o.add(a, o.key)` → `a + 'exec'` | files that show the tool |
+| Tidying | `a['b']` → `a.b`, `!![]` → `true`, `'\x20'` → `' '` | files that show the tool |
+| Small string tricks | `'chi' + 'ld_process'`, `[…].reverse().join('')`, `String.fromCharCode(…)` → one string | every file |
+| Hidden code | a string passed to `eval` or `Function` becomes a payload file | every file, with `-e 2` |
+
+What it does not recognise stays as it was. A file that shows the tool's table but could not be read is
+**unsolved**, and the report counts it. The tool's functions are removed only when they hold nothing but the
+tool's own code, so that malware cannot hide between them.
+
+### What the code does
+
+`--clean only` cleans every JavaScript file of the references **and** of the scanned packages before any view
+reads it. Both sides must be treated the same way: a clean target compared with an obfuscated reference would
+match less than before. `--clean both` keeps the original chunks as well and adds the cleaned text as
+`<file>#clean`, and either can flag. The report adds one field:
+
+```json
+"clean": {"mode": "only", "changed": 1, "solved": 1, "unsolved": 0}
+```
+
+`packguard clean <file>` prints the cleaned code, which is the quickest way to see what it does.
+
 ## Exercises
 
 All from the repository root.
@@ -661,3 +721,32 @@ bytes here. `unrelated` stays high in all three (AST about 0.72). Why is it 0.19
 differences are left between the two trees: the rewritten file stores its functions in variables
 (`L = t => …` instead of `function lineTotal(item)`), and it writes `100 * e` where the original has
 `net * 100`. No rule covers either.
+
+### 5.8 Taking an obfuscator's work off
+
+The target `obfuscated@1.0.0` is the invoice code after `javascript-obfuscator` 5.12.2 with its default
+options. Open it first: the word `Invoice` is there, but far from where it is used.
+
+```powershell
+build\packguard.exe clean "docs\stage1-guide\lab\targets\obfuscated@1.0.0\index.js"
+```
+
+**What you should see:** the invoice code on one line, with every string back in place and the table, the
+decoder and the rotation loop gone. The names stay `_0x544f45`; the normalised view hides names anyway. The
+last line says `tables 1, strings 26`.
+
+Now scan it both ways, with all three views:
+
+```powershell
+$lab = "docs\stage1-guide\lab"
+foreach ($m in "off", "only") {
+  $r = build\packguard.exe --mode known -a 0.45 --clean $m "$lab\refs" "$lab\targets\obfuscated@1.0.0" 2>$null | Out-String | ConvertFrom-Json
+  "{0,-5} raw {1}  normalised {2}  AST {3}  flagged {4}" -f $m, $r.score_raw, $r.score_normalized, $r.score_ast, $r.flagged
+}
+```
+
+**What you should see:** with `off`, raw about 0.87, normalised about 0.77, AST about 0.69, and the copy is
+**not** flagged. With `only`, raw about 0.67, normalised about 0.31, and AST exactly 0.0000. Why does the
+normalised view stay at 0.31? The tool also joined statements with commas and moved `const` declarations
+together, and only the AST view's standard form undoes that. Here the two layers need each other: cleaning
+brings the words back, and the AST view ignores how the statements are written.

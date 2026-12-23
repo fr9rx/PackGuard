@@ -187,7 +187,7 @@ function toolNames(tree, keys) {
     if (node.type === "VariableDeclarator" && /^_0x/.test(node.id.name || "") && isLookup(node.init)) {
       lookups.add(node.init);
     }
-    if (node.type === "FunctionDeclaration") {
+    if (node.type === "FunctionDeclaration" && node.id) {
       let array = null;
       let replaced = false;
       walk(node.body, (inner) => {

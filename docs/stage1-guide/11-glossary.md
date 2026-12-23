@@ -90,6 +90,9 @@ malware than to benign code by the margin when benign references exist [3, 4].
 
 **`chunk_score`.** A chunk's lowest NCD and the index of the reference that gave it [4].
 
+**`clean_js()`.** The de-obfuscator: takes JavaScript source and returns it with the work of
+`javascript-obfuscator` taken off, without running anything (`src/clean.c`) [4, 5].
+
 **Code shape.** A fingerprint of a package's code with strings, numbers, comments and obfuscator names
 blanked, used to group near-identical malware. In the shipped sets, the first folder level [7].
 
@@ -132,6 +135,9 @@ build against those versions [4].
 
 **DataDog malicious software packages dataset.** The public collection of malicious packages that most
 of PackGuard's malware comes from (`malicious_intent` folder) [7].
+
+**De-obfuscation.** Taking off what a tool added to hide a program's words and operators, before the
+views compare it (`--clean`, off by default) [5].
 
 **Dependency confusion.** Publishing a public package with the same name as a company's internal one, so
 a misconfigured install picks the public one [1].
@@ -255,6 +261,9 @@ cache C(x), build the LZJD index [3, 4].
 **`low_confidence`.** Report field set when every JavaScript chunk was under `-m` bytes, so the largest one
 was used for the score [5].
 
+**Lookup object.** An object whose entries are small functions and strings, written by an obfuscator so that
+`a + b` becomes `o.xyz(a, b)` [5].
+
 **LZ77.** The compressor family that codes repeats as back-references into a sliding window [2].
 
 **LZ78.** The compressor family that builds a dictionary of phrases, each a known phrase plus one byte; its
@@ -312,6 +321,9 @@ identifiers `I`, regexes `R`, keywords kept (`normalise_js()`, `-n 1`) [4, 5].
 **npm.** The JavaScript package manager and its public registry [1].
 
 ## O
+
+**Obfuscator.** A tool that rewrites code so that people and programs find it hard to read, without changing
+what it does. The common one for npm is `javascript-obfuscator` [5].
 
 **ONNX.** A portable format for neural-network models; Stage 2 runs as 8-bit ONNX on CPU [1].
 
@@ -404,6 +416,10 @@ what Stage 1 flags [1].
 **Sticky error flag.** A flag that, once set, makes later operations do nothing, checked once at the end
 (`out_buffer.failed`) [4].
 
+**String table.** The array into which `javascript-obfuscator` moves a program's strings, with a decoder
+function that reads them. It is rotated at start until a checksum fits, and `clean_js()` finds the same
+rotation [4, 5].
+
 **Supply-chain attack.** An attack through something the victim trusts and pulls in automatically, such as a
 dependency [1].
 
@@ -436,8 +452,11 @@ writes any invalid byte as `\ufffd` [4].
 
 **Validation set.** Data used to choose settings, kept apart from the test set (v6: 960 targets) [6].
 
-**`view_options`.** The four flags that say how a view reads files: `use_cdc`, `normalise`, `decode`,
-`collapse` [3].
+**Unsolved.** A file that shows the obfuscator's rotated string table but could not be read; it is scanned
+unchanged and counted in the report's `clean` field [5].
+
+**`view_options`.** The settings that say how a view reads files: `use_cdc`, `normalise`, `decode`,
+`collapse`, `clean` [3].
 
 ## W
 
