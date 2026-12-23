@@ -1,0 +1,1 @@
+class A { m() {} static n(a, b) {} *g() {} async h() {} async *i() {} static async *j() {} [k]() {} "l"() {} 5() {} }

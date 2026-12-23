@@ -11,6 +11,7 @@
 typedef struct {
     view_options raw_view;
     view_options norm_view;
+    view_options ast_view;
     size_t candidates;
     size_t benign_candidates;
     int drop_boilerplate;
@@ -27,6 +28,8 @@ typedef struct {
     size_t sample;
     uint64_t seed;
     double tolerance;
+    int ast;
+    double alarm_tolerance;
 } calibrate_options;
 
 /* A reference folder in short: how many files it gave, a hash of their paths and sizes, and whether it was used. */
@@ -36,7 +39,7 @@ typedef struct {
     uint64_t hash;
 } reference_print;
 
-/* What a scan needs from calibration.json: the chosen rule, and the reference folders and limits it was chosen on. */
+/* What a scan needs from calibration.json: the rule, reference folders, limits and AST threshold (-1 when off). */
 typedef struct {
     const decision_rule *rule;
     reference_print malware;
@@ -44,6 +47,7 @@ typedef struct {
     verdict_limits limits;
     size_t candidates;
     size_t benign_candidates;
+    double ast_threshold;
 } calibration;
 
 /*
@@ -62,8 +66,17 @@ typedef struct {
  * and choose_rule() picks one. Without opt->benign_dir only recall is
  * measured and the rule stays R1.
  *
+ * With opt->ast the AST view is measured too, on the same packages with the
+ * same hold-outs: for the chosen rule, how many packages are flagged without
+ * it and with it at each ast_candidate() threshold, a package being flagged
+ * when any view flags it. choose_ast_threshold() then picks a threshold or
+ * off with opt->alarm_tolerance, and the file gains an "ast" object after its
+ * other fields.
+ *
  * When opt->packages_file is not NULL, every sampled package's verdict under
- * each rule goes there as CSV. Progress and a summary table go to stderr.
+ * each rule goes there as CSV, written once the rule is chosen; with opt->ast
+ * each row also has, per candidate threshold, the verdict under the chosen
+ * rule with the AST view at it. Progress and a summary table go to stderr.
  *
  * Returns 0 on success, -1 on failure (with a message on stderr).
  */
@@ -71,8 +84,11 @@ int calibrate(const calibrate_options *opt, const scan_settings *settings);
 
 /*
  * Reads the rule, the reference fingerprints and the limits from a file
- * written by calibrate(). It looks keys up by name in the order calibrate()
- * writes them and is not a general JSON parser.
+ * written by calibrate(), and the AST threshold when the file has one: it is
+ * -1 (off) when there is no "ast" object or it or its threshold is null, and
+ * an "ast" object that does not start with a threshold of 0 or more or null
+ * makes the file unreadable. It looks keys up by name in the order
+ * calibrate() writes them and is not a general JSON parser.
  *
  * Returns 0 on success, -1 on failure (with a message on stderr).
  */

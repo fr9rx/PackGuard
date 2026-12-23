@@ -98,6 +98,18 @@ typedef struct {
     size_t count;
     const report_view_chunk *norm_chunks;
     size_t norm_count;
+    int has_ast;
+    double score_ast;
+    int has_score_ast;
+    double ast_threshold;
+    int ast_flagged;
+    const char *ast_match_file;
+    const char *ast_match_package;
+    size_t ast_match_start;
+    double ast_match_ncd;
+    size_t ignored_small_ast_chunks;
+    const report_view_chunk *ast_chunks;
+    size_t ast_count;
 } package_report;
 
 /*
@@ -127,6 +139,13 @@ typedef struct {
  * benign_ncd and benign_match (when it has_benign), threshold and flagged
  * (when has_threshold; as for raw chunks, flagged is the chunk's own rule
  * result), ignored (only when set) and near (as for raw chunks).
+ * When has_ast is set the AST view adds, each after the normalised view's
+ * field of the same kind: score_ast (null when has_score_ast is 0), ast_match
+ * (as normalized_match, only when ast_match_file is not NULL),
+ * ignored_small_ast_chunks (only when positive), and ast_chunks after
+ * normalized_chunks, with entries of the same form (the list is written even
+ * when empty); ast_threshold and ast_flagged (whether an AST chunk is flagged)
+ * follow threshold and flagged. Without has_ast none of these is written.
  * r and everything it points to are only borrowed for the call.
  * Strings are escaped per RFC 8259. Chunk text is raw file bytes cut at
  * fixed offsets, so any byte that is not part of a valid UTF-8 sequence is

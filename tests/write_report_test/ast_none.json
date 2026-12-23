@@ -1,0 +1,12 @@
+{
+  "package": "ast-none",
+  "version": "1.0.0",
+  "score": null,
+  "score_ast": null,
+  "threshold": 0.7000,
+  "flagged": false,
+  "ast_threshold": 0.4000,
+  "ast_flagged": false,
+  "chunks": [],
+  "ast_chunks": []
+}

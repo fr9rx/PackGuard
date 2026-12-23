@@ -1,4 +1,271 @@
 {
+ "ast_a_after_file": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.2,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
+   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again"
+  ]
+ },
+ "ast_a_before_file": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.45,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
+   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again"
+  ]
+ },
+ "ast_a_before_off": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.2,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
+   "packguard: warning: the malware references changed since .\\calibrations\\ast_off.json was made; run packguard calibrate again"
+  ]
+ },
+ "ast_a_before_v12": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.2,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
+   "packguard: warning: the malware references changed since .\\calibrations\\v12.json was made; run packguard calibrate again"
+  ]
+ },
+ "ast_alone": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs --mode known or -n 1 -t",
+  "warnings": []
+ },
+ "ast_before_mode": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.3,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms"
+  ]
+ },
+ "ast_empty": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs a number of 0 or more",
+  "warnings": []
+ },
+ "ast_file": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.45,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
+   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again"
+  ]
+ },
+ "ast_file_without_normalised": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: .\\calibrations\\ast.json has an AST threshold, but the AST view needs a normalised view (--mode known or -n 1), so it stays off",
+   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\ast.json was made for --mode known"
+  ]
+ },
+ "ast_good": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.35,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms"
+  ]
+ },
+ "ast_mode_new": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs --mode known or -n 1 -t",
+  "warnings": []
+ },
+ "ast_n_off_again": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs --mode known or -n 1 -t",
+  "warnings": []
+ },
+ "ast_nan": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs a number of 0 or more",
+  "warnings": []
+ },
+ "ast_negative": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs a number of 0 or more",
+  "warnings": []
+ },
+ "ast_not_a_number": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs a number of 0 or more",
+  "warnings": []
+ },
+ "ast_off_file": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
+   "packguard: warning: the malware references changed since .\\calibrations\\ast_off.json was made; run packguard calibrate again"
+  ]
+ },
+ "ast_trailing": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs a number of 0 or more",
+  "warnings": []
+ },
+ "ast_v12_file": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
+   "packguard: warning: the malware references changed since .\\calibrations\\v12.json was made; run packguard calibrate again"
+  ]
+ },
+ "ast_with_n_and_t": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_match": {
+    "file": "groupA/evilcfg@1.0.0/index.js",
+    "ncd": 0.8958,
+    "package": "evilcfg@1.0.0",
+    "start": 0
+   },
+   "ast_threshold": 0.3,
+   "score_ast": 0.8958
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": []
+ },
+ "ast_without_n": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs --mode known or -n 1 -t",
+  "warnings": []
+ },
+ "ast_without_t": {
+  "ast": {},
+  "ast_chunks": null,
+  "code": 2,
+  "error": "packguard: -a needs --mode known or -n 1 -t",
+  "warnings": []
+ },
+ "ast_zero": {
+  "ast": {
+   "ast_flagged": false,
+   "ast_threshold": 0.0,
+   "ignored_small_ast_chunks": 1,
+   "score_ast": null
+  },
+  "ast_chunks": 1,
+  "code": 0,
+  "error": "",
+  "warnings": [
+   "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms"
+  ]
+ },
+ "calibrate_alarm_empty": {
+  "code": 2,
+  "error": "packguard: --alarm-tolerance needs a number from 0 to 100"
+ },
+ "calibrate_alarm_large": {
+  "code": 2,
+  "error": "packguard: --alarm-tolerance needs a number from 0 to 100"
+ },
+ "calibrate_alarm_nan": {
+  "code": 2,
+  "error": "packguard: --alarm-tolerance needs a number from 0 to 100"
+ },
+ "calibrate_alarm_negative": {
+  "code": 2,
+  "error": "packguard: --alarm-tolerance needs a number from 0 to 100"
+ },
+ "calibrate_alarm_word": {
+  "code": 2,
+  "error": "packguard: --alarm-tolerance needs a number from 0 to 100"
+ },
+ "calibrate_ast_negative": {
+  "code": 2,
+  "error": "packguard: --ast needs a whole number from 0 to 1"
+ },
+ "calibrate_ast_two": {
+  "code": 2,
+  "error": "packguard: --ast needs a whole number from 0 to 1"
+ },
+ "calibrate_ast_word": {
+  "code": 2,
+  "error": "packguard: --ast needs a whole number from 0 to 1"
+ },
  "known": {
   "args": [
    "--mode",
@@ -8,7 +275,7 @@
    "-d",
    "reports_known",
    "refs",
-   "targets/short_norm@1.0.0"
+   "targets\\short_norm@1.0.0"
   ],
   "code": 0,
   "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
@@ -24,10 +291,10 @@
    "-d",
    "reports_known_m0",
    "refs",
-   "targets/short_norm@1.0.0"
+   "targets\\short_norm@1.0.0"
   ],
   "code": 0,
-  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.1 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
  },
  "largest": {
   "args": [
@@ -36,10 +303,10 @@
    "-o",
    "largest.json",
    "refs",
-   "targets/short_norm@1.0.0"
+   "targets\\short_norm@1.0.0"
   ],
   "code": 0,
-  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.1 s on 3 threads, no prefilter: NCD on every chunk\npackguard:   cfg.js @0: ncd 0.9949\npackguard: ./targets/short_norm@1.0.0: 1 files, 1 chunks, score 0.9949 (low confidence), raw 0.9949, 0.0 s\n"
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 8 threads, no prefilter: NCD on every chunk\npackguard:   cfg.js @0: ncd 0.9949\npackguard: .\\targets\\short_norm@1.0.0: 1 files, 1 chunks, score 0.9949 (low confidence), raw 0.9949, 0.0 s\n"
  },
  "m0_then_known": {
   "args": [
@@ -52,7 +319,7 @@
    "-d",
    "reports_m0_then_known",
    "refs",
-   "targets/short_norm@1.0.0"
+   "targets\\short_norm@1.0.0"
   ],
   "code": 0,
   "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
@@ -62,29 +329,29 @@
    "-M",
    "-1",
    "refs",
-   "targets/short_norm@1.0.0"
+   "targets\\short_norm@1.0.0"
   ],
   "code": 2,
-  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups]\n                 [-o report.json | "
+  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [scan] [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups] [-C calibration.json] [-a as"
  },
  "not_a_number": {
   "args": [
    "-M",
    "abc",
    "refs",
-   "targets/short_norm@1.0.0"
+   "targets\\short_norm@1.0.0"
   ],
   "code": 2,
-  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups]\n                 [-o report.json | "
+  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [scan] [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups] [-C calibration.json] [-a as"
  },
  "too_large": {
   "args": [
    "-M",
    "16385",
    "refs",
-   "targets/short_norm@1.0.0"
+   "targets\\short_norm@1.0.0"
   ],
   "code": 2,
-  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups]\n                 [-o report.json | "
+  "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [scan] [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups] [-C calibration.json] [-a as"
  }
 }

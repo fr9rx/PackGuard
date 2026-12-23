@@ -1,0 +1,1 @@
+1..toString(); 1.5.toFixed(); 1 .valueOf(); 1.0.toString(); 0x1.toString(); 5..a;

@@ -70,5 +70,28 @@ check(all("rule" not in r for r in unset), "no rule key when unset")
 view = [x for r in unset for x in r["chunks"] + r.get("normalized_chunks", [])]
 check(len(view) > 0 and all("rule_ncd" not in x and "near" not in x for x in view),
       "no rule_ncd or near keys when unset")
+t = load("ast_chunks.json")
+keys = list(t)
+check(keys == ["package", "version", "score", "score_normalized", "score_ast", "score_view", "normalized_match",
+               "ast_match", "ignored_small_norm_chunks", "ignored_small_ast_chunks", "threshold", "flagged",
+               "ast_threshold", "ast_flagged", "rule", "chunks", "normalized_chunks", "ast_chunks"],
+      "AST view on: field names and order")
+check(t["score_ast"] == 0.125 and t["ast_threshold"] == 0.35 and t["ast_flagged"] is True
+      and t["ignored_small_ast_chunks"] == 1, "AST view on: score, threshold, flagged, ignored count")
+check(t["ast_match"] == {"file": 'am"q.js', "package": "evil@1.0.0", "start": 4096, "ncd": 0.125}, "ast_match")
+check(t["ast_chunks"] == [
+    {"file": "a.js", "start": 0, "length": 300, "ncd": 0.125, "rule_ncd": 0.25, "match": "m.js", "benign_ncd": 0.75,
+     "benign_match": "b.js", "threshold": 0.35, "flagged": True, "near": [{"group": "groupa", "ncd": 0.125}]},
+    {"file": "s.js", "start": 0, "length": 24, "ncd": 0.0, "match": "m.js", "threshold": 0.35, "flagged": False,
+     "ignored": True}], "ast_chunks entries")
+z = load("ast_none.json")
+check(z["score_ast"] is None and z["ast_threshold"] == 0.4 and z["ast_flagged"] is False and z["ast_chunks"] == [],
+      "AST view on, nothing counted: null score, not flagged, empty list")
+check("ast_match" not in z and "ignored_small_ast_chunks" not in z and "normalized_chunks" not in z,
+      "AST view on, nothing counted: no match, ignored count or normalised list")
+off = load("ast_off.json")
+check(not any("ast" in k for k in off) and list(off) == [k for k in keys if "ast" not in k],
+      "AST view off: no AST field, the rest unchanged")
+check(all(not any("ast" in k for k in r) for r in [a, e, n, u, m, q]), "no AST key in the other reports")
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)

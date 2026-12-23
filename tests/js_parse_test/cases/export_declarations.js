@@ -1,0 +1,1 @@
+export var a = 1; export let b, c; export const d = 2; export function e() {} export async function f() {} export class G {}

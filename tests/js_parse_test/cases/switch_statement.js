@@ -1,0 +1,1 @@
+switch (a) {} switch (b) { case 1: case 2: c(); break; default: d(); case 3: { e } }

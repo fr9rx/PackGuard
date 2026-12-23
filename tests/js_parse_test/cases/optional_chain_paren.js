@@ -1,0 +1,1 @@
+(a?.b).c; (a?.b)(); a?.[b?.c]; f(a?.b, c?.d); delete a?.b; !a?.b.c;

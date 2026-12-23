@@ -1,0 +1,1 @@
+class A { get a() { return 1 } set a(v) {} static get b() { return 2 } static set b(v) {} get [c]() {} get #d() { return 1 } }

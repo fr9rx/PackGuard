@@ -1,0 +1,1 @@
+x = { a, b: 1, "c": 2, 3: 4, [d]: 5, ...e, __proto__: null, if: 1, class: 2 };

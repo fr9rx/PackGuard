@@ -1,0 +1,1 @@
+for (const [a, b] of c) {} for (var { d } in e) {} for ([f, g] of h) {} for ({ i } of j) {} for (k.l in m) {}

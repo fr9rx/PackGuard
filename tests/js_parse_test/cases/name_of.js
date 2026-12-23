@@ -1,0 +1,1 @@
+var of = 1; for (of of of) {} for (const of in a) {}

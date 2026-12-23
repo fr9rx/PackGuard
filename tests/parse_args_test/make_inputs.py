@@ -51,6 +51,68 @@ results = {
     "m0_then_known": run(["-M", "0", "--mode", "known", "-j", "1", "-d", outs["reports_m0_then_known"],
                           refs, target]),
 }
+def calibration_file(name, ast):
+    """Writes a calibration file called name, as v12 did and with the "ast" object ast when given, and returns it."""
+    path = os.path.join(HERE, "calibrations", name + ".json")
+    extra = ',\n  "seconds": 1.0' + (',\n  "ast": %s' % ast if ast is not None else "")
+    write(path, '{\n  "rule": "R1",\n  "k": 1,\n'
+                '  "malware_references": {"files": 1, "hash": "00000000000000ff"},\n'
+                '  "benign_references": null,\n'
+                '  "limits": {"threshold": 0.7000, "norm_threshold": 0.6500, "script_threshold": 0.5000, '
+                '"margin": 0.1000, "norm_margin": 0.0700, "min_js_bytes": 256, "min_norm_bytes": 256, '
+                '"candidates": 256, "benign_candidates": 64}' + extra + "\n}\n")
+    return path
+
+
+def run_ast(args):
+    """Scans the test package with args and returns the exit code, the warnings and the report's AST fields."""
+    p = subprocess.run([EXE, "-j", "1"] + args + [refs, target], capture_output=True, text=True)
+    report = json.loads(p.stdout) if p.returncode == 0 else {}
+    first = p.stderr.splitlines()[0] if p.returncode != 0 and p.stderr else ""
+    return {"code": p.returncode, "error": first.replace(HERE, "."),
+            "warnings": [line.replace(HERE, ".") for line in p.stderr.splitlines() if "warning" in line],
+            "ast": {k: v for k, v in report.items() if "ast" in k and k != "ast_chunks"},
+            "ast_chunks": len(report["ast_chunks"]) if "ast_chunks" in report else None}
+
+
+shutil.rmtree(os.path.join(HERE, "calibrations"), ignore_errors=True)
+old = calibration_file("v12", None)
+new = calibration_file("ast", '{"threshold": 0.45, "margin": 0.0700}')
+off = calibration_file("ast_off", '{"threshold": null, "margin": 0.0700}')
+known = ["--mode", "known"]
+ast_cases = {
+    "good": known + ["-a", "0.35"],
+    "zero": known + ["-a", "0"],
+    "before_mode": ["-a", "0.3"] + known,
+    "with_n_and_t": ["-n", "1", "-t", "0.5", "-a", "0.3"],
+    "negative": known + ["-a", "-0.1"],
+    "not_a_number": known + ["-a", "abc"],
+    "nan": known + ["-a", "nan"],
+    "empty": known + ["-a", ""],
+    "trailing": known + ["-a", "0.3x"],
+    "alone": ["-a", "0.3"],
+    "without_n": ["-t", "0.5", "-a", "0.3"],
+    "without_t": ["-n", "1", "-a", "0.3"],
+    "mode_new": ["--mode", "new", "-a", "0.3"],
+    "n_off_again": known + ["-a", "0.3", "-n", "0"],
+    "file": known + ["-C", new],
+    "a_before_file": known + ["-a", "0.2", "-C", new],
+    "a_after_file": known + ["-C", new, "-a", "0.2"],
+    "a_before_v12": known + ["-a", "0.2", "-C", old],
+    "a_before_off": known + ["-a", "0.2", "-C", off],
+    "v12_file": known + ["-C", old],
+    "off_file": known + ["-C", off],
+    "file_without_normalised": ["-t", "0.5", "-C", new],
+}
+results.update({"ast_" + name: run_ast(args) for name, args in ast_cases.items()})
+for name, args in {"ast_two": ["--ast", "2"], "ast_word": ["--ast", "x"], "ast_negative": ["--ast", "-1"],
+                   "alarm_word": ["--alarm-tolerance", "x"], "alarm_negative": ["--alarm-tolerance", "-1"],
+                   "alarm_large": ["--alarm-tolerance", "101"], "alarm_nan": ["--alarm-tolerance", "nan"],
+                   "alarm_empty": ["--alarm-tolerance", ""]}.items():
+    p = subprocess.run([EXE, "calibrate"] + args + ["-o", os.path.join(HERE, "unused.json"), refs],
+                       capture_output=True, text=True)
+    results["calibrate_" + name] = {"code": p.returncode, "error": p.stderr.splitlines()[0]}
+
 with open(os.path.join(HERE, "results.json"), "w", newline="\n") as f:
     json.dump(results, f, indent=1, sort_keys=True)
 print(json.dumps({k: v["code"] for k, v in results.items()}))

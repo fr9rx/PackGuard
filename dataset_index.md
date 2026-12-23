@@ -282,6 +282,19 @@ Built by `test-sets/scripts/export_encrypted.py`. The combined, known and new ar
 
 On 2026-11-07 the instance copies under `~/pg-test-sets` and `~/packguard-data` were deleted after this export was verified, so the encrypted archives in `data/from-instance/` are now the only copy. The generators and the scan harness remain in `test-sets/scripts/`; rebuilding needs the v1/v2 zips in `data/` and a fresh benign reference download.
 
+## v13 packages rewritten by real tools
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-ast/realtools/targets/{malware,benign}-{original,terser,esbuild,obfuscator,obfuscator-high}/<package>@<version>/`, 164 MiB on disk (140 MiB of JavaScript). Not committed (live malware) |
+| Source | 200 malware packages from the p100 references and 200 of the 600 benign test packages, drawn with seed 1 |
+| Filter | 512 bytes to 64 KiB of JavaScript (5,405 malware and 463 benign packages fit), and every tool handles every file: 17 malware and 16 benign packages were skipped for that. JavaScript only, without install scripts |
+| Tools | terser 5.51.4 (`--compress --mangle`), esbuild 0.28.2 (`--minify`), javascript-obfuscator 5.12.2 (default options, and the `high-obfuscation` preset) |
+| Built | 2026-12-22 by `experiments/v13/scripts/rewrite_tools.js`; the package names are in `experiments/v13/results/realtools/manifest.json` |
+| Results | [`experiments/v13/`](experiments/v13/README.md) |
+
+The malware has its originals in the references, so this measures known malware that was rewritten, not new families.
+
 ## Not yet collected
 
 - DataDog `compromised_lib` samples: real libraries with injected code, need a diff against the clean version.

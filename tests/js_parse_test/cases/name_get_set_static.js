@@ -1,0 +1,1 @@
+var get = 1, set = 2, static = 3; get = set + static; get(set, static);

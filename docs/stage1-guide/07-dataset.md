@@ -259,8 +259,9 @@ From `dataset_index.md`, "Not yet collected", and the improvement plan:
 - DataDog zips over 20 MiB.
 - A larger benign **test** set, including packages over 32 KiB; the v4 benchmark has only 58 benign
   packages per tier.
-- Real obfuscators and bundlers (`javascript-obfuscator`, `terser`, webpack, esbuild): T1–T4 are
-  synthetic transforms from `mangle.py` (`docs/stage1-improvement-plan.md`, section 1).
+- Bundled output, where many modules end up in one file (webpack, `esbuild --bundle`). Minified and
+  obfuscated copies from `terser`, `esbuild` and `javascript-obfuscator` were added in v13
+  (`docs/stage1-improvement-plan.md`, section 1); T1–T4 are synthetic transforms from `mangle.py`.
 
 ## Exercises
 

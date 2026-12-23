@@ -1,0 +1,1 @@
+function* a() { yield /b/g } async function c() { await /d/g }

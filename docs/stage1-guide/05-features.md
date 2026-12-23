@@ -19,6 +19,7 @@ same story in time order.
 | Behavioural primitives | `--mode new` | off | off | v5 |
 | Tiny normalised chunks left out | `-M` | 0 | 256 | v11 |
 | Closest groups | `-k` | 0 | 0 | v1 |
+| AST view | `-a`, or `-C` | off | off | v13 |
 
 ## 5.1 Two views: raw and normalised
 
@@ -466,6 +467,84 @@ chunks held the malicious code or matched by chance is not known.
   for the k-nearest plan in chapter 10. Groups whose chunks were all dropped or not among the
   candidates do not appear.
 
+## 5.13 The AST view: `-a`
+
+### Problem
+
+The normalised view hides names, strings and numbers, but it keeps how the code is written. A
+minifier changes exactly that. These two lines do the same thing and give different normalised
+streams:
+
+```js
+if (ready) { send(data); }
+ready && send(data);
+```
+
+### Idea
+
+Parse the code into its syntax tree, write the tree out in one fixed form, and compare that.
+
+**Hardware picture: logic equivalence after synthesis.** Two engineers write the same function in
+different Verilog styles, one with `if`, one with `?:`. The source texts differ, but after synthesis to
+one standard cell library the gates are the same. The standard form is that library: many ways of
+writing something map to one.
+
+**Software reality.** `ast_js()` (chapter 4, section 4.14) applies 14 rules while it writes the tree.
+Some of them:
+
+| Written as | Becomes |
+|---|---|
+| `a && b();` | `if (a) { b(); }` |
+| `return a ? b : c` | `if (a) { return b } else { return c }`, then without the `else` |
+| `x["name"]` | `x.name` |
+| `a(), b();` | two statements |
+| `!0`, `void 0` | `true`, `undefined` |
+| `(a) => a.b` | `function (a) { return a.b }` |
+
+Names, strings and numbers become `I`, `S` and `N` as in the normalised view. The full list and the
+encoding are in `src/ast_view.h`.
+
+The rules do not undo real obfuscation. A string moved into a lookup table, or a function flattened
+into one big `switch`, gives a different tree, and the AST view sees a different program.
+
+### What the code does
+
+The view is built like the normalised one: JavaScript only, content-defined chunks, repeat
+collapsing, payload files, exact hash, benign check with the margin of `-G`, minimum length of `-M`. An
+AST chunk at or below the threshold given by `-a` flags the package, next to the other two views.
+The report adds `score_ast`, `ast_threshold`, `ast_flagged`, `ast_match`, `ignored_small_ast_chunks`
+and `ast_chunks`. `score` still comes from the raw and normalised views only, so it stays comparable
+with earlier reports.
+
+The view is **off by default**. Its threshold is not picked by hand: `packguard calibrate --ast 1`
+measures 12 thresholds on the references and takes the one that catches the most malware without
+adding more than one point of false alarms, and `-C calibration.json` applies it.
+
+### What it changed
+
+Calibrate chose 0.45 on the p100 references. With it (`experiments/v13/README.md`):
+
+| | View off | View on |
+|---|---|---|
+| Six test sets, malware caught | 1,802 of 1,846 | 1,802 of 1,846 |
+| Benign test packages flagged | 33 of 600 | 35 of 600 |
+| Known malware minified by terser | 195 of 200 | 197 of 200 |
+| Known malware minified by esbuild | 197 of 200 | 199 of 200 |
+| The same rewritten by javascript-obfuscator | 169 of 200 | 169 of 200 |
+
+On minified code it is the best single view: it alone catches 186 of the 200 terser packages, the
+normalised view 174 and the raw view 168. But the raw and normalised views together already catch
+195, so little is left to add. The test sets could not show a gain at all: every malware package
+missed there has too little JavaScript for the view to judge, and most have only an install script.
+
+**A lesson about reading results.** "169 of 200 obfuscated malware packages caught" sounds good until
+you obfuscate **benign** packages the same way: 162 of 200 are flagged too, and 161 of those match
+nothing but references that contain the obfuscator's own code. 713 malware reference packages do, and no
+benign one, so the benign check cannot cancel it. In hardware terms, the scanner mostly detects the test
+fixture, not the device under test. (The raw view is better here: it flags 46 of the malware packages
+and 1 benign one.) A detection rate means something only next to the false alarms measured under the
+same conditions.
+
 ## Exercises
 
 All from the repository root.
@@ -561,3 +640,24 @@ $r.chunks[0].near
 **What you should see:** two groups, `groupA` about 0.77 and `groupB` about 0.90, although `-k 3`
 asked for three. `groupC` held only the re-export stub, which `-b 1` dropped, so it has no
 reference left to be close to.
+
+### 5.7 The AST view sees through a rewritten structure
+
+The target `restructured@1.0.0` is the invoice code rewritten the way a minifier does it: arrow
+functions, comma expressions, `?:` instead of `if`, `t["price"]` instead of `item.price`. It computes
+the same results.
+
+```powershell
+$lab = "docs\stage1-guide\lab"
+foreach ($t in "renamed@1.0.0", "restructured@1.0.0", "unrelated@1.0.0") {
+  $r = build\packguard.exe --mode known -a 0.45 "$lab\refs" "$lab\targets\$t" 2>$null | Out-String | ConvertFrom-Json
+  "{0,-19} raw {1}  normalised {2}  AST {3}  AST flagged {4}" -f $t, $r.score_raw, $r.score_normalized, $r.score_ast, $r.ast_flagged
+}
+```
+
+**What you should see:** for `restructured`, raw about 0.63 and normalised about 0.64, but AST about
+0.19. The normalised view, which gave the renamed copy a perfect 0.0000, does no better than the raw
+bytes here. `unrelated` stays high in all three (AST about 0.72). Why is it 0.19 and not 0? Exactly two
+differences are left between the two trees: the rewritten file stores its functions in variables
+(`L = t => …` instead of `function lineTotal(item)`), and it writes `100 * e` where the original has
+`net * 100`. No rule covers either.

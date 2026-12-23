@@ -1,0 +1,1 @@
+function a(b, c) { return b } async function d() {} function* e() {} async function* f() {} (function () {}); (function g() {});

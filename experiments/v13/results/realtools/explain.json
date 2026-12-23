@@ -1,0 +1,242 @@
+{
+ "benign-esbuild": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 8,
+   "both": 2,
+   "AST only": 0,
+   "none": 190
+  },
+  "added": [],
+  "missed": {
+   "above the threshold": 164,
+   "within the threshold, but not closer to malware than to benign code by the margin": 20,
+   "no AST chunk of 256 bytes or more": 6
+  },
+  "missed_js_bytes": [
+   70,
+   276,
+   399,
+   404,
+   786,
+   870
+  ]
+ },
+ "benign-obfuscator": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 56,
+   "both": 106,
+   "AST only": 0,
+   "none": 38
+  },
+  "added": [],
+  "missed": {
+   "above the threshold": 38
+  },
+  "missed_js_bytes": []
+ },
+ "benign-obfuscator-high": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 114,
+   "both": 0,
+   "AST only": 0,
+   "none": 86
+  },
+  "added": [],
+  "missed": {
+   "above the threshold": 86
+  },
+  "missed_js_bytes": []
+ },
+ "benign-original": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 4,
+   "both": 2,
+   "AST only": 0,
+   "none": 194
+  },
+  "added": [],
+  "missed": {
+   "above the threshold": 164,
+   "within the threshold, but not closer to malware than to benign code by the margin": 24,
+   "no AST chunk of 256 bytes or more": 6
+  },
+  "missed_js_bytes": [
+   551,
+   643,
+   748,
+   782,
+   1617,
+   2500
+  ]
+ },
+ "benign-terser": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 10,
+   "both": 2,
+   "AST only": 0,
+   "none": 188
+  },
+  "added": [],
+  "missed": {
+   "above the threshold": 164,
+   "within the threshold, but not closer to malware than to benign code by the margin": 18,
+   "no AST chunk of 256 bytes or more": 6
+  },
+  "missed_js_bytes": [
+   86,
+   269,
+   395,
+   401,
+   786,
+   1098
+  ]
+ },
+ "malware-esbuild": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 10,
+   "both": 187,
+   "AST only": 2,
+   "none": 1
+  },
+  "added": [
+   {
+    "package": "react-toast-cold@2.6.0",
+    "score_raw": 0.7292,
+    "score_normalized": null,
+    "score_ast": 0.2054,
+    "chunks": [
+     {
+      "file": "src__core__toast-setup.js",
+      "start": 0,
+      "length": 281,
+      "ncd": 0.2054,
+      "match": "react-toast-cold@2.6.0/src__core__toast-setup.js",
+      "benign_ncd": 0.6055,
+      "benign_match": "cron-allowed-range@0.0.43/bin__cr.js"
+     }
+    ]
+   },
+   {
+    "package": "tree-sitter-iec61131-3-st@0.1.2",
+    "score_raw": 0.8058,
+    "score_normalized": 0.656,
+    "score_ast": 0.0844,
+    "chunks": [
+     {
+      "file": "grammar.js",
+      "start": 0,
+      "length": 8383,
+      "ncd": 0.0844,
+      "match": "tree-sitter-iec61131-3-st@0.1.2/grammar.js",
+      "benign_ncd": 0.9014,
+      "benign_match": "@effect_cluster@0.60.2/dist__cjs__RunnerStorage.js"
+     }
+    ]
+   }
+  ],
+  "missed": {
+   "no AST chunk of 256 bytes or more": 1
+  },
+  "missed_js_bytes": [
+   285
+  ]
+ },
+ "malware-obfuscator": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 81,
+   "both": 88,
+   "AST only": 0,
+   "none": 31
+  },
+  "added": [],
+  "missed": {
+   "above the threshold": 31
+  },
+  "missed_js_bytes": []
+ },
+ "malware-obfuscator-high": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 108,
+   "both": 0,
+   "AST only": 0,
+   "none": 92
+  },
+  "added": [],
+  "missed": {
+   "above the threshold": 92
+  },
+  "missed_js_bytes": []
+ },
+ "malware-original": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 11,
+   "both": 189,
+   "AST only": 0,
+   "none": 0
+  },
+  "added": [],
+  "missed": {},
+  "missed_js_bytes": []
+ },
+ "malware-terser": {
+  "packages": 200,
+  "flagged_by": {
+   "other views only": 11,
+   "both": 184,
+   "AST only": 2,
+   "none": 3
+  },
+  "added": [
+   {
+    "package": "react-toast-cold@2.6.0",
+    "score_raw": 0.7292,
+    "score_normalized": null,
+    "score_ast": 0.2411,
+    "chunks": [
+     {
+      "file": "src__core__toast-setup.js",
+      "start": 0,
+      "length": 265,
+      "ncd": 0.2411,
+      "match": "react-toast-cold@2.6.0/src__core__toast-setup.js",
+      "benign_ncd": 0.5849,
+      "benign_match": "cron-allowed-range@0.0.43/bin__cr.js"
+     }
+    ]
+   },
+   {
+    "package": "tree-sitter-iec61131-3-st@0.1.2",
+    "score_raw": 0.8017,
+    "score_normalized": 0.656,
+    "score_ast": 0.0844,
+    "chunks": [
+     {
+      "file": "grammar.js",
+      "start": 0,
+      "length": 8383,
+      "ncd": 0.0844,
+      "match": "tree-sitter-iec61131-3-st@0.1.2/grammar.js",
+      "benign_ncd": 0.9014,
+      "benign_match": "@effect_cluster@0.60.2/dist__cjs__RunnerStorage.js"
+     }
+    ]
+   }
+  ],
+  "missed": {
+   "no AST chunk of 256 bytes or more": 1,
+   "above the threshold": 2
+  },
+  "missed_js_bytes": [
+   287
+  ]
+ }
+}

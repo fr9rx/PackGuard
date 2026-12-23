@@ -1,0 +1,1 @@
+function f() { a() } x = function () { return 1 }

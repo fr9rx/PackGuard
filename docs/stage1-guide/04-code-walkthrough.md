@@ -12,6 +12,7 @@ already seen.
 | `chunker.c` | Read a file into one buffer; describe it as fixed or content-defined chunks |
 | `compresser.c` | Raw LZMA2 compressed sizes through liblzma: `C(x)` and `C(y|x)` |
 | `normalise.c` | The normalised JavaScript view, payload decoding, repeat collapsing |
+| `jslex.c`, `jsparse.c`, `ast_view.c` | The AST view: tokens, syntax tree, standard form (section 4.14) |
 | `boilerplate.c` | Recognise compiled module stubs |
 | `manifest.c` | Extract install scripts from `package.json` with a small JSON parser |
 | `prefilter.c` | LZJD digests, similarity and the inverted index |
@@ -954,6 +955,44 @@ comparison of reports between Linux at 1 and 4 threads and Windows at 8 threads.
 Unit-test inputs live in `tests/<function>_test/`, one folder per C function, for example
 `tests/split_buffer_cdc_test/` and `tests/lzjd_top_test/` (the project's `CLAUDE.md` sets this
 rule).
+
+## 4.14 `jslex.c`, `jsparse.c`, `ast_view.c`: the AST view
+
+Added in v13, off by default (`-a`, chapter 5, section 5.13). Three files, one direction:
+
+```
+bytes → jslex.c → tokens → jsparse.c → tree → ast_view.c → stream
+```
+
+**Hardware picture: a decode pipeline.** The lexer is the fetch stage: it cuts bytes into tokens. The
+parser is the decoder: it recognises which instruction the tokens form. The view writes out the
+micro-operations, so two encodings of the same instruction look the same afterwards.
+
+**Software reality.**
+
+- **`js_lex_next()`** gives one token at a time. It never decides whether a `/` divides or starts a
+  regular expression: the parser knows whether a value can stand there and calls `js_lex_regex()`.
+  `normalise.c` has to guess this from the previous character.
+- **`js_parse()`** is a recursive-descent parser. All nodes sit in one growing array and refer to
+  each other by 32-bit index, not by pointer, so the array can move when it grows and the whole tree
+  is freed with one `free()`. Node kinds have the names of ESTree, the format of the `acorn` parser,
+  so the two can be compared directly.
+- **Errors do not stop it.** Code it cannot read becomes a `JS_ERROR` node, the rest of that statement
+  is skipped, and parsing goes on. Malware is often broken or cut off.
+- **Depth is bounded.** Recursion uses the C stack, and a file of a million `(` would overflow it.
+  Beyond `JS_MAX_DEPTH` (500) the code becomes an error node.
+- **`ast_js()`** writes the tree without recursion: a chain such as `a + b + c + …` makes a tree as
+  deep as the file is long, so the steps still to do are kept in an array of `task`s on the heap. The
+  standard form is applied while writing, for example `push_if()` for everything that ends up as an
+  `if`.
+
+`outbuf.h` holds the growable buffer with the sticky error of section 4.4, now shared by both token
+views.
+
+**A lesson from the review.** The first version of `push_if()` checked again after every `!` it
+removed whether the branches were empty. On normal code that is free; on a crafted 400 KB file it took
+about 50 seconds. A scanner reads files written by attackers, so "slow on strange input" is a security bug.
+The check now runs once, and a test times such inputs.
 
 ## Exercises
 

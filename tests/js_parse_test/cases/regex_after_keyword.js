@@ -1,0 +1,1 @@
+return /a/; typeof /b/; x = c in /d/; y = e instanceof /f/; delete /g/.h; void /i/; new /j/.constructor(); if (k) throw /l/; do /m/; while (n)

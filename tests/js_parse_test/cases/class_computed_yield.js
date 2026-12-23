@@ -1,0 +1,1 @@
+function* f() { x = class { [yield]() {} [yield 1] = 2; static async *[yield* a]() {} }; }

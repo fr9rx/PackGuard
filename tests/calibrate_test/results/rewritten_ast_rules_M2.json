@@ -1,0 +1,290 @@
+{
+  "rule": "M2",
+  "k": 2,
+  "statistic": "kth",
+  "recall_tolerance": 1.0,
+  "seed": 1,
+  "sample": {
+    "requested": 1000,
+    "malware": 6,
+    "benign": 8
+  },
+  "malware_references": {
+    "files": 6,
+    "hash": "393f8f99118d2a72"
+  },
+  "benign_references": {
+    "files": 8,
+    "hash": "9b59ac8d8f2dcb27"
+  },
+  "limits": {
+    "threshold": 0.7,
+    "norm_threshold": 0.65,
+    "script_threshold": 0.5,
+    "margin": 0.1,
+    "norm_margin": 0.07,
+    "min_js_bytes": 256,
+    "min_norm_bytes": 256,
+    "candidates": 256,
+    "benign_candidates": 64
+  },
+  "group_holdout_equals_package_holdout": true,
+  "rules": [
+    {
+      "rule": "R1",
+      "k": 1,
+      "package_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "group_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "false_alarms": {
+        "flagged": 0,
+        "total": 8,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          32.442
+        ]
+      }
+    },
+    {
+      "rule": "R2",
+      "k": 2,
+      "package_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "group_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "false_alarms": {
+        "flagged": 0,
+        "total": 8,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          32.442
+        ]
+      }
+    },
+    {
+      "rule": "R3",
+      "k": 3,
+      "package_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "group_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "false_alarms": {
+        "flagged": 0,
+        "total": 8,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          32.442
+        ]
+      }
+    },
+    {
+      "rule": "R5",
+      "k": 5,
+      "package_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "group_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "false_alarms": {
+        "flagged": 0,
+        "total": 8,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          32.442
+        ]
+      }
+    },
+    {
+      "rule": "M2",
+      "k": 2,
+      "package_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "group_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "false_alarms": {
+        "flagged": 0,
+        "total": 8,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          32.442
+        ]
+      }
+    },
+    {
+      "rule": "M3",
+      "k": 3,
+      "package_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "group_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "false_alarms": {
+        "flagged": 0,
+        "total": 8,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          32.442
+        ]
+      }
+    },
+    {
+      "rule": "M5",
+      "k": 5,
+      "package_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "group_recall": {
+        "caught": 0,
+        "total": 6,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          39.034
+        ]
+      },
+      "false_alarms": {
+        "flagged": 0,
+        "total": 8,
+        "percent": 0.0,
+        "interval": [
+          0.0,
+          32.442
+        ]
+      }
+    }
+  ],
+  "chunks_with_fewer_than_k_groups": {
+    "malware": {
+      "raw": {
+        "chunks": 6,
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "normalized": {
+        "chunks": 6,
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      }
+    },
+    "benign": {
+      "raw": {
+        "chunks": 8,
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "normalized": {
+        "chunks": 8,
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      }
+    }
+  },
+  "seconds": 0.1
+}

@@ -1,0 +1,28 @@
+warnings or errors in the three builds: 0
+f8e8cc1a1eae033dc544687b9e2c0e3f7bb107212c34359fa007531a5e7cd6cb  build/packguard
+ast_js_check exit 0, 362 PASS, 0 findings
+choose_ast_threshold_check exit 0, 0 PASS, 0 findings
+choose_rule_check exit 0, 0 PASS, 0 findings
+collapse_repeats_check exit 0, 5 PASS, 0 findings
+find_payloads_check exit 0, 7 PASS, 0 findings
+is_boilerplate_check exit 0, 11 PASS, 0 findings
+js_parse_check exit 0, 244 PASS, 0 findings
+lzjd_check exit 0, 0 PASS, 0 findings
+lzjd_top_check exit 0, 0 PASS, 0 findings
+nearest_groups_check exit 0, 0 PASS, 0 findings
+normalise_js_check exit 0, 15 PASS, 0 findings
+primitives_scan_check exit 0, 12 PASS, 0 findings
+read_calibration_check exit 0, 0 PASS, 0 findings
+rule_distance_check exit 0, 0 PASS, 0 findings
+score_chunk_check exit 0, 0 PASS, 0 findings
+score_chunks_without_check exit 0, 0 PASS, 0 findings
+split_buffer_cdc_check exit 0, 7 PASS, 0 findings
+wilson_interval_check exit 0, 0 PASS, 0 findings
+write_report_check exit 0, 0 PASS, 0 findings
+install_scripts_check: 0 of 29 files differ, 0 findings
+PASS 10000 mutated copies of 15 files, 9177 with an Error node, slowest index 6552 (285 bytes, 0.291 s)
+acorn benign: accepted: 23786 identical: 23786 differing: 0 rejected: 310 rejected_with_our_error: 309 accepted_with_our_error: 0 identical share of accepted: 100.0000%  PASS
+acorn malware: accepted: 20785 identical: 20785 differing: 0 rejected: 823 rejected_with_our_error: 805 accepted_with_our_error: 0 identical share of accepted: 100.0000%  PASS
+streams benign: 24096 files, 0 different
+streams malware: 21608 files, 69 different
+ALL DONE

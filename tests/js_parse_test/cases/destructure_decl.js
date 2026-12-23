@@ -1,0 +1,1 @@
+var [a, , b = 1, ...c] = d; let { e, f: g, h = 2, i: { j }, [k]: l, ...m } = n; const [[o], { p }] = q;

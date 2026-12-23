@@ -1,0 +1,1 @@
+x = import.meta; y = import.meta.url;

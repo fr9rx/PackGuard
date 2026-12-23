@@ -1,0 +1,1 @@
+const a = class {}; const b = class C extends D { m() {} };

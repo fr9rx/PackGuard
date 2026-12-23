@@ -1,0 +1,25 @@
+{
+  "package": "ast-pkg",
+  "version": "1.0.0",
+  "score": 0.5000,
+  "score_normalized": 0.5000,
+  "score_ast": 0.1250,
+  "score_view": "normalized",
+  "normalized_match": { "file": "m.js", "package": "pkg@1.0.0", "start": 0, "ncd": 0.5000 },
+  "ast_match": { "file": "am\"q.js", "package": "evil@1.0.0", "start": 4096, "ncd": 0.1250 },
+  "ignored_small_norm_chunks": 2,
+  "ignored_small_ast_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": true,
+  "ast_threshold": 0.3500,
+  "ast_flagged": true,
+  "rule": "R2",
+  "chunks": [],
+  "normalized_chunks": [
+    { "file": "n.js", "start": 0, "length": 300, "ncd": 0.5000, "match": "m.js", "threshold": 0.6500, "flagged": false }
+  ],
+  "ast_chunks": [
+    { "file": "a.js", "start": 0, "length": 300, "ncd": 0.1250, "rule_ncd": 0.2500, "match": "m.js", "benign_ncd": 0.7500, "benign_match": "b.js", "threshold": 0.3500, "flagged": true, "near": [{ "group": "groupa", "ncd": 0.1250 }] },
+    { "file": "s.js", "start": 0, "length": 24, "ncd": 0.0000, "match": "m.js", "threshold": 0.3500, "flagged": false, "ignored": true }
+  ]
+}

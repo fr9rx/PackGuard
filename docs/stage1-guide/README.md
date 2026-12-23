@@ -29,7 +29,7 @@ hands work to it.
 | [02-core-idea.md](02-core-idea.md) | Compression as similarity: NCD and the theory behind it | 50 min |
 | [03-architecture.md](03-architecture.md) | One scan from the command line to the JSON report | 45 min |
 | [04-code-walkthrough.md](04-code-walkthrough.md) | File by file through `src/`, with data structures, threads and memory | 100 min |
-| [05-features.md](05-features.md) | Views, chunking, payload decoding, repeat collapsing, install scripts, the benign check, primitives, modes, `-M 256` | 60 min |
+| [05-features.md](05-features.md) | Views, chunking, payload decoding, repeat collapsing, install scripts, the benign check, primitives, modes, `-M 256`, the AST view | 65 min |
 | [06-measuring.md](06-measuring.md) | Recall, false alarms, 95% intervals, time split, leakage | 40 min |
 | [07-dataset.md](07-dataset.md) | Where the data comes from, how it was filtered, what is missing | 35 min |
 | [08-history.md](08-history.md) | v1 to v11: the experiment behind each feature | 50 min |
@@ -92,6 +92,7 @@ lab/
 └── targets/                      packages to scan
     ├── copy@1.0.0/               byte-identical copy of invoice
     ├── renamed@1.0.0/            invoice with new names, strings, numbers and layout
+    ├── restructured@1.0.0/       invoice rewritten the way a minifier does it
     ├── padded@1.0.0/             renamed invoice with 40 dead functions inserted
     ├── encoded@1.0.0/            calendar hidden in a base64 string
     ├── calendar-clone@2.0.1/     byte-identical copy of calendar
@@ -111,10 +112,10 @@ because the normalised view drops whitespace.
 |---|---|
 | Code | `src/*.c`, `src/*.h` |
 | Options and report format | `README.md`, `docs/running-guide.md` |
-| Each version's experiment | `experiments/v1/` to `experiments/v11/` (v8 and v9 keep only `results/`) |
+| Each version's experiment | `experiments/v1/` to `experiments/v13/` (v8 and v9 keep only `results/`) |
 | Datasets | `dataset_index.md` |
 | False-alarm causes | `docs/stage1-false-alarms.md`, `experiments/v10/` |
-| Plans | `docs/stage1-improvement-plan.md`, `specs/stage1-k-nearest.md` |
+| Plans | `docs/stage1-improvement-plan.md`, `specs/stage1-k-nearest.md`, `specs/stage1-ast-view.md` |
 
 ## The headline in one paragraph
 

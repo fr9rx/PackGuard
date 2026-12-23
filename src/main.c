@@ -21,7 +21,15 @@
 #define DEFAULT_SAMPLE     2000
 #define DEFAULT_SEED       1
 #define DEFAULT_TOLERANCE  1.0
+#define DEFAULT_ALARM      1.0
 #define DEFAULT_OUT        "calibration.json"
+#define VIEWS              3u
+
+typedef enum {
+    VIEW_RAW,
+    VIEW_NORM,
+    VIEW_AST
+} view_kind;
 
 /* Command-line settings. */
 typedef struct {
@@ -43,6 +51,8 @@ typedef struct {
     double norm_threshold;
     double margin;
     double norm_margin;
+    double ast_threshold;
+    int ast_overrides;
     const char *calibration_file;
     calibration calibrated;
     const decision_rule *rule;
@@ -62,12 +72,13 @@ static void usage(void)
             "                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n"
             "                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n"
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
-            "                 [-k groups] [-C calibration.json]\n"
+            "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
             "                 [-o report.json | -d report_dir]\n"
             "                 <reference_dir> <package_path>...\n"
             "       packguard calibrate [-B benign_dir] [--sample n] [--seed s]\n"
-            "                 [--recall-tolerance points] [-j threads] [--packages file.csv]\n"
-            "                 [-o calibration.json] <reference_dir>\n"
+            "                 [--recall-tolerance points] [--ast 0|1] [--alarm-tolerance points]\n"
+            "                 [-j threads] [--packages file.csv] [-o calibration.json]\n"
+            "                 <reference_dir>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
             "  references are loaded once for all packages.\n"
@@ -91,7 +102,9 @@ static void usage(void)
             "  -t  also report each chunk's threshold and flagged state, and whether\n"
             "      any non-ignored chunk is at or below its threshold\n"
             "  -s  with -t, the threshold for install-script chunks (default 0.45)\n"
-            "  -u  with -t, the threshold for normalised-view chunks (default: -t)\n"
+            "  -u  with -t, the threshold for normalised-view chunks (default: -t)\n",
+            DEFAULT_CANDIDATES);
+    fprintf(stderr,
             "  -e  decode base64/hex payloads: 0 off, 1 inline in the normalised view,\n"
             "      2 as payload files of their own in both views (default 1)\n"
             "  -x  drop blocks repeated 3 or more times from the normalised view\n"
@@ -102,11 +115,15 @@ static void usage(void)
             "      (default: -p)\n"
             "  -g  with -B, the margin for raw chunks (default 0)\n"
             "  -G  with -B, the margin for normalised-view chunks (default 0)\n"
-            "  -k  also list, per chunk of either view, the closest reference groups\n"
+            "  -k  also list, per chunk of each view, the closest reference groups\n"
             "      (first folder below reference_dir, or the package name when that is\n"
             "      a <package>@<version> folder) and their lowest NCD, up to this many\n"
             "  -C  judge chunks by the rule that packguard calibrate chose (default R1,\n"
-            "      the closest group alone)\n"
+            "      the closest group alone), and add the AST view when the file holds a\n"
+            "      threshold for it\n"
+            "  -a  add the AST view (the syntax tree in one standard form) and flag its\n"
+            "      chunks at this threshold, with -G and -M as for the normalised view;\n"
+            "      needs --mode known or -n 1 -t; after -C it overrides the file\n"
             "  -o  write the report of a single package to this file (default: stdout)\n"
             "  -d  write one report per package to report_dir/<package dir name>.json\n"
             "\n"
@@ -116,9 +133,12 @@ static void usage(void)
             "  --sample            packages drawn from each reference set (default %d)\n"
             "  --seed              seed of that draw (default %d)\n"
             "  --recall-tolerance  recall points a rule may lose against R1 (default %.0f)\n"
+            "  --ast               1 also chooses a threshold for the AST view, or off\n"
+            "                      (default 0)\n"
+            "  --alarm-tolerance   false-alarm points the AST view may add (default %.0f)\n"
             "  --packages          also write every sampled package's verdicts as CSV\n"
             "  -o                  where to write the result (default %s)\n",
-            DEFAULT_CANDIDATES, DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_OUT);
+            DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
 }
 
 /* Sets opt to what --mode known stands for (v6, with the short-chunk minimum of v11). */
@@ -147,12 +167,13 @@ static options default_options(void)
                      .min_js_bytes = 256, .min_norm_bytes = 0, .drop_boilerplate = 1, .use_cdc = 0,
                      .normalised = 0, .decode = 1, .primitives = 0, .threshold = -1.0,
                      .script_threshold = 0.45, .norm_threshold = -1.0, .benign_candidates = -1,
-                     .rule = &decision_rules[0]};
+                     .ast_threshold = -1.0, .rule = &decision_rules[0]};
 }
 
 /*
  * Parses argv into opt. Options may come in any order before the
- * positional arguments; "--" ends them.
+ * positional arguments; "--" ends them. opt->ast_overrides is left set when
+ * -a was given after the last -C, so that it wins over that file.
  * Returns 0 on success, 1 after -h, -1 on a usage error.
  */
 static int parse_args(int argc, char **argv, options *opt)
@@ -189,7 +210,7 @@ static int parse_args(int argc, char **argv, options *opt)
             }
             continue;
         }
-        if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmMbscneBuxgGC", a[1]) == NULL) {
+        if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmMbscneBuxgGCa", a[1]) == NULL) {
             fprintf(stderr, "packguard: bad option %s\n", a);
             return -1;
         }
@@ -272,10 +293,19 @@ static int parse_args(int argc, char **argv, options *opt)
                 opt->margin = x;
             else
                 opt->norm_margin = x;
+        } else if (a[1] == 'a') {
+            double x = strtod(value, &end);
+            if (end == value || *end != '\0' || !(x >= 0.0)) {
+                fprintf(stderr, "packguard: -a needs a number of 0 or more\n");
+                return -1;
+            }
+            opt->ast_threshold = x;
+            opt->ast_overrides = 1;
         } else if (a[1] == 'B') {
             opt->benign_dir = value;
         } else if (a[1] == 'C') {
             opt->calibration_file = value;
+            opt->ast_overrides = 0;
         } else if (a[1] == 't') {
             opt->threshold = strtod(value, &end);
             if (*end != '\0' || opt->threshold < 0.0) {
@@ -309,6 +339,10 @@ static int parse_args(int argc, char **argv, options *opt)
         fprintf(stderr, "packguard: more than one package needs -d report_dir\n");
         return -1;
     }
+    if (opt->ast_threshold >= 0.0 && (!opt->normalised || opt->threshold < 0.0)) {
+        fprintf(stderr, "packguard: -a needs --mode known or -n 1 -t\n");
+        return -1;
+    }
     if (opt->calibration_file != NULL && opt->threshold < 0.0) {
         fprintf(stderr, "packguard: -C needs --mode known or -t\n");
         return -1;
@@ -333,13 +367,29 @@ static int parse_count(const char *option, const char *value, unsigned long long
 }
 
 /*
+ * Reads the whole of value as a number of percentage points from 0 to 100
+ * into *out. Returns 0 on success, -1 (with a message naming option)
+ * otherwise.
+ */
+static int parse_points(const char *option, const char *value, double *out)
+{
+    char *end;
+    *out = strtod(value, &end);
+    if (end != value && *end == '\0' && *out >= 0.0 && *out <= 100.0)
+        return 0;
+    fprintf(stderr, "packguard: %s needs a number from 0 to 100\n", option);
+    return -1;
+}
+
+/*
  * Parses the arguments after "calibrate" into opt.
  * Returns 0 on success, 1 after -h, -1 on a usage error.
  */
 static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt)
 {
     *opt = (calibrate_options){.out_file = DEFAULT_OUT, .nthreads = cpu_count(), .sample = DEFAULT_SAMPLE,
-                               .seed = DEFAULT_SEED, .tolerance = DEFAULT_TOLERANCE};
+                               .seed = DEFAULT_SEED, .tolerance = DEFAULT_TOLERANCE,
+                               .alarm_tolerance = DEFAULT_ALARM};
     int i = 2;
     for (; i < argc && argv[i][0] == '-'; i++) {
         const char *a = argv[i];
@@ -373,13 +423,16 @@ static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt)
             if (parse_count(a, value, 0, UINT64_MAX, &n) != 0)
                 return -1;
             opt->seed = n;
-        } else if (strcmp(a, "--recall-tolerance") == 0) {
-            char *end;
-            opt->tolerance = strtod(value, &end);
-            if (end == value || *end != '\0' || !(opt->tolerance >= 0.0 && opt->tolerance <= 100.0)) {
-                fprintf(stderr, "packguard: --recall-tolerance needs a number from 0 to 100\n");
+        } else if (strcmp(a, "--ast") == 0) {
+            if (parse_count(a, value, 0, 1, &n) != 0)
                 return -1;
-            }
+            opt->ast = (int)n;
+        } else if (strcmp(a, "--recall-tolerance") == 0) {
+            if (parse_points(a, value, &opt->tolerance) != 0)
+                return -1;
+        } else if (strcmp(a, "--alarm-tolerance") == 0) {
+            if (parse_points(a, value, &opt->alarm_tolerance) != 0)
+                return -1;
         } else {
             fprintf(stderr, "packguard: bad option %s\n", a);
             return -1;
@@ -519,34 +572,22 @@ static size_t matched_packages(const reference_set *refs, const chunk_score *sco
     return n;
 }
 
-/* One package of a batch: its path, its raw and normalised files, where their chunks start, and its time. */
+/* One view of a scan: how it reads files, and its malware and benign references, NULL when not in use. */
+typedef struct {
+    view_options options;
+    reference_set *refs;
+    reference_set *ben_refs;
+} scan_view;
+
+/* One package of a batch: its path, its files in every view, where their chunks start, and its time. */
 typedef struct {
     const char *path;
-    file_list targets;
-    file_list norm_targets;
-    size_t first;
-    size_t count;
-    size_t norm_first;
-    size_t norm_count;
+    file_list targets[VIEWS];
+    size_t first[VIEWS];
+    size_t count[VIEWS];
     double seconds;
     int loaded;
 } package_job;
-
-/* The loaded reference sets: malware raw and normalised, and the benign ones when -B is given. */
-typedef struct {
-    reference_set *refs;
-    reference_set *norm_refs;
-    reference_set *ben_refs;
-    reference_set *ben_norm_refs;
-} reference_views;
-
-/* The benign reference sets and one package's chunk scores against them, raw and normalised. */
-typedef struct {
-    const reference_set *refs;
-    const reference_set *norm_refs;
-    const chunk_score *scores;
-    const chunk_score *norm_scores;
-} benign_scores;
 
 /* The nearest groups of a run of chunks in one view: up to k entries per chunk, and how many each has. */
 typedef struct {
@@ -554,6 +595,31 @@ typedef struct {
     size_t *counts;
     size_t k;
 } near_lists;
+
+/* One view's chunks of a batch with their scores, times and near lists; empty when the view is off. */
+typedef struct {
+    const file_chunk **chunks;
+    chunk_score *scores;
+    double *seconds;
+    chunk_score *ben_scores;
+    double *ben_seconds;
+    near_lists near;
+    size_t total;
+} view_scores;
+
+/* What one token view adds to a package's report: its chunk rows, their totals and its closest match. */
+typedef struct {
+    report_view_chunk *rows;
+    size_t count;
+    double best;
+    const char *match_file;
+    const char *match_package;
+    size_t match_start;
+    double match_ncd;
+    size_t ignored;
+    size_t vetoed;
+    int flagged;
+} view_report;
 
 /* Returns how the raw view reads files: fixed or CDC chunks, with payload files when -e 2. */
 static view_options raw_view_options(const options *opt)
@@ -566,6 +632,14 @@ static view_options norm_view_options(const options *opt)
 {
     return (view_options){.use_cdc = opt->use_cdc >= 1, .normalise = 1, .decode = opt->decode,
                           .collapse = opt->collapse};
+}
+
+/* Returns how the AST view reads files: as the normalised view does, but from the syntax tree. */
+static view_options ast_view_options(const options *opt)
+{
+    view_options view = norm_view_options(opt);
+    view.normalise = 2;
+    return view;
 }
 
 /* Returns the report name of one file kind. */
@@ -582,12 +656,12 @@ static const char *kind_report_name(file_kind kind)
  * Scans the package's raw chunks and returns the union of its JavaScript
  * primitives, storing the install-script union in script_hits.
  */
-static primitive_hits package_primitive_hits(const package_job *job, primitive_hits *script_hits)
+static primitive_hits package_primitive_hits(const file_list *targets, primitive_hits *script_hits)
 {
     primitive_hits js = {0};
     *script_hits = (primitive_hits){0};
-    for (size_t i = 0; i < job->targets.count; i++) {
-        const loaded_file *file = &job->targets.items[i];
+    for (size_t i = 0; i < targets->count; i++) {
+        const loaded_file *file = &targets->items[i];
         if (file->kind == FILE_OTHER)
             continue;
         for (size_t j = 0; j < file->chunks.count; j++) {
@@ -602,42 +676,136 @@ static primitive_hits package_primitive_hits(const package_job *job, primitive_h
     return js;
 }
 
+/* Returns the part of near that starts at chunk first. */
+static near_lists near_from(near_lists near, size_t first)
+{
+    if (near.k == 0)
+        return near;
+    return (near_lists){near.entries + first * near.k, near.counts + first, near.k};
+}
+
+/*
+ * Judges one package's chunks of a token view, the normalised or the AST one,
+ * flagging them at threshold with opt->norm_margin and leaving out those
+ * shorter than opt->min_norm_bytes. scored holds the batch's results in that
+ * view and the package's chunks start at chunk first of it, in the walk order
+ * of targets; pkg is the package path. out->rows must have room for
+ * out->count entries and receives one report row per chunk; the other fields
+ * receive the lowest NCD of a chunk that counts (DBL_MAX when none does) and
+ * its reference, how many chunks were ignored or vetoed by the benign check,
+ * and whether one that counts is flagged. Everything in out borrows from the
+ * arguments.
+ */
+static void judge_view(const options *opt, const scan_view *view, const view_scores *scored, size_t first,
+                       const file_list *targets, const char *pkg, double threshold, view_report *out)
+{
+    const reference_set *refs = view->refs;
+    const chunk_score *scores = scored->scores + first;
+    const chunk_score *ben = view->ben_refs != NULL ? scored->ben_scores + first : NULL;
+    near_lists near = near_from(scored->near, first);
+    int has_threshold = opt->threshold >= 0.0;
+    size_t best_at = SIZE_MAX;
+    size_t s = 0;
+    for (size_t i = 0; i < targets->count && s < out->count; i++) {
+        const loaded_file *target = &targets->items[i];
+        const char *file = relative_to(target->path, pkg);
+        for (size_t j = 0; j < target->chunks.count && s < out->count; j++, s++) {
+            const file_chunk *c = &target->chunks.chunks[j];
+            const ref_chunk *m = &refs->refs[scores[s].ref];
+            double bncd = ben != NULL ? ben[s].ncd : DBL_MAX;
+            int skip = c->length < opt->min_norm_bytes;
+            const report_near *nearest = near.k > 0 ? near.entries + s * near.k : NULL;
+            size_t near_count = near.k > 0 ? near.counts[s] : 0;
+            double judged = judged_distance(opt->rule, scores[s].ncd, nearest, near_count);
+            int flag = has_threshold && chunk_flagged(judged, threshold, ben != NULL, bncd, opt->norm_margin);
+            if (!skip && has_threshold && !flag && judged <= threshold)
+                out->vetoed++;
+            if (!skip)
+                out->flagged |= flag;
+            const ref_chunk *bm = ben != NULL ? &view->ben_refs->refs[ben[s].ref] : NULL;
+            out->rows[s] = (report_view_chunk){
+                .file = file,
+                .start = c->offset,
+                .length = c->length,
+                .ncd = scores[s].ncd,
+                .match_file = relative_to(refs->files.items[m->file].path, opt->ref_dir),
+                .benign_ncd = bncd,
+                .has_benign = ben != NULL,
+                .benign_match = bm ? relative_to(view->ben_refs->files.items[bm->file].path, opt->benign_dir) : NULL,
+                .threshold = threshold,
+                .has_threshold = has_threshold,
+                .flagged = flag,
+                .ignored = skip,
+                .near = nearest,
+                .near_count = near_count < opt->near_k ? near_count : opt->near_k,
+                .rule_ncd = judged,
+                .has_rule = opt->calibration_file != NULL,
+            };
+            if (skip) {
+                out->ignored++;
+            } else if (scores[s].ncd < out->best) {
+                out->best = scores[s].ncd;
+                best_at = s;
+            }
+        }
+    }
+    if (best_at == SIZE_MAX)
+        return;
+    const ref_chunk *m = &refs->refs[scores[best_at].ref];
+    out->match_file = relative_to(refs->files.items[m->file].path, opt->ref_dir);
+    out->match_package = refs->package_names[refs->file_package[m->file]];
+    out->match_start = m->chunk->offset;
+    out->match_ncd = scores[best_at].ncd;
+}
+
 /*
  * Builds the report of a scored package and writes it to
  * opt->out_dir/<package folder>.json, to opt->out_file, or to stdout.
- * scores and near hold the package's own chunks in walk order; norm_scores
- * and norm_near its normalised chunks. A chunk is judged by the distance
+ * scored holds the batch's results per view; the package's chunks in view v
+ * start at job->first[v] there. A chunk is judged by the distance
  * opt->rule makes of its nearest groups (see judged_distance()); scores in
  * the report stay the distance to the closest reference. With benign
- * references, ben holds both views' benign scores for the same chunks, and a
- * JavaScript or normalised chunk only counts as flagged when it is closer to
- * malware than to benign code by the margin (see chunk_flagged()); install
- * scripts are judged on their malware distance alone. JavaScript chunks
- * shorter than opt->min_js_bytes are marked ignored and left out of the
- * package score; when a package has no other chunk, its largest JavaScript
- * chunk sets the score and the report is marked low_confidence. Normalised
- * chunks shorter than opt->min_norm_bytes are marked ignored and left out of
- * the verdict, the normalised score and the veto count, with no such
- * fallback. Progress goes to stderr.
+ * references a JavaScript or token-view chunk only counts as flagged when it
+ * is closer to malware than to benign code by the margin (see
+ * chunk_flagged()); install scripts are judged on their malware distance
+ * alone. JavaScript chunks shorter than opt->min_js_bytes are marked ignored
+ * and left out of the package score; when a package has no other chunk, its
+ * largest JavaScript chunk sets the score and the report is marked
+ * low_confidence. Token-view chunks are judged by judge_view(). The package is
+ * flagged when any view flags it, while the score, its view and the veto
+ * count come from the raw and normalised views only. Progress goes to stderr.
  * Returns 0 on success, -1 on failure.
  */
-static int write_package(const reference_set *refs, const reference_set *norm_refs,
-                         const options *opt, const package_job *job,
-                         const chunk_score *scores, const chunk_score *norm_scores,
-                         const benign_scores *ben, near_lists near, near_lists norm_near)
+static int write_package(const scan_view *views, const options *opt, const package_job *job,
+                         const view_scores *scored)
 {
     int status = -1;
     int has_rule = opt->calibration_file != NULL;
-    size_t count = job->count;
-    size_t norm_count = norm_scores != NULL ? job->norm_count : 0;
+    int has_ast = views[VIEW_AST].refs != NULL;
+    const reference_set *refs = views[VIEW_RAW].refs;
+    const reference_set *ben_refs = views[VIEW_RAW].ben_refs;
+    const file_list *targets = &job->targets[VIEW_RAW];
+    const chunk_score *scores = scored[VIEW_RAW].scores + job->first[VIEW_RAW];
+    const chunk_score *ben = ben_refs != NULL ? scored[VIEW_RAW].ben_scores + job->first[VIEW_RAW] : NULL;
+    near_lists near = near_from(scored[VIEW_RAW].near, job->first[VIEW_RAW]);
+    view_report token[VIEWS] = {0};
+    size_t count = job->count[VIEW_RAW];
     const char *pkg = job->path;
     char *out_path = NULL;
     report_chunk *rows = malloc((count ? count : 1) * sizeof *rows);
     report_match *matched = malloc((count ? count : 1) * sizeof *matched);
     chunk_score *used = malloc((count ? count : 1) * sizeof *used);
-    report_view_chunk *norm_rows = malloc((norm_count ? norm_count : 1) * sizeof *norm_rows);
-    if (rows == NULL || matched == NULL || used == NULL || norm_rows == NULL)
+    if (rows == NULL || matched == NULL || used == NULL)
         goto done;
+    for (size_t v = VIEW_NORM; v < VIEWS; v++) {
+        token[v].best = DBL_MAX;
+        if (views[v].refs == NULL)
+            continue;
+        token[v].count = job->count[v];
+        token[v].rows = malloc((token[v].count ? token[v].count : 1) * sizeof *token[v].rows);
+        if (token[v].rows == NULL)
+            goto done;
+    }
     if (opt->out_dir != NULL) {
         size_t blen;
         const char *base = last_component(pkg, &blen);
@@ -656,7 +824,7 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
     unsigned primitive_score = 0;
     int primitive_flagged = 0;
     if (opt->primitives) {
-        js_hits = package_primitive_hits(job, &script_hits);
+        js_hits = package_primitive_hits(targets, &script_hits);
         all_hits = primitives_union(js_hits, script_hits);
         primitive_score = primitives_score(all_hits);
         primitive_flagged = primitives_flagged(js_hits, 0) || primitives_flagged(script_hits, 1);
@@ -668,8 +836,8 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
     size_t fallback_len = 0;
     size_t s = 0;
     int has_threshold = opt->threshold >= 0.0;
-    for (size_t i = 0; i < job->targets.count; i++) {
-        const loaded_file *target = &job->targets.items[i];
+    for (size_t i = 0; i < targets->count; i++) {
+        const loaded_file *target = &targets->items[i];
         const char *file = relative_to(target->path, pkg);
         const char *kind = kind_report_name(target->kind);
         for (size_t j = 0; j < target->chunks.count; j++, s++) {
@@ -678,14 +846,14 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
             int skip = target->kind == FILE_JS && c->length < opt->min_js_bytes;
             double limit = target->kind == FILE_INSTALL_SCRIPT ? opt->script_threshold : opt->threshold;
             int judged_benign = ben != NULL && target->kind != FILE_INSTALL_SCRIPT;
-            double bncd = ben != NULL ? ben->scores[s].ncd : DBL_MAX;
+            double bncd = ben != NULL ? ben[s].ncd : DBL_MAX;
             const report_near *nearest = near.k > 0 ? near.entries + s * near.k : NULL;
             size_t near_count = near.k > 0 ? near.counts[s] : 0;
             double judged = judged_distance(opt->rule, scores[s].ncd, nearest, near_count);
             int flag = has_threshold && chunk_flagged(judged, limit, judged_benign, bncd, opt->margin);
             if (!skip && has_threshold && !flag && judged <= limit)
                 vetoed++;
-            const ref_chunk *bm = ben != NULL ? &ben->refs->refs[ben->scores[s].ref] : NULL;
+            const ref_chunk *bm = ben != NULL ? &ben_refs->refs[ben[s].ref] : NULL;
             rows[s] = (report_chunk){
                 .file = file,
                 .kind = kind,
@@ -702,7 +870,7 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
                 .ignored = skip,
                 .benign_ncd = bncd,
                 .has_benign = ben != NULL,
-                .benign_match = bm ? relative_to(ben->refs->files.items[bm->file].path, opt->benign_dir) : NULL,
+                .benign_match = bm ? relative_to(ben_refs->files.items[bm->file].path, opt->benign_dir) : NULL,
                 .near = nearest,
                 .near_count = near_count < opt->near_k ? near_count : opt->near_k,
                 .rule_ncd = judged,
@@ -729,56 +897,16 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
         low_confidence = 1;
     }
 
-    double best_norm = DBL_MAX;
-    size_t norm_best = SIZE_MAX;
-    int norm_flagged = 0;
-    size_t norm_ignored = 0;
-    size_t ns = 0;
-    for (size_t i = 0; i < job->norm_targets.count && ns < norm_count; i++) {
-        const loaded_file *target = &job->norm_targets.items[i];
-        const char *file = relative_to(target->path, pkg);
-        for (size_t j = 0; j < target->chunks.count && ns < norm_count; j++, ns++) {
-            const file_chunk *c = &target->chunks.chunks[j];
-            const ref_chunk *m = &norm_refs->refs[norm_scores[ns].ref];
-            double bncd = ben != NULL ? ben->norm_scores[ns].ncd : DBL_MAX;
-            int skip = c->length < opt->min_norm_bytes;
-            const report_near *nearest = norm_near.k > 0 ? norm_near.entries + ns * norm_near.k : NULL;
-            size_t near_count = norm_near.k > 0 ? norm_near.counts[ns] : 0;
-            double judged = judged_distance(opt->rule, norm_scores[ns].ncd, nearest, near_count);
-            int flag = has_threshold
-                       && chunk_flagged(judged, opt->norm_threshold, ben != NULL, bncd, opt->norm_margin);
-            if (!skip && has_threshold && !flag && judged <= opt->norm_threshold)
-                vetoed++;
-            if (!skip)
-                norm_flagged |= flag;
-            const ref_chunk *bm = ben != NULL ? &ben->norm_refs->refs[ben->norm_scores[ns].ref] : NULL;
-            norm_rows[ns] = (report_view_chunk){
-                .file = file,
-                .start = c->offset,
-                .length = c->length,
-                .ncd = norm_scores[ns].ncd,
-                .match_file = relative_to(norm_refs->files.items[m->file].path, opt->ref_dir),
-                .benign_ncd = bncd,
-                .has_benign = ben != NULL,
-                .benign_match = bm ? relative_to(ben->norm_refs->files.items[bm->file].path, opt->benign_dir)
-                                   : NULL,
-                .threshold = opt->norm_threshold,
-                .has_threshold = has_threshold,
-                .flagged = flag,
-                .ignored = skip,
-                .near = nearest,
-                .near_count = near_count < opt->near_k ? near_count : opt->near_k,
-                .rule_ncd = judged,
-                .has_rule = has_rule,
-            };
-            if (skip) {
-                norm_ignored++;
-            } else if (norm_scores[ns].ncd < best_norm) {
-                best_norm = norm_scores[ns].ncd;
-                norm_best = ns;
-            }
-        }
-    }
+    if (views[VIEW_NORM].refs != NULL)
+        judge_view(opt, &views[VIEW_NORM], &scored[VIEW_NORM], job->first[VIEW_NORM], &job->targets[VIEW_NORM], pkg,
+                   opt->norm_threshold, &token[VIEW_NORM]);
+    if (has_ast)
+        judge_view(opt, &views[VIEW_AST], &scored[VIEW_AST], job->first[VIEW_AST], &job->targets[VIEW_AST], pkg,
+                   opt->ast_threshold, &token[VIEW_AST]);
+    const view_report *norm = &token[VIEW_NORM];
+    const view_report *ast = &token[VIEW_AST];
+    double best_norm = norm->best;
+    vetoed += norm->vetoed;
     if (best_norm < best_raw)
         low_confidence = 0;
 
@@ -793,7 +921,7 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
     for (size_t i = 0; i < count; i++)
         if (!rows[i].ignored && rows[i].flagged)
             flagged = 1;
-    if (norm_flagged)
+    if (norm->flagged || ast->flagged)
         flagged = 1;
     if (primitive_flagged)
         flagged = 1;
@@ -805,7 +933,6 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
         if (!rows[i].ignored)
             used[used_count++] = scores[i];
     size_t matched_count = matched_packages(refs, used, used_count, matched);
-    const ref_chunk *nm = norm_best != SIZE_MAX ? &norm_refs->refs[norm_scores[norm_best].ref] : NULL;
     package_report report = {
         .package = name,
         .version = version,
@@ -814,14 +941,14 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
         .score_raw = best_raw,
         .has_score_raw = opt->normalised && best_raw != DBL_MAX,
         .score_normalized = best_norm,
-        .has_score_normalized = norm_scores != NULL && best_norm != DBL_MAX,
+        .has_score_normalized = views[VIEW_NORM].refs != NULL && best_norm != DBL_MAX,
         .score_view = opt->normalised ? score_view : NULL,
-        .normalized_match_file = nm ? relative_to(norm_refs->files.items[nm->file].path, opt->ref_dir) : NULL,
-        .normalized_match_package = nm ? norm_refs->package_names[norm_refs->file_package[nm->file]] : NULL,
-        .normalized_match_start = nm ? nm->chunk->offset : 0,
-        .normalized_match_ncd = nm ? norm_scores[norm_best].ncd : 0.0,
+        .normalized_match_file = norm->match_file,
+        .normalized_match_package = norm->match_package,
+        .normalized_match_start = norm->match_start,
+        .normalized_match_ncd = norm->match_ncd,
         .ignored_small_chunks = ignored,
-        .ignored_small_norm_chunks = norm_ignored,
+        .ignored_small_norm_chunks = norm->ignored,
         .low_confidence = low_confidence,
         .threshold = opt->threshold,
         .has_threshold = opt->threshold >= 0.0,
@@ -839,8 +966,20 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
         .matched_count = matched_count,
         .chunks = rows,
         .count = count,
-        .norm_chunks = norm_scores != NULL ? norm_rows : NULL,
-        .norm_count = norm_count,
+        .norm_chunks = norm->rows,
+        .norm_count = norm->count,
+        .has_ast = has_ast,
+        .score_ast = ast->best,
+        .has_score_ast = has_ast && ast->best != DBL_MAX,
+        .ast_threshold = opt->ast_threshold,
+        .ast_flagged = ast->flagged,
+        .ast_match_file = ast->match_file,
+        .ast_match_package = ast->match_package,
+        .ast_match_start = ast->match_start,
+        .ast_match_ncd = ast->match_ncd,
+        .ignored_small_ast_chunks = ast->ignored,
+        .ast_chunks = ast->rows,
+        .ast_count = ast->count,
     };
     const char *dest = out_path ? out_path : opt->out_file;
     if (dest != NULL) {
@@ -854,11 +993,11 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
     }
     if (has_score && opt->normalised)
         fprintf(stderr, "packguard: %s: %zu files, %zu chunks, score %.4f%s, raw %.4f, normalised %.4f, %.1f s\n",
-                pkg, job->targets.count, count, best, low_confidence ? " (low confidence)" : "",
+                pkg, targets->count, count, best, low_confidence ? " (low confidence)" : "",
                 best_raw, best_norm, job->seconds);
     else if (has_score)
         fprintf(stderr, "packguard: %s: %zu files, %zu chunks, score %.4f%s, raw %.4f, %.1f s\n",
-                pkg, job->targets.count, count, best, low_confidence ? " (low confidence)" : "",
+                pkg, targets->count, count, best, low_confidence ? " (low confidence)" : "",
                 best_raw, job->seconds);
     else
         fprintf(stderr, "packguard: %s: no JavaScript or install scripts, score null, %.1f s\n", pkg,
@@ -870,7 +1009,8 @@ static int write_package(const reference_set *refs, const reference_set *norm_re
     status = 0;
 
 done:
-    free(norm_rows);
+    for (size_t v = VIEW_NORM; v < VIEWS; v++)
+        free(token[v].rows);
     free(used);
     free(out_path);
     free(matched);
@@ -918,14 +1058,6 @@ static void free_near(near_lists *near)
     free(near->counts);
 }
 
-/* Returns the part of near that starts at chunk first. */
-static near_lists near_from(near_lists near, size_t first)
-{
-    if (near.k == 0)
-        return near;
-    return (near_lists){near.entries + first * near.k, near.counts + first, near.k};
-}
-
 /*
  * Scores chunks[0..count) against the malware references set into out,
  * timing each in seconds, and fills near when it has room for groups. Then
@@ -953,147 +1085,131 @@ static int score_malware(reference_set *set, const file_chunk **chunks, size_t c
 }
 
 /*
+ * Allocates out for the out->total chunks of one view of a batch, with room
+ * for benign scores when the view has benign references.
+ * Returns 0 on success, -1 if memory runs out.
+ */
+static int init_scores(view_scores *out, const scan_view *view, const options *opt)
+{
+    size_t n = out->total ? out->total : 1;
+    out->chunks = malloc(n * sizeof *out->chunks);
+    out->scores = malloc(n * sizeof *out->scores);
+    out->seconds = calloc(n, sizeof *out->seconds);
+    if (out->chunks == NULL || out->scores == NULL || out->seconds == NULL)
+        return -1;
+    if (view->ben_refs != NULL) {
+        out->ben_scores = malloc(n * sizeof *out->ben_scores);
+        out->ben_seconds = calloc(n, sizeof *out->ben_seconds);
+        if (out->ben_scores == NULL || out->ben_seconds == NULL)
+            return -1;
+    }
+    return init_near(&out->near, view->refs, opt, out->total);
+}
+
+/* Frees what init_scores() allocated. */
+static void free_scores(view_scores *s)
+{
+    free_near(&s->near);
+    free(s->ben_seconds);
+    free(s->ben_scores);
+    free(s->seconds);
+    free(s->scores);
+    free(s->chunks);
+}
+
+/*
+ * Reads job->path in every view that is in use.
+ * Returns 0 on success, -1 on failure; the files read so far stay in job.
+ */
+static int load_package(package_job *job, const scan_view *views)
+{
+    for (size_t v = 0; v < VIEWS; v++) {
+        if (views[v].refs == NULL)
+            continue;
+        if (collect_files_ex(&job->targets[v], job->path, &views[v].options) != 0)
+            return -1;
+        for (size_t i = 0; i < job->targets[v].count; i++)
+            job->count[v] += job->targets[v].items[i].chunks.count;
+    }
+    return 0;
+}
+
+/*
  * Scans packages[0..n) as one batch: loads every package, scores all their
  * chunks together with score_chunks() (so with enough chunks each thread
  * takes whole chunks and no thread waits on another), then writes each
  * package's report in order. A package's seconds are its load time plus the
- * scoring time of its chunks.
+ * scoring time of its chunks in every view in use.
  * Returns the number of packages that failed.
  */
-static int scan_batch(const reference_views *views, const options *opt, char **packages, size_t n)
+static int scan_batch(const scan_view *views, const options *opt, char **packages, size_t n)
 {
+    static const char *const what[VIEWS] = {"malware references", "normalised view", "AST view"};
+    static const char *const ben_what[VIEWS] = {"benign references", "normalised benign references",
+                                                "AST benign references"};
     int failures = 0;
-    reference_set *refs = views->refs;
-    reference_set *norm_refs = views->norm_refs;
     package_job *jobs = calloc(n, sizeof *jobs);
-    const file_chunk **chunks = NULL;
-    const file_chunk **norm_chunks = NULL;
-    chunk_score *scores = NULL;
-    chunk_score *norm_scores = NULL;
-    chunk_score *ben_scores = NULL;
-    chunk_score *ben_norm_scores = NULL;
-    double *seconds = NULL;
-    double *norm_seconds = NULL;
-    double *ben_seconds = NULL;
-    double *ben_norm_seconds = NULL;
-    near_lists near = {0};
-    near_lists norm_near = {0};
-    int scored = 0;
-    int has_benign = views->ben_refs != NULL;
-    view_options raw_view = raw_view_options(opt);
-    view_options norm_view = norm_view_options(opt);
+    view_scores scored[VIEWS] = {0};
+    int ok = 0;
     if (jobs == NULL)
         goto report;
 
-    size_t total = 0;
-    size_t norm_total = 0;
     for (size_t j = 0; j < n; j++) {
         double t0 = now_seconds();
         jobs[j].path = packages[j];
-        if (collect_files_ex(&jobs[j].targets, packages[j], &raw_view) == 0) {
-            jobs[j].loaded = 1;
-            jobs[j].first = total;
-            for (size_t i = 0; i < jobs[j].targets.count; i++)
-                jobs[j].count += jobs[j].targets.items[i].chunks.count;
-            total += jobs[j].count;
-            if (norm_refs != NULL) {
-                if (collect_files_ex(&jobs[j].norm_targets, packages[j], &norm_view) != 0) {
-                    jobs[j].loaded = 0;
-                } else {
-                    jobs[j].norm_first = norm_total;
-                    for (size_t i = 0; i < jobs[j].norm_targets.count; i++)
-                        jobs[j].norm_count += jobs[j].norm_targets.items[i].chunks.count;
-                    norm_total += jobs[j].norm_count;
-                }
-            }
+        jobs[j].loaded = load_package(&jobs[j], views) == 0;
+        for (size_t v = 0; jobs[j].loaded && v < VIEWS; v++) {
+            jobs[j].first[v] = scored[v].total;
+            scored[v].total += jobs[j].count[v];
         }
         jobs[j].seconds = now_seconds() - t0;
     }
 
-    chunks = malloc((total ? total : 1) * sizeof *chunks);
-    scores = malloc((total ? total : 1) * sizeof *scores);
-    seconds = calloc(total ? total : 1, sizeof *seconds);
-    if (norm_refs != NULL) {
-        norm_chunks = malloc((norm_total ? norm_total : 1) * sizeof *norm_chunks);
-        norm_scores = malloc((norm_total ? norm_total : 1) * sizeof *norm_scores);
-        norm_seconds = calloc(norm_total ? norm_total : 1, sizeof *norm_seconds);
-    }
-    if (has_benign) {
-        ben_scores = malloc((total ? total : 1) * sizeof *ben_scores);
-        ben_seconds = calloc(total ? total : 1, sizeof *ben_seconds);
-        ben_norm_scores = malloc((norm_total ? norm_total : 1) * sizeof *ben_norm_scores);
-        ben_norm_seconds = calloc(norm_total ? norm_total : 1, sizeof *ben_norm_seconds);
-    }
-    if (chunks == NULL || scores == NULL || seconds == NULL
-        || (norm_refs != NULL && (norm_chunks == NULL || norm_scores == NULL || norm_seconds == NULL))
-        || (has_benign && (ben_scores == NULL || ben_seconds == NULL || ben_norm_scores == NULL
-                           || ben_norm_seconds == NULL))
-        || init_near(&near, refs, opt, total) != 0
-        || (norm_refs != NULL && init_near(&norm_near, norm_refs, opt, norm_total) != 0))
-        goto report;
+    for (size_t v = 0; v < VIEWS; v++)
+        if (views[v].refs != NULL && init_scores(&scored[v], &views[v], opt) != 0)
+            goto report;
 
-    size_t s = 0;
-    size_t ns = 0;
-    for (size_t j = 0; j < n; j++) {
-        for (size_t i = 0; jobs[j].loaded && i < jobs[j].targets.count; i++)
-            for (size_t c = 0; c < jobs[j].targets.items[i].chunks.count; c++)
-                chunks[s++] = &jobs[j].targets.items[i].chunks.chunks[c];
-        for (size_t i = 0; jobs[j].loaded && norm_refs != NULL && i < jobs[j].norm_targets.count; i++)
-            for (size_t c = 0; c < jobs[j].norm_targets.items[i].chunks.count; c++)
-                norm_chunks[ns++] = &jobs[j].norm_targets.items[i].chunks.chunks[c];
+    for (size_t v = 0; v < VIEWS; v++) {
+        size_t s = 0;
+        for (size_t j = 0; views[v].refs != NULL && j < n; j++)
+            for (size_t i = 0; jobs[j].loaded && i < jobs[j].targets[v].count; i++)
+                for (size_t c = 0; c < jobs[j].targets[v].items[i].chunks.count; c++)
+                    scored[v].chunks[s++] = &jobs[j].targets[v].items[i].chunks.chunks[c];
     }
 
-    scored = score_malware(refs, chunks, total, scores, seconds, near, "malware references") == 0;
-    if (scored && norm_refs != NULL)
-        scored = score_malware(norm_refs, norm_chunks, norm_total, norm_scores, norm_seconds, norm_near,
-                               "normalised view") == 0;
-    if (scored && has_benign)
-        scored = score_against(views->ben_refs, chunks, total, ben_scores, ben_seconds, "benign references") == 0;
-    if (scored && has_benign && norm_refs != NULL)
-        scored = score_against(views->ben_norm_refs, norm_chunks, norm_total, ben_norm_scores, ben_norm_seconds,
-                               "normalised benign references") == 0;
+    ok = 1;
+    for (size_t v = 0; ok && v < VIEWS; v++)
+        if (views[v].refs != NULL)
+            ok = score_malware(views[v].refs, scored[v].chunks, scored[v].total, scored[v].scores,
+                               scored[v].seconds, scored[v].near, what[v]) == 0;
+    for (size_t v = 0; ok && v < VIEWS; v++)
+        if (views[v].ben_refs != NULL)
+            ok = score_against(views[v].ben_refs, scored[v].chunks, scored[v].total, scored[v].ben_scores,
+                               scored[v].ben_seconds, ben_what[v]) == 0;
 
 report:
     for (size_t j = 0; j < n; j++) {
-        if (jobs == NULL || !jobs[j].loaded || !scored) {
+        if (jobs == NULL || !jobs[j].loaded || !ok) {
             fprintf(stderr, "packguard: %s: scan failed\n", packages[j]);
             failures++;
             continue;
         }
-        for (size_t c = 0; c < jobs[j].count; c++)
-            jobs[j].seconds += seconds[jobs[j].first + c] + (has_benign ? ben_seconds[jobs[j].first + c] : 0.0);
-        for (size_t c = 0; norm_refs != NULL && c < jobs[j].norm_count; c++)
-            jobs[j].seconds += norm_seconds[jobs[j].norm_first + c]
-                               + (has_benign ? ben_norm_seconds[jobs[j].norm_first + c] : 0.0);
-        benign_scores ben = {
-            views->ben_refs, views->ben_norm_refs,
-            has_benign ? ben_scores + jobs[j].first : NULL,
-            has_benign && norm_refs != NULL ? ben_norm_scores + jobs[j].norm_first : NULL,
-        };
-        if (write_package(refs, norm_refs, opt, &jobs[j], scores + jobs[j].first,
-                          norm_refs != NULL ? norm_scores + jobs[j].norm_first : NULL,
-                          has_benign ? &ben : NULL, near_from(near, jobs[j].first),
-                          near_from(norm_near, jobs[j].norm_first)) != 0) {
+        for (size_t v = 0; v < VIEWS; v++)
+            for (size_t c = 0; views[v].refs != NULL && c < jobs[j].count[v]; c++) {
+                size_t at = jobs[j].first[v] + c;
+                jobs[j].seconds += scored[v].seconds[at]
+                                   + (views[v].ben_refs != NULL ? scored[v].ben_seconds[at] : 0.0);
+            }
+        if (write_package(views, opt, &jobs[j], scored) != 0) {
             fprintf(stderr, "packguard: %s: scan failed\n", packages[j]);
             failures++;
         }
     }
-    for (size_t j = 0; jobs != NULL && j < n; j++) {
-        free_files(&jobs[j].targets);
-        free_files(&jobs[j].norm_targets);
-    }
-    free_near(&norm_near);
-    free_near(&near);
-    free(ben_norm_seconds);
-    free(ben_norm_scores);
-    free(ben_seconds);
-    free(ben_scores);
-    free(norm_seconds);
-    free(norm_scores);
-    free(norm_chunks);
-    free(seconds);
-    free(scores);
-    free(chunks);
+    for (size_t j = 0; jobs != NULL && j < n; j++)
+        for (size_t v = 0; v < VIEWS; v++)
+            free_files(&jobs[j].targets[v]);
+    for (size_t v = 0; v < VIEWS; v++)
+        free_scores(&scored[v]);
     free(jobs);
     return failures;
 }
@@ -1133,6 +1249,7 @@ static int run_calibrate(int argc, char **argv)
     scan_settings settings = {
         .raw_view = raw_view_options(&opt),
         .norm_view = norm_view_options(&opt),
+        .ast_view = ast_view_options(&opt),
         .candidates = opt.candidates,
         .benign_candidates = benign_candidates(&opt),
         .drop_boilerplate = opt.drop_boilerplate,
@@ -1142,13 +1259,13 @@ static int run_calibrate(int argc, char **argv)
 }
 
 /* Warns when the loaded references or the limits are not the ones opt's calibration file was made with. */
-static void check_calibration(const options *opt, const reference_views *views)
+static void check_calibration(const options *opt, const scan_view *views)
 {
     reference_print benign = {0};
     verdict_limits limits = option_limits(opt);
-    if (views->ben_refs != NULL)
-        benign = fingerprint_references(views->ben_refs, opt->benign_dir);
-    if (!same_references(opt->calibrated.malware, fingerprint_references(views->refs, opt->ref_dir)))
+    if (views[VIEW_RAW].ben_refs != NULL)
+        benign = fingerprint_references(views[VIEW_RAW].ben_refs, opt->benign_dir);
+    if (!same_references(opt->calibrated.malware, fingerprint_references(views[VIEW_RAW].refs, opt->ref_dir)))
         fprintf(stderr, "packguard: warning: the malware references changed since %s was made; "
                 "run packguard calibrate again\n", opt->calibration_file);
     if (!same_references(opt->calibrated.benign, benign))
@@ -1160,6 +1277,58 @@ static void check_calibration(const options *opt, const reference_views *views)
         fprintf(stderr, "packguard: warning: %s was made with other thresholds, margins, minimum lengths or "
                 "prefilter sizes than this scan uses\n", opt->calibration_file);
     fprintf(stderr, "packguard: judging chunks by rule %s from %s\n", opt->rule->name, opt->calibration_file);
+}
+
+/*
+ * Loads the malware references of a token view, the normalised or the AST
+ * one, into set and reports it on stderr. Nothing is dropped as boilerplate
+ * and exact hashes are on. Returns 0 on success, -1 on failure; set is left
+ * empty on failure.
+ */
+static int load_token_references(reference_set *set, const options *opt, const view_options *view,
+                                 view_kind kind)
+{
+    double t0 = now_seconds();
+    if (load_references_ex(set, opt->ref_dir, opt->nthreads, opt->candidates, 0, view, 1) != 0) {
+        fprintf(stderr, "packguard: loading %s references failed\n", kind == VIEW_AST ? "AST" : "normalised");
+        return -1;
+    }
+    fprintf(stderr, "packguard: %s view: %zu reference files, %zu chunks, %zu distinct, "
+            "%zu packages, loaded in %.1f s\n", kind == VIEW_AST ? "AST" : "normalised",
+            set->files.count, set->total_chunks, set->count, set->package_count, now_seconds() - t0);
+    return 0;
+}
+
+/*
+ * Loads the benign references of every view whose malware references are in
+ * views into sets[view], points the views at them and reports them on stderr.
+ * Returns 0 on success, -1 on failure; the sets loaded so far stay in views.
+ */
+static int load_benign(scan_view *views, reference_set *sets, const options *opt)
+{
+    static const char *const labels[VIEWS] = {"", "normalised ", "AST "};
+    double t0 = now_seconds();
+    size_t candidates = benign_candidates(opt);
+    for (size_t v = 0; v < VIEWS; v++) {
+        if (v == VIEW_AST)
+            fprintf(stderr, "packguard: benign references: %zu files, %zu distinct chunks, %zu normalised, "
+                    "%zu packages, loaded in %.1f s\n",
+                    sets[VIEW_RAW].files.count, sets[VIEW_RAW].count,
+                    views[VIEW_NORM].ben_refs != NULL ? sets[VIEW_NORM].count : 0,
+                    sets[VIEW_RAW].package_count, now_seconds() - t0);
+        if (views[v].refs == NULL)
+            continue;
+        double t1 = now_seconds();
+        if (load_references_ex(&sets[v], opt->benign_dir, opt->nthreads, candidates, 0, &views[v].options, 1) != 0) {
+            fprintf(stderr, "packguard: loading %sbenign references failed\n", labels[v]);
+            return -1;
+        }
+        views[v].ben_refs = &sets[v];
+        if (v == VIEW_AST)
+            fprintf(stderr, "packguard: benign references, AST view: %zu distinct chunks, loaded in %.1f s\n",
+                    sets[v].count, now_seconds() - t1);
+    }
+    return 0;
 }
 
 /*
@@ -1191,87 +1360,71 @@ int main(int argc, char **argv)
         if (read_calibration(opt.calibration_file, &opt.calibrated) != 0)
             return 1;
         opt.rule = opt.calibrated.rule;
+        if (!opt.ast_overrides && opt.calibrated.ast_threshold >= 0.0)
+            opt.ast_threshold = opt.calibrated.ast_threshold;
+    }
+    if (opt.ast_threshold >= 0.0 && !opt.normalised) {
+        fprintf(stderr, "packguard: warning: %s has an AST threshold, but the AST view needs a normalised view "
+                "(--mode known or -n 1), so it stays off\n", opt.calibration_file);
+        opt.ast_threshold = -1.0;
     }
     stdout_binary();
 
     double t0 = now_seconds();
-    reference_set refs;
-    reference_set norm_refs;
-    reference_set ben_refs;
-    reference_set ben_norm_refs;
-    reference_views views = {&refs, NULL, NULL, NULL};
-    view_options raw_view = raw_view_options(&opt);
-    view_options norm_view = norm_view_options(&opt);
+    reference_set refs[VIEWS];
+    reference_set ben_refs[VIEWS];
+    scan_view views[VIEWS] = {{.options = raw_view_options(&opt)},
+                              {.options = norm_view_options(&opt)},
+                              {.options = ast_view_options(&opt)}};
     int failures = 0;
-    if (load_references_ex(&refs, opt.ref_dir, opt.nthreads, opt.candidates, opt.drop_boilerplate,
-                           &raw_view, 0) != 0) {
+    if (load_references_ex(&refs[VIEW_RAW], opt.ref_dir, opt.nthreads, opt.candidates, opt.drop_boilerplate,
+                           &views[VIEW_RAW].options, 0) != 0) {
         fprintf(stderr, "packguard: loading references failed\n");
         return 1;
     }
+    views[VIEW_RAW].refs = &refs[VIEW_RAW];
+    const reference_set *raw = &refs[VIEW_RAW];
     fprintf(stderr, "packguard: %zu reference files, %zu chunks, %zu distinct (%zu boilerplate dropped), "
             "%zu packages, loaded in %.1f s on %zu threads, ",
-            refs.files.count, refs.total_chunks, refs.count, refs.boilerplate_chunks,
-            refs.package_count, now_seconds() - t0, refs.nthreads);
-    if (refs.candidates > 0)
-        fprintf(stderr, "LZJD prefilter: NCD on the %zu most similar chunks\n", refs.candidates);
+            raw->files.count, raw->total_chunks, raw->count, raw->boilerplate_chunks,
+            raw->package_count, now_seconds() - t0, raw->nthreads);
+    if (raw->candidates > 0)
+        fprintf(stderr, "LZJD prefilter: NCD on the %zu most similar chunks\n", raw->candidates);
     else
         fprintf(stderr, "no prefilter: NCD on every chunk\n");
 
-    if (opt.normalised) {
-        double t1 = now_seconds();
-        if (load_references_ex(&norm_refs, opt.ref_dir, opt.nthreads, opt.candidates, 0, &norm_view, 1) != 0) {
-            fprintf(stderr, "packguard: loading normalised references failed\n");
+    const int wanted[VIEWS] = {1, opt.normalised, opt.ast_threshold >= 0.0};
+    for (size_t v = VIEW_NORM; v < VIEWS; v++) {
+        if (!wanted[v])
+            continue;
+        if (load_token_references(&refs[v], &opt, &views[v].options, (view_kind)v) != 0) {
             failures = -1;
             goto done;
         }
-        views.norm_refs = &norm_refs;
-        fprintf(stderr, "packguard: normalised view: %zu reference files, %zu chunks, %zu distinct, "
-                "%zu packages, loaded in %.1f s\n",
-                norm_refs.files.count, norm_refs.total_chunks, norm_refs.count,
-                norm_refs.package_count, now_seconds() - t1);
+        views[v].refs = &refs[v];
     }
     if (opt.known_mode && opt.benign_dir == NULL)
         fprintf(stderr, "packguard: warning: --mode known without -B runs without the benign veto, "
                 "so expect many more false alarms\n");
-    if (opt.benign_dir != NULL) {
-        double t1 = now_seconds();
-        size_t ben_candidates = benign_candidates(&opt);
-        if (load_references_ex(&ben_refs, opt.benign_dir, opt.nthreads, ben_candidates, 0, &raw_view, 1) != 0) {
-            fprintf(stderr, "packguard: loading benign references failed\n");
-            failures = -1;
-            goto done;
-        }
-        views.ben_refs = &ben_refs;
-        if (opt.normalised) {
-            if (load_references_ex(&ben_norm_refs, opt.benign_dir, opt.nthreads, ben_candidates, 0, &norm_view,
-                                   1) != 0) {
-                fprintf(stderr, "packguard: loading normalised benign references failed\n");
-                failures = -1;
-                goto done;
-            }
-            views.ben_norm_refs = &ben_norm_refs;
-        }
-        fprintf(stderr, "packguard: benign references: %zu files, %zu distinct chunks, %zu normalised, "
-                "%zu packages, loaded in %.1f s\n",
-                ben_refs.files.count, ben_refs.count, views.ben_norm_refs ? ben_norm_refs.count : 0,
-                ben_refs.package_count, now_seconds() - t1);
+    if (opt.benign_dir != NULL && load_benign(views, ben_refs, &opt) != 0) {
+        failures = -1;
+        goto done;
     }
 
     if (opt.calibration_file != NULL)
-        check_calibration(&opt, &views);
+        check_calibration(&opt, views);
 
     for (size_t i = 0; i < opt.package_count; i += BATCH_PACKAGES) {
         size_t n = opt.package_count - i < BATCH_PACKAGES ? opt.package_count - i : BATCH_PACKAGES;
-        failures += scan_batch(&views, &opt, opt.packages + i, n);
+        failures += scan_batch(views, &opt, opt.packages + i, n);
     }
 
 done:
-    if (views.ben_norm_refs != NULL)
-        free_references(&ben_norm_refs);
-    if (views.ben_refs != NULL)
-        free_references(&ben_refs);
-    if (views.norm_refs != NULL)
-        free_references(&norm_refs);
-    free_references(&refs);
+    for (size_t v = VIEWS; v-- > 0;)
+        if (views[v].ben_refs != NULL)
+            free_references(views[v].ben_refs);
+    for (size_t v = VIEWS; v-- > 0;)
+        if (views[v].refs != NULL)
+            free_references(views[v].refs);
     return failures ? 1 : 0;
 }

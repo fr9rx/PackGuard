@@ -1,0 +1,1 @@
+class A { [await x]() {} [await y] = 1; }

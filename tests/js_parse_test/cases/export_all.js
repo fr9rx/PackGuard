@@ -1,0 +1,1 @@
+export * from "m"; export * as a from "m"; export * as default from "n";

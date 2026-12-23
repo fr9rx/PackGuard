@@ -1,0 +1,1 @@
+class A { a; b = 1; "c" = 2; 3 = 4; [d] = e; static f; static g = () => this; }

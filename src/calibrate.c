@@ -10,17 +10,26 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PACKAGE_BATCH 64u
-#define CHUNK_SLICE   256u
-#define PAYLOAD_MARK  "#payload"
-#define VIEWS         2u
-#define SAMPLES       2u
+#define PACKAGE_BATCH  64u
+#define CHUNK_SLICE    256u
+#define PAYLOAD_MARK   "#payload"
+#define VIEWS          3u
+#define SHORTAGE_VIEWS 2u
+#define SAMPLES        2u
 
 typedef enum {
     HOLD_NAME,
     HOLD_GROUP,
     HOLD_BENIGN
 } hold_kind;
+
+typedef enum {
+    VIEW_RAW,
+    VIEW_NORM,
+    VIEW_AST
+} view_kind;
+
+static const char *const view_names[VIEWS] = {"raw", "normalised", "AST"};
 
 /* One chunk of a sampled package with what every rule needs to judge it. */
 typedef struct {
@@ -31,20 +40,16 @@ typedef struct {
     file_kind kind;
 } judged_chunk;
 
-/* The files of one reference package, as ranges into the raw and the normalised set of its side. */
+/* The files of one reference package, as a range into the set of each view of its side. */
 typedef struct {
-    size_t raw_first;
-    size_t raw_count;
-    size_t norm_first;
-    size_t norm_count;
+    size_t first[VIEWS];
+    size_t count[VIEWS];
 } package_files;
 
-/* The malware or the benign references in both views, with the files of each package. */
+/* The malware or the benign references in every measured view, with the files of each package. */
 typedef struct {
-    reference_set raw;
-    reference_set norm;
-    int raw_loaded;
-    int norm_loaded;
+    reference_set sets[VIEWS];
+    int loaded[VIEWS];
     package_files *packages;
 } reference_side;
 
@@ -58,30 +63,54 @@ typedef struct {
     size_t cap;
 } view_batch;
 
+/* One sampled package's judged chunks in every view; a view that is not measured has none. */
+typedef struct {
+    const judged_chunk *chunks[VIEWS];
+    size_t count[VIEWS];
+} sampled_package;
+
+/* One sampled package's verdicts: what was held out, each rule's verdict without AST and where AST flags it. */
+typedef struct {
+    const char *package;
+    hold_kind hold;
+    unsigned char flagged[RULE_COUNT];
+    unsigned char ast_from[RULE_COUNT];
+} package_row;
+
 /* How many judged chunks of one sample and view there were, and how many had fewer than 1..NEAR_GROUPS groups. */
 typedef struct {
     size_t judged;
     size_t missing[NEAR_GROUPS];
 } group_shortage;
 
+/* The chosen rule's counts without the AST view and at each candidate threshold, and the index chosen. */
+typedef struct {
+    ast_counts base;
+    ast_counts with[AST_CANDIDATES];
+    size_t chosen;
+} ast_result;
+
 /* Everything one calibration run measures. */
 typedef struct {
     size_t malware;
     size_t benign;
     rule_counts counts[RULE_COUNT];
-    group_shortage shortage[SAMPLES][VIEWS];
+    group_shortage shortage[SAMPLES][SHORTAGE_VIEWS];
     int same_holdouts;
     size_t chosen;
+    ast_result ast;
     double seconds;
 } calibration_result;
 
-/* The loaded references, the settings and the open CSV of a calibration run. */
+/* The loaded references, the settings and the sampled packages' verdicts of a calibration run. */
 typedef struct {
     reference_side malware;
     reference_side benign;
     int has_benign;
+    size_t views;
     const scan_settings *settings;
-    FILE *csv;
+    package_row *rows;
+    size_t row_count;
     double *group_rows;
     chunk_score *scores;
 } calibration_run;
@@ -128,62 +157,72 @@ static size_t *draw_sample(size_t total, size_t want, uint64_t *state, size_t *c
 }
 
 /*
- * Fills side->packages with the raw and normalised files of every package.
- * Both views walk the same folders in the same order, so the normalised
- * files are a subsequence of the raw ones.
+ * Fills side->packages with the files of every package in each of the first
+ * views views. All views walk the same folders in the same order, so the files
+ * of a token view are a subsequence of the raw ones.
  * Returns 0 on success, -1 if memory runs out or the views do not match.
  */
-static int map_packages(reference_side *side)
+static int map_packages(reference_side *side, size_t views)
 {
-    const reference_set *raw = &side->raw;
-    const reference_set *norm = &side->norm;
+    const reference_set *raw = &side->sets[VIEW_RAW];
     side->packages = calloc(raw->package_count, sizeof *side->packages);
     if (side->packages == NULL)
         return -1;
-    size_t n = 0;
     for (size_t i = 0; i < raw->files.count; i++) {
         package_files *p = &side->packages[raw->file_package[i]];
-        if (p->raw_count++ == 0)
-            p->raw_first = i;
-        if (n < norm->files.count && strcmp(norm->files.items[n].path, raw->files.items[i].path) == 0) {
-            if (p->norm_count++ == 0)
-                p->norm_first = n;
-            n++;
+        if (p->count[VIEW_RAW]++ == 0)
+            p->first[VIEW_RAW] = i;
+    }
+    for (size_t v = VIEW_NORM; v < views; v++) {
+        const reference_set *view = &side->sets[v];
+        size_t n = 0;
+        for (size_t i = 0; i < raw->files.count; i++) {
+            package_files *p = &side->packages[raw->file_package[i]];
+            if (n < view->files.count && strcmp(view->files.items[n].path, raw->files.items[i].path) == 0) {
+                if (p->count[v]++ == 0)
+                    p->first[v] = n;
+                n++;
+            }
+        }
+        if (n != view->files.count) {
+            fprintf(stderr, "packguard: %s is in the %s view only\n", view->files.items[n].path, view_names[v]);
+            return -1;
         }
     }
-    if (n == norm->files.count)
-        return 0;
-    fprintf(stderr, "packguard: %s is in the normalised view only\n", norm->files.items[n].path);
-    return -1;
+    return 0;
 }
 
 /*
- * Loads the references below dir in both views as a scan would and maps
- * their packages. Exact hashes are used where the scan uses them: always
- * for benign references, and only in the normalised view for malware.
+ * Loads the references below dir in the first views views as a scan would and
+ * maps their packages. Exact hashes are used where the scan uses them: always
+ * for benign references, and only in the token views for malware.
  * Returns 0 on success, -1 on failure.
  */
-static int load_side(reference_side *side, const char *dir, const scan_settings *s, size_t nthreads, int benign)
+static int load_side(reference_side *side, const char *dir, const scan_settings *s, size_t nthreads, int benign,
+                     size_t views)
 {
+    static const char *const labels[VIEWS] = {"", "normalised ", "AST "};
+    const view_options *options[VIEWS] = {&s->raw_view, &s->norm_view, &s->ast_view};
     double t0 = now_seconds();
     size_t candidates = benign ? s->benign_candidates : s->candidates;
     const char *what = benign ? "benign" : "malware";
-    if (load_references_ex(&side->raw, dir, nthreads, candidates, benign ? 0 : s->drop_boilerplate, &s->raw_view,
-                           benign) != 0) {
-        fprintf(stderr, "packguard: loading the %s references failed\n", what);
-        return -1;
+    for (size_t v = 0; v < views; v++) {
+        int drop = v == VIEW_RAW && !benign ? s->drop_boilerplate : 0;
+        int exact = v == VIEW_RAW ? benign : 1;
+        if (load_references_ex(&side->sets[v], dir, nthreads, candidates, drop, options[v], exact) != 0) {
+            fprintf(stderr, "packguard: loading the %s%s references failed\n", labels[v], what);
+            return -1;
+        }
+        side->loaded[v] = 1;
     }
-    side->raw_loaded = 1;
-    if (load_references_ex(&side->norm, dir, nthreads, candidates, 0, &s->norm_view, 1) != 0) {
-        fprintf(stderr, "packguard: loading the normalised %s references failed\n", what);
+    if (map_packages(side, views) != 0)
         return -1;
-    }
-    side->norm_loaded = 1;
-    if (map_packages(side) != 0)
-        return -1;
+    const reference_set *raw = &side->sets[VIEW_RAW];
     fprintf(stderr, "packguard: %s references: %zu packages in %zu groups, %zu names, %zu raw and %zu normalised "
-            "chunks, loaded in %.1f s\n", what, side->raw.package_count, side->raw.group_count,
-            side->raw.name_count, side->raw.count, side->norm.count, now_seconds() - t0);
+            "chunks, loaded in %.1f s\n", what, raw->package_count, raw->group_count, raw->name_count, raw->count,
+            side->sets[VIEW_NORM].count, now_seconds() - t0);
+    if (views > VIEW_AST)
+        fprintf(stderr, "packguard: %s references, AST view: %zu chunks\n", what, side->sets[VIEW_AST].count);
     return 0;
 }
 
@@ -191,10 +230,9 @@ static int load_side(reference_side *side, const char *dir, const scan_settings 
 static void free_side(reference_side *side)
 {
     free(side->packages);
-    if (side->norm_loaded)
-        free_references(&side->norm);
-    if (side->raw_loaded)
-        free_references(&side->raw);
+    for (size_t v = VIEWS; v-- > 0;)
+        if (side->loaded[v])
+            free_references(&side->sets[v]);
 }
 
 /* Returns 1 when every group of set holds files of one package name only, otherwise 0; -1 if memory runs out. */
@@ -336,11 +374,12 @@ static size_t short_fallback(const judged_chunk *raw, size_t count, const verdic
  * short is flagged by its own limit, with the benign check on every chunk
  * except install scripts.
  */
-static int package_flagged(const decision_rule *rule, const judged_chunk *raw, size_t raw_count,
-                           const judged_chunk *norm, size_t norm_count, int has_benign, const verdict_limits *lim)
+static int package_flagged(const decision_rule *rule, const sampled_package *p, int has_benign,
+                           const verdict_limits *lim)
 {
-    size_t fallback = short_fallback(raw, raw_count, lim);
-    for (size_t i = 0; i < raw_count; i++) {
+    const judged_chunk *raw = p->chunks[VIEW_RAW];
+    size_t fallback = short_fallback(raw, p->count[VIEW_RAW], lim);
+    for (size_t i = 0; i < p->count[VIEW_RAW]; i++) {
         const judged_chunk *c = &raw[i];
         int script = c->kind == FILE_INSTALL_SCRIPT;
         if (is_short_js(c, lim) && i != fallback)
@@ -349,14 +388,39 @@ static int package_flagged(const decision_rule *rule, const judged_chunk *raw, s
                           has_benign && !script, c->benign, lim->margin))
             return 1;
     }
-    for (size_t i = 0; i < norm_count; i++) {
-        const judged_chunk *c = &norm[i];
+    for (size_t i = 0; i < p->count[VIEW_NORM]; i++) {
+        const judged_chunk *c = &p->chunks[VIEW_NORM][i];
         if (c->length >= lim->min_norm_bytes
             && chunk_flagged(rule_distance(rule, c->near, c->near_count), lim->norm_threshold, has_benign, c->benign,
                              lim->norm_margin))
             return 1;
     }
     return 0;
+}
+
+/*
+ * Returns the lowest index of an ast_candidate() threshold at which rule flags
+ * a package from its AST chunks, each judged as a scan judges it (the margin
+ * and minimum length of the normalised view), or AST_CANDIDATES when none
+ * does. A chunk flagged at one threshold is flagged at every higher one, so
+ * this one index holds the verdict at every threshold.
+ */
+static size_t ast_flagged_from(const decision_rule *rule, const sampled_package *p, int has_benign,
+                               const verdict_limits *lim)
+{
+    size_t from = AST_CANDIDATES;
+    for (size_t i = 0; i < p->count[VIEW_AST]; i++) {
+        const judged_chunk *c = &p->chunks[VIEW_AST][i];
+        if (c->length < lim->min_norm_bytes)
+            continue;
+        double distance = rule_distance(rule, c->near, c->near_count);
+        for (size_t t = 0; t < from; t++)
+            if (chunk_flagged(distance, ast_candidate(t), has_benign, c->benign, lim->norm_margin)) {
+                from = t;
+                break;
+            }
+    }
+    return from;
 }
 
 /* Adds one judged chunk with near_count groups to s. */
@@ -368,40 +432,37 @@ static void count_shortage(group_shortage *s, size_t near_count)
 }
 
 /*
- * Adds one package's verdicts to result under every rule, and to the CSV.
- * raw and norm are its judged chunks.
+ * Judges one sampled package under every rule, keeps the verdicts as a row of
+ * run and adds them to result. package is borrowed by the row.
  */
-static void judge_package(calibration_run *run, hold_kind hold, const char *package, const judged_chunk *raw,
-                          size_t raw_count, const judged_chunk *norm, size_t norm_count, calibration_result *result)
+static void judge_package(calibration_run *run, hold_kind hold, const char *package, const sampled_package *p,
+                          calibration_result *result)
 {
-    static const char *const labels[] = {"malware,name", "malware,group", "benign,name"};
     const verdict_limits *lim = &run->settings->limits;
-    if (run->csv != NULL)
-        fprintf(run->csv, "%s,%s", labels[hold], package);
+    package_row *row = &run->rows[run->row_count++];
+    *row = (package_row){.package = package, .hold = hold};
     for (size_t r = 0; r < RULE_COUNT; r++) {
-        int flagged = package_flagged(&decision_rules[r], raw, raw_count, norm, norm_count, run->has_benign, lim);
+        int flagged = package_flagged(&decision_rules[r], p, run->has_benign, lim);
         rule_counts *c = &result->counts[r];
         size_t *count = hold == HOLD_NAME ? &c->caught : hold == HOLD_GROUP ? &c->group_caught : &c->benign_flagged;
         *count += (size_t)flagged;
-        if (run->csv != NULL)
-            fprintf(run->csv, ",%d", flagged);
+        row->flagged[r] = (unsigned char)flagged;
+        row->ast_from[r] = (unsigned char)ast_flagged_from(&decision_rules[r], p, run->has_benign, lim);
     }
-    if (run->csv != NULL)
-        fputc('\n', run->csv);
     if (hold == HOLD_GROUP)
         return;
     group_shortage *shortage = result->shortage[hold == HOLD_BENIGN];
-    for (size_t i = 0; i < raw_count; i++)
-        if (!is_short_js(&raw[i], lim))
-            count_shortage(&shortage[0], raw[i].near_count);
-    for (size_t i = 0; i < norm_count; i++)
-        if (norm[i].length >= lim->min_norm_bytes)
-            count_shortage(&shortage[1], norm[i].near_count);
+    for (size_t i = 0; i < p->count[VIEW_RAW]; i++)
+        if (!is_short_js(&p->chunks[VIEW_RAW][i], lim))
+            count_shortage(&shortage[VIEW_RAW], p->chunks[VIEW_RAW][i].near_count);
+    for (size_t i = 0; i < p->count[VIEW_NORM]; i++)
+        if (p->chunks[VIEW_NORM][i].length >= lim->min_norm_bytes)
+            count_shortage(&shortage[VIEW_NORM], p->chunks[VIEW_NORM][i].near_count);
 }
 
 /*
  * Scans packages sample[0..count) of side with what hold asks for left out,
- * PACKAGE_BATCH at a time, and adds their verdicts to result.
+ * PACKAGE_BATCH at a time, and adds their verdicts to run and result.
  * Returns 0 on success, -1 on failure.
  */
 static int scan_sample(calibration_run *run, const reference_side *side, const size_t *sample, size_t count,
@@ -410,31 +471,33 @@ static int scan_sample(calibration_run *run, const reference_side *side, const s
     static const char *const what[] = {"malware, name held out", "malware, group held out", "benign"};
     int rc = -1;
     double t0 = now_seconds();
-    view_batch raw = {0};
-    view_batch norm = {0};
+    view_batch batch[VIEWS] = {0};
     for (size_t at = 0; at < count; at += PACKAGE_BATCH) {
         size_t end = count - at < PACKAGE_BATCH ? count : at + PACKAGE_BATCH;
-        size_t raw_first[PACKAGE_BATCH + 1];
-        size_t norm_first[PACKAGE_BATCH + 1];
-        raw.count = 0;
-        norm.count = 0;
+        size_t first[VIEWS][PACKAGE_BATCH + 1];
+        for (size_t v = 0; v < run->views; v++)
+            batch[v].count = 0;
         for (size_t i = at; i < end; i++) {
             const package_files *p = &side->packages[sample[i]];
-            raw_first[i - at] = raw.count;
-            norm_first[i - at] = norm.count;
-            if (add_files(&raw, &side->raw, p->raw_first, p->raw_count, hold) != 0
-                || add_files(&norm, &side->norm, p->norm_first, p->norm_count, hold) != 0)
+            for (size_t v = 0; v < run->views; v++) {
+                first[v][i - at] = batch[v].count;
+                if (add_files(&batch[v], &side->sets[v], p->first[v], p->count[v], hold) != 0)
+                    goto done;
+            }
+        }
+        for (size_t v = 0; v < run->views; v++) {
+            first[v][end - at] = batch[v].count;
+            if (score_batch(run, &batch[v], &run->malware.sets[v], run->has_benign ? &run->benign.sets[v] : NULL) != 0)
                 goto done;
         }
-        raw_first[end - at] = raw.count;
-        norm_first[end - at] = norm.count;
-        if (score_batch(run, &raw, &run->malware.raw, run->has_benign ? &run->benign.raw : NULL) != 0
-            || score_batch(run, &norm, &run->malware.norm, run->has_benign ? &run->benign.norm : NULL) != 0)
-            goto done;
-        for (size_t i = 0; i < end - at; i++)
-            judge_package(run, hold, side->raw.package_names[sample[at + i]], raw.judged + raw_first[i],
-                          raw_first[i + 1] - raw_first[i], norm.judged + norm_first[i],
-                          norm_first[i + 1] - norm_first[i], result);
+        for (size_t i = 0; i < end - at; i++) {
+            sampled_package package = {0};
+            for (size_t v = 0; v < run->views; v++) {
+                package.count[v] = first[v][i + 1] - first[v][i];
+                package.chunks[v] = package.count[v] > 0 ? batch[v].judged + first[v][i] : NULL;
+            }
+            judge_package(run, hold, side->sets[VIEW_RAW].package_names[sample[at + i]], &package, result);
+        }
         fprintf(stderr, "packguard: %s: %zu of %zu packages, %.0f s\n", what[hold], end, count, now_seconds() - t0);
     }
     rc = 0;
@@ -442,9 +505,60 @@ static int scan_sample(calibration_run *run, const reference_side *side, const s
 done:
     if (rc != 0)
         fprintf(stderr, "packguard: scanning the sample (%s) failed\n", what[hold]);
-    free_batch(&raw);
-    free_batch(&norm);
+    for (size_t v = 0; v < VIEWS; v++)
+        free_batch(&batch[v]);
     return rc;
+}
+
+/*
+ * Counts from the rows of run how many packages the chosen rule flags without
+ * the AST view and with it at each candidate threshold, and lets
+ * choose_ast_threshold() choose with tolerance points of extra false alarms.
+ */
+static void choose_ast(const calibration_run *run, double tolerance, calibration_result *result)
+{
+    size_t rule = result->chosen;
+    ast_result *ast = &result->ast;
+    ast->base = (ast_counts){result->counts[rule].caught, result->counts[rule].benign_flagged};
+    for (size_t i = 0; i < run->row_count; i++) {
+        const package_row *row = &run->rows[i];
+        if (row->hold == HOLD_GROUP)
+            continue;
+        for (size_t t = 0; t < AST_CANDIDATES; t++) {
+            size_t flagged = row->flagged[rule] || row->ast_from[rule] <= t;
+            if (row->hold == HOLD_NAME)
+                ast->with[t].caught += flagged;
+            else
+                ast->with[t].benign_flagged += flagged;
+        }
+    }
+    ast->chosen = choose_ast_threshold(&ast->base, ast->with, AST_CANDIDATES, result->malware, result->benign,
+                                       tolerance);
+}
+
+/*
+ * Writes every row of run to csv: each rule's verdict and, when the AST view
+ * was measured, the chosen rule's verdict with it at each candidate threshold.
+ */
+static void write_rows(FILE *csv, const calibration_run *run, size_t chosen)
+{
+    static const char *const labels[] = {"malware,name", "malware,group", "benign,name"};
+    int ast = run->views > VIEW_AST;
+    fputs("sample,held_out,package", csv);
+    for (size_t r = 0; r < RULE_COUNT; r++)
+        fprintf(csv, ",%s", decision_rules[r].name);
+    for (size_t t = 0; ast && t < AST_CANDIDATES; t++)
+        fprintf(csv, ",ast_%.2f", ast_candidate(t));
+    fputc('\n', csv);
+    for (size_t i = 0; i < run->row_count; i++) {
+        const package_row *row = &run->rows[i];
+        fprintf(csv, "%s,%s", labels[row->hold], row->package);
+        for (size_t r = 0; r < RULE_COUNT; r++)
+            fprintf(csv, ",%d", row->flagged[r]);
+        for (size_t t = 0; ast && t < AST_CANDIDATES; t++)
+            fprintf(csv, ",%d", row->flagged[chosen] || row->ast_from[chosen] <= t);
+        fputc('\n', csv);
+    }
 }
 
 /* Writes {"<label>": hits, "total", "percent", "interval"} for hits out of total to out. */
@@ -454,6 +568,15 @@ static void write_rate(FILE *out, const char *label, size_t hits, size_t total)
     wilson_interval(hits, total, &low, &high);
     fprintf(out, "{\"%s\": %zu, \"total\": %zu, \"percent\": %.3f, \"interval\": [%.3f, %.3f]}", label, hits, total,
             total ? 100.0 * (double)hits / (double)total : 0.0, low, high);
+}
+
+/* Writes the rate of flagged out of benign packages to out, or null when there are none. */
+static void write_false_alarms(FILE *out, size_t flagged, size_t benign)
+{
+    if (benign > 0)
+        write_rate(out, "flagged", flagged, benign);
+    else
+        fputs("null", out);
 }
 
 /* Writes a reference folder's fingerprint to out, or null when it was not used. */
@@ -468,9 +591,9 @@ static void write_print(FILE *out, reference_print p)
 /* Writes how often judged chunks of one sample had fewer than k groups, in both views, to out. */
 static void write_shortage(FILE *out, const group_shortage *shortage)
 {
-    static const char *const views[VIEWS] = {"raw", "normalized"};
+    static const char *const views[SHORTAGE_VIEWS] = {"raw", "normalized"};
     fputc('{', out);
-    for (size_t v = 0; v < VIEWS; v++) {
+    for (size_t v = 0; v < SHORTAGE_VIEWS; v++) {
         fprintf(out, "%s\"%s\": {\"chunks\": %zu", v ? ", " : "", views[v], shortage[v].judged);
         for (size_t k = 0; k < NEAR_GROUPS; k++)
             fprintf(out, ", \"%zu\": %zu", k + 1, shortage[v].missing[k]);
@@ -480,9 +603,39 @@ static void write_shortage(FILE *out, const group_shortage *shortage)
 }
 
 /*
+ * Writes the "ast" object to out, led by the threshold, which
+ * read_calibration() requires to come first: the choice, the limits it was
+ * measured with, the counts without the AST view and every candidate's.
+ */
+static void write_ast(FILE *out, const calibrate_options *opt, const scan_settings *s, const calibration_result *r)
+{
+    const ast_result *ast = &r->ast;
+    fputs(",\n  \"ast\": {\"threshold\": ", out);
+    if (ast->chosen < AST_CANDIDATES)
+        fprintf(out, "%.2f", ast_candidate(ast->chosen));
+    else
+        fputs("null", out);
+    fprintf(out, ", \"margin\": %.4f, \"min_bytes\": %zu, \"alarm_tolerance\": %.4f,\n    \"base\": "
+            "{\"package_recall\": ", s->limits.norm_margin, s->limits.min_norm_bytes, opt->alarm_tolerance);
+    write_rate(out, "caught", ast->base.caught, r->malware);
+    fputs(", \"false_alarms\": ", out);
+    write_false_alarms(out, ast->base.benign_flagged, r->benign);
+    fputs("},\n    \"candidates\": [", out);
+    for (size_t t = 0; t < AST_CANDIDATES; t++) {
+        fprintf(out, "%s\n    {\"threshold\": %.2f,\n     \"package_recall\": ", t ? "," : "", ast_candidate(t));
+        write_rate(out, "caught", ast->with[t].caught, r->malware);
+        fputs(",\n     \"false_alarms\": ", out);
+        write_false_alarms(out, ast->with[t].benign_flagged, r->benign);
+        fputc('}', out);
+    }
+    fputs("\n  ]}", out);
+}
+
+/*
  * Writes the calibration to path: the chosen rule first, then how it was
- * chosen, the reference fingerprints, every rule's measurements and how
- * often the k-th group was missing. Returns 0 on success, -1 on failure.
+ * chosen, the reference fingerprints, every rule's measurements, how often the
+ * k-th group was missing and, with opt->ast, the AST view's measurements.
+ * Returns 0 on success, -1 on failure.
  */
 static int write_calibration(const char *path, const calibrate_options *opt, const scan_settings *s,
                              const calibration_result *r, reference_print malware, reference_print benign)
@@ -514,17 +667,17 @@ static int write_calibration(const char *path, const calibrate_options *opt, con
         fputs(",\n     \"group_recall\": ", out);
         write_rate(out, "caught", r->counts[i].group_caught, r->malware);
         fputs(",\n     \"false_alarms\": ", out);
-        if (r->benign > 0)
-            write_rate(out, "flagged", r->counts[i].benign_flagged, r->benign);
-        else
-            fputs("null", out);
+        write_false_alarms(out, r->counts[i].benign_flagged, r->benign);
         fputc('}', out);
     }
     fputs("\n  ],\n  \"chunks_with_fewer_than_k_groups\": {\"malware\": ", out);
     write_shortage(out, r->shortage[0]);
     fputs(", \"benign\": ", out);
     write_shortage(out, r->shortage[1]);
-    fprintf(out, "},\n  \"seconds\": %.1f\n}\n", r->seconds);
+    fprintf(out, "},\n  \"seconds\": %.1f", r->seconds);
+    if (opt->ast)
+        write_ast(out, opt, s, r);
+    fputs("\n}\n", out);
     int rc = ferror(out) ? -1 : 0;
     if (fclose(out) != 0)
         rc = -1;
@@ -546,6 +699,26 @@ static void print_summary(const calibration_result *r)
 }
 
 /*
+ * Prints the recall and false alarms of the chosen rule without the AST view
+ * and with it at each candidate threshold, and which was chosen, to stderr.
+ */
+static void print_ast_summary(const calibration_result *r)
+{
+    double n = r->malware ? (double)r->malware : 1.0;
+    double b = r->benign ? (double)r->benign : 1.0;
+    fprintf(stderr, "AST threshold  package recall  false alarms\n");
+    for (size_t i = 0; i <= AST_CANDIDATES; i++) {
+        size_t t = i == 0 ? AST_CANDIDATES : i - 1;
+        const ast_counts *c = i == 0 ? &r->ast.base : &r->ast.with[t];
+        char name[8] = "off";
+        if (i > 0)
+            snprintf(name, sizeof name, "%.2f", ast_candidate(t));
+        fprintf(stderr, "%-13s  %13.2f%%  %11.2f%%%s\n", name, 100.0 * (double)c->caught / n,
+                100.0 * (double)c->benign_flagged / b, t == r->ast.chosen ? "  <- chosen" : "");
+    }
+}
+
+/*
  * Opens path for appending and closes it again, so that a path that cannot
  * be written fails before the scan and not after it.
  * Returns 0 on success, -1 on failure (with a message on stderr).
@@ -563,48 +736,53 @@ int calibrate(const calibrate_options *opt, const scan_settings *settings)
 {
     int rc = -1;
     double t0 = now_seconds();
-    calibration_run run = {.settings = settings, .has_benign = opt->benign_dir != NULL};
+    calibration_run run = {.settings = settings, .has_benign = opt->benign_dir != NULL,
+                           .views = opt->ast ? VIEWS : VIEW_AST};
     calibration_result result = {0};
     size_t *malware_sample = NULL;
     size_t *benign_sample = NULL;
+    FILE *csv = NULL;
     uint64_t state = opt->seed;
     reference_print benign_print = {0};
     if (check_writable(opt->out_file) != 0)
         return -1;
     if (opt->packages_file != NULL) {
-        run.csv = fopen(opt->packages_file, "wb");
-        if (run.csv == NULL) {
+        csv = fopen(opt->packages_file, "wb");
+        if (csv == NULL) {
             fprintf(stderr, "packguard: %s: %s\n", opt->packages_file, strerror(errno));
             return -1;
         }
-        fputs("sample,held_out,package", run.csv);
-        for (size_t i = 0; i < RULE_COUNT; i++)
-            fprintf(run.csv, ",%s", decision_rules[i].name);
-        fputc('\n', run.csv);
     }
-    if (load_side(&run.malware, opt->ref_dir, settings, opt->nthreads, 0) != 0)
+    if (load_side(&run.malware, opt->ref_dir, settings, opt->nthreads, 0, run.views) != 0)
         goto done;
-    if (run.has_benign && load_side(&run.benign, opt->benign_dir, settings, opt->nthreads, 1) != 0)
+    if (run.has_benign && load_side(&run.benign, opt->benign_dir, settings, opt->nthreads, 1, run.views) != 0)
         goto done;
 
-    size_t groups = run.malware.raw.group_count > run.malware.norm.group_count ? run.malware.raw.group_count
-                                                                              : run.malware.norm.group_count;
+    size_t groups = 0;
+    for (size_t v = 0; v < run.views; v++)
+        if (run.malware.sets[v].group_count > groups)
+            groups = run.malware.sets[v].group_count;
+    const reference_set *raw = &run.malware.sets[VIEW_RAW];
     run.group_rows = malloc(CHUNK_SLICE * groups * sizeof *run.group_rows);
     run.scores = malloc(CHUNK_SLICE * sizeof *run.scores);
-    malware_sample = draw_sample(run.malware.raw.package_count, opt->sample, &state, &result.malware);
+    malware_sample = draw_sample(raw->package_count, opt->sample, &state, &result.malware);
     if (run.has_benign)
-        benign_sample = draw_sample(run.benign.raw.package_count, opt->sample, &state, &result.benign);
-    if (run.group_rows == NULL || run.scores == NULL || malware_sample == NULL
+        benign_sample = draw_sample(run.benign.sets[VIEW_RAW].package_count, opt->sample, &state, &result.benign);
+    size_t rows = 2 * result.malware + result.benign;
+    run.rows = malloc((rows ? rows : 1) * sizeof *run.rows);
+    if (run.group_rows == NULL || run.scores == NULL || run.rows == NULL || malware_sample == NULL
         || (run.has_benign && benign_sample == NULL)) {
         fprintf(stderr, "packguard: calibrate ran out of memory\n");
         goto done;
     }
 
-    int raw_same = groups_are_names(&run.malware.raw);
-    int norm_same = groups_are_names(&run.malware.norm);
-    if (raw_same < 0 || norm_same < 0)
-        goto done;
-    result.same_holdouts = raw_same && norm_same;
+    result.same_holdouts = 1;
+    for (size_t v = VIEW_RAW; v < VIEW_AST; v++) {
+        int same = groups_are_names(&run.malware.sets[v]);
+        if (same < 0)
+            goto done;
+        result.same_holdouts &= same;
+    }
     if (scan_sample(&run, &run.malware, malware_sample, result.malware, HOLD_NAME, &result) != 0)
         goto done;
     if (result.same_holdouts) {
@@ -617,22 +795,29 @@ int calibrate(const calibrate_options *opt, const scan_settings *settings)
         goto done;
 
     result.chosen = choose_rule(result.counts, result.malware, result.benign, opt->tolerance);
+    if (opt->ast)
+        choose_ast(&run, opt->alarm_tolerance, &result);
     result.seconds = now_seconds() - t0;
+    if (csv != NULL)
+        write_rows(csv, &run, result.chosen);
     if (run.has_benign)
-        benign_print = fingerprint_references(&run.benign.raw, opt->benign_dir);
-    if (write_calibration(opt->out_file, opt, settings, &result,
-                          fingerprint_references(&run.malware.raw, opt->ref_dir), benign_print) != 0) {
+        benign_print = fingerprint_references(&run.benign.sets[VIEW_RAW], opt->benign_dir);
+    if (write_calibration(opt->out_file, opt, settings, &result, fingerprint_references(raw, opt->ref_dir),
+                          benign_print) != 0) {
         fprintf(stderr, "packguard: %s: %s\n", opt->out_file, strerror(errno));
         goto done;
     }
     print_summary(&result);
+    if (opt->ast)
+        print_ast_summary(&result);
     rc = 0;
 
 done:
-    if (run.csv != NULL && fclose(run.csv) != 0) {
+    if (csv != NULL && fclose(csv) != 0) {
         fprintf(stderr, "packguard: %s: %s\n", opt->packages_file, strerror(errno));
         rc = -1;
     }
+    free(run.rows);
     free(benign_sample);
     free(malware_sample);
     free(run.scores);
@@ -677,6 +862,14 @@ int same_references(reference_print a, reference_print b)
     return a.used == b.used && (!a.used || (a.files == b.files && a.hash == b.hash));
 }
 
+/* Returns text past any leading spaces, tabs and line breaks. */
+static const char *skip_space(const char *text)
+{
+    while (*text == ' ' || *text == '\t' || *text == '\r' || *text == '\n')
+        text++;
+    return text;
+}
+
 /*
  * Returns where the value of the first "key" after text starts, past the
  * colon and spaces, or NULL when text has no such key.
@@ -687,14 +880,10 @@ static const char *value_after(const char *text, const char *key)
     for (const char *p = strchr(text, '"'); p != NULL; p = strchr(p + 1, '"')) {
         if (strncmp(p + 1, key, len) != 0 || p[1 + len] != '"')
             continue;
-        const char *v = p + len + 2;
-        while (*v == ' ' || *v == '\t' || *v == '\r' || *v == '\n')
-            v++;
+        const char *v = skip_space(p + len + 2);
         if (*v++ != ':')
             continue;
-        while (*v == ' ' || *v == '\t' || *v == '\r' || *v == '\n')
-            v++;
-        return v;
+        return skip_space(v);
     }
     return NULL;
 }
@@ -737,6 +926,36 @@ static int read_number(const char *text, const char *key, double *out)
     return end == v ? -1 : 0;
 }
 
+/*
+ * Reads the AST threshold of text into *out, -1 for off: no "ast" key, or a
+ * null object or threshold. The threshold must be the object's first key, so
+ * that a candidate's is never taken for it.
+ * Returns 0 on success, -1 when the object has no readable threshold.
+ */
+static int read_ast_threshold(const char *text, double *out)
+{
+    *out = -1.0;
+    const char *v = value_after(text, "ast");
+    if (v == NULL || strncmp(v, "null", 4) == 0)
+        return 0;
+    if (*v != '{')
+        return -1;
+    v = skip_space(v + 1);
+    if (strncmp(v, "\"threshold\"", 11) != 0)
+        return -1;
+    const char *number = value_after(v, "threshold");
+    if (number == NULL)
+        return -1;
+    if (strncmp(number, "null", 4) == 0)
+        return 0;
+    char *end;
+    double x = strtod(number, &end);
+    if (end == number || !(x >= 0.0) || *end == '\0' || strchr(",} \t\r\n", *end) == NULL)
+        return -1;
+    *out = x;
+    return 0;
+}
+
 /* Reads the limits object of text into *out. Returns 0 on success, -1 when any part is missing. */
 static int read_limits(const char *text, calibration *out)
 {
@@ -777,7 +996,7 @@ int same_limits(const calibration *cal, const verdict_limits *limits, size_t can
 
 int read_calibration(const char *path, calibration *out)
 {
-    *out = (calibration){0};
+    *out = (calibration){.ast_threshold = -1.0};
     size_t len;
     unsigned char *raw = read_file(path, &len);
     if (raw == NULL) {
@@ -796,7 +1015,8 @@ int read_calibration(const char *path, calibration *out)
         }
         out->rule = find_rule(name);
         if (read_print(text, "malware_references", &out->malware) != 0
-            || read_print(text, "benign_references", &out->benign) != 0 || read_limits(text, out) != 0)
+            || read_print(text, "benign_references", &out->benign) != 0 || read_limits(text, out) != 0
+            || read_ast_threshold(text, &out->ast_threshold) != 0)
             out->rule = NULL;
     }
     free(text);

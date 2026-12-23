@@ -1,0 +1,1 @@
+a.if; a.class; a.default; a.new; a.return; a.null; a.true; a.this; a.super; a.import; a.let; a.await; x = { if: 1, new: 2 };

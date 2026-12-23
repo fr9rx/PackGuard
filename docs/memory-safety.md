@@ -14,8 +14,11 @@ The scanner is C, but it follows Rust's ownership and borrowing rules by convent
 | `lzjd_builder` | the phrase hash set and hash list, grown on demand and reused | | `lzjd_builder_free()` |
 | `compressor` | the liblzma encoder state | `compressed_size_given()` borrows `dict` only for the call and clears `preset_dict` before returning | `compressor_free()` |
 | `list_dir()` caller | the returned name array | | `free_names()` |
-| `scan_batch()` | the batch's target files, chunk pointers, scores, timings, near lists (group rows live only inside `score_malware()`) | `write_package()` builds report rows and the matched-package list that borrow target text, paths, near lists, group and package names | rows freed in `write_package()`, the rest at the end of `scan_batch()`; nothing reads a borrow after its owner is freed |
-| `calibrate()` | both `reference_side`s (a raw and a normalised `reference_set` each, plus the package map), the samples, the group rows and the open CSV | the sampled packages are not read again: `view_batch.chunks` borrows chunks from the reference sets themselves | `free_batch()` when a sample is done, then `free_side()` |
+| `js_tree` | one array of nodes, which refer to each other by index and to the source by offset, so the tree holds no pointers | | `js_tree_free()` |
+| `js_parse()` | the tree while it is built and the lexer's stack of open braces | the source, for the duration of the call; the finished tree moves to the caller | the brace stack before it returns, the tree too when memory runs out |
+| `write_program()` in `ast_view.c` | the tree and the writer's array of steps still to do; a decoded payload is owned by the function that decoded it | the source, the nodes and the caller's `out_buffer`, for the duration of the call | at the end of the call |
+| `scan_batch()` | the batch's target files and, in one `view_scores` per view, the chunk pointers, scores, timings and near lists (group rows live only inside `score_malware()`) | `write_package()` builds report rows and the matched-package list that borrow target text, paths, near lists, group and package names | rows freed in `write_package()`, the rest at the end of `scan_batch()`; nothing reads a borrow after its owner is freed |
+| `calibrate()` | both `reference_side`s (one `reference_set` per measured view each, plus the package map), the samples, the group rows, one verdict row per sampled package and the open CSV | the sampled packages are not read again: `view_batch.chunks` borrows chunks from the reference sets themselves, and verdict rows borrow package names | `free_batch()` when a sample is done, then `free_side()` |
 | `package_report` | nothing | everything, for the duration of `write_report()` | |
 
 Rules the code keeps:
@@ -85,10 +88,28 @@ New here: the hold-outs in `score_chunks_without()`, whose candidate list is lon
 
 The limits check of `scan -C` (`read_limits()`, `same_limits()`) was added after these sanitizer runs; it only reads numbers from the already checked text buffer.
 
+### Rerun after the AST view (2026-12-23)
+
+New here: the JavaScript lexer and parser, the writer of the standard form, a third view in `scan_batch()` and `calibrate()`, and the per-view structs both now use. The parser reads hostile input on the main thread, so its C stack was checked too. Reference packages were only read as text.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: every C check program under `tests/`, 10,002 mutated JavaScript files, one scan with the view on (16 packages, p010 references), `calibrate --ast 1` on `tests/calibrate_test/rewritten` |
+| ThreadSanitizer, 3 threads | 0 data races in the same scan and the same calibrate run |
+| C stack | 46 hostile inputs of 1 MiB each pass on a 1 MiB main stack on Windows. Nesting is limited to 500 counted steps (`JS_MAX_DEPTH`); at a limit of 1,000 the worst input needed between 512 and 640 KiB. Of 45,704 p100 files one nests past 125 steps and none past 250 |
+| Strict warnings `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` (zig) on the new and changed files, `-Wall -Wextra -Wpedantic` for the GCC and zig builds | 0 warnings |
+| Output identity, 60 packages | view off against v12's binary on p100 and on p010, and view on with 1 against 3 threads on p010: all 60 reports identical each time, apart from `seconds` |
+| Output identity, Linux against Windows, view on | 62 of 62 benign packages identical with two sets of options, apart from `seconds` |
+| Repeated on the final code, after five fixes from a review | AddressSanitizer and UndefinedBehaviorSanitizer: 0 reports on every C check program, 10,000 mutated files and the same scan. ThreadSanitizer, 2 threads: 0 data races in the same scan. `calibrate --ast 1` was not repeated under the sanitizers |
+
+**Valgrind was not rerun** for this version: memcheck, Helgrind and DRD have not seen the parser, the AST view or the per-view structs.
+
 ### Bugs the tools found and that were fixed
 
 - `list_dir()` called `qsort(NULL, 0, ...)` on an empty directory, which is undefined behaviour (UBSan). It now sorts only when there are at least two entries. `lzjd_digest()` had the same path on empty input; it was caught in review before its first run.
 - The comparator global and the dangling `pass` pointer described above (found in the ownership review).
+- `scan_batch()` counted the raw chunks of a package that then failed to load in another view, which shifted the scores of the packages after it (found while the views moved into one struct). A package now counts only when every view has loaded.
+- The test program `install_scripts_check` passed a null pointer to `fwrite()` when there was no text (UBSan).
 - De-duplication first dropped repeated chunks without remembering which other groups held them, which made `-k` group minimums too high. Each kept chunk now records every group that held a copy, and the exactness check above proves it.
 
 ### Reviewed false positives

@@ -17,7 +17,10 @@ Helpers in `src/scanner.c` that read, split and append files, manifests and payl
 `file_list` [4].
 
 **AST (abstract syntax tree).** The tree a parser builds from source code: statements, expressions
-and their nesting, without formatting. A planned deeper view [10].
+and their nesting, without formatting [4, 5].
+
+**AST view.** The third view (`-a`, off by default): the syntax tree written out in one standard form
+(`ast_js()`), chunked and compared like the normalised view, for code whose structure was rewritten [5].
 
 **Atomic fetch-add.** An indivisible "read the counter and add to it" operation
 (`atomic_fetch_add`), used by worker threads to claim the next block of work without a lock [4].
