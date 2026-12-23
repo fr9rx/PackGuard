@@ -65,6 +65,8 @@ sanitized_scan() {
 step off60 limited python3 -I scripts/compare_off.py --old-bin bin/packguard-v13 --new-bin "$NEW" \
     --calibration "$CALIBRATION_OFF" --references "$BASE" --sets "$CURVE/test" --out check/off60-final
 step solved limited python3 -I scripts/solved_malware.py --references "$BASE" --packguard "$NEW" --out solved.json
+step quality limited unshare -n node scripts/quality.js --packguard "$NEW" --acorn "$ACORN" --tools tools \
+    --packages "$TARGETS/benign-original" --out quality-final --jobs 3
 step asan sanitized_scan bin/packguard-asan 3 check/asan
 step tsan sanitized_scan bin/packguard-tsan 3 check/tsan
 step calibrate-only env MODE=only bash scripts/run_calibrate.sh || exit 1

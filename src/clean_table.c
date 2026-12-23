@@ -8,8 +8,8 @@
 
 #define MAX_ARGUMENTS 16u
 #define NUMBER_UNITS 40u
-#define UNUSED_TEXT 12u
 #define MAX_CALLERS 4u
+#define SUM_LETTERS 8u
 #define UNDECODABLE UINT32_MAX
 
 typedef enum {
@@ -298,6 +298,25 @@ static uint32_t decoded_entry(clean_pass *c, table_decoder *d, uint32_t index)
     return d->decoded[index] != UNDECODABLE ? d->decoded[index] : 0;
 }
 
+/*
+ * Returns 1 when text v is a number followed by a few letters, as the tool
+ * makes them up for its checksum, otherwise 0.
+ */
+static int is_sum_text(clean_pass *c, uint32_t v)
+{
+    size_t len;
+    size_t digits = 0;
+    const uint16_t *units = const_text(&c->pool, v, &len);
+    while (units != NULL && digits < len && units[digits] >= '0' && units[digits] <= '9')
+        digits++;
+    if (units == NULL || digits == 0 || len - digits > SUM_LETTERS)
+        return 0;
+    for (size_t i = digits; i < len; i++)
+        if (!((units[i] >= 'a' && units[i] <= 'z') || (units[i] >= 'A' && units[i] <= 'Z')))
+            return 0;
+    return 1;
+}
+
 int clean_decode_call(clean_pass *c, uint32_t n)
 {
     uint32_t decoder, key;
@@ -306,7 +325,7 @@ int clean_decode_call(clean_pass *c, uint32_t n)
         return 0;
     for (uint32_t a = c->nodes[c->nodes[n].first].next; a != 0; a = c->nodes[a].next) {
         uint32_t given = clean_value(c, a);
-        if (given != 0 ? !clean_is_short(c, given) : c->nodes[a].type != JS_IDENTIFIER)
+        if (given == 0 || !clean_is_short(c, given))
             return 0;
     }
     table_decoder *d = &c->decoders[decoder];
@@ -318,7 +337,7 @@ int clean_decode_call(clean_pass *c, uint32_t n)
     if (v != 0 && d->is_rc4)
         v = key != 0 && const_is_text(&c->pool, key) ? const_rc4(&c->pool, v, key) : 0;
     clean_set_value(c, n, v, FROM_TABLE);
-    if (v != 0)
+    if (v != 0 && (t->rotation == 0 || !js_is_inside(&c->names, n, t->rotation) || is_sum_text(c, v)))
         t->used[entry] = 1;
     return v != 0;
 }
@@ -526,7 +545,7 @@ static void add_decoder(clean_pass *c, uint32_t t, uint32_t m)
     if (clean_grow(c, &decoders, &c->decoder_cap, c->decoder_count, sizeof *c->decoders) != 0)
         return;
     c->decoders = decoders;
-    table_decoder d = {.binding = b, .declaration = declaration, .table = t};
+    table_decoder d = {.binding = b, .declaration = declaration, .function = f, .table = t};
     read_encoding(c, &d, whole);
     d.is_exact &= returns_element(c, f, m);
     d.call = (call_target){.add = index.add, .decoder = c->decoder_count, .index_arg = index.argument, .key_arg = -1,
@@ -1079,7 +1098,10 @@ static int may_read_table(clean_pass *c, uint32_t n, uint32_t t, unsigned depth)
             || (clean_call_target(c, b, &target) && c->decoders[target.decoder].table == t))
             return 1;
         uint32_t f = clean_function(c, b);
+        uint32_t init = f == 0 ? clean_initial(c, b) : 0;
         uint32_t declared = names->bindings[b].kind == USE_FUNCTION ? names->parent[names->bindings[b].node] : 0;
+        if (init != 0 && c->nodes[init].type != JS_LITERAL && (depth == MAX_CALLERS || may_read_table(c, init, t, depth + 1)))
+            return 1;
         if (f == 0 && declared == 0)
             continue;
         if (f == 0 && names->bindings[b].flags == 0 && used_only_in(c, b, declared, USE_WRITE))
@@ -1215,6 +1237,34 @@ static int has_tool_name(const clean_pass *c, uint32_t b)
 }
 
 /*
+ * Returns 1 when the code of decoder d treats every index alike: it returns
+ * in one place, and uses its index only to look the text up, to add or take
+ * away an offset, and to make the key it remembers the text by. Otherwise
+ * returns 0.
+ */
+static int treats_all_alike(clean_pass *c, const table_decoder *d)
+{
+    const js_names *names = &c->names;
+    uint32_t f = d->function;
+    uint32_t p = c->nodes[f].flags & JS_HAS_NAME ? c->nodes[c->nodes[f].first].next : c->nodes[f].first;
+    unsigned returns = 0;
+    if (!clean_spend(c, names->rank[f] - names->low[f]))
+        return 0;
+    for (uint32_t i = names->low[f]; i < names->rank[f]; i++)
+        returns += c->nodes[names->order[i]].type == JS_RETURN_STATEMENT && js_function_around(names, names->order[i]) == f;
+    for (int i = 0; i < d->call.index_arg; i++)
+        p = c->nodes[p].next;
+    for (uint32_t u = names->bindings[names->binding[p]].first_use; u != 0; u = names->next_use[u]) {
+        const js_node *around = &c->nodes[names->parent[u]];
+        int is_offset = around->type == JS_BINARY_EXPRESSION && (around->op == P_ADD || around->op == P_SUB);
+        int is_index = around->type == JS_MEMBER_EXPRESSION && around->first != u;
+        if (!clean_spend(c, 1) || (!is_offset && !is_index && around->type != JS_ASSIGNMENT_EXPRESSION))
+            return 0;
+    }
+    return returns <= 1;
+}
+
+/*
  * Returns 1 when the functions and the rotation around table t, whose
  * decoders are those from number first on, hold nothing but what the tool
  * writes, otherwise 0.
@@ -1225,11 +1275,16 @@ static int is_all_own_code(clean_pass *c, uint32_t t, uint32_t first)
     const string_table *table = &c->tables[t];
     if (table->is_function && !clean_is_own_code(c, names->parent[names->bindings[table->binding].node], t, 0))
         return 0;
-    if (table->rotation != 0 && !clean_is_own_code(c, table->rotation, t, 0))
+    const js_node *declared = &c->nodes[names->parent[names->bindings[table->binding].node]];
+    if (!table->is_function && !clean_is_tool_text(c, declared->start, declared->end, t, 1))
+        return 0;
+    if (table->rotation != 0
+        && (!clean_is_own_code(c, table->rotation, t, 0)
+            || !clean_is_tool_text(c, c->nodes[table->statement].start, c->nodes[table->statement].end, t, 0)))
         return 0;
     for (uint32_t d = first; d < c->decoder_count; d++) {
         uint32_t b = c->decoders[d].binding;
-        if (!(c->decoders[d].is_exact || c->decoders[d].is_encoded)
+        if (!(c->decoders[d].is_exact || (c->decoders[d].is_encoded && treats_all_alike(c, &c->decoders[d])))
             || !clean_is_own_code(c, names->parent[names->bindings[b].node], t, b))
             return 0;
     }

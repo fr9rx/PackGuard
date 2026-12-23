@@ -1067,6 +1067,7 @@ static void evaluate_member(clean_pass *c, uint32_t n)
     if (e == 0 || (c->entries[e].kind != ENTRY_TEXT && c->entries[e].kind != ENTRY_NUMBER))
         return;
     int is_lookup = c->objects[c->entries[e].object].is_lookup;
+    c->entries[e].used = 1;
     clean_set_value(c, n, clean_value(c, c->entries[e].node), FROM_LOOKUP);
     if (!is_lookup)
         c->action[n] = ACT_KEEP;

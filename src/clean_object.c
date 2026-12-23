@@ -351,7 +351,8 @@ static void forget_object(clean_pass *c, const object_reader *r)
  * has no other use, which is how transformObjectKeys writes it. Returns its
  * index, or 0 when it is no lookup object. A variable that could not be
  * handed over once is not looked at again for its next alias. An object
- * with anything else in it than the tool writes is read but stays.
+ * with anything else in it than the tool writes, a comment for example, is
+ * read but stays.
  */
 static uint32_t read_object(clean_pass *c, uint32_t b)
 {
@@ -404,11 +405,17 @@ static uint32_t read_object(clean_pass *c, uint32_t b)
     c->info[r.source].object_state = KNOWN_YES;
     uint32_t declared = clean_declaration(c, r.source);
     uint32_t passed = r.alias != 0 ? clean_declaration(c, r.alias) : declared;
+    for (uint32_t n = c->groups[r.group].first_node; n != 0 && !stays; n = c->link[n])
+        stays = !clean_is_tool_text(c, c->nodes[n].start, c->nodes[n].end, 1, 1);
+    if (declared != 0 && passed != 0 && !stays)
+        stays = !clean_is_tool_text(c, c->nodes[declared].start, c->nodes[declared].end, 1, 1)
+                || !clean_is_tool_text(c, c->nodes[passed].start, c->nodes[passed].end, 1, 1);
     if (declared == 0 || passed == 0 || stays) {
         forget_object(c, &r);
         return r.object;
     }
     clean_drop(c, declared, r.group);
+    c->objects[r.object].group = r.group;
     c->info[r.source].group = r.group;
     if (r.alias != 0) {
         clean_drop(c, passed, r.group);

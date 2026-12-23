@@ -13,6 +13,7 @@
 #define MAX_DEPTH 64u
 #define MAX_TURNS 64u
 #define MAX_ROTATION_NODES 16384u
+#define UNUSED_TEXT 12u
 
 enum {
     NODE_SEEN = 1 << 0,
@@ -82,14 +83,15 @@ typedef struct {
     uint8_t is_shared;
 } binding_info;
 
-/* One lookup object: its entries as a range, and whether it is the tool's or only holds the offsets of its decoders. */
+/* One lookup object: its entries as a range, its group, and if it is the tool's or only holds the offsets of its decoders. */
 typedef struct {
     uint32_t first;
     uint32_t count;
+    uint32_t group;
     int is_lookup;
 } lookup_object;
 
-/* One entry of a lookup object: its key, value node, kind, operator or number of parameters, and the next in its bucket. */
+/* One entry of a lookup object: its key, value node, kind, operator or parameters, the next in its bucket, and if it is used. */
 typedef struct {
     char key[KEY_BYTES];
     uint32_t object;
@@ -98,6 +100,7 @@ typedef struct {
     uint32_t params;
     uint8_t kind;
     uint8_t op;
+    uint8_t used;
 } lookup_entry;
 
 /* One string table: its binding, texts and which are used, the code that rotates it, how far, what goes with it, and the outcome. */
@@ -118,10 +121,11 @@ typedef struct {
     clean_reason reason;
 } string_table;
 
-/* One decoder of a table: its binding and declaration, how its calls are read, its encoding, and its decoded entries. */
+/* One decoder of a table: its binding, declaration and code, how its calls are read, its encoding, and its decoded entries. */
 typedef struct {
     uint32_t binding;
     uint32_t declaration;
+    uint32_t function;
     uint32_t table;
     call_target call;
     int is_encoded;
@@ -273,6 +277,15 @@ int clean_is_short(clean_pass *c, uint32_t v);
  * arithmetic, but no function, call or global name. Otherwise returns 0.
  */
 int clean_is_plain(clean_pass *c, uint32_t n);
+
+/*
+ * Returns 1 when bytes from to to of the source hold no comment and no name
+ * or text that is worth reading and not one the tool writes around table t,
+ * or with t 0 in its self-defending code. With any_text set, as for lookup
+ * objects, texts are not looked at and names may have five letters. This judges the bytes, not the tree, so nothing in them can go
+ * unseen. Otherwise returns 0.
+ */
+int clean_is_tool_text(clean_pass *c, uint32_t from, uint32_t to, uint32_t t, int any_text);
 
 /* Returns 1 when expression n is always true, as !![] is, otherwise 0. */
 int clean_is_true(clean_pass *c, uint32_t n);

@@ -125,7 +125,8 @@ static void drop_wrappers(clean_pass *c)
             || !c->tables[c->decoders[t.decoder].table].solved || c->decoders[t.decoder].binding == b)
             continue;
         uint32_t declaration = clean_declaration(c, b);
-        uint32_t group = declaration != 0 ? clean_add_group(c) : 0;
+        const js_node *node = &c->nodes[declaration];
+        uint32_t group = declaration != 0 && clean_is_tool_text(c, node->start, node->end, 1, 0) ? clean_add_group(c) : 0;
         clean_drop(c, declaration, group);
         c->info[b].group = group;
     }
@@ -931,25 +932,35 @@ static void run_task(clean_writer *w, write_task t)
     }
 }
 
+/* Writes text v, unless it is 0, as the next item of a list at the end of the file, and notes in *is_open that there is one. */
+static void write_item(clean_writer *w, uint32_t v, int *is_open)
+{
+    if (v == 0 || w->c->failed || w->c->limit)
+        return;
+    write_bytes(w, (const unsigned char *)(*is_open ? "," : "\n;["), *is_open ? 1 : 3, NOT_IN_SOURCE);
+    write_text(w, 0, v);
+    *is_open = 1;
+}
+
 /*
- * Writes the texts of the dropped string tables that no call asked for at
- * the end, as a list that does nothing, so that none is lost.
+ * Writes the texts of the dropped string tables and lookup objects that
+ * nothing asked for at the end, as a list that does nothing, so that none
+ * is lost.
  */
 static void write_unused(clean_writer *w)
 {
     clean_pass *c = w->c;
     int is_open = 0;
-    for (uint32_t t = 1; t < c->table_count; t++) {
-        const string_table *table = &c->tables[t];
-        if (table->group == 0 || c->groups[table->group].kept)
+    for (uint32_t t = 1; t < c->table_count; t++)
+        for (uint32_t i = 0; c->tables[t].group != 0 && !c->groups[c->tables[t].group].kept && i < c->tables[t].count; i++)
+            write_item(w, clean_unused_text(c, t, i), &is_open);
+    for (uint32_t o = 1; o < c->object_count; o++) {
+        const lookup_object *object = &c->objects[o];
+        if (object->group == 0 || c->groups[object->group].kept)
             continue;
-        for (uint32_t i = 0; i < table->count && !c->failed && !c->limit; i++) {
-            uint32_t v = clean_unused_text(c, t, i);
-            if (v == 0)
-                continue;
-            write_bytes(w, (const unsigned char *)(is_open ? "," : "\n;["), is_open ? 1 : 3, NOT_IN_SOURCE);
-            write_text(w, 0, v);
-            is_open = 1;
+        for (uint32_t e = object->first; e < object->first + object->count; e++) {
+            uint32_t v = c->entries[e].kind == ENTRY_TEXT && !c->entries[e].used ? clean_value(c, c->entries[e].node) : 0;
+            write_item(w, c->pool.items[v].length > UNUSED_TEXT ? v : 0, &is_open);
         }
     }
     if (is_open)
