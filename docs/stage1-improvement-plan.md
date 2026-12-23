@@ -97,7 +97,7 @@ Idea of the repository owner, 2026-12-23. Not built, not measured. PackGuard shi
 - **Updates.** New samples add to the counts. The grammar stays frozen between releases, because new rules rename the blocks and make the old counts useless; a new grammar means counting everything again.
 - **Test.** Build the file without any test package, by publish date, and compare references only, model only, and both on the same packages.
 
-**The data it is counted from** has its own spec, confirmed by the owner on 2026-12-23: [`specs/light-mode-data.md`](../specs/light-mode-data.md). In short: every different real malware package from the public lists (about 10,000) and the same amount of real benign code from npm, labels that never come from PackGuard, 1,000 packages of each side read to measure how many labels are wrong, and a test part that shares no name and no file with the rest. More benign code than malware would not help, so the terabytes first considered are not needed.
+**The data it is counted from** has its own spec, confirmed by the owner on 2026-12-23: [`specs/light-mode-data.md`](../specs/light-mode-data.md). In short: every different real malware package from the public lists (about 10,000) and the same amount of real benign code from npm, labels that never come from PackGuard, 1,000 packages of each side read to measure how many labels are wrong, and a test part that shares no name and no file with the rest. The owner chose quality and balance over quantity, so the terabytes first considered are not collected; whether more benign code would help is not measured.
 
 Papers:
 - Fass et al., "JaSt: Fully Syntactic Detection of Malicious (Obfuscated) JavaScript" (DIMVA 2018)
