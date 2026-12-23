@@ -5,15 +5,17 @@
 #include "outbuf.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Reusable buffers of one tree walk: a node stack, a visited mark per node and the line of type names. */
+/* Reusable buffers of one tree walk: a node stack, a visited mark per node and the line of type names, with ranges when set. */
 typedef struct {
     uint32_t *stack;
     unsigned char *seen;
     size_t cap;
     out_buffer line;
+    int ranges;
 } tree_walker;
 
 /*
@@ -58,10 +60,10 @@ static inline int child_list_ok(const js_tree *t, uint32_t n)
 
 /*
  * Walks the tree in pre-order without recursion, writing the type names of
- * all nodes but JS_NONE into w->line, separated by spaces, and checking the
- * structure: the root is a Program, every index is in range, no node is
- * reached twice and start <= end <= len. Returns NULL when all holds,
- * otherwise what is wrong.
+ * all nodes but JS_NONE into w->line, separated by spaces and each followed
+ * by :start:end when w->ranges is set, and checking the structure: the root
+ * is a Program, every index is in range, no node is reached twice and
+ * start <= end <= len. Returns NULL when all holds, otherwise what is wrong.
  */
 static inline const char *walk_tree(tree_walker *w, const js_tree *t, size_t len)
 {
@@ -93,6 +95,11 @@ static inline const char *walk_tree(tree_walker *w, const js_tree *t, size_t len
             if (w->line.len > 0)
                 push_byte(&w->line, ' ');
             push_text(&w->line, (const unsigned char *)name, strlen(name));
+            if (w->ranges) {
+                char range[32];
+                int n_range = snprintf(range, sizeof range, ":%u:%u", (unsigned)node->start, (unsigned)node->end);
+                push_text(&w->line, (const unsigned char *)range, (size_t)n_range);
+            }
         }
         if (n != t->root && node->next != 0)
             w->stack[top++] = node->next;

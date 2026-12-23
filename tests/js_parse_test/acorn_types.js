@@ -5,9 +5,10 @@ const path = require('path');
 
 const args = process.argv.slice(2);
 const both = args.includes('--both');
-const folder = args.find((a) => a !== '--both');
+const ranges = args.includes('--ranges');
+const folder = args.find((a) => !a.startsWith('--'));
 if (!folder) {
-    process.stderr.write('usage: node acorn_types.js <acorn folder> [--both] < paths\n');
+    process.stderr.write('usage: node acorn_types.js <acorn folder> [--both] [--ranges] < paths\n');
     process.exit(2);
 }
 const acorn = require(path.resolve(folder));
@@ -44,13 +45,31 @@ function childrenOf(node) {
     return found.sort((a, b) => a.start - b.start);
 }
 
-// Returns the node type names of the tree under root in pre-order, without recursion.
-function typeLine(root) {
+// Returns a function from a position in text to the same position in its UTF-8 bytes.
+function byteOffsets(text) {
+    if (Buffer.byteLength(text) === text.length) {
+        return (at) => at;
+    }
+    const offsets = new Uint32Array(text.length + 1);
+    let bytes = 0;
+    for (let i = 0; i < text.length; i++) {
+        offsets[i] = bytes;
+        const code = text.charCodeAt(i);
+        const half = code >= 0xd800 && code <= 0xdfff;
+        bytes += code < 0x80 ? 1 : code < 0x800 || half ? 2 : 3;
+    }
+    offsets[text.length] = bytes;
+    return (at) => offsets[at];
+}
+
+// Returns the node type names of the tree of text under root in pre-order, without recursion, with byte ranges if asked.
+function typeLine(root, text) {
     const names = [];
     const stack = [root];
+    const at = ranges ? byteOffsets(text) : null;
     while (stack.length > 0) {
         const node = stack.pop();
-        names.push(node.type);
+        names.push(at ? `${node.type}:${at(node.start)}:${at(node.end)}` : node.type);
         const children = childrenOf(node);
         for (let i = children.length - 1; i >= 0; i--) {
             stack.push(children[i]);
@@ -69,7 +88,7 @@ function attempt(text, sourceType, awaitOutside = true) {
             allowReturnOutsideFunction: true,
             allowAwaitOutsideFunction: awaitOutside,
             allowImportExportEverywhere: false,
-        }));
+        }), text);
     } catch (error) {
         return null;
     }
