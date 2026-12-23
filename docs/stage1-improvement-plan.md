@@ -62,7 +62,7 @@ Papers:
 
 The normalised view is lexical (identifiers to `I`, strings to `S`, numbers to `N`). Stronger obfuscation changes structure, not only names.
 
-- Add a de-obfuscation pre-pass: constant folding, string-array unpacking, dead-code removal. This extends the base64 and hex decoding already in place. The AST view of v13 gains nothing on obfuscated code without it.
+- Add a de-obfuscation pre-pass: string-array unpacking, hidden operators and calls put back, constant folding of strings. This extends the base64 and hex decoding already in place. The AST view of v13 gains nothing on obfuscated code without it. Plan, confirmed by the owner on 2026-12-23: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md). Of the 8,440 malware references, 707 hold `javascript-obfuscator` output: 634 with a rotated string table, 307 with operators or calls hidden in a lookup object, 50 with shuffled blocks (`experiments/v14/scripts/count_tricks.py`).
 - Put obfuscated copies of benign packages into the benign references, so that the benign check can cancel the code `javascript-obfuscator` itself adds. Suggested by v13, not tried; queued last (see "Queue").
 - Score slices around sensitive calls: only the code that flows into `child_process`, network or file APIs.
 
@@ -204,12 +204,18 @@ Paper:
 
 Order set by the repository owner on 2026-12-23, after the AST view (v13):
 
-1. De-obfuscation pre-pass (section 4).
+1. De-obfuscation pre-pass (section 4), as v14: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md).
 2. Grammar layer (section 4).
 3. Count-model layer, then light and full mode (section 4).
 4. Obfuscated benign references. **Starts only when the owner says so**, and is decided again after steps 1 to 3.
 
 Why step 4 can wait: the 162 of 200 flagged benign packages in v13 were obfuscated on purpose. None of the 600 benign test packages and none of the 1,949 benign references holds `javascript-obfuscator` output (names such as `_0x1a2b` 20 times or more in one file), so the case looks rare in practice. Step 1 may also shrink the problem, because it removes part of the code the tool adds. When step 1 is built, repeat v13's real-tools test on packages that were not used there, so that nothing is tuned on them.
+
+Left out of step 1 by the owner on 2026-12-23, each a possible task of its own:
+
+- **Calculator for unknown decoders:** a small interpreter in C that can only compute with text and numbers. Step 1 counts the files its patterns cannot solve; that number decides.
+- **Real decryption (AES):** 141 malware references contain decryption code, but most of it decrypts something that is not in the package. 25 run code they made from text, and 22 have a literal key in the file.
+- **Shuffled code blocks** and fake branches: 50 malware references.
 
 ## When to stop
 
