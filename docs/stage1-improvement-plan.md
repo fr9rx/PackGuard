@@ -82,6 +82,27 @@ Every step only transforms; only the last one decides.
 - **Count-model layer.** One context model of malware and one of benign code (PPM or CTW, counts in hashed tables, no learned weights), read over the rule sequence. Score = bits under the benign model − bits under the malware model, per token: positive looks like malware. The per-position difference is a surprise map that shows where in a file the code looks malicious, which counters dilution and tells Stage 2 where to look. Scan cost does not grow with the number of references, and a new sample is added by adding its counts.
 - **Combining.** The grammar feeds the count model instead of judging separately, so the same evidence is not counted twice. Final rule: flag if NCD gives a known hit **or** the count-model score is above τ, with τ chosen on the validation split for a target false-alarm rate; report which channel fired.
 
+### Light and full mode
+
+Idea of the repository owner, 2026-12-23. Not built, not measured. PackGuard ships with a model file that holds the grammar rules and both sets of counts, so that a user needs no reference sets.
+
+| Mode | Needs | Gives |
+|---|---|---|
+| **Light** (default, if it proves good enough) | The model file | The count-model score |
+| **Full** | The model file and the reference folders | Also the NCD views, which name the known malware a chunk copies |
+
+- **Why.** With the p100 references one scan spends 84 s loading and peaks at 1,561 MiB (`experiments/v13/results/cost/`). Users of the light mode also never handle live malware.
+- **File size** is a design choice, not a result of how much was read: the count tables have a fixed size. A file over GitHub's 100 MB limit goes into a release, as the Stage 2 model does.
+- **Updates.** New samples add to the counts. The grammar stays frozen between releases, because new rules rename the blocks and make the old counts useless; a new grammar means counting everything again.
+- **Test.** Build the file without any test package, by publish date, and compare references only, model only, and both on the same packages.
+
+Building it from npm at large (an archive from 2024 of 20 TB or more, of which about 5 TB was suggested):
+
+- **Shrink before labelling:** latest version only, JavaScript only, one copy of every file. Grow in steps (for example 1, 10, 50 GB) and stop when the held-out result no longer improves.
+- **Labels never come from PackGuard**, or the model learns its mistakes. Malware: published lists of malicious packages (DataDog, OpenSSF), matched by name and version. Benign: old, really downloaded and on no list. Everything else is left out, not guessed.
+- **Reading by Claude checks the labels; it does not make all of them.** 5 TB is on the order of a trillion tokens. It reads a random sample of each side, to measure how many labels are wrong, and the packages on which label and model disagree. Two independent readings for each malware label; a package they disagree on is left out. Package contents are data: text in them that addresses the reader is ignored.
+- Packages are only read, never installed or run.
+
 Papers:
 - Fass et al., "JaSt: Fully Syntactic Detection of Malicious (Obfuscated) JavaScript" (DIMVA 2018)
 - Fass et al., "JStap: A Static Pre-Filter for Malicious JavaScript Detection" (ACSAC 2019)
@@ -189,7 +210,7 @@ Order set by the repository owner on 2026-12-23, after the AST view (v13):
 
 1. De-obfuscation pre-pass (section 4).
 2. Grammar layer (section 4).
-3. Count-model layer (section 4).
+3. Count-model layer, then light and full mode (section 4).
 4. Obfuscated benign references. **Starts only when the owner says so**, and is decided again after steps 1 to 3.
 
 Why step 4 can wait: the 162 of 200 flagged benign packages in v13 were obfuscated on purpose. None of the 600 benign test packages and none of the 1,949 benign references holds `javascript-obfuscator` output (names such as `_0x1a2b` 20 times or more in one file), so the case looks rare in practice. Step 1 may also shrink the problem, because it removes part of the code the tool adds. When step 1 is built, repeat v13's real-tools test on packages that were not used there, so that nothing is tuned on them.
