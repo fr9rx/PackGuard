@@ -7,6 +7,7 @@ const { execFile } = require("child_process");
 const LIMIT_MS = 10000;
 const MAX_OUTPUT = 16 * 1024 * 1024;
 const CUT_OFF = "timeout or too much output";
+const LOOKALIKES = ["p44.js"];
 const DECODER = new RegExp(
   /(?:function\s+(_0x\w+)\s*\(|\b(_0x\w+)\s*=\s*function\s*\()/.source
     + /\s*(_0x\w+)\s*(?:,\s*_0x\w+\s*)?\)\s*\{\s*\3\s*=\s*\3\s*[-+]/.source, "g");
@@ -97,13 +98,19 @@ function leftOver(obfuscated, cleaned) {
   };
 }
 
-/* Runs "packguard clean" on file and stores what it prints at target; returns a reason when that failed. */
+/*
+ * Runs "packguard clean" on file and stores what it prints at target; returns a
+ * reason when that failed or when an obfuscated file was not solved. Only the
+ * programs of LOOKALIKES turn a list of their own that is no string table.
+ */
 async function clean(settings, file, target) {
   const script = /\.[cm]?js$/.test(settings.packguard);
   const command = script ? process.execPath : settings.packguard;
   const args = (script ? [settings.packguard] : []).concat("clean", file);
   const result = await run(command, args, settings.out);
   fs.writeFileSync(target, result.stdout);
+  const unsolved = /unsolved: [^;]*/.exec(result.stderr.toString());
+  if (result.status === 0 && unsolved && !LOOKALIKES.includes(path.basename(file))) return unsolved[0];
   if (result.status === 0) return "";
   return "clean failed (" + result.status + "): " + result.stderr.toString().trim().slice(0, 200);
 }

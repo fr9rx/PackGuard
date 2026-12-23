@@ -230,7 +230,7 @@ static int is_tool_word(const unsigned char *s, size_t len, uint32_t t)
 {
     static const char *const globals[] = {"String", "Math", "RegExp", "Boolean", "parseInt", "decodeURIComponent",
         "undefined", "arguments", "window", "global", "globalThis", "self", "process", "require", "Function", "push", "shift",
-        "constructor"};
+        "constructor", "__proto__"};
     char word[KEY_BYTES];
     if (len <= TINY_TEXT)
         return memchr(s, '\\', len) == NULL;
@@ -260,6 +260,16 @@ static int is_tool_value(clean_pass *c, uint32_t v, uint32_t t)
     return is_tool_word(word, len, t);
 }
 
+/* Returns the length of the regular expression that starts at s (left bytes) when it is one of the two the tool writes, or 0. */
+static uint32_t own_pattern(const unsigned char *s, size_t left)
+{
+    static const char *const patterns[] = {"/=+$/", "/([.$?*|{}()[]\\/+^])/g"};
+    for (size_t i = 0; i < COUNT_OF(patterns); i++)
+        if (left >= strlen(patterns[i]) && memcmp(s, patterns[i], strlen(patterns[i])) == 0)
+            return (uint32_t)strlen(patterns[i]);
+    return 0;
+}
+
 int clean_is_tool_text(clean_pass *c, uint32_t from, uint32_t to, uint32_t t, int any_text)
 {
     js_lexer lex = {.src = c->src + from, .len = to - from};
@@ -272,8 +282,13 @@ int clean_is_tool_text(clean_pass *c, uint32_t from, uint32_t to, uint32_t t, in
             fine = c->src[from + i] == ' ' || (c->src[from + i] >= '\t' && c->src[from + i] <= '\r');
         const unsigned char *s = c->src + from + token.start;
         size_t len = token.end - token.start;
+        uint32_t pattern = own_pattern(s, to - from - token.start);
         if (token.id == TOK_EOF || !fine)
             break;
+        if (pattern != 0) {
+            before = lex.pos = token.start + pattern;
+            continue;
+        }
         if (token.id == TOK_NAME) {
             fine = is_tool_word(s, len, t) || (any_text && len == LOOKUP_KEY_LENGTH && memchr(s, '\\', len) == NULL);
         } else if (token.id == TOK_STRING && !any_text) {
@@ -325,12 +340,12 @@ static int is_table_kept(const clean_pass *c, uint32_t n)
  * Returns 1 when identifier n means something that the tool's own code may
  * use: what it declares itself, the parts of its table and other names for
  * its decoders, its own name, constants, lookup objects, and the few
- * globals it needs. Otherwise returns 0.
+ * globals it needs, whose functions it calls but does not hand on.
+ * Otherwise returns 0.
  */
 static int is_own_name(clean_pass *c, uint32_t n, const own_scope *own)
 {
-    static const char *const helpers[] = {"String", "Math", "RegExp", "Boolean", "parseInt", "decodeURIComponent",
-                                          "undefined", "arguments"};
+    static const char *const helpers[] = {"String", "Math", "RegExp", "Boolean", "parseInt", "decodeURIComponent"};
     static const char *const surroundings[] = {"window", "global", "globalThis", "self"};
     static const char *const finder[] = {"return (function() {}.constructor(\"return this\")( ));"};
     const js_names *names = &c->names;
@@ -341,9 +356,13 @@ static int is_own_name(clean_pass *c, uint32_t n, const own_scope *own)
     if (b == 0) {
         if (names->use[n] == USE_WRITE)
             return 0;
-        if ((c->nodes[p].type == JS_UNARY_EXPRESSION && c->nodes[p].op == W_TYPEOF)
-            || is_named_one_of(c, n, helpers, COUNT_OF(helpers)))
+        uint8_t type = c->nodes[p].type;
+        if ((type == JS_UNARY_EXPRESSION && c->nodes[p].op == W_TYPEOF) || js_name_is(names, n, "undefined")
+            || js_name_is(names, n, "arguments"))
             return 1;
+        if (is_named_one_of(c, n, helpers, COUNT_OF(helpers)))
+            return c->nodes[p].first == n && (type == JS_CALL_EXPRESSION || type == JS_NEW_EXPRESSION
+                                              || type == JS_MEMBER_EXPRESSION);
         if (is_named_one_of(c, n, surroundings, COUNT_OF(surroundings)))
             return c->nodes[p].type != JS_MEMBER_EXPRESSION;
         uint32_t v = c->nodes[p].first == n && c->nodes[n].next == c->nodes[p].last ? clean_value(c, c->nodes[n].next) : 0;
@@ -431,21 +450,52 @@ static int is_own_this(clean_pass *c, uint32_t n)
     return 0;
 }
 
+/* Returns 1 when property n is __proto__: null, which leaves an object without inherited properties, otherwise 0. */
+static int is_null_prototype(clean_pass *c, uint32_t n)
+{
+    char key[KEY_BYTES];
+    const js_node *value = &c->nodes[c->nodes[c->nodes[n].first].next];
+    return c->nodes[n].type == JS_PROPERTY && clean_key(c, n, key) && strcmp(key, "__proto__") == 0
+           && value->type == JS_LITERAL && value->op == JS_LIT_NULL;
+}
+
+/*
+ * Returns 1 when expression n is a new list, or an object with nothing in it
+ * and nothing inherited, as newer versions of the tool use for one,
+ * otherwise 0.
+ */
+static int is_new_list(clean_pass *c, uint32_t n)
+{
+    const js_node *node = &c->nodes[n];
+    return node->type == JS_ARRAY_EXPRESSION
+           || (node->type == JS_OBJECT_EXPRESSION && node->first != 0 && node->first == node->last
+               && is_null_prototype(c, node->first));
+}
+
+/* Returns 1 when identifier n is a parameter in the rotation of a table, whose functions only the rotation calls, otherwise 0. */
+static int is_rotation_parameter(const clean_pass *c, uint32_t n, const own_scope *own)
+{
+    uint32_t b = c->nodes[n].type == JS_IDENTIFIER ? c->names.binding[n] : 0;
+    return own->table != 0 && own->self == 0 && b != 0 && c->names.bindings[b].kind == USE_PARAM
+           && js_is_inside(&c->names, c->names.bindings[b].node, own->whole);
+}
+
 /*
  * Returns 1 when an element of expression n may be read with an index that
- * is worked out: the table, a list of the own code, arguments, an alphabet,
- * or a list that the decoder keeps in itself. Otherwise returns 0.
+ * is worked out: the table, a list of the own code or handed around in the
+ * rotation, arguments, an alphabet, or a list that the decoder keeps in
+ * itself. Otherwise returns 0.
  */
 static int may_index(clean_pass *c, uint32_t n, const own_scope *own)
 {
-    if (clean_is_table(c, n, own->table) || is_arguments(c, n, own))
+    if (clean_is_table(c, n, own->table) || is_arguments(c, n, own) || is_rotation_parameter(c, n, own))
         return 1;
     if (c->nodes[n].type == JS_MEMBER_EXPRESSION)
         return is_self(c, c->nodes[n].first, own);
     if (c->nodes[n].type != JS_IDENTIFIER)
         return 0;
     uint32_t v = clean_value(c, n);
-    return c->nodes[own_value(c, c->names.binding[n], own)].type == JS_ARRAY_EXPRESSION
+    return is_new_list(c, own_value(c, c->names.binding[n], own))
            || (v != 0 && const_is_text(&c->pool, v) && is_own_text(c, v, own->table));
 }
 
@@ -496,7 +546,7 @@ static int is_own_key(clean_pass *c, uint32_t m, const own_scope *own)
         return !is_called && (key[0] == '0' || !clean_is_table(c, object, own->table));
     if (strcmp(key, "push") == 0)
         return is_called && (clean_is_turn(c, call) || (!clean_is_table(c, object, own->table)
-                             && (is_own_object(c, object, own)
+                             && (is_own_object(c, object, own) || is_rotation_parameter(c, object, own)
                                  || c->nodes[own_value(c, c->names.binding[object], own)].type == JS_ARRAY_EXPRESSION)));
     if (strcmp(key, "shift") == 0)
         return is_called && clean_is_turn(c, c->names.parent[call]);
@@ -548,9 +598,9 @@ static int may_change(clean_pass *c, uint32_t m, const own_scope *own)
  * Returns 1 when call n is one that the own code around a table makes: of a
  * decoder in parseInt() of its checksum, as the result of a function wrapped
  * around it, or by the decoder itself; of the table's function; of a
- * function of its own; but of a parameter only with a ++ before a count, as
- * the rotation of older versions does, or with a property of its own
- * object, as newer decoders do. Otherwise returns 0.
+ * function of its own; but of a parameter only in the rotation, which gives
+ * itself all of them, or with a property of its own object, as newer
+ * decoders do. Otherwise returns 0.
  */
 static int is_own_call(clean_pass *c, uint32_t n, const own_scope *own)
 {
@@ -565,10 +615,9 @@ static int is_own_call(clean_pass *c, uint32_t n, const own_scope *own)
                || (c->nodes[p].type == JS_ASSIGNMENT_EXPRESSION && c->nodes[c->nodes[p].first].type == JS_IDENTIFIER);
     if (!clean_call_target(c, c->names.binding[callee], &target))
         return c->names.bindings[c->names.binding[callee]].kind != USE_PARAM || c->names.binding[callee] == 0
-               || (c->nodes[argument].next == 0
-                   && ((own->self == 0 && c->nodes[argument].type == JS_UPDATE_EXPRESSION)
-                       || (c->nodes[argument].type == JS_MEMBER_EXPRESSION && is_own_object(c, argument, own)
-                           && !is_self(c, c->nodes[argument].first, own))));
+               || own->self == 0
+               || (c->nodes[argument].next == 0 && c->nodes[argument].type == JS_MEMBER_EXPRESSION
+                   && is_own_object(c, argument, own) && !is_self(c, c->nodes[argument].first, own));
     return (c->nodes[p].type == JS_CALL_EXPRESSION && clean_is_global(c, c->nodes[p].first, "parseInt"))
            || c->nodes[p].type == JS_RETURN_STATEMENT
            || (c->nodes[p].type == JS_ARROW_FUNCTION_EXPRESSION && (c->nodes[p].flags & JS_EXPRESSION_BODY));
@@ -593,7 +642,6 @@ static int is_judged_elsewhere(clean_pass *c, uint32_t n)
 /* Returns 1 when node m may stand in the tool's own code, otherwise 0. */
 static int is_own_node(clean_pass *c, uint32_t m, const own_scope *own)
 {
-    static const char strip[] = "/=+$/";
     const js_node *node = &c->nodes[m];
     char key[KEY_BYTES];
     switch (node->type) {
@@ -604,6 +652,8 @@ static int is_own_node(clean_pass *c, uint32_t m, const own_scope *own)
     case JS_CALL_EXPRESSION:
         return is_own_call(c, m, own);
     case JS_PROPERTY:
+        if (is_null_prototype(c, m))
+            return 1;
         return !(node->flags & (JS_GETTER | JS_SETTER | JS_SHORTHAND | JS_COMPUTED)) && clean_key(c, m, key)
                && (is_random_key(key) || is_common_key(key, own->table) || is_hex_name(key, strlen(key)));
     case JS_UNARY_EXPRESSION:
@@ -614,7 +664,7 @@ static int is_own_node(clean_pass *c, uint32_t m, const own_scope *own)
         if (node->op == JS_LIT_STRING)
             return clean_value(c, m) != 0;
         return node->op != JS_LIT_REGEX
-               || (node->end - node->start == sizeof strip - 1 && memcmp(c->src + node->start, strip, sizeof strip - 1) == 0);
+               || own_pattern(c->src + node->start, node->end - node->start) == node->end - node->start;
     case JS_FOR_IN_STATEMENT: case JS_FOR_OF_STATEMENT: case JS_OBJECT_PATTERN: case JS_ARRAY_PATTERN: case JS_ASSIGNMENT_PATTERN: case JS_REST_ELEMENT: case JS_SPREAD_ELEMENT:
     case JS_TEMPLATE_LITERAL: case JS_TAGGED_TEMPLATE_EXPRESSION: case JS_IMPORT_EXPRESSION: case JS_YIELD_EXPRESSION:
     case JS_AWAIT_EXPRESSION: case JS_WITH_STATEMENT: case JS_DEBUGGER_STATEMENT: case JS_THROW_STATEMENT:
