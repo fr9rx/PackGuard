@@ -50,6 +50,9 @@ PackGuard/
 │   ├── compresser.c / .h       # Raw LZMA2 compressed sizes via liblzma
 │   ├── chunker.c / .h          # Per-file split: fixed 8 KB windows or content-defined chunks
 │   ├── normalise.c / .h        # Normalised JavaScript view and encoded-payload decoding
+│   ├── jslex.c / .h            # JavaScript tokens for the parser
+│   ├── jsparse.c / .h          # Error-tolerant JavaScript parser: syntax tree with ESTree node kinds
+│   ├── ast_view.c / .h         # AST view: the syntax tree written in one standard form
 │   ├── manifest.c / .h         # Install scripts (preinstall, install, postinstall) from package.json
 │   ├── report.c / .h           # JSON output per package
 │   ├── platform.c / .h         # Threads, directory walk, clock (POSIX and Win32)
@@ -151,10 +154,11 @@ docker run --rm --network none -v "$PWD/refs:/refs:ro" -v "$PWD/samples:/work:ro
 build/packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes] [-M bytes] [-b 0|1] \
                 [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1] [-t threshold] [-s script_threshold] \
                 [-u norm_threshold] [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin] \
-                [-k groups] [-C calibration.json] [-o report.json | -d report_dir] \
-                <reference_dir> <package_path>...
+                [-k groups] [-C calibration.json] [-a ast_threshold] \
+                [-o report.json | -d report_dir] <reference_dir> <package_path>...
 build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tolerance points] \
-                [-j threads] [--packages file.csv] [-o calibration.json] <reference_dir>
+                [--ast 0|1] [--alarm-tolerance points] [-j threads] [--packages file.csv] \
+                [-o calibration.json] <reference_dir>
 ```
 
 | Option | Meaning |
@@ -176,7 +180,8 @@ build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tole
 | `-q` | With `-B`, LZJD prefilter candidates for the benign references (default: `-p`; 64 in `--mode known`) |
 | `-g` / `-G` | With `-B`, the margin for raw / normalised chunks (default 0) |
 | `-k` | Per chunk of either view, also list the `k` closest reference groups (first folder below `reference_dir`, the code-shape folder in v1; the package name without its version when that folder is `<package>@<version>`) |
-| `-C` | Judge chunks by the rule `packguard calibrate` chose and wrote to this file (default: R1, the closest reference alone). Warns when the references changed since |
+| `-C` | Judge chunks by the rule `packguard calibrate` chose and wrote to this file (default: R1, the closest reference alone), and turn the AST view on when the file holds a threshold for it. Warns when the references changed since |
+| `-a` | Turn on the AST view and flag its chunks at this threshold (default: off). Needs `--mode known` or `-n 1 -t`; uses the normalised view's margin (`-G`) and minimum length (`-M`). After `-C` it overrides the file's threshold |
 | `-o` | Write the report of a single package to a file (default: stdout) |
 | `-d` | Write one report per package to `report_dir/<package folder>.json` |
 
@@ -186,7 +191,7 @@ The references are loaded and their C(x) cached once, then every package is scan
 
 **Modes.** `--mode known` (v6) is for renamed and mangled known families: `-c 2 -n 1 -e 2 -x 1 -b 1 -t 0.70 -u 0.65 -s 0.50 -g 0.10 -G 0.07 -q 64`, and it needs `-B <benign_dir>` for the benign veto (it warns without it). On the v4 mangling benchmark it flags T1 97.5%, T2 94.2%, T3 94.2% and T4 96.7% of the malware variants and 2.2% of the benign controls (1.3% with `-q 256`, at 700 s instead of 469 s); v5 flagged 35.3% of the benign controls. See [`experiments/v6/`](experiments/v6/README.md). `--mode new` is the new-campaign path: it scores the raw view, adds an install-script/JavaScript behavioural-primitive flag, and does not load the normalised view, at 0.50 ([`experiments/v5/`](experiments/v5/README.md)).
 
-**Calibrate mode.** By default a chunk is judged by its single closest malware reference, so one accidental match is enough to flag it. `packguard calibrate` measures, on the references alone, whether asking for several close groups is better, and writes the answer to `calibration.json` for `-C`. The candidates are R1, R2, R3 and R5 (the k-th closest group is within the threshold) and M2, M3 and M5 (the mean of the k closest is). It holds sampled packages out one at a time: a malware package is scored without any version of its name in the references (recall), a benign one without itself (false alarms). Then it takes the rule with the fewest false alarms among those that lose at most `--recall-tolerance` points of recall against R1; when none does better, the answer is R1. The thresholds and margins are those of `--mode known` and are not tuned. Rerun it whenever the references change. Result on the p100 references: [`experiments/v12/`](experiments/v12/README.md).
+**Calibrate mode.** By default a chunk is judged by its single closest malware reference, so one accidental match is enough to flag it. `packguard calibrate` measures, on the references alone, whether asking for several close groups is better, and writes the answer to `calibration.json` for `-C`. The candidates are R1, R2, R3 and R5 (the k-th closest group is within the threshold) and M2, M3 and M5 (the mean of the k closest is). It holds sampled packages out one at a time: a malware package is scored without any version of its name in the references (recall), a benign one without itself (false alarms). Then it takes the rule with the fewest false alarms among those that lose at most `--recall-tolerance` points of recall against R1; when none does better, the answer is R1. The thresholds and margins are those of `--mode known` and are not tuned. Rerun it whenever the references change. Result on the p100 references: [`experiments/v12/`](experiments/v12/README.md). With `--ast 1` it then also chooses the threshold of the AST view: the one from 0.10 to 0.65 that catches the most malware while adding at most `--alarm-tolerance` points of false alarms (default 1), or off when none helps.
 
 **Benign references.** `-B` loads a second reference set of benign npm code (v6: 5,211 packages, 171 MB of JavaScript, built by `experiments/v6/scripts/build_benign.py`) and scores every chunk against it as well, in both views. A JavaScript or normalised chunk is flagged only when `ncd_malware <= threshold` and `ncd_malware + margin < ncd_benign`; install scripts are judged on their malware distance alone. Malware often ships copies of real libraries and generic stubs, and this two-class rule keeps those from raising alarms. Each chunk in the report adds `benign_ncd` and `benign_match`, and the package adds `benign_vetoed`.
 
@@ -217,6 +222,8 @@ The C scanner must be built first and either be on `PATH` as `packguard` (`packg
 **Boilerplate references.** Compiled packages often contain re-export stubs: `"use strict"`, a TypeScript helper, an `__esModule` marker and `__exportStar(require(...), exports)` lines, with no code of their own. Malware packages carry the same stubs, so a benign package that re-exports a library looks similar. `-b` drops reference chunks that contain nothing else (see `is_boilerplate()` in `src/boilerplate.c`); `-b 0` keeps them for ablation.
 
 **Normalised view.** `-n 1` adds a second view for known malware that has been renamed or reformatted. Comments and whitespace are removed, string literals become `S`, numbers become `N`, and identifiers become `I`, while language keywords and common built-ins stay. Long base64 and hex payloads are decoded with `-e 1`, including a whole file that is one encoded payload. The scanner loads a normalised reference set once and scores each JavaScript file against it; the package score is the lower of the raw and normalised scores. An exact normalised hash gives a byte-identical normalised chunk a distance of 0 without running NCD. The report adds `score_raw`, `score_normalized`, `score_view` and `normalized_match`; v3 reports are unchanged without `-n`.
+
+**AST view.** `-a <threshold>`, or a calibration file with an AST threshold, adds a third view for code whose structure was rewritten, not only its names. Each JavaScript file is parsed into a syntax tree and the tree is written out in one standard form, so that `a && b()` and `if (a) { b(); }`, `x["y"]` and `x.y`, or an arrow function and a `function` give the same stream; the 14 rules and the encoding are in [`src/ast_view.h`](src/ast_view.h). The stream is chunked, compared and judged like the normalised view, next to the other two and never in their place. The parser is PackGuard's own, has no dependency, and marks code it cannot read and carries on. The view is **off by default**, and reports are then unchanged. When it is on, the report adds `score_ast`, `ast_threshold`, `ast_flagged`, `ast_match`, `ignored_small_ast_chunks` and `ast_chunks`; `score` still comes from the raw and normalised views only. On the p100 references `calibrate` chose 0.45: no gain on the test sets (2 more of 600 benign packages flagged), 2 more of 200 known malware packages caught after `terser` or `esbuild`, none after `javascript-obfuscator`, and about a quarter more scan time. See [`experiments/v13/`](experiments/v13/README.md).
 
 **Content-defined chunking.** `-c 1` cuts large files at boundaries chosen by a gear-style rolling hash (2/8/16 KiB minimum/average/maximum) instead of fixed offsets, so an insertion or deleted block does not shift every later boundary. `-c 2` applies that only to the normalised view; `-c 0` is the fixed 8 KiB/4 KiB windows of v3. On the v4 mangling benchmark, CDC on the raw view lost recall on padded samples, while CDC on the normalised view alone added a small gain; see [`experiments/v4/`](experiments/v4/README.md).
 

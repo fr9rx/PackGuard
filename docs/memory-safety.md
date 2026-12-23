@@ -100,6 +100,7 @@ New here: the JavaScript lexer and parser, the writer of the standard form, a th
 | Strict warnings `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` (zig) on the new and changed files, `-Wall -Wextra -Wpedantic` for the GCC and zig builds | 0 warnings |
 | Output identity, 60 packages | view off against v12's binary on p100 and on p010, and view on with 1 against 3 threads on p010: all 60 reports identical each time, apart from `seconds` |
 | Output identity, Linux against Windows, view on | 62 of 62 benign packages identical with two sets of options, apart from `seconds` |
+| Repeated on the final code, after five fixes from a review | AddressSanitizer and UndefinedBehaviorSanitizer: 0 reports on every C check program, 10,000 mutated files and the same scan. ThreadSanitizer, 2 threads: 0 data races in the same scan. `calibrate --ast 1` was not repeated under the sanitizers |
 
 **Valgrind was not rerun** for this version: memcheck, Helgrind and DRD have not seen the parser, the AST view or the per-view structs.
 
