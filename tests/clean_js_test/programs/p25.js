@@ -1,0 +1,16 @@
+const obj = { a: 1, b: undefined, f() {} };
+const list = [1, 2, 3];
+console.log(typeof obj, typeof list, typeof null, typeof obj.f, typeof 'x', typeof 1n, typeof Symbol());
+console.log(typeof nothing, typeof void 0, typeof typeof 1, typeof (1 + 'x'), typeof 1 + 'x');
+console.log('a' in obj, 'b' in obj, 'c' in obj, 1 in list, 3 in list, 'length' in list);
+console.log(!('a' in obj), !'a' in { false: 1 }, list instanceof Array, list instanceof Object);
+console.log(!(obj instanceof Array), void obj.a, void (obj.a = 5), obj.a);
+console.log(delete obj.a, 'a' in obj, delete obj.nothing, delete list[1], list.length, 1 in list);
+let n = 1;
+console.log(void n++, n, void (n += 2) === undefined, n);
+console.log(typeof obj.f(), typeof obj.f === 'function' && 'fn');
+console.log(-void 0, +null, +undefined, +true, +[], +{}, +[5], +'  12  ', +'0x1F', +'', +'1e3');
+console.log(!!'' + !!'0' + !!NaN, !![] + !![], !![], ![], !0, !1, !!{});
+console.log([] + [], [] + {}, 1 - '1', '5' * '2', '6' / 2, '7' - - '1', null + 1, undefined + 1);
+console.log(null == undefined, null === undefined, null >= 0, null == 0, NaN != NaN, '10' < '9', 10 < '9');
+console.log(typeof -'1', typeof !1, (typeof list).length, 'x' + -1 + +'2');

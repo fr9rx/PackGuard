@@ -393,64 +393,70 @@ unsigned char *normalise_js(const unsigned char *data, size_t len, int decode, s
     return stream;
 }
 
-/* Hands the malloc'd payload s of n bytes to list, or frees it when list is full. */
-static void add_payload(payload_list *list, unsigned char *s, size_t n)
+int add_payload(payload_list *list, unsigned char *s, size_t n)
 {
     if (list->count >= PAYLOAD_MAX_COUNT) {
         free(s);
-        return;
+        return 0;
     }
     list->data[list->count] = s;
     list->len[list->count] = n;
     list->count++;
+    return 1;
+}
+
+void find_direct_payloads(const unsigned char *data, size_t len, payload_list *out)
+{
+    if (data == NULL || len == 0 || out->count >= PAYLOAD_MAX_COUNT)
+        return;
+    unsigned char *decoded = NULL;
+    size_t decoded_len = 0;
+    if (decode_payload(data, len, 1, &decoded, &decoded_len)) {
+        add_payload(out, decoded, decoded_len);
+        return;
+    }
+    size_t i = 0;
+    while (i < len && out->count < PAYLOAD_MAX_COUNT) {
+        unsigned char c = data[i];
+        if (c == '/' && i + 1 < len && data[i + 1] == '/') {
+            while (i < len && data[i] != '\n')
+                i++;
+            continue;
+        }
+        if (c == '/' && i + 1 < len && data[i + 1] == '*') {
+            i += 2;
+            while (i + 1 < len && !(data[i] == '*' && data[i + 1] == '/'))
+                i++;
+            i = i + 1 < len ? i + 2 : len;
+            continue;
+        }
+        if (c != '\'' && c != '"' && c != '`') {
+            i++;
+            continue;
+        }
+        size_t j = i + 1;
+        while (j < len && data[j] != c) {
+            if (data[j] == '\\')
+                j++;
+            j++;
+        }
+        size_t content_len = (j < len ? j : len) - (i + 1);
+        if (content_len >= 16 && decode_payload(data + i + 1, content_len, 0, &decoded, &decoded_len))
+            add_payload(out, decoded, decoded_len);
+        i = j < len ? j + 1 : len;
+    }
 }
 
 /*
- * Adds to list the payloads of data at the given depth: the whole buffer
- * when it is one encoded payload, otherwise every encoded string literal,
- * then searches each decoded payload in turn.
+ * Adds to list the payloads of data at the given depth (see
+ * find_direct_payloads()), then searches each decoded payload in turn.
  */
 static void collect_payloads(const unsigned char *data, size_t len, int depth, payload_list *list)
 {
     if (depth >= PAYLOAD_MAX_DEPTH || list->count >= PAYLOAD_MAX_COUNT)
         return;
     size_t first = list->count;
-    unsigned char *decoded = NULL;
-    size_t decoded_len = 0;
-    if (decode_payload(data, len, 1, &decoded, &decoded_len)) {
-        add_payload(list, decoded, decoded_len);
-    } else {
-        size_t i = 0;
-        while (i < len && list->count < PAYLOAD_MAX_COUNT) {
-            unsigned char c = data[i];
-            if (c == '/' && i + 1 < len && data[i + 1] == '/') {
-                while (i < len && data[i] != '\n')
-                    i++;
-                continue;
-            }
-            if (c == '/' && i + 1 < len && data[i + 1] == '*') {
-                i += 2;
-                while (i + 1 < len && !(data[i] == '*' && data[i + 1] == '/'))
-                    i++;
-                i = i + 1 < len ? i + 2 : len;
-                continue;
-            }
-            if (c != '\'' && c != '"' && c != '`') {
-                i++;
-                continue;
-            }
-            size_t j = i + 1;
-            while (j < len && data[j] != c) {
-                if (data[j] == '\\')
-                    j++;
-                j++;
-            }
-            size_t content_len = (j < len ? j : len) - (i + 1);
-            if (content_len >= 16 && decode_payload(data + i + 1, content_len, 0, &decoded, &decoded_len))
-                add_payload(list, decoded, decoded_len);
-            i = j < len ? j + 1 : len;
-        }
-    }
+    find_direct_payloads(data, len, list);
     size_t last = list->count;
     for (size_t p = first; p < last; p++)
         collect_payloads(list->data[p], list->len[p], depth + 1, list);
