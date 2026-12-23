@@ -1,0 +1,34 @@
+{
+  "package": "literal",
+  "version": "1.0.0",
+  "score": 0.9331,
+  "score_raw": 0.9331,
+  "score_ast": null,
+  "score_view": "raw",
+  "ignored_small_chunks": 1,
+  "ignored_small_norm_chunks": 2,
+  "ignored_small_ast_chunks": 2,
+  "low_confidence": true,
+  "threshold": 0.7000,
+  "flagged": false,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "clean": {"mode": "both", "changed": 0, "solved": 0, "unsolved": 0},
+  "benign_vetoed": 0,
+  "seconds": 0.0032,
+  "matched_packages": [
+    { "package": "cutter@1.0.0", "group": "groupC", "ncd": 0.9331, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.9331, "threshold": 0.7000, "flagged": false, "match": { "file": "groupC/cutter@1.0.0/index.js#clean", "package": "cutter@1.0.0", "start": 0 }, "benign_ncd": 0.9630, "benign_match": "dates@1.0.0/index.js", "text": "eval('const answer = 6 * 7; console.log(answer);');\n" },
+    { "file": "index.js#clean#payload1", "kind": "js", "start": 0, "ncd": 0.9405, "threshold": 0.7000, "flagged": false, "ignored": true, "match": { "file": "groupC/cutter@1.0.0/index.js#clean", "package": "cutter@1.0.0", "start": 0 }, "benign_ncd": 0.9722, "benign_match": "dates@1.0.0/index.js", "text": "const answer = 6 * 7; console.log(answer);" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 6, "ncd": 1.0000, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "colors@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true },
+    { "file": "index.js#clean#payload1", "start": 0, "length": 29, "ncd": 0.7381, "match": "groupA/collector@1.0.0/index.js#clean", "benign_ncd": 0.9130, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 8, "ncd": 1.0000, "match": "groupC/cutter@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "colors@1.0.0/index.js", "threshold": 0.4500, "flagged": false, "ignored": true },
+    { "file": "index.js#clean#payload1", "start": 0, "length": 32, "ncd": 0.6744, "match": "groupA/collector@1.0.0/index.js#clean", "benign_ncd": 0.9435, "benign_match": "dates@1.0.0/index.js", "threshold": 0.4500, "flagged": false, "ignored": true }
+  ]
+}

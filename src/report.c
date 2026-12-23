@@ -234,6 +234,12 @@ int write_report(FILE *out, const package_report *r)
         fputs(",\n  \"rule\": ", out);
         json_string(out, r->rule);
     }
+    if (r->clean_mode != NULL) {
+        fputs(",\n  \"clean\": {\"mode\": ", out);
+        json_string(out, r->clean_mode);
+        fprintf(out, ", \"changed\": %zu, \"solved\": %zu, \"unsolved\": %zu}", r->clean_changed, r->clean_solved,
+                r->clean_unsolved);
+    }
     if (r->has_primitive) {
         fprintf(out, ",\n  \"primitive_score\": %u", r->primitive_score);
         fprintf(out, ",\n  \"primitive_flagged\": %s", r->primitive_flagged ? "true" : "false");

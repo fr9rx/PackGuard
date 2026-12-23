@@ -1,0 +1,28 @@
+{
+  "package": "cut",
+  "version": "1.0.0",
+  "score": 0.9693,
+  "score_raw": 0.9693,
+  "score_ast": null,
+  "score_view": "raw",
+  "ignored_small_norm_chunks": 1,
+  "ignored_small_ast_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": false,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "benign_vetoed": 0,
+  "seconds": 0.0019,
+  "matched_packages": [
+    { "package": "parser@1.0.0", "group": "groupD", "ncd": 0.9693, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.9693, "threshold": 0.7000, "flagged": false, "match": { "file": "groupD/parser@1.0.0/index.js", "package": "parser@1.0.0", "start": 0 }, "benign_ncd": 0.9398, "benign_match": "dates@1.0.0/index.js", "text": "const data = 'Y29uc3QgcGFy' +\n    'dHMgPSBbJ2Fs' +\n    'cGhhJywgJ2Jl' +\n    'dGEnLCAnZ2Ft' +\n    'bWEnXTsKY29u' +\n    'c29sZS5sb2co' +\n    'cGFydHMubWFw' +\n    'KChwYXJ0KSA9' +\n    'PiBwYXJ0LnRv' +\n    'VXBwZXJDYXNl' +\n    'KCkpLmpvaW4o' +\n    'JywgJykpOwo=';\neval(Buffer.from(data, 'base64').toString());\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 73, "ncd": 0.7818, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8482, "benign_match": "dates@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 90, "ncd": 0.7925, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8702, "benign_match": "labels@1.0.0/index.js", "threshold": 0.4500, "flagged": false, "ignored": true }
+  ]
+}

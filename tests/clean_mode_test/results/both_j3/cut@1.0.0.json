@@ -1,0 +1,36 @@
+{
+  "package": "cut",
+  "version": "1.0.0",
+  "score": 0.9693,
+  "score_raw": 0.9693,
+  "score_ast": null,
+  "score_view": "raw",
+  "ignored_small_chunks": 2,
+  "ignored_small_norm_chunks": 3,
+  "ignored_small_ast_chunks": 3,
+  "threshold": 0.7000,
+  "flagged": false,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "clean": {"mode": "both", "changed": 1, "solved": 0, "unsolved": 0},
+  "benign_vetoed": 0,
+  "seconds": 0.0075,
+  "matched_packages": [
+    { "package": "parser@1.0.0", "group": "groupD", "ncd": 0.9693, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.9693, "threshold": 0.7000, "flagged": false, "match": { "file": "groupD/parser@1.0.0/index.js", "package": "parser@1.0.0", "start": 0 }, "benign_ncd": 0.9398, "benign_match": "dates@1.0.0/index.js", "text": "const data = 'Y29uc3QgcGFy' +\n    'dHMgPSBbJ2Fs' +\n    'cGhhJywgJ2Jl' +\n    'dGEnLCAnZ2Ft' +\n    'bWEnXTsKY29u' +\n    'c29sZS5sb2co' +\n    'cGFydHMubWFw' +\n    'KChwYXJ0KSA9' +\n    'PiBwYXJ0LnRv' +\n    'VXBwZXJDYXNl' +\n    'KCkpLmpvaW4o' +\n    'JywgJykpOwo=';\neval(Buffer.from(data, 'base64').toString());\n" },
+    { "file": "index.js#clean", "kind": "js", "start": 0, "ncd": 0.9732, "threshold": 0.7000, "flagged": false, "ignored": true, "match": { "file": "groupD/parser@1.0.0/index.js", "package": "parser@1.0.0", "start": 0 }, "benign_ncd": 0.9444, "benign_match": "dates@1.0.0/index.js", "text": "const data = 'Y29uc3QgcGFydHMgPSBbJ2FscGhhJywgJ2JldGEnLCAnZ2FtbWEnXTsKY29uc29sZS5sb2cocGFydHMubWFwKChwYXJ0KSA9PiBwYXJ0LnRvVXBwZXJDYXNlKCkpLmpvaW4oJywgJykpOwo=';\neval(Buffer.from(data, 'base64').toString());\n" },
+    { "file": "index.js#clean#payload1", "kind": "js", "start": 0, "ncd": 0.9293, "threshold": 0.7000, "flagged": false, "ignored": true, "match": { "file": "groupC/cutter@1.0.0/index.js", "package": "cutter@1.0.0", "start": 0 }, "benign_ncd": 0.9120, "benign_match": "dates@1.0.0/index.js", "text": "const parts = ['alpha', 'beta', 'gamma'];\nconsole.log(parts.map((part) => part.toUpperCase()).join(', '));\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 73, "ncd": 0.7818, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8482, "benign_match": "dates@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true },
+    { "file": "index.js#clean", "start": 0, "length": 100, "ncd": 0.6795, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8077, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.6500, "flagged": false, "ignored": true },
+    { "file": "index.js#clean#payload1", "start": 0, "length": 59, "ncd": 0.4909, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.7826, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.6500, "flagged": true, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 90, "ncd": 0.7925, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8702, "benign_match": "labels@1.0.0/index.js", "threshold": 0.4500, "flagged": false, "ignored": true },
+    { "file": "index.js#clean", "start": 0, "length": 136, "ncd": 0.7132, "match": "groupC/cutter@1.0.0/index.js#clean", "benign_ncd": 0.7292, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.4500, "flagged": false, "ignored": true },
+    { "file": "index.js#clean#payload1", "start": 0, "length": 90, "ncd": 0.6234, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.6706, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.4500, "flagged": false, "ignored": true }
+  ]
+}

@@ -30,6 +30,7 @@ typedef struct {
     double tolerance;
     int ast;
     double alarm_tolerance;
+    int clean;
 } calibrate_options;
 
 /* A reference folder in short: how many files it gave, a hash of their paths and sizes, and whether it was used. */
@@ -39,7 +40,7 @@ typedef struct {
     uint64_t hash;
 } reference_print;
 
-/* What a scan needs from calibration.json: the rule, reference folders, limits and AST threshold (-1 when off). */
+/* What a scan needs from calibration.json: rule, reference folders, limits, AST threshold (-1 off) and clean mode. */
 typedef struct {
     const decision_rule *rule;
     reference_print malware;
@@ -48,6 +49,7 @@ typedef struct {
     size_t candidates;
     size_t benign_candidates;
     double ast_threshold;
+    int clean;
 } calibration;
 
 /*
@@ -73,6 +75,10 @@ typedef struct {
  * off with opt->alarm_tolerance, and the file gains an "ast" object after its
  * other fields.
  *
+ * When the views of settings clean JavaScript (see view_options.clean), the
+ * file gains "clean": "only" or "both" right after "limits"; without cleaning
+ * the key is not written.
+ *
  * When opt->packages_file is not NULL, every sampled package's verdict under
  * each rule goes there as CSV, written once the rule is chosen; with opt->ast
  * each row also has, per candidate threshold, the verdict under the chosen
@@ -87,7 +93,9 @@ int calibrate(const calibrate_options *opt, const scan_settings *settings);
  * written by calibrate(), and the AST threshold when the file has one: it is
  * -1 (off) when there is no "ast" object or it or its threshold is null, and
  * an "ast" object that does not start with a threshold of 0 or more or null
- * makes the file unreadable. It looks keys up by name in the order
+ * makes the file unreadable. The clean mode is CLEAN_OFF when there is no
+ * "clean" key, and any value other than "only" or "both" makes the file
+ * unreadable. It looks keys up by name in the order
  * calibrate() writes them and is not a general JSON parser.
  *
  * Returns 0 on success, -1 on failure (with a message on stderr).
@@ -97,8 +105,9 @@ int read_calibration(const char *path, calibration *out);
 /*
  * Returns the fingerprint of the references set was loaded with from dir:
  * the number of files and a 64-bit FNV-1a hash over every file's path below
- * dir and its size, in walk order. Decoded payload files are left out, so
- * the result depends only on what is on disk. set must be a raw-view set.
+ * dir and its size before cleaning, in walk order. Decoded payload files and
+ * the extra files of CLEAN_BOTH are left out, so the result depends only on
+ * what is on disk, not on cleaning. set must be a raw-view set.
  */
 reference_print fingerprint_references(const reference_set *set, const char *dir);
 

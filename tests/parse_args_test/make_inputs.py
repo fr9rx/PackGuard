@@ -6,7 +6,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-EXE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "build", "packguard.exe")
+EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "build", "packguard.exe"))
 
 
 def write(path, data):
@@ -112,6 +112,43 @@ for name, args in {"ast_two": ["--ast", "2"], "ast_word": ["--ast", "x"], "ast_n
     p = subprocess.run([EXE, "calibrate"] + args + ["-o", os.path.join(HERE, "unused.json"), refs],
                        capture_output=True, text=True)
     results["calibrate_" + name] = {"code": p.returncode, "error": p.stderr.splitlines()[0]}
+
+def run_clean(args, tail):
+    """Runs packguard with args before tail and returns the exit code, the error and the report's cleaning mode."""
+    p = subprocess.run([EXE] + args + tail, capture_output=True, text=True, timeout=60)
+    report = json.loads(p.stdout) if p.returncode == 0 and p.stdout.startswith("{") else {}
+    first = p.stderr.splitlines()[0] if p.returncode != 0 and p.stderr else ""
+    clean = report.get("clean")
+    return {"code": p.returncode, "error": first.replace(HERE, "."), "mode": clean["mode"] if clean else None}
+
+
+scanned = ["-j", "1", refs, target]
+clean_cases = {
+    "only": ["--clean", "only"],
+    "both": ["--clean", "both"],
+    "off": ["--clean", "off"],
+    "only_equals": ["--clean=only"],
+    "both_equals": ["--clean=both"],
+    "off_equals": ["--clean=off"],
+    "last_off": ["--clean", "only", "--clean", "off"],
+    "last_both": ["--clean=off", "--clean=both"],
+    "before_mode": ["--clean=only", "--mode", "known"],
+    "after_mode": ["--mode", "known", "--clean", "both"],
+    "scan_word": ["scan", "--clean", "only"],
+    "word": ["--clean", "on"],
+    "word_equals": ["--clean=on"],
+    "upper": ["--clean", "ONLY"],
+    "empty": ["--clean", ""],
+    "empty_equals": ["--clean="],
+    "trailing": ["--clean=onlyx"],
+    "joined": ["--cleanonly"],
+}
+results.update({"clean_" + name: run_clean(args, scanned) for name, args in clean_cases.items()})
+results["clean_no_value"] = run_clean(["--clean"], [])
+unused = ["-o", os.path.join(HERE, "unused.json"), refs]
+for name, args, tail in (("word", ["--clean", "on"], unused), ("word_equals", ["--clean=on"], unused),
+                         ("empty_equals", ["--clean="], unused), ("no_value", ["--clean"], [])):
+    results["calibrate_clean_" + name] = run_clean(["calibrate"] + args, tail)
 
 with open(os.path.join(HERE, "results.json"), "w", newline="\n") as f:
     json.dump(results, f, indent=1, sort_keys=True)
