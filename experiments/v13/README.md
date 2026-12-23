@@ -211,10 +211,11 @@ packages from each test set, p100, 3 threads, two runs each, nothing else runnin
 With so few packages most of the time is loading, so these runs show the start-up cost and the
 memory; the six sets above show the cost of scanning.
 
-## Decision: open
+## Decision: off by default
 
-The view stays off until the repository owner decides. The measurements speak for **keeping it
-in the code and off by default**:
+Decided by the repository owner on 2026-12-23. The view stays in the code and **off by
+default**; `-a` or a calibration file with an AST threshold turns it on. The measurements behind
+it:
 
 - On the test sets it costs 2 false alarms and about a quarter more time, and catches nothing
   new. On the references it costs 17 false alarms for 3 catches.
