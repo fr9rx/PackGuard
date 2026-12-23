@@ -6,7 +6,7 @@ const path = require("path");
 const util = require("util");
 const vm = require("vm");
 const { execFile } = require("child_process");
-const cases = require("./meaning_cases.js");
+const cases = [...require("./meaning_cases.js"), ...require("./hiding_cases.js")];
 
 const RUN_LIMIT_MS = 500;
 const CLEAN_LIMIT_MS = 10000;
@@ -46,7 +46,10 @@ function clean(packguard, file) {
   });
 }
 
-/* Cleans one case in folder and returns its name, both texts, both records and why it failed, or an empty reason. */
+/*
+ * Cleans one case in folder and returns its name, both texts, both records and
+ * why it failed, or an empty reason. The word PAYLOAD must never be lost.
+ */
 async function checkCase(packguard, folder, name, source) {
   const file = path.join(folder, name + ".js");
   fs.writeFileSync(file, source);
@@ -57,6 +60,7 @@ async function checkCase(packguard, folder, name, source) {
   const before = record(source);
   const after = failure ? "" : record(result.stdout);
   if (!failure && before !== after) failure = "behaves differently";
+  if (!failure && source.includes("PAYLOAD") && !result.stdout.includes("PAYLOAD")) failure = "hides PAYLOAD";
   return { name, source, cleaned: result.stdout, before, after, failure };
 }
 

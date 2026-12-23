@@ -257,22 +257,18 @@ static void read_entry(clean_pass *c, uint32_t e)
 /*
  * Returns 1 when value n of an entry that is no operator, call or constant
  * does nothing when the object is made, and cannot reach the object through
- * this later, otherwise 0. Reading a property can fail, so *stays is set
- * when it does that: such an object is not dropped.
+ * this later, otherwise 0.
  */
-static int is_quiet_value(clean_pass *c, uint32_t n, int *stays)
+static int is_quiet_value(clean_pass *c, uint32_t n)
 {
     const js_names *names = &c->names;
     uint8_t type = c->nodes[n].type;
     int is_function = type == JS_FUNCTION_EXPRESSION || type == JS_ARROW_FUNCTION_EXPRESSION;
     if ((!is_function && !clean_is_inert(c, n)) || !clean_spend(c, names->rank[n] - names->low[n] + 1))
         return 0;
-    for (uint32_t i = names->low[n]; i <= names->rank[n]; i++) {
-        type = c->nodes[names->order[i]].type;
-        if (type == JS_THIS_EXPRESSION)
+    for (uint32_t i = names->low[n]; i <= names->rank[n]; i++)
+        if (c->nodes[names->order[i]].type == JS_THIS_EXPRESSION)
             return 0;
-        *stays |= !is_function && type == JS_MEMBER_EXPRESSION;
-    }
     return 1;
 }
 
@@ -354,7 +350,8 @@ static void forget_object(clean_pass *c, const object_reader *r)
  * filled by assignments right after, or handed over from a variable that
  * has no other use, which is how transformObjectKeys writes it. Returns its
  * index, or 0 when it is no lookup object. A variable that could not be
- * handed over once is not looked at again for its next alias.
+ * handed over once is not looked at again for its next alias. An object
+ * with anything else in it than the tool writes is read but stays.
  */
 static uint32_t read_object(clean_pass *c, uint32_t b)
 {
@@ -393,7 +390,8 @@ static uint32_t read_object(clean_pass *c, uint32_t b)
          && (r.alias == 0 || uses_known(c, r.alias, r.object, 0, &fills));
     for (uint32_t e = c->objects[r.object].first; ok && e < end; e++) {
         read_entry(c, e);
-        ok = c->entries[e].kind != ENTRY_UNKNOWN || is_quiet_value(c, c->entries[e].node, &stays);
+        stays |= c->entries[e].kind == ENTRY_UNKNOWN;
+        ok = c->entries[e].kind != ENTRY_UNKNOWN || is_quiet_value(c, c->entries[e].node);
     }
     if (!ok || !is_from_tool(c, &r)) {
         forget_object(c, &r);

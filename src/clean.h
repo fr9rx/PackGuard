@@ -64,7 +64,8 @@ typedef struct {
  *
  * Code is dropped only when all of it is known to be the tool's, so nothing
  * can hide there: a payload among the functions of a string table leaves
- * that table unsolved.
+ * that table unsolved. Longer texts of a table that nothing used are added
+ * at the end of the file as a list, which does nothing.
  *
  * The time is linear in len apart from the rotation (table length times
  * terms of the checksum, itself bounded). The result is at most

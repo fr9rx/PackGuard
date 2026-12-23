@@ -143,6 +143,20 @@ static int is_guard_pattern(clean_pass *c, uint32_t n)
 }
 
 /*
+ * Returns 1 when binding a is the tool's function that runs another one only
+ * once, as in a = (function () { ... return function (context, f) ... })(),
+ * otherwise 0.
+ */
+static int is_once_maker(clean_pass *c, uint32_t a)
+{
+    uint32_t init = clean_initial(c, a);
+    uint32_t maker = c->nodes[init].first;
+    return init != 0 && clean_declaration(c, a) != 0 && c->nodes[init].type == JS_CALL_EXPRESSION
+           && c->nodes[maker].type == JS_FUNCTION_EXPRESSION && c->nodes[maker].next == 0
+           && c->nodes[clean_returned(c, maker)].type == JS_FUNCTION_EXPRESSION && clean_is_own_code(c, init, 0, a);
+}
+
+/*
  * Marks the self-defending code around node n to be dropped: a variable set
  * to once(this, function) whose only use outside itself is to be called as
  * a statement, and the function once itself. The code only checks whether
@@ -181,18 +195,16 @@ static void drop_guard(clean_pass *c, uint32_t n)
             return;
         statement = s;
     }
-    uint32_t group = statement != 0 && clean_is_own_code(c, f, 0, b) ? clean_add_group(c) : 0;
+    uint32_t a = names->binding[once];
+    if (statement == 0 || !is_once_maker(c, a) || !clean_is_own_code(c, f, 0, b))
+        return;
+    uint32_t group = clean_add_group(c);
     if (group == 0)
         return;
     clean_drop(c, clean_declaration(c, b), group);
     clean_drop(c, statement, group);
     c->info[b].group = group;
-    uint32_t a = names->binding[once];
-    uint32_t init = clean_initial(c, a);
-    uint32_t maker = c->nodes[init].first;
-    if (init == 0 || c->info[a].group != 0 || clean_declaration(c, a) == 0 || c->nodes[init].type != JS_CALL_EXPRESSION
-        || c->nodes[maker].type != JS_FUNCTION_EXPRESSION || c->nodes[maker].next != 0
-        || c->nodes[clean_returned(c, maker)].type != JS_FUNCTION_EXPRESSION || !clean_is_own_code(c, init, 0, a))
+    if (c->info[a].group != 0)
         return;
     c->info[a].group = clean_add_group(c);
     clean_drop(c, clean_declaration(c, a), c->info[a].group);
@@ -919,6 +931,31 @@ static void run_task(clean_writer *w, write_task t)
     }
 }
 
+/*
+ * Writes the texts of the dropped string tables that no call asked for at
+ * the end, as a list that does nothing, so that none is lost.
+ */
+static void write_unused(clean_writer *w)
+{
+    clean_pass *c = w->c;
+    int is_open = 0;
+    for (uint32_t t = 1; t < c->table_count; t++) {
+        const string_table *table = &c->tables[t];
+        if (table->group == 0 || c->groups[table->group].kept)
+            continue;
+        for (uint32_t i = 0; i < table->count && !c->failed && !c->limit; i++) {
+            uint32_t v = clean_unused_text(c, t, i);
+            if (v == 0)
+                continue;
+            write_bytes(w, (const unsigned char *)(is_open ? "," : "\n;["), is_open ? 1 : 3, NOT_IN_SOURCE);
+            write_text(w, 0, v);
+            is_open = 1;
+        }
+    }
+    if (is_open)
+        write_bytes(w, (const unsigned char *)"];\n", 3, NOT_IN_SOURCE);
+}
+
 int clean_write(clean_pass *c, out_buffer *out, size_t limit)
 {
     clean_writer w = {.c = c, .out = out, .limit = limit};
@@ -944,6 +981,10 @@ int clean_write(clean_pass *c, out_buffer *out, size_t limit)
         c->failed |= out->failed || c->pool.failed;
         c->limit |= out->len > limit || c->pool.full;
     }
+    if (!c->failed && !c->limit)
+        write_unused(&w);
+    c->failed |= out->failed || c->pool.failed;
+    c->limit |= out->len > limit || c->pool.full;
     free(w.tasks);
     return !c->failed && !c->limit && (out->len != c->len || memcmp(out->data, c->src, c->len) != 0);
 }

@@ -100,9 +100,11 @@ typedef struct {
     uint8_t op;
 } lookup_entry;
 
-/* One string table: its binding and texts, the code that rotates it and how far, what is dropped with it, and the outcome. */
+/* One string table: its binding, texts and which are used, the code that rotates it, how far, what goes with it, and the outcome. */
 typedef struct {
+    unsigned char *used;
     uint32_t binding;
+    uint32_t array;
     uint32_t list;
     uint32_t count;
     uint32_t shift;
@@ -259,20 +261,41 @@ uint32_t clean_returned(clean_pass *c, uint32_t f);
 /* Returns 1 when all parameters of function f are plain names, otherwise 0. */
 int clean_has_plain_parameters(const clean_pass *c, uint32_t f);
 
-/* Returns 1 when running the code of node n cannot do anything but give a value, otherwise 0. */
+/* Returns 1 when running the code of node n calls and changes nothing, apart from functions it only defines, otherwise 0. */
 int clean_is_inert(clean_pass *c, uint32_t n);
 
+/* Returns 1 when constant v is a number or a text of at most 8 characters, which holds nothing worth reading, otherwise 0. */
+int clean_is_short(clean_pass *c, uint32_t v);
+
 /*
- * Returns 1 when the code of node n does nothing but what the tool writes
- * around string table t, or with t 0 as its self-defending code: it uses
- * its own variables, the table and its decoders, binding self, and a few
- * harmless functions. Otherwise returns 0. Only such code may be dropped,
- * or else malware could hide among the tool's own functions.
+ * Returns 1 when the code of node n can be dropped without losing anything
+ * worth reading: only variables, numbers, short texts and names, and
+ * arithmetic, but no function, call or global name. Otherwise returns 0.
+ */
+int clean_is_plain(clean_pass *c, uint32_t n);
+
+/* Returns 1 when expression n is always true, as !![] is, otherwise 0. */
+int clean_is_true(clean_pass *c, uint32_t n);
+
+/*
+ * Returns 1 when the code of node n is what the tool writes around string
+ * table t, or with t 0 as its self-defending code, named by binding self.
+ * It uses its own variables, the table and its decoders and a few harmless
+ * functions, and every text and name in it is one that the tool writes.
+ * Otherwise returns 0. Only such code may be dropped, or else malware could
+ * hide among the tool's own functions.
  */
 int clean_is_own_code(clean_pass *c, uint32_t n, uint32_t t, uint32_t self);
 
 /* Returns 1 when expression n is the array of table t, otherwise 0. */
 int clean_is_table(const clean_pass *c, uint32_t n, uint32_t t);
+
+/*
+ * Returns entry number index of table t, decoded where that needs no key,
+ * when it is long enough to be worth reading and no call was replaced by
+ * it, otherwise 0.
+ */
+uint32_t clean_unused_text(clean_pass *c, uint32_t t, uint32_t index);
 
 /* Returns 1 when statement or declaration n stands in a list of statements, from which it can be dropped, otherwise 0. */
 int clean_in_list(const clean_pass *c, uint32_t n);
@@ -319,8 +342,9 @@ void clean_mark_drops(clean_pass *c);
 
 /*
  * Writes the file with every action carried out to out, keeping of what is
- * marked to be dropped all that something still refers to. Returns 1 when
- * the text changed, 0 when it did not or a limit was hit.
+ * marked to be dropped all that something still refers to. Texts of a
+ * dropped string table that nothing used are added at the end as a list.
+ * Returns 1 when the text changed, 0 when it did not or a limit was hit.
  */
 int clean_write(clean_pass *c, out_buffer *out, size_t limit);
 

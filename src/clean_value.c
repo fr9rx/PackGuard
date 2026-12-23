@@ -253,7 +253,7 @@ uint32_t clean_returned(clean_pass *c, uint32_t f)
         return body;
     uint32_t s = c->nodes[body].first;
     for (unsigned i = 0; i < MAX_DEPTH && c->nodes[s].type == JS_VARIABLE_DECLARATION; i++) {
-        if (!clean_is_inert(c, s))
+        if (!clean_is_plain(c, s))
             return 0;
         s = c->nodes[s].next;
     }
@@ -692,7 +692,7 @@ static int map_number(clean_pass *c, uint32_t n, const map_call *call, unsigned 
         uint32_t b_object = c->nodes[object].type == JS_IDENTIFIER ? c->names.binding[object] : 0;
         uint32_t v = b_object != 0 && b_object == call->element_name ? call->element : clean_value(c, object);
         a = 0;
-        if (at != 0 && !map_number(c, at, call, depth + 1, &a))
+        if (at != 0 && (c->nodes[at].next != 0 || !map_number(c, at, call, depth + 1, &a)))
             return 0;
         const uint16_t *units = v != 0 ? const_text(&c->pool, v, &len) : NULL;
         if (units == NULL || !(a >= 0 && a < (double)len) || floor(a) != a)
@@ -728,6 +728,9 @@ static uint32_t map_list(clean_pass *c, uint32_t v, uint32_t f)
     uint32_t param = c->nodes[f].first;
     uint32_t second = c->nodes[param].next;
     uint32_t call = clean_returned(c, f);
+    uint32_t body = c->nodes[f].last;
+    if (!(c->nodes[f].flags & JS_EXPRESSION_BODY) && c->nodes[body].first != c->nodes[body].last)
+        return 0;
     if (param == c->nodes[f].last || call == 0 || c->nodes[call].type != JS_CALL_EXPRESSION
         || !is_from_char_code(c, c->nodes[call].first))
         return 0;
@@ -799,8 +802,10 @@ static uint32_t code_call(clean_pass *c, uint32_t n)
         }
         return first != 0 ? text_of_codes(c, first, 0) : 0;
     }
-    if (clean_is_method_call(c, n, "apply", &object) && is_from_char_code(c, object) && first != 0
-        && (c->state[first] & NODE_PURE)) {
+    uint8_t type = c->nodes[first].type;
+    if (clean_is_method_call(c, n, "apply", &object) && is_from_char_code(c, object) && clean_child(c, n, 3) == 0
+        && (type == JS_IDENTIFIER || type == JS_THIS_EXPRESSION
+            || (type == JS_LITERAL && c->nodes[first].op != JS_LIT_STRING))) {
         uint32_t v = clean_value(c, c->nodes[first].next);
         return v != 0 && c->pool.items[v].kind == CONST_LIST ? text_of_codes(c, 0, v) : 0;
     }

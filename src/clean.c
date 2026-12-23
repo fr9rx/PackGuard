@@ -58,6 +58,8 @@ static void close_pass(clean_pass *c)
 {
     for (uint32_t d = 1; d < c->decoder_count; d++)
         free(c->decoders[d].decoded);
+    for (uint32_t t = 1; t < c->table_count; t++)
+        free(c->tables[t].used);
     js_names_free(&c->names);
     const_pool_free(&c->pool);
     free(c->value);
@@ -75,9 +77,22 @@ static void close_pass(clean_pass *c)
     free(c->groups);
 }
 
+/* Returns 1 when identifier n assigns to a built-in function whose results are worked out here, otherwise 0. */
+static int replaces_helper(const clean_pass *c, uint32_t n)
+{
+    static const char *const helpers[] = {"parseInt", "String", "eval", "Function", "Boolean", "decodeURIComponent"};
+    if (c->names.use[n] != USE_WRITE || c->names.binding[n] != 0)
+        return 0;
+    for (size_t i = 0; i < sizeof helpers / sizeof helpers[0]; i++)
+        if (js_name_is(&c->names, n, helpers[i]))
+            return 1;
+    return 0;
+}
+
 /*
  * Marks every node that has a function or class in it, and looks for signs
  * of the tool: names such as _0x1a2b, or the parseInt() calls of a checksum.
+ * In a file that replaces a built-in function no name is certain.
  */
 static void look_over(clean_pass *c)
 {
@@ -92,6 +107,7 @@ static void look_over(clean_pass *c)
             c->state[n] |= NODE_FUNCTION;
         if (c->state[n] & NODE_FUNCTION)
             c->state[c->names.parent[n]] |= NODE_FUNCTION;
+        c->names.has_with |= node->type == JS_IDENTIFIER && replaces_helper(c, n);
         hex += node->type == JS_IDENTIFIER && node->end - node->start > 4 && memcmp(c->src + node->start, "_0x", 3) == 0;
         parses += (uint32_t)clean_is_global(c, n, "parseInt");
     }
