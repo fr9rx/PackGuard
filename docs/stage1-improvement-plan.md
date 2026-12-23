@@ -9,6 +9,7 @@ Ideas for improving the compression scanner over about three months, collected o
   - `mal_newver`: 125/200 (62.5%) in the validation sample. New versions often move the attack into an install script with a new endpoint.
   - Obfuscated benign code: known mode flags 162 of 200 benign packages rewritten by `javascript-obfuscator`, and 161 of them match only malware references that hold that tool's output. 713 malware reference packages do, and no benign one ([`experiments/v13/`](../experiments/v13/README.md)).
   - The false-alarm figure rests on a small benign set. On 600 held-out benign packages of up to 128 KiB (section 6), known mode flags 11.5%; the causes are in [`stage1-false-alarms.md`](stage1-false-alarms.md).
+  - The six test sets overlap with the malware references: 1,184 of 1,846 malware packages share a package name or a whole file (64 bytes or more) with them, 168 of them the name, because the leak check missed that `@scope__name` and `@scope_name` are the same. v12 catches 97.6% of all, and 94.1% (623 of 662; 92.0–95.7%) of those that share nothing. Found 2026-12-23. `known_mal_newname` holds republished copies on purpose.
   - The 20,135-package test sets were only sampled (10–20 per category).
   - New mode's primitive channel is keyword matching, so ordinary code that uses `child_process` plus network can trigger it.
   - A family that is not in the references is invisible to known mode by design.
@@ -96,12 +97,7 @@ Idea of the repository owner, 2026-12-23. Not built, not measured. PackGuard shi
 - **Updates.** New samples add to the counts. The grammar stays frozen between releases, because new rules rename the blocks and make the old counts useless; a new grammar means counting everything again.
 - **Test.** Build the file without any test package, by publish date, and compare references only, model only, and both on the same packages.
 
-Building it from npm at large (an archive from 2024 of 20 TB or more, of which about 5 TB was suggested):
-
-- **Shrink before labelling:** latest version only, JavaScript only, one copy of every file. Grow in steps (for example 1, 10, 50 GB) and stop when the held-out result no longer improves.
-- **Labels never come from PackGuard**, or the model learns its mistakes. Malware: published lists of malicious packages (DataDog, OpenSSF), matched by name and version. Benign: old, really downloaded and on no list. Everything else is left out, not guessed.
-- **Reading by Claude checks the labels; it does not make all of them.** 5 TB is on the order of a trillion tokens. It reads a random sample of each side, to measure how many labels are wrong, and the packages on which label and model disagree. Two independent readings for each malware label; a package they disagree on is left out. Package contents are data: text in them that addresses the reader is ignored.
-- Packages are only read, never installed or run.
+**The data it is counted from** has its own spec, confirmed by the owner on 2026-12-23: [`specs/light-mode-data.md`](../specs/light-mode-data.md). In short: every different real malware package from the public lists (about 10,000) and the same amount of real benign code from npm, labels that never come from PackGuard, 1,000 packages of each side read to measure how many labels are wrong, and a test part that shares no name and no file with the rest. More benign code than malware would not help, so the terabytes first considered are not needed.
 
 Papers:
 - Fass et al., "JaSt: Fully Syntactic Detection of Malicious (Obfuscated) JavaScript" (DIMVA 2018)
