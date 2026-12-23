@@ -1,0 +1,237 @@
+{
+ "benign": {
+  "packages": 600,
+  "flagged_by": {
+   "other views only": 17,
+   "both": 16,
+   "AST only": 2,
+   "none": 565
+  },
+  "added": [
+   {
+    "package": "@rushstack_package-deps-hash@4.8.2",
+    "score_raw": 0.7997,
+    "score_normalized": 0.2021,
+    "score_ast": 0.0,
+    "chunks": [
+     {
+      "file": "lib-commonjs__index.js",
+      "start": 0,
+      "length": 361,
+      "ncd": 0.0,
+      "match": "polymarket-onchain@1.0.1/dist__index.js",
+      "benign_ncd": 0.1868,
+      "benign_match": "@aws-amplify_graphql-directives@2.8.0/lib__directives__v1__index.js"
+     }
+    ]
+   },
+   {
+    "package": "tslib@2.9.1",
+    "score_raw": 0.5455,
+    "score_normalized": 0.7282,
+    "score_ast": 0.4302,
+    "chunks": [
+     {
+      "file": "tslib.es6.js",
+      "start": 0,
+      "length": 10795,
+      "ncd": 0.4302,
+      "match": "js-0.8.3@1.0.0/package__dist__web.js",
+      "benign_ncd": 0.5068,
+      "benign_match": "ngx-humanize-duration@1.2.5/bundles__ngx-humanize-duration.umd.js"
+     },
+     {
+      "file": "tslib.es6.mjs",
+      "start": 0,
+      "length": 10795,
+      "ncd": 0.4302,
+      "match": "js-0.8.3@1.0.0/package__dist__web.js",
+      "benign_ncd": 0.5068,
+      "benign_match": "ngx-humanize-duration@1.2.5/bundles__ngx-humanize-duration.umd.js"
+     }
+    ]
+   }
+  ],
+  "missed": {
+   "within the threshold, but not closer to malware than to benign code by the margin": 79,
+   "above the threshold": 431,
+   "no AST chunk of 256 bytes or more": 55
+  },
+  "missed_js_bytes": [
+   35,
+   40,
+   58,
+   63,
+   70,
+   105,
+   106,
+   110,
+   152,
+   156,
+   165,
+   175,
+   189,
+   191,
+   193,
+   201,
+   225,
+   245,
+   260,
+   296,
+   303,
+   304,
+   307,
+   310,
+   345,
+   345,
+   348,
+   367,
+   406,
+   413,
+   414,
+   430,
+   432,
+   458,
+   475,
+   522,
+   551,
+   643,
+   658,
+   669,
+   744,
+   748,
+   765,
+   782,
+   884,
+   964,
+   1039,
+   1278,
+   1617,
+   1859,
+   2008,
+   2346,
+   2361,
+   2500,
+   3022
+  ]
+ },
+ "known_mal_newname": {
+  "packages": 500,
+  "flagged_by": {
+   "other views only": 151,
+   "both": 330,
+   "AST only": 0,
+   "none": 19
+  },
+  "added": [],
+  "missed": {
+   "no AST chunk of 256 bytes or more": 19
+  },
+  "missed_js_bytes": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   20
+  ]
+ },
+ "new_mal_encoded": {
+  "packages": 336,
+  "flagged_by": {
+   "other views only": 34,
+   "both": 301,
+   "AST only": 0,
+   "none": 1
+  },
+  "added": [],
+  "missed": {
+   "no AST chunk of 256 bytes or more": 1
+  },
+  "missed_js_bytes": [
+   143
+  ]
+ },
+ "new_mal_scripts": {
+  "packages": 285,
+  "flagged_by": {
+   "other views only": 21,
+   "both": 259,
+   "AST only": 0,
+   "none": 5
+  },
+  "added": [],
+  "missed": {
+   "no AST chunk of 256 bytes or more": 5
+  },
+  "missed_js_bytes": [
+   0,
+   0,
+   0,
+   39,
+   656
+  ]
+ },
+ "new_mal_shape": {
+  "packages": 225,
+  "flagged_by": {
+   "other views only": 29,
+   "both": 185,
+   "AST only": 0,
+   "none": 11
+  },
+  "added": [],
+  "missed": {
+   "no AST chunk of 256 bytes or more": 11
+  },
+  "missed_js_bytes": [
+   0,
+   0,
+   0,
+   0,
+   1,
+   28,
+   127,
+   127,
+   169,
+   175,
+   226
+  ]
+ },
+ "new_mal_stream": {
+  "packages": 500,
+  "flagged_by": {
+   "other views only": 32,
+   "both": 460,
+   "AST only": 0,
+   "none": 8
+  },
+  "added": [],
+  "missed": {
+   "no AST chunk of 256 bytes or more": 8
+  },
+  "missed_js_bytes": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   127,
+   249,
+   702
+  ]
+ }
+}

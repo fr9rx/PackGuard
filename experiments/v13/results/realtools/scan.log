@@ -1,0 +1,21 @@
+2026-12-23T04:57:42+01:00 benign-esbuild start
+2026-12-23T05:01:22+01:00 benign-esbuild finished 220s
+2026-12-23T05:01:22+01:00 benign-obfuscator-high start
+2026-12-23T07:15:56+01:00 benign-obfuscator-high finished 8074s
+2026-12-23T07:15:56+01:00 benign-obfuscator start
+2026-12-23T07:22:31+01:00 benign-obfuscator finished 395s
+2026-12-23T07:22:31+01:00 benign-original start
+2026-12-23T07:27:00+01:00 benign-original finished 269s
+2026-12-23T07:27:00+01:00 benign-terser start
+2026-12-23T07:30:33+01:00 benign-terser finished 213s
+2026-12-23T07:30:33+01:00 malware-esbuild start
+2026-12-23T07:33:38+01:00 malware-esbuild finished 185s
+2026-12-23T07:33:38+01:00 malware-obfuscator-high start
+2026-12-23T08:36:21+01:00 malware-obfuscator-high finished 3763s
+2026-12-23T08:36:21+01:00 malware-obfuscator start
+2026-12-23T08:41:03+01:00 malware-obfuscator finished 282s
+2026-12-23T08:41:03+01:00 malware-original start
+2026-12-23T08:43:57+01:00 malware-original finished 174s
+2026-12-23T08:43:57+01:00 malware-terser start
+2026-12-23T08:46:53+01:00 malware-terser finished 176s
+ALL DONE 2026-12-23T08:46:53+01:00 failed=0

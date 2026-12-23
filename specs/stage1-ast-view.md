@@ -1,6 +1,9 @@
 # Spec: AST view (Stage 1, plan section 4), experiment v13
 
-Status: **confirmed 2026-12-23, in progress**. Branch `stage1/ast-view`.
+Status: **done 2026-12-23**, branch `stage1/ast-view`. Calibrate chose 0.45; no gain on the test
+sets or on obfuscated code, and 2 more of 200 malware packages caught after minifying, too few
+to prove a gain. The view is off by default, and whether to turn it on is the owner's decision. Results:
+[`experiments/v13/`](../experiments/v13/README.md).
 
 ## Purpose
 

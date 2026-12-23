@@ -1,0 +1,480 @@
+{
+ "calibrate": {
+  "ast": {
+   "alarm_tolerance": 1.0,
+   "base": {
+    "false_alarms": {
+     "flagged": 121,
+     "interval": [
+      5.221,
+      7.368
+     ],
+     "percent": 6.208,
+     "total": 1949
+    },
+    "package_recall": {
+     "caught": 1502,
+     "interval": [
+      73.158,
+      76.946
+     ],
+     "percent": 75.1,
+     "total": 2000
+    }
+   },
+   "candidates": [
+    {
+     "false_alarms": {
+      "flagged": 123,
+      "interval": [
+       5.315,
+       7.479
+      ],
+      "percent": 6.311,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1502,
+      "interval": [
+       73.158,
+       76.946
+      ],
+      "percent": 75.1,
+      "total": 2000
+     },
+     "threshold": 0.1
+    },
+    {
+     "false_alarms": {
+      "flagged": 123,
+      "interval": [
+       5.315,
+       7.479
+      ],
+      "percent": 6.311,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1502,
+      "interval": [
+       73.158,
+       76.946
+      ],
+      "percent": 75.1,
+      "total": 2000
+     },
+     "threshold": 0.15
+    },
+    {
+     "false_alarms": {
+      "flagged": 124,
+      "interval": [
+       5.362,
+       7.534
+      ],
+      "percent": 6.362,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1502,
+      "interval": [
+       73.158,
+       76.946
+      ],
+      "percent": 75.1,
+      "total": 2000
+     },
+     "threshold": 0.2
+    },
+    {
+     "false_alarms": {
+      "flagged": 125,
+      "interval": [
+       5.409,
+       7.589
+      ],
+      "percent": 6.414,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1502,
+      "interval": [
+       73.158,
+       76.946
+      ],
+      "percent": 75.1,
+      "total": 2000
+     },
+     "threshold": 0.25
+    },
+    {
+     "false_alarms": {
+      "flagged": 127,
+      "interval": [
+       5.504,
+       7.7
+      ],
+      "percent": 6.516,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1502,
+      "interval": [
+       73.158,
+       76.946
+      ],
+      "percent": 75.1,
+      "total": 2000
+     },
+     "threshold": 0.3
+    },
+    {
+     "false_alarms": {
+      "flagged": 129,
+      "interval": [
+       5.598,
+       7.81
+      ],
+      "percent": 6.619,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1502,
+      "interval": [
+       73.158,
+       76.946
+      ],
+      "percent": 75.1,
+      "total": 2000
+     },
+     "threshold": 0.35
+    },
+    {
+     "false_alarms": {
+      "flagged": 133,
+      "interval": [
+       5.787,
+       8.031
+      ],
+      "percent": 6.824,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1502,
+      "interval": [
+       73.158,
+       76.946
+      ],
+      "percent": 75.1,
+      "total": 2000
+     },
+     "threshold": 0.4
+    },
+    {
+     "false_alarms": {
+      "flagged": 138,
+      "interval": [
+       6.024,
+       8.306
+      ],
+      "percent": 7.081,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1505,
+      "interval": [
+       73.311,
+       77.092
+      ],
+      "percent": 75.25,
+      "total": 2000
+     },
+     "threshold": 0.45
+    },
+    {
+     "false_alarms": {
+      "flagged": 149,
+      "interval": [
+       6.547,
+       8.91
+      ],
+      "percent": 7.645,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1511,
+      "interval": [
+       73.619,
+       77.383
+      ],
+      "percent": 75.55,
+      "total": 2000
+     },
+     "threshold": 0.5
+    },
+    {
+     "false_alarms": {
+      "flagged": 157,
+      "interval": [
+       6.928,
+       9.348
+      ],
+      "percent": 8.055,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1512,
+      "interval": [
+       73.67,
+       77.432
+      ],
+      "percent": 75.6,
+      "total": 2000
+     },
+     "threshold": 0.55
+    },
+    {
+     "false_alarms": {
+      "flagged": 166,
+      "interval": [
+       7.358,
+       9.84
+      ],
+      "percent": 8.517,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1519,
+      "interval": [
+       74.028,
+       77.772
+      ],
+      "percent": 75.95,
+      "total": 2000
+     },
+     "threshold": 0.6
+    },
+    {
+     "false_alarms": {
+      "flagged": 179,
+      "interval": [
+       7.981,
+       10.548
+      ],
+      "percent": 9.184,
+      "total": 1949
+     },
+     "package_recall": {
+      "caught": 1527,
+      "interval": [
+       74.438,
+       78.161
+      ],
+      "percent": 76.35,
+      "total": 2000
+     },
+     "threshold": 0.65
+    }
+   ],
+   "margin": 0.07,
+   "min_bytes": 256,
+   "threshold": 0.45
+  },
+  "rule": "R1",
+  "seconds": 11051.5
+ },
+ "final": {
+  "sets": {
+   "benign": {
+    "added": [
+     {
+      "match": "polymarket-onchain@1.0.1/dist__index.js",
+      "package": "@rushstack_package-deps-hash@4.8.2",
+      "score_ast": 0.0
+     },
+     {
+      "match": "js-0.8.3@1.0.0/package__dist__web.js",
+      "package": "tslib@2.9.1",
+      "score_ast": 0.4302
+     }
+    ],
+    "seconds": 1096,
+    "total": 600,
+    "with": 35,
+    "without": 33
+   },
+   "known_mal_newname": {
+    "added": [],
+    "seconds": 251,
+    "total": 500,
+    "with": 481,
+    "without": 481
+   },
+   "new_mal_encoded": {
+    "added": [],
+    "seconds": 362,
+    "total": 336,
+    "with": 335,
+    "without": 335
+   },
+   "new_mal_scripts": {
+    "added": [],
+    "seconds": 145,
+    "total": 285,
+    "with": 280,
+    "without": 280
+   },
+   "new_mal_shape": {
+    "added": [],
+    "seconds": 185,
+    "total": 225,
+    "with": 214,
+    "without": 214
+   },
+   "new_mal_stream": {
+    "added": [],
+    "seconds": 173,
+    "total": 500,
+    "with": 492,
+    "without": 492
+   }
+  },
+  "totals": {
+   "seconds": 2212,
+   "v12": {
+    "benign": {
+     "flagged": 33,
+     "interval": [
+      3.9427897903584608,
+      7.623422275852282
+     ],
+     "percent": 5.5,
+     "total": 600
+    },
+    "recall": {
+     "flagged": 1802,
+     "interval": [
+      96.81546197577205,
+      98.21970211611558
+     ],
+     "percent": 97.61646803900325,
+     "total": 1846
+    }
+   },
+   "v13": {
+    "benign": {
+     "flagged": 35,
+     "interval": [
+      4.223922438170271,
+      8.004715005821666
+     ],
+     "percent": 5.833333333333333,
+     "total": 600
+    },
+    "recall": {
+     "flagged": 1802,
+     "interval": [
+      96.81546197577205,
+      98.21970211611558
+     ],
+     "percent": 97.61646803900325,
+     "total": 1846
+    }
+   }
+  }
+ },
+ "tools": {
+  "benign-esbuild": {
+   "added": [],
+   "seconds": 220,
+   "total": 200,
+   "with": 10,
+   "without": 10
+  },
+  "benign-obfuscator": {
+   "added": [],
+   "seconds": 395,
+   "total": 200,
+   "with": 162,
+   "without": 162
+  },
+  "benign-obfuscator-high": {
+   "added": [],
+   "seconds": 8074,
+   "total": 200,
+   "with": 114,
+   "without": 114
+  },
+  "benign-original": {
+   "added": [],
+   "seconds": 269,
+   "total": 200,
+   "with": 6,
+   "without": 6
+  },
+  "benign-terser": {
+   "added": [],
+   "seconds": 213,
+   "total": 200,
+   "with": 12,
+   "without": 12
+  },
+  "malware-esbuild": {
+   "added": [
+    {
+     "match": "react-toast-cold@2.6.0/src__core__toast-setup.js",
+     "package": "react-toast-cold@2.6.0",
+     "score_ast": 0.2054
+    },
+    {
+     "match": "tree-sitter-iec61131-3-st@0.1.2/grammar.js",
+     "package": "tree-sitter-iec61131-3-st@0.1.2",
+     "score_ast": 0.0844
+    }
+   ],
+   "seconds": 185,
+   "total": 200,
+   "with": 199,
+   "without": 197
+  },
+  "malware-obfuscator": {
+   "added": [],
+   "seconds": 282,
+   "total": 200,
+   "with": 169,
+   "without": 169
+  },
+  "malware-obfuscator-high": {
+   "added": [],
+   "seconds": 3763,
+   "total": 200,
+   "with": 108,
+   "without": 108
+  },
+  "malware-original": {
+   "added": [],
+   "seconds": 174,
+   "total": 200,
+   "with": 200,
+   "without": 200
+  },
+  "malware-terser": {
+   "added": [
+    {
+     "match": "react-toast-cold@2.6.0/src__core__toast-setup.js",
+     "package": "react-toast-cold@2.6.0",
+     "score_ast": 0.2411
+    },
+    {
+     "match": "tree-sitter-iec61131-3-st@0.1.2/grammar.js",
+     "package": "tree-sitter-iec61131-3-st@0.1.2",
+     "score_ast": 0.0844
+    }
+   ],
+   "seconds": 176,
+   "total": 200,
+   "with": 197,
+   "without": 195
+  }
+ }
+}

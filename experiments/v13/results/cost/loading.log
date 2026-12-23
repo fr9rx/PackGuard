@@ -1,0 +1,10 @@
+view off, second run
+packguard: 25334 reference files, 111575 chunks, 91639 distinct (405 boilerplate dropped), 8440 packages, loaded in 60.3 s on 3 threads, LZJD prefilter: NCD on the 256 most similar chunks
+packguard: normalised view: 23453 reference files, 27184 chunks, 19213 distinct, 6976 packages, loaded in 12.5 s
+packguard: benign references: 24242 files, 27493 distinct chunks, 17356 normalised, 1949 packages, loaded in 10.8 s
+view on, second run
+packguard: 25334 reference files, 111575 chunks, 91639 distinct (405 boilerplate dropped), 8440 packages, loaded in 59.7 s on 3 threads, LZJD prefilter: NCD on the 256 most similar chunks
+packguard: normalised view: 23453 reference files, 27184 chunks, 19213 distinct, 6976 packages, loaded in 12.1 s
+packguard: AST view: 23459 reference files, 29978 chunks, 20422 distinct, 6976 packages, loaded in 17.3 s
+packguard: benign references: 24242 files, 27493 distinct chunks, 17356 normalised, 1949 packages, loaded in 10.5 s
+packguard: benign references, AST view: 17129 distinct chunks, loaded in 4.3 s

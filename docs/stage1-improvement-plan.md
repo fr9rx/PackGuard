@@ -7,7 +7,7 @@ Ideas for improving the compression scanner over about three months, collected o
 - Known mode (v6) on the T1–T4 benchmark: 94–98% recall at 2.2% benign flagged. There is little room left on this benchmark, and more tuning on it risks fitting the benchmark.
 - The room is outside it. Known gaps:
   - `mal_newver`: 125/200 (62.5%) in the validation sample. New versions often move the attack into an install script with a new endpoint.
-  - Real obfuscators and bundlers are untested; T1–T4 are transforms from `mangle.py`.
+  - Obfuscated benign code: known mode flags 162 of 200 benign packages rewritten by `javascript-obfuscator`, and 161 of them match only malware references that hold that tool's output. 713 malware reference packages do, and no benign one ([`experiments/v13/`](../experiments/v13/README.md)).
   - The false-alarm figure rests on a small benign set. On 600 held-out benign packages of up to 128 KiB (section 6), known mode flags 11.5%; the causes are in [`stage1-false-alarms.md`](stage1-false-alarms.md).
   - The 20,135-package test sets were only sampled (10–20 per category).
   - New mode's primitive channel is keyword matching, so ordinary code that uses `child_process` plus network can trigger it.
@@ -24,7 +24,9 @@ Without these, it is not possible to tell where the ceiling is.
 - Check for leakage: no test package name or code shape may appear in the references.
 - False-alarm triage (done 2026-12-08): causes of the 69/600 and 92/600 benign false alarms from section 6 in [`stage1-false-alarms.md`](stage1-false-alarms.md) and [`experiments/v10/`](../experiments/v10/README.md).
 
-Still open from this list: real obfuscators and bundlers (`javascript-obfuscator`, `terser`, webpack, esbuild) are untested; only the synthetic T1–T4 transforms from `mangle.py` have been run.
+Real tools (done 2026-12-23, [`experiments/v13/`](../experiments/v13/README.md)): of 200 known malware packages, 195 are still caught after `terser`, 197 after `esbuild --minify`, 169 after `javascript-obfuscator` and 108 after its high preset. The last two mostly recognise the tool, not the malware: the same tool on benign packages gives 162 and 114 of 200 flagged.
+
+Still open from this list: bundled output, where many modules end up in one file (webpack, `esbuild --bundle`), is untested.
 
 Papers:
 - Pendlebury et al., "TESSERACT: Eliminating Experimental Bias in Malware Classification across Space and Time" (USENIX Security 2019)
@@ -59,7 +61,8 @@ Papers:
 
 The normalised view is lexical (identifiers to `I`, strings to `S`, numbers to `N`). Stronger obfuscation changes structure, not only names.
 
-- Add a de-obfuscation pre-pass: constant folding, string-array unpacking, dead-code removal. This extends the base64 and hex decoding already in place.
+- Add a de-obfuscation pre-pass: constant folding, string-array unpacking, dead-code removal. This extends the base64 and hex decoding already in place. The AST view of v13 gains nothing on obfuscated code without it.
+- Put obfuscated copies of benign packages into the benign references, so that the benign check can cancel the code `javascript-obfuscator` itself adds. Suggested by v13, not tried.
 - Score slices around sensitive calls: only the code that flows into `child_process`, network or file APIs.
 
 ### Layered view pipeline
@@ -73,7 +76,8 @@ file → normalise → tokens → AST → grammar rules → count models → one
 Every step only transforms; only the last one decides.
 
 - **Trade-off.** Deeper layers are harder to fool by rewriting (invariance) but make more programs look alike, benign ones included (discrimination). Example: `module .exports ={I :S }` already matches malware after token normalisation. Keep the raw and token views; add the deeper layers next to them, not in their place.
-- **AST layer.** Parse with tree-sitter or an own parser, serialise the node types in a fixed order, and compare with xz as the token view does today.
+- **AST layer.** Parse with tree-sitter or an own parser, serialise the node types in a fixed order, and compare with xz as the token view does today. Plan: [`specs/stage1-ast-view.md`](../specs/stage1-ast-view.md).
+  - Done 2026-12-23 with an own parser, off by default (`-a`): no gain on the test sets (97.6% recall, benign flagged 33 → 35 of 600), 2 more of 200 malware packages caught after `terser` and after `esbuild`, none after `javascript-obfuscator`, about a quarter more scan time ([`experiments/v13/`](../experiments/v13/README.md)). The next layers can build on its tree.
 - **Grammar layer.** Run Re-Pair or BPE on the serialised AST: the most frequent pair of symbols repeatedly becomes a new rule, so repeated code becomes named building blocks. The rules are the vocabulary for the next layer. A rule matches wherever the code sits in the file, so moved or split code still matches. Rules shared with a reference explain a hit; they do not vote on it.
 - **Count-model layer.** One context model of malware and one of benign code (PPM or CTW, counts in hashed tables, no learned weights), read over the rule sequence. Score = bits under the benign model − bits under the malware model, per token: positive looks like malware. The per-position difference is a surprise map that shows where in a file the code looks malicious, which counters dilution and tells Stage 2 where to look. Scan cost does not grow with the number of references, and a new sample is added by adding its counts.
 - **Combining.** The grammar feeds the count model instead of judging separately, so the same evidence is not counted twice. Final rule: flag if NCD gives a known hit **or** the count-model score is above τ, with τ chosen on the validation split for a target false-alarm rate; report which channel fired.

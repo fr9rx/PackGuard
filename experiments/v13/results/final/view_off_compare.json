@@ -1,0 +1,36 @@
+{
+ "ast_view": false,
+ "problems": [],
+ "sets": {
+  "benign": {
+   "flagged": 33,
+   "identical": 600,
+   "total": 600
+  },
+  "known_mal_newname": {
+   "flagged": 481,
+   "identical": 500,
+   "total": 500
+  },
+  "new_mal_encoded": {
+   "flagged": 335,
+   "identical": 336,
+   "total": 336
+  },
+  "new_mal_scripts": {
+   "flagged": 280,
+   "identical": 285,
+   "total": 285
+  },
+  "new_mal_shape": {
+   "flagged": 214,
+   "identical": 225,
+   "total": 225
+  },
+  "new_mal_stream": {
+   "flagged": 492,
+   "identical": 500,
+   "total": 500
+  }
+ }
+}

@@ -1,0 +1,89 @@
+packguard: malware references: 8440 packages in 5038 groups, 5038 names, 91639 raw and 19213 normalised chunks, loaded in 96.8 s
+packguard: malware references, AST view: 20422 chunks
+packguard: benign references: 1949 packages in 1949 groups, 1949 names, 27493 raw and 17356 normalised chunks, loaded in 15.2 s
+packguard: benign references, AST view: 17129 chunks
+packguard: malware, name held out: 64 of 2000 packages, 24 s
+packguard: malware, name held out: 128 of 2000 packages, 253 s
+packguard: malware, name held out: 192 of 2000 packages, 277 s
+packguard: malware, name held out: 256 of 2000 packages, 326 s
+packguard: malware, name held out: 320 of 2000 packages, 348 s
+packguard: malware, name held out: 384 of 2000 packages, 791 s
+packguard: malware, name held out: 448 of 2000 packages, 1926 s
+packguard: malware, name held out: 512 of 2000 packages, 1985 s
+packguard: malware, name held out: 576 of 2000 packages, 2005 s
+packguard: malware, name held out: 640 of 2000 packages, 2154 s
+packguard: malware, name held out: 704 of 2000 packages, 2651 s
+packguard: malware, name held out: 768 of 2000 packages, 2654 s
+packguard: malware, name held out: 832 of 2000 packages, 2731 s
+packguard: malware, name held out: 896 of 2000 packages, 2815 s
+packguard: malware, name held out: 960 of 2000 packages, 2848 s
+packguard: malware, name held out: 1024 of 2000 packages, 2981 s
+packguard: malware, name held out: 1088 of 2000 packages, 3118 s
+packguard: malware, name held out: 1152 of 2000 packages, 3300 s
+packguard: malware, name held out: 1216 of 2000 packages, 3454 s
+packguard: malware, name held out: 1280 of 2000 packages, 3861 s
+packguard: malware, name held out: 1344 of 2000 packages, 3942 s
+packguard: malware, name held out: 1408 of 2000 packages, 4259 s
+packguard: malware, name held out: 1472 of 2000 packages, 4343 s
+packguard: malware, name held out: 1536 of 2000 packages, 4432 s
+packguard: malware, name held out: 1600 of 2000 packages, 4531 s
+packguard: malware, name held out: 1664 of 2000 packages, 4544 s
+packguard: malware, name held out: 1728 of 2000 packages, 5058 s
+packguard: malware, name held out: 1792 of 2000 packages, 5191 s
+packguard: malware, name held out: 1856 of 2000 packages, 5665 s
+packguard: malware, name held out: 1920 of 2000 packages, 7121 s
+packguard: malware, name held out: 1984 of 2000 packages, 7577 s
+packguard: malware, name held out: 2000 of 2000 packages, 7578 s
+packguard: benign: 64 of 1949 packages, 171 s
+packguard: benign: 128 of 1949 packages, 366 s
+packguard: benign: 192 of 1949 packages, 495 s
+packguard: benign: 256 of 1949 packages, 644 s
+packguard: benign: 320 of 1949 packages, 787 s
+packguard: benign: 384 of 1949 packages, 940 s
+packguard: benign: 448 of 1949 packages, 1037 s
+packguard: benign: 512 of 1949 packages, 1120 s
+packguard: benign: 576 of 1949 packages, 1247 s
+packguard: benign: 640 of 1949 packages, 1337 s
+packguard: benign: 704 of 1949 packages, 1455 s
+packguard: benign: 768 of 1949 packages, 1567 s
+packguard: benign: 832 of 1949 packages, 1660 s
+packguard: benign: 896 of 1949 packages, 1746 s
+packguard: benign: 960 of 1949 packages, 1811 s
+packguard: benign: 1024 of 1949 packages, 1906 s
+packguard: benign: 1088 of 1949 packages, 2023 s
+packguard: benign: 1152 of 1949 packages, 2091 s
+packguard: benign: 1216 of 1949 packages, 2198 s
+packguard: benign: 1280 of 1949 packages, 2293 s
+packguard: benign: 1344 of 1949 packages, 2378 s
+packguard: benign: 1408 of 1949 packages, 2478 s
+packguard: benign: 1472 of 1949 packages, 2555 s
+packguard: benign: 1536 of 1949 packages, 2663 s
+packguard: benign: 1600 of 1949 packages, 2765 s
+packguard: benign: 1664 of 1949 packages, 2839 s
+packguard: benign: 1728 of 1949 packages, 2926 s
+packguard: benign: 1792 of 1949 packages, 3038 s
+packguard: benign: 1856 of 1949 packages, 3154 s
+packguard: benign: 1920 of 1949 packages, 3305 s
+packguard: benign: 1949 of 1949 packages, 3362 s
+rule  package recall  group recall  false alarms
+R1            75.10%        75.10%         6.21%  <- chosen
+R2            65.60%        65.60%         1.64%
+R3            59.30%        59.30%         0.87%
+R5            52.05%        52.05%         0.41%
+M2            72.50%        72.50%         3.18%
+M3            70.35%        70.35%         2.15%
+M5            66.80%        66.80%         1.49%
+AST threshold  package recall  false alarms
+off                    75.10%         6.21%
+0.10                   75.10%         6.31%
+0.15                   75.10%         6.31%
+0.20                   75.10%         6.36%
+0.25                   75.10%         6.41%
+0.30                   75.10%         6.52%
+0.35                   75.10%         6.62%
+0.40                   75.10%         6.82%
+0.45                   75.25%         7.08%  <- chosen
+0.50                   75.55%         7.64%
+0.55                   75.60%         8.06%
+0.60                   75.95%         8.52%
+0.65                   76.35%         9.18%
