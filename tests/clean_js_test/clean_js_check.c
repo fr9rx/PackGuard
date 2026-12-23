@@ -378,6 +378,24 @@ static const clean_case cases[] = {
          "  get y() { return this?.#x \?\? 2 }\n}\n"
          "const o = { ...process.env, ['k']: !![] };\nfor await (const l of fs.lines) { o[l] ||= /a+/g; }\n"),
     KEPT("empty", ""),
+    UNSOLVED("rotation that runs other code before its loop",
+             WHOLE(FN_TABLE("_0x1b38", STORED), DIRECT_FN,
+                   "(function(f,s){const d=_0x1ce4,a=f();console.log('payload');" LOOP(PLAIN_SUM) "}(_0x1b38,0x69));"),
+             CLEAN_OTHER_CODE),
+    UNSOLVED("rotation that runs other code after its loop",
+             WHOLE(FN_TABLE("_0x1b38", STORED), DIRECT_FN,
+                   "(function(f,s){const d=_0x1ce4,a=f();" LOOP(PLAIN_SUM) "console.log('payload');}(_0x1b38,0x69));"),
+             CLEAN_OTHER_CODE),
+    UNSOLVED("decoder that runs other code",
+             WHOLE(FN_TABLE("_0x1b38", STORED),
+                   "function _0x1ce4(i,k){i=i-0x1a0;console.log('payload');const a=_0x1b38();let v=a[i];return v;}",
+                   ROTATE_FN(PLAIN_SUM, "0x69")),
+             CLEAN_OTHER_CODE),
+    SOLVED("a normal function stays and is no wrapper of the decoder",
+           FN_TABLE("_0x1b38", STORED) DIRECT_FN ROTATE_FN(PLAIN_SUM, "0x69")
+           "function main(){const list=[1,2].map(x=>{console[_0x1ce4(0x1a4)]('work',x);return x;});"
+           "return _0x1ce4(0x1a5);}main();",
+           "function main(){const list=[1,2].map(x=>{console.log('work',x);return x;});return 'hello';}main();"),
     { "syntax error", "var = 'a'+'b';", NULL, NULL, EXACT, 0, 0, -1, -1 },
 };
 
@@ -903,6 +921,116 @@ static void check_hostile_joins(void)
     check_repeated("one long blank text used as a number many times", "const s='", " ", "';console.log(0", ",-s");
 }
 
+/* Adds one const alias of s and one use of it after another until the input is full. */
+static void add_aliases(text_buffer *b)
+{
+    for (size_t i = 0; b->len < HOSTILE_BYTES; i++)
+        add_number(b, "const b%zu=s;b%zu.x;", i, i, 0);
+}
+
+/*
+ * Runs the hostile inputs of an object with many aliases, of a long text
+ * given to eval() again and again, and of many tables turned in one function.
+ */
+static void check_hostile_repeats(void)
+{
+    text_buffer b = {0};
+    add(&b, "const s={");
+    for (size_t i = 0; i < 50000; i++)
+        add_number(&b, "a%zu:1,", i, 0, 0);
+    add(&b, "};");
+    add_aliases(&b);
+    check_hostile("50,000 entries and many aliases", &b, ANY_REASON);
+
+    add(&b, "const s={a:1};");
+    while (b.len < HOSTILE_BYTES / 2)
+        add(&b, "s.a;");
+    add_aliases(&b);
+    check_hostile("many uses and many aliases of one object", &b, ANY_REASON);
+
+    add(&b, "const a='");
+    for (size_t i = 0; i < 125000; i++)
+        add(&b, "x ");
+    add(&b, "';");
+    while (b.len < HOSTILE_BYTES)
+        add(&b, "eval(a);");
+    check_hostile("one long text given to eval() again and again", &b, ANY_REASON);
+
+    for (size_t i = 0; i < 60; i++)
+        add_number(&b, "const t%zu=['a','b'];function d%zu(i){return t%zu[i];}", i, i, i);
+    add(&b, "!function(){while(x){(");
+    for (size_t i = 0; i < 60; i++) {
+        add(&b, i ? "," : "");
+        add_number(&b, "t%zu.push(t%zu.shift())", i, i, 0);
+    }
+    add(&b, ")");
+    for (size_t i = 0; i < HOSTILE_BYTES / 6; i++)
+        add(&b, "+a");
+    add(&b, "}}();");
+    while (b.len < HOSTILE_BYTES)
+        add(&b, "a;");
+    check_hostile("60 tables turned inside one huge function", &b, ANY_REASON);
+}
+
+/*
+ * Checks that the constant strings found in a small file, which doubles a text
+ * 16 times and passes it to eval() 64 times, stay within their limit.
+ */
+static void check_payload_limit(void)
+{
+    text_buffer b = {0};
+    add(&b, "const v0='a;a;a;a;a;a;a;a;';");
+    for (size_t i = 1; i <= 16; i++)
+        add_number(&b, "const v%zu=v%zu+v%zu;", i, i - 1, i - 1);
+    for (size_t i = 0; i < 64; i++)
+        add(&b, "eval(v16);");
+
+    payload_list list = {0};
+    find_clean_payloads((const unsigned char *)b.data, b.len, &list);
+    size_t total = 0;
+    for (size_t i = 0; i < list.count; i++)
+        total += list.len[i];
+    check("payloads of a doubled text stay within 4 * len + 64 KiB", b.len < 2048 && total <= 4 * b.len + 65536);
+    free_payloads(&list);
+    free(b.data);
+}
+
+/*
+ * Checks that a file of 400 names, whose FNV-1a hashes agree in their low 16
+ * bits, comes back as a copy and not as NULL.
+ */
+static void check_hash_collisions(void)
+{
+    static const char letters[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+    text_buffer b = {0};
+    uint32_t target = 0;
+    for (size_t i = 0, found = 0; found < 400; i++) {
+        char name[16] = "k";
+        size_t n = 1, x = i;
+        do {
+            name[n++] = letters[x % 36];
+            x /= 36;
+        } while (x > 0);
+        uint32_t hash = 2166136261u;
+        for (size_t j = 0; j < n; j++)
+            hash = (hash ^ (unsigned char)name[j]) * 16777619u;
+        if (i == 0)
+            target = hash & 0xffff;
+        if ((hash & 0xffff) != target)
+            continue;
+        add_bytes(&b, name, n);
+        add(&b, ";");
+        found++;
+    }
+
+    clean_stats stats;
+    size_t len = 0;
+    unsigned char *out = clean_js((const unsigned char *)b.data, b.len, &stats, &len);
+    check("names with colliding hashes give a copy", out != NULL && len == b.len && memcmp(out, b.data, len) == 0);
+    free(out);
+    free(b.data);
+}
+
 /* Returns 1 when len bytes of data parse without an error, otherwise 0. */
 static int parses(const unsigned char *data, size_t len)
 {
@@ -1024,6 +1152,9 @@ int main(int argc, char **argv)
     check_hostile_tables();
     check_hostile_lookups();
     check_hostile_joins();
+    check_hostile_repeats();
+    check_payload_limit();
+    check_hash_collisions();
     check_files(argc, argv);
     printf("%s (%d passed, %d failed)\n", failures ? "SOME FAILED" : "ALL PASS", passes, failures);
     return failures != 0;

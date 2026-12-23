@@ -95,6 +95,7 @@ static void drop_tables(clean_pass *c)
         if (group == 0)
             continue;
         table->group = group;
+        c->groups[group].is_table = 1;
         clean_drop(c, table->declaration, group);
         c->info[table->binding].group = group;
         if (table->statement != 0) {
@@ -145,7 +146,7 @@ static int is_guard_pattern(clean_pass *c, uint32_t n)
  * Marks the self-defending code around node n to be dropped: a variable set
  * to once(this, function) whose only use outside itself is to be called as
  * a statement, and the function once itself. The code only checks whether
- * its own text was reformatted.
+ * its own text was reformatted; one that does anything else stays.
  */
 static void drop_guard(clean_pass *c, uint32_t n)
 {
@@ -171,6 +172,8 @@ static void drop_guard(clean_pass *c, uint32_t n)
         return;
     for (uint32_t u = names->bindings[b].first_use; u != 0; u = names->next_use[u]) {
         uint32_t s = names->parent[names->parent[u]];
+        if (!clean_spend(c, 1))
+            return;
         if (js_is_inside(names, u, f))
             continue;
         if (statement != 0 || c->nodes[names->parent[u]].type != JS_CALL_EXPRESSION || c->nodes[u].next != 0
@@ -178,7 +181,7 @@ static void drop_guard(clean_pass *c, uint32_t n)
             return;
         statement = s;
     }
-    uint32_t group = statement != 0 ? clean_add_group(c) : 0;
+    uint32_t group = statement != 0 && clean_is_own_code(c, f, 0, b) ? clean_add_group(c) : 0;
     if (group == 0)
         return;
     clean_drop(c, clean_declaration(c, b), group);
@@ -189,7 +192,7 @@ static void drop_guard(clean_pass *c, uint32_t n)
     uint32_t maker = c->nodes[init].first;
     if (init == 0 || c->info[a].group != 0 || clean_declaration(c, a) == 0 || c->nodes[init].type != JS_CALL_EXPRESSION
         || c->nodes[maker].type != JS_FUNCTION_EXPRESSION || c->nodes[maker].next != 0
-        || c->nodes[clean_returned(c, maker)].type != JS_FUNCTION_EXPRESSION)
+        || c->nodes[clean_returned(c, maker)].type != JS_FUNCTION_EXPRESSION || !clean_is_own_code(c, init, 0, a))
         return;
     c->info[a].group = clean_add_group(c);
     clean_drop(c, clean_declaration(c, a), c->info[a].group);
@@ -239,7 +242,8 @@ static void tidy_node(clean_pass *c, uint32_t n)
         else if (c->nodes[first].type == JS_UNARY_EXPRESSION && c->nodes[first].op == P_NOT
                  && is_empty_array(c, c->nodes[first].first))
             c->action[n] = ACT_TRUE;
-    } else if (node->type == JS_LITERAL && node->op == JS_LIT_STRING) {
+    } else if (node->type == JS_LITERAL && node->op == JS_LIT_STRING
+               && c->nodes[c->names.parent[n]].type != JS_EXPRESSION_STATEMENT) {
         for (uint32_t i = node->start; i + 1 < node->end; i++) {
             if (c->src[i] != '\\')
                 continue;
@@ -308,9 +312,7 @@ static void reach(void *with, uint32_t n)
 static void keep_group(keep_sweep *s, uint32_t group)
 {
     clean_pass *c = s->c;
-    int is_table = 0;
-    for (uint32_t t = 1; t < c->table_count; t++)
-        is_table |= c->tables[t].group == group;
+    int is_table = c->groups[group].is_table;
     c->groups[group].kept = 1;
     for (uint32_t n = c->groups[group].first_node; n != 0;) {
         uint32_t next = c->link[n];
@@ -337,7 +339,7 @@ static int sweep(clean_pass *c)
     if (rc == 0)
         reach(&s, c->names.root);
     for (uint32_t b = 1; rc == 0 && b < c->names.binding_count; b++) {
-        if (c->info[b].in_eval == EVAL_NOT || c->info[b].group == 0)
+        if (!c->info[b].in_eval || c->info[b].group == 0)
             continue;
         c->stats->calls_left += c->info[b].call_state == KNOWN_YES;
         if (!c->groups[c->info[b].group].kept)
@@ -453,8 +455,10 @@ static bind_level written_level(const clean_pass *c, uint32_t n)
         return LEVEL_UNARY;
     case JS_UPDATE_EXPRESSION:
         return node->flags & JS_PREFIX ? LEVEL_UNARY : LEVEL_POSTFIX;
-    case JS_NEW_EXPRESSION:
-        return c->src[node->end - 1] == ')' ? LEVEL_CALL : LEVEL_NEW;
+    case JS_NEW_EXPRESSION: {
+        uint32_t end = c->nodes[node->first].end;
+        return memchr(c->src + end, '(', node->end - end) != NULL ? LEVEL_CALL : LEVEL_NEW;
+    }
     case JS_CHAIN_EXPRESSION:
         return LEVEL_NEW;
     case JS_CALL_EXPRESSION: case JS_MEMBER_EXPRESSION: case JS_TAGGED_TEMPLATE_EXPRESSION: case JS_IMPORT_EXPRESSION:
@@ -506,6 +510,15 @@ static uint32_t first_kept(const clean_pass *c, uint32_t n)
     return child;
 }
 
+/* Returns 1 when some child of node n is dropped, otherwise 0. */
+static int has_dropped(const clean_pass *c, uint32_t n)
+{
+    for (uint32_t child = c->nodes[n].first; child != 0; child = c->nodes[child].next)
+        if (c->action[child] == ACT_DROP)
+            return 1;
+    return 0;
+}
+
 /* Returns 1 when expression n, as it will be written, starts with something is_block_like() tells of, otherwise 0. */
 static int starts_like_block(const clean_pass *c, uint32_t n)
 {
@@ -515,7 +528,7 @@ static int starts_like_block(const clean_pass *c, uint32_t n)
             next = c->link[n];
         else if (c->action[n] == ACT_OPERATOR || c->action[n] == ACT_CALL)
             next = c->nodes[c->nodes[n].first].next;
-        else if (c->nodes[n].type == JS_SEQUENCE_EXPRESSION && c->action[c->nodes[n].first] == ACT_DROP)
+        else if (c->nodes[n].type == JS_SEQUENCE_EXPRESSION && has_dropped(c, n))
             next = first_kept(c, n);
         else if (c->action[n] == ACT_KEEP || c->action[n] == ACT_DOT)
             next = c->nodes[n].first != 0 && c->nodes[c->nodes[n].first].start == c->nodes[n].start ? c->nodes[n].first
@@ -603,7 +616,7 @@ static void write_bytes(clean_writer *w, const unsigned char *s, size_t len, uin
     w->after_open_line = 0;
     if ((at == NOT_IN_SOURCE || at != w->source_end)
         && ((is_word_byte(last) && is_word_byte(s[0])) || ((last == '+' || last == '-') && s[0] == last)
-            || (last == '/' && (s[0] == '/' || s[0] == '*')) || (last == '<' && s[0] == '!')))
+            || (last == '/' && (s[0] == '/' || s[0] == '*' || is_word_byte(s[0]))) || (last == '<' && s[0] == '!')))
         push_byte(w->out, ' ');
     push_text(w->out, s, len);
     w->source_end = at == NOT_IN_SOURCE ? NOT_IN_SOURCE : at + (uint32_t)len;
@@ -713,10 +726,20 @@ static uint32_t skip_blank(const clean_pass *c, uint32_t at, uint32_t end)
     return at < end && c->src[at] == '\n' ? at + 1 : at;
 }
 
+/* Returns 1 when statement n is nothing but a string as written in the file, as directives like 'use strict' are, otherwise 0. */
+static int is_bare_string(const clean_pass *c, uint32_t n)
+{
+    const js_node *e = &c->nodes[c->nodes[n].first];
+    return c->nodes[n].type == JS_EXPRESSION_STATEMENT && e->type == JS_LITERAL && e->op == JS_LIT_STRING
+           && !(e->flags & JS_BRACKETS);
+}
+
 /*
  * Adds the tasks for the children of node n that stay, with the text of the
  * file between them. Where a statement is dropped, the one before it gets
- * the ';' that the line break behind it stood for.
+ * the ';' that the line break behind it stood for. A string that now comes
+ * first gets one before it, or else it would become a directive. In { a = 1 }
+ * the name stands for both key and value, and only the value is written.
  */
 static void push_children(clean_writer *w, uint32_t n)
 {
@@ -724,7 +747,10 @@ static void push_children(clean_writer *w, uint32_t n)
     const js_node *node = &c->nodes[n];
     uint32_t at = node->start;
     uint32_t before = 0;
-    for (uint32_t child = node->first; child != 0; child = c->nodes[child].next) {
+    int is_moved = 0;
+    int is_first = 1;
+    uint32_t child = node->type == JS_PROPERTY && (node->flags & JS_SHORTHAND) ? node->last : node->first;
+    for (; child != 0; child = c->nodes[child].next) {
         const js_node *k = &c->nodes[child];
         if (k->start < at)
             continue;
@@ -732,13 +758,18 @@ static void push_children(clean_writer *w, uint32_t n)
             if (before != 0 && lacks_semicolon(c, before))
                 push_word(w, ";");
             before = 0;
+            is_moved = is_first;
             push_range(w, at, k->start);
             at = skip_blank(c, k->end, node->end);
             continue;
         }
         push_range(w, at, k->start);
+        if (is_moved && is_bare_string(c, child))
+            push_word(w, ";");
+        is_first &= is_bare_string(c, child);
+        is_moved &= is_first;
         if (k->type == JS_EXPRESSION_STATEMENT && (c->state[child] & NODE_DIRTY) && before != 0
-            && lacks_semicolon(c, before))
+            && clean_in_list(c, child) && lacks_semicolon(c, before))
             push_task(w, (write_task){.kind = DO_GUARD});
         int changed = c->action[child] == ACT_OPERATOR || c->action[child] == ACT_TAIL;
         push_node(w, child, changed && !(k->flags & JS_BRACKETS) ? place_level(c, n, child) : LEVEL_ANY);
@@ -748,7 +779,7 @@ static void push_children(clean_writer *w, uint32_t n)
     push_range(w, at, node->end);
 }
 
-/* Adds the tasks for a declaration or comma list n of which some parts are dropped. */
+/* Adds the tasks for a declaration or comma list n of which some parts are dropped, without brackets around a part. */
 static void push_parts(clean_writer *w, uint32_t n)
 {
     const clean_pass *c = w->c;
@@ -769,21 +800,14 @@ static void push_parts(clean_writer *w, uint32_t n)
         push_range(w, c->nodes[node->last].end, node->end);
 }
 
-/* Returns 1 when some child of node n is dropped, otherwise 0. */
-static int has_dropped(const clean_pass *c, uint32_t n)
-{
-    for (uint32_t child = c->nodes[n].first; child != 0; child = c->nodes[child].next)
-        if (c->action[child] == ACT_DROP)
-            return 1;
-    return 0;
-}
-
 /* Adds the tasks for an expression that stands where a statement starts, in brackets when it would be read as one. */
 static void push_statement(clean_writer *w, uint32_t n, uint32_t e)
 {
     const clean_pass *c = w->c;
     const js_node *node = &c->nodes[n];
-    int is_text = c->nodes[n].type == JS_EXPRESSION_STATEMENT && c->action[e] == ACT_TEXT;
+    uint32_t kept = c->nodes[e].type == JS_SEQUENCE_EXPRESSION && has_dropped(c, e) ? first_kept(c, e) : 0;
+    int is_text = c->nodes[n].type == JS_EXPRESSION_STATEMENT
+                  && (c->action[e] == ACT_TEXT || (c->nodes[kept].type == JS_LITERAL && c->nodes[kept].op == JS_LIT_STRING));
     int brackets = !(c->nodes[e].flags & JS_BRACKETS) && (is_text || starts_like_block(c, e));
     push_range(w, node->start, c->nodes[e].start);
     push_node(w, e, brackets ? LEVEL_BRACKETS : LEVEL_ANY);
@@ -814,7 +838,13 @@ static void write_node(clean_writer *w, uint32_t n)
         push_node(w, right, operand_level(c->op[n], 1));
         break;
     case ACT_CALL:
-        push_first(w, left, LEVEL_CALL);
+        if (js_name_is(&c->names, left, "eval")) {
+            push_word(w, "(0,");
+            push_node(w, left, LEVEL_ANY);
+            push_word(w, ")");
+        } else {
+            push_first(w, left, LEVEL_CALL);
+        }
         push_word(w, "(");
         for (uint32_t a = right; a != 0; a = c->nodes[a].next) {
             if (a != right)

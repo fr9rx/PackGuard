@@ -15,6 +15,7 @@ typedef enum {
     CLEAN_NO_CHECKSUM,
     CLEAN_MISFIT,
     CLEAN_TABLE_USED,
+    CLEAN_OTHER_CODE,
     CLEAN_LIMIT,
     CLEAN_BAD_RESULT,
     CLEAN_REASON_COUNT
@@ -54,11 +55,16 @@ typedef struct {
  * input. solved is set when a string table was read or a lookup object
  * undone, unsolved when the file shows the tool's rotated table but it could
  * not be read. reason says why that is, or why the file was not looked at:
- * it does not parse, no decoder was
- * recognised, the checksum was not understood or never fits, the table is
- * used by other code, a limit was hit, or the result did not parse any more,
- * which would be a fault of this function. calls_left counts the calls to a
- * recognised decoder that could not be replaced.
+ * it does not parse, no decoder was recognised, the checksum was not
+ * understood or never fits, the table is used by other code, its own code
+ * does something that the tool never writes, a limit was hit, or the result
+ * did not parse any more, which would be a fault of this function.
+ * calls_left counts the calls to a recognised decoder that could not be
+ * replaced.
+ *
+ * Code is dropped only when all of it is known to be the tool's, so nothing
+ * can hide there: a payload among the functions of a string table leaves
+ * that table unsolved.
  *
  * The time is linear in len apart from the rotation (table length times
  * terms of the checksum, itself bounded). The result is at most
@@ -76,8 +82,9 @@ unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stat
  * that is passed directly to eval, Function, vm.runInThisContext,
  * vm.runInNewContext, vm.runInContext, vm.Script or module._compile. Every
  * payload is itself cleaned, then searched for more, up to
- * PAYLOAD_MAX_DEPTH levels and PAYLOAD_MAX_COUNT payloads in all. Free out
- * with free_payloads().
+ * PAYLOAD_MAX_DEPTH levels and PAYLOAD_MAX_COUNT payloads in all. The
+ * constant strings together stay below 4 * len + 64 KiB. Free out with
+ * free_payloads().
  */
 void find_clean_payloads(const unsigned char *data, size_t len, payload_list *out);
 

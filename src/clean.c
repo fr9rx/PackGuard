@@ -108,13 +108,16 @@ static void *zeroed(size_t count, size_t size, int *failed)
 
 /*
  * Prepares a pass over len bytes of data with their tree. Index 0 of every
- * array stands for "none". Returns 0 on success, -1 if memory runs out; the
- * pass is to be released with close_pass() either way.
+ * array stands for "none". Returns 0 on success, -1 if memory runs out or,
+ * with c->limit set, when the names were chosen to make this slow; the pass
+ * is to be released with close_pass() either way.
  */
 static int open_pass(clean_pass *c, const unsigned char *data, size_t len, const js_tree *tree, clean_stats *stats)
 {
     *c = (clean_pass){.src = data, .len = len, .nodes = tree->nodes, .stats = stats};
-    if (js_names_find(data, tree, &c->names) != 0 || const_pool_init(&c->pool, len * 6 + ((size_t)1 << 20)) != 0)
+    int named = js_names_find(data, tree, &c->names) == 0;
+    c->limit = !named && c->names.collides;
+    if (!named || const_pool_init(&c->pool, len * 6 + ((size_t)1 << 20)) != 0)
         return -1;
     size_t nodes = tree->count;
     int failed = 0;
@@ -142,34 +145,11 @@ static int open_pass(clean_pass *c, const unsigned char *data, size_t len, const
     return 0;
 }
 
-/* Forgets what was worked out before the string tables were solved, so that it can be worked out again with them. */
-static void start_again(clean_pass *c)
-{
-    size_t nodes = c->names.node_count;
-    for (size_t n = 0; n < nodes; n++)
-        c->state[n] &= NODE_FUNCTION;
-    memset(c->value, 0, nodes * sizeof *c->value);
-    memset(c->link, 0, nodes * sizeof *c->link);
-    memset(c->action, 0, nodes * sizeof *c->action);
-    memset(c->op, 0, nodes * sizeof *c->op);
-    memset(c->info, 0, c->names.binding_count * sizeof *c->info);
-    free(c->buckets);
-    c->buckets = NULL;
-    c->object_count = 1;
-    c->entry_count = 1;
-    c->group_count = 1;
-    c->turn_count = 0;
-    for (uint32_t d = 1; d < c->decoder_count; d++) {
-        binding_info *info = &c->info[c->decoders[d].binding];
-        info->call = c->decoders[d].call;
-        info->call_state = KNOWN_YES;
-    }
-}
-
 /*
  * Returns 1 when turn n of an array looks like the tool's: in a loop that
  * goes on until a checksum of parseInt() fits, or in one that counts down in
- * a file with other signs of the tool. Otherwise returns 0.
+ * a file with other signs of the tool. Otherwise returns 0, also for a loop
+ * far larger than the tool's.
  */
 static int is_rotation(clean_pass *c, uint32_t n)
 {
@@ -184,6 +164,8 @@ static int is_rotation(clean_pass *c, uint32_t n)
     const js_node *test = &c->nodes[c->nodes[loop].type == JS_FOR_STATEMENT ? c->nodes[first].next : first];
     if (test->type == JS_UPDATE_EXPRESSION && test->op == P_DECREMENT)
         return c->shows_tool;
+    if (names->rank[loop] - names->low[loop] > MAX_ROTATION_NODES)
+        return 0;
     for (uint32_t i = names->low[loop]; i < names->rank[loop] && clean_spend(c, 1); i++) {
         uint32_t m = names->order[i];
         if (c->nodes[m].type == JS_CALL_EXPRESSION && clean_is_global(c, c->nodes[m].first, "parseInt"))
@@ -240,7 +222,7 @@ static pass_result run_pass(const unsigned char *data, size_t len, size_t limit,
             if (solved > 0 && !c.limit && !c.failed) {
                 c.tool = 1;
                 stats->tables += solved;
-                start_again(&c);
+                clean_start_again(&c);
                 clean_evaluate(&c);
             }
             if (!c.limit && !c.failed)
@@ -250,6 +232,8 @@ static pass_result run_pass(const unsigned char *data, size_t len, size_t limit,
             *tool = c.tool;
             result = c.failed ? PASS_MEMORY : c.limit ? PASS_LIMIT : changed ? PASS_CHANGED : PASS_UNCHANGED;
         }
+    } else if (c.limit) {
+        result = PASS_LIMIT;
     }
     close_pass(&c);
     js_tree_free(&tree);
@@ -341,7 +325,8 @@ const char *clean_reason_text(clean_reason reason)
 {
     static const char *const texts[CLEAN_REASON_COUNT] = {
         "nothing left", "the file does not parse", "no decoder was recognised", "the checksum was not understood",
-        "the checksum never fits", "the table is used by other code", "a limit was hit", "the result did not parse",
+        "the checksum never fits", "the table is used by other code", "its code does something else too",
+        "a limit was hit", "the result did not parse",
     };
     return (unsigned)reason < CLEAN_REASON_COUNT ? texts[reason] : "";
 }
@@ -378,8 +363,11 @@ static uint32_t code_argument(clean_pass *c, uint32_t n)
     return strcmp(key, "eval") == 0 && c->nodes[object].type == JS_IDENTIFIER && c->names.binding[object] == 0 ? first : 0;
 }
 
-/* Adds every constant string of len bytes of JavaScript that is run as code to list. */
-static void add_code_strings(const unsigned char *data, size_t len, payload_list *list)
+/*
+ * Adds every constant string of len bytes of JavaScript that is run as code
+ * to list and takes its size from *room, or leaves it out when it is larger.
+ */
+static void add_code_strings(const unsigned char *data, size_t len, size_t *room, payload_list *list)
 {
     static const char *const words[] = {"eval", "Function", "_compile", "runIn", "Script"};
     js_tree tree;
@@ -391,20 +379,23 @@ static void add_code_strings(const unsigned char *data, size_t len, payload_list
     if (!found || len > CLEAN_MAX_BYTES || js_parse(data, len, &tree) != 0)
         return;
     if (open_pass(&c, data, len, &tree, &stats) == 0) {
+        c.guessing = 1;
         clean_evaluate(&c);
         for (uint32_t n = 1; n < c.names.node_count && list->count < PAYLOAD_MAX_COUNT; n++) {
             uint32_t code = c.state[n] & NODE_SEEN ? code_argument(&c, n) : 0;
             uint32_t v = code != 0 ? clean_value(&c, code) : 0;
             size_t text_len;
             out_buffer text = {0};
-            if (v == 0 || !const_is_text(&c.pool, v))
+            if (v == 0 || !const_is_text(&c.pool, v) || c.pool.items[v].length > *room)
                 continue;
             const_write_utf8(&c.pool, v, &text);
             unsigned char *bytes = take_bytes(&text, &text_len);
-            if (bytes != NULL && text_len >= CODE_MIN_BYTES)
+            if (bytes != NULL && text_len >= CODE_MIN_BYTES && text_len <= *room) {
+                *room -= text_len;
                 add_payload(list, bytes, text_len);
-            else
+            } else {
                 free(bytes);
+            }
         }
     }
     close_pass(&c);
@@ -413,15 +404,16 @@ static void add_code_strings(const unsigned char *data, size_t len, payload_list
 
 /*
  * Adds to list the payloads of len bytes of cleaned JavaScript at the given
- * depth, cleans each and then searches it in turn.
+ * depth, cleans each and then searches it in turn. *room is how many bytes
+ * of constant strings may still be added.
  */
-static void collect_clean(const unsigned char *data, size_t len, int depth, payload_list *list)
+static void collect_clean(const unsigned char *data, size_t len, int depth, size_t *room, payload_list *list)
 {
     if (depth >= PAYLOAD_MAX_DEPTH || list->count >= PAYLOAD_MAX_COUNT)
         return;
     size_t first = list->count;
     find_direct_payloads(data, len, list);
-    add_code_strings(data, len, list);
+    add_code_strings(data, len, room, list);
     size_t last = list->count;
     for (size_t p = first; p < last; p++) {
         clean_stats stats;
@@ -432,13 +424,14 @@ static void collect_clean(const unsigned char *data, size_t len, int depth, payl
             list->data[p] = clean;
             list->len[p] = clean_len;
         }
-        collect_clean(list->data[p], list->len[p], depth + 1, list);
+        collect_clean(list->data[p], list->len[p], depth + 1, room, list);
     }
 }
 
 void find_clean_payloads(const unsigned char *data, size_t len, payload_list *out)
 {
+    size_t room = len * 4 + ((size_t)64 << 10);
     *out = (payload_list){0};
     if (data != NULL && len > 0)
-        collect_clean(data, len, 0, out);
+        collect_clean(data, len, 0, &room, out);
 }

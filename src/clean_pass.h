@@ -12,6 +12,7 @@
 #define KEY_BYTES 32u
 #define MAX_DEPTH 64u
 #define MAX_TURNS 64u
+#define MAX_ROTATION_NODES 16384u
 
 enum {
     NODE_SEEN = 1 << 0,
@@ -51,12 +52,6 @@ typedef enum {
 } known_state;
 
 typedef enum {
-    EVAL_NOT,
-    EVAL_READS,
-    EVAL_CHANGES
-} eval_use;
-
-typedef enum {
     ENTRY_UNKNOWN,
     ENTRY_TEXT,
     ENTRY_NUMBER,
@@ -74,7 +69,7 @@ typedef struct {
     int text_index;
 } call_target;
 
-/* What is known of one binding: its constant, lookup object, what calling it gives, its group, and its use in eval texts. */
+/* What is known of one binding: its constant, object, what calling it gives, group, if eval texts name it or others share it. */
 typedef struct {
     call_target call;
     uint32_t value;
@@ -84,6 +79,7 @@ typedef struct {
     uint8_t object_state;
     uint8_t call_state;
     uint8_t in_eval;
+    uint8_t is_shared;
 } binding_info;
 
 /* One lookup object: its entries as a range, and whether it is the tool's or only holds the offsets of its decoders. */
@@ -133,10 +129,11 @@ typedef struct {
     uint32_t *decoded;
 } table_decoder;
 
-/* What goes together when nothing refers to it any more: whether something does, and a list of nodes to drop. */
+/* What goes together when nothing refers to it any more: the nodes to drop, if something does, and if it is a string table. */
 typedef struct {
     uint32_t first_node;
     int kept;
+    int is_table;
 } drop_group;
 
 /*
@@ -147,6 +144,8 @@ typedef struct {
  * searches that are not linear by themselves may take. shows_tool is set
  * when the file has names or a checksum like those of javascript-obfuscator,
  * and tool once its output was recognised, now or in an earlier pass.
+ * guessing is set while only hidden code is looked for: a wrong guess does
+ * no harm then, so what eval texts could change is not considered.
  */
 typedef struct {
     const unsigned char *src;
@@ -184,6 +183,7 @@ typedef struct {
     unsigned depth;
     int shows_tool;
     int tool;
+    int guessing;
     int limit;
     int failed;
     clean_stats *stats;
@@ -207,10 +207,13 @@ uint32_t clean_child(const clean_pass *c, uint32_t n, uint32_t index);
 /*
  * Works out every node in post-order, so that value, state and action hold
  * what clean_value() and the writer need. Before that it looks into the
- * constant texts passed to eval(), whose code can use and change the
- * variables around the call.
+ * constant texts passed to eval() and Function(): every variable named in
+ * one counts as changed there, so nothing is assumed about it.
  */
 void clean_evaluate(clean_pass *c);
+
+/* Forgets what was worked out about the nodes, so that it can be again, but not the tables or what eval texts name. */
+void clean_start_again(clean_pass *c);
 
 /*
  * Returns the constant expression n always gives: a number, a text or a
@@ -251,7 +254,25 @@ uint32_t clean_argument(const clean_pass *c, uint32_t b);
 uint32_t clean_function(const clean_pass *c, uint32_t b);
 
 /* Returns the expression that function f returns, when its body does nothing else but declare variables, otherwise 0. */
-uint32_t clean_returned(const clean_pass *c, uint32_t f);
+uint32_t clean_returned(clean_pass *c, uint32_t f);
+
+/* Returns 1 when all parameters of function f are plain names, otherwise 0. */
+int clean_has_plain_parameters(const clean_pass *c, uint32_t f);
+
+/* Returns 1 when running the code of node n cannot do anything but give a value, otherwise 0. */
+int clean_is_inert(clean_pass *c, uint32_t n);
+
+/*
+ * Returns 1 when the code of node n does nothing but what the tool writes
+ * around string table t, or with t 0 as its self-defending code: it uses
+ * its own variables, the table and its decoders, binding self, and a few
+ * harmless functions. Otherwise returns 0. Only such code may be dropped,
+ * or else malware could hide among the tool's own functions.
+ */
+int clean_is_own_code(clean_pass *c, uint32_t n, uint32_t t, uint32_t self);
+
+/* Returns 1 when expression n is the array of table t, otherwise 0. */
+int clean_is_table(const clean_pass *c, uint32_t n, uint32_t t);
 
 /* Returns 1 when statement or declaration n stands in a list of statements, from which it can be dropped, otherwise 0. */
 int clean_in_list(const clean_pass *c, uint32_t n);

@@ -72,6 +72,7 @@ typedef struct {
     uint32_t scope_cap;
     int has_with;
     int has_error;
+    int collides;
 } js_names;
 
 /*
@@ -104,13 +105,16 @@ typedef struct {
  * it in sloppy code, so its name is also declared in the function; when it
  * is used there too, NAME_LEAKS is set on the one in the block. A function's
  * scope has has_arguments set when its code uses arguments, through which
- * its parameters can be changed. has_with is
- * set when the file has a with statement,
- * inside which a name can mean a property, and has_error when it has a
- * JS_ERROR node, behind which uses can be missing.
+ * its parameters can be changed. The default values of parameters do not see
+ * the variables of the body, and what a switch looks at does not see those
+ * declared in it. has_with is set when a name may mean something else than
+ * it seems to, because the file has a with statement or writes a name with
+ * an escape, and has_error when it has a JS_ERROR node, behind which uses
+ * can be missing.
  *
- * Returns 0 on success, -1 if memory runs out or the names were chosen to
- * collide in a hash table, with *out empty. Release it with js_names_free().
+ * Returns 0 on success, or -1 with *out empty but for collides, which is
+ * set when the names were chosen to collide in a hash table and not when
+ * memory ran out. Release it with js_names_free().
  */
 int js_names_find(const unsigned char *src, const js_tree *tree, js_names *out);
 

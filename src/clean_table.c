@@ -39,11 +39,12 @@ typedef struct {
     uint32_t parses;
 } checksum;
 
-/* A number that depends on one argument of a function: argument plus add, or only add when argument is negative. */
+/* A number made of one argument of a function plus add (none if negative), whether a text will do for it, and is made one. */
 typedef struct {
     double add;
     int argument;
     int text_works;
+    int is_converted;
 } shifted;
 
 int clean_is_turn(clean_pass *c, uint32_t n)
@@ -97,7 +98,8 @@ static int read_adjusted(clean_pass *c, uint32_t b, int index, uint32_t f, unsig
     shifted by;
     if ((op != P_SUB && op != P_ADD) || !read_shifted(c, right, f, depth + 1, &by) || by.argument >= 0)
         return 0;
-    *out = (shifted){.add = op == P_SUB ? -by.add : by.add, .argument = index, .text_works = op == P_SUB};
+    *out = (shifted){.add = op == P_SUB ? -by.add : by.add, .argument = index, .text_works = op == P_SUB,
+                     .is_converted = op == P_SUB};
     return 1;
 }
 
@@ -142,7 +144,8 @@ static int read_shifted(clean_pass *c, uint32_t n, uint32_t f, unsigned depth, s
         return 0;
     *out = (shifted){.add = node->op == P_SUB ? a.add - b.add : a.add + b.add,
                      .argument = a.argument >= 0 ? a.argument : b.argument,
-                     .text_works = node->op == P_SUB && a.text_works};
+                     .text_works = node->op == P_SUB && a.text_works,
+                     .is_converted = node->op == P_SUB};
     return 1;
 }
 
@@ -154,6 +157,21 @@ static uint32_t call_argument(const clean_pass *c, uint32_t n, int index)
         if (index-- == 0)
             return a;
     return 0;
+}
+
+/*
+ * Returns 1 when working out argument a of a call does nothing but give its
+ * value. A change of a parameter that is used nowhere else, as in f(i -= 5),
+ * is fine too.
+ */
+static int is_plain_argument(clean_pass *c, uint32_t a)
+{
+    const js_node *node = &c->nodes[a];
+    if (node->type != JS_ASSIGNMENT_EXPRESSION || c->nodes[node->first].type != JS_IDENTIFIER)
+        return clean_is_inert(c, a);
+    uint32_t b = c->names.binding[node->first];
+    return b != 0 && c->names.bindings[b].kind == USE_PARAM
+           && c->names.bindings[b].uses == (node->op == P_ASSIGN ? 2u : 1u) && clean_is_inert(c, c->nodes[node->first].next);
 }
 
 /*
@@ -169,8 +187,11 @@ static int read_wrapper(clean_pass *c, uint32_t f, call_target *out)
     call_target inner;
     shifted index;
     if (call == 0 || c->nodes[call].type != JS_CALL_EXPRESSION || c->nodes[callee].type != JS_IDENTIFIER
-        || !clean_call_target(c, c->names.binding[callee], &inner))
+        || !clean_has_plain_parameters(c, f) || !clean_call_target(c, c->names.binding[callee], &inner))
         return 0;
+    for (uint32_t a = c->nodes[callee].next; a != 0; a = c->nodes[a].next)
+        if (!is_plain_argument(c, a))
+            return 0;
     *out = inner;
     if (inner.index_arg >= 0) {
         if (!read_shifted(c, call_argument(c, call, inner.index_arg), f, 0, &index))
@@ -246,6 +267,14 @@ static int read_call(clean_pass *c, uint32_t n, uint32_t *decoder, double *index
     return 1;
 }
 
+/* Returns 1 when call n runs before the code that rotates table t does, because it stands before it, otherwise 0. */
+static int is_before_rotation(const clean_pass *c, uint32_t n, uint32_t t)
+{
+    uint32_t code = c->tables[t].rotation;
+    return code != 0 && c->nodes[n].start < c->nodes[code].start
+           && js_function_around(&c->names, n) == js_function_around(&c->names, code);
+}
+
 /* Returns what base64 makes of entry number index of the table of decoder d, or 0; RC4 is not undone. */
 static uint32_t decoded_entry(clean_pass *c, table_decoder *d, uint32_t index)
 {
@@ -278,7 +307,7 @@ int clean_decode_call(clean_pass *c, uint32_t n)
             return 0;
     table_decoder *d = &c->decoders[decoder];
     const string_table *t = &c->tables[d->table];
-    if (!t->solved || !(index >= 0 && index < t->count) || floor(index) != index)
+    if (!t->solved || !(index >= 0 && index < t->count) || floor(index) != index || is_before_rotation(c, n, d->table))
         return 0;
     uint32_t v = decoded_entry(c, d, (uint32_t)(((uint64_t)index + t->shift) % t->count));
     if (v != 0 && d->is_rc4)
@@ -355,7 +384,7 @@ static uint32_t name_of_function(const clean_pass *c, uint32_t f)
 /*
  * Finds out from the code of decoder d, declared at node n, how it decodes:
  * the alphabet it holds tells of base64 and its order, and an XOR of RC4.
- * is_exact is set when it does nothing but look the text up.
+ * is_exact is set when it does nothing but look the text up, in one go.
  */
 static void read_encoding(clean_pass *c, table_decoder *d, uint32_t n)
 {
@@ -375,9 +404,13 @@ static void read_encoding(clean_pass *c, table_decoder *d, uint32_t n)
             has_xor |= node->op == P_BIT_XOR;
             break;
         case JS_IF_STATEMENT: case JS_FOR_STATEMENT: case JS_WHILE_STATEMENT: case JS_DO_WHILE_STATEMENT:
+        case JS_FOR_IN_STATEMENT: case JS_FOR_OF_STATEMENT: case JS_LABELED_STATEMENT: case JS_ASSIGNMENT_PATTERN:
         case JS_CONDITIONAL_EXPRESSION: case JS_LOGICAL_EXPRESSION: case JS_TRY_STATEMENT: case JS_SWITCH_STATEMENT:
-        case JS_NEW_EXPRESSION: case JS_UPDATE_EXPRESSION: case JS_UNARY_EXPRESSION: case JS_THROW_STATEMENT:
+        case JS_NEW_EXPRESSION: case JS_UPDATE_EXPRESSION: case JS_THROW_STATEMENT:
             d->is_exact = 0;
+            break;
+        case JS_UNARY_EXPRESSION:
+            d->is_exact &= node->op == P_SUB || node->op == P_ADD;
             break;
         default:
             break;
@@ -402,16 +435,37 @@ static void read_encoding(clean_pass *c, table_decoder *d, uint32_t n)
     d->is_exact &= !d->is_encoded;
 }
 
-/* Returns 1 when function f gives back element m of a table, directly or from the variable it is kept in, otherwise 0. */
+/*
+ * Returns 1 when function f gives back element m of a table, directly or
+ * from the variable it is kept in, at its end and nothing before, otherwise 0.
+ */
 static int returns_element(clean_pass *c, uint32_t f, uint32_t m)
 {
     uint32_t body = c->nodes[f].last;
     uint32_t s = c->nodes[f].flags & JS_EXPRESSION_BODY ? 0 : c->nodes[body].last;
+    for (uint32_t before = s != 0 ? c->nodes[body].first : 0; before != s; before = c->nodes[before].next)
+        if (c->nodes[before].type == JS_RETURN_STATEMENT || c->nodes[before].type == JS_BLOCK_STATEMENT)
+            return 0;
     uint32_t e = s == 0 ? body : c->nodes[s].type == JS_RETURN_STATEMENT ? c->nodes[s].first : 0;
     if (c->nodes[e].type == JS_SEQUENCE_EXPRESSION)
         e = c->nodes[e].last;
     return e == m || (e != 0 && c->nodes[e].type == JS_IDENTIFIER && c->names.binding[e] != 0
                       && clean_initial(c, c->names.binding[e]) == m);
+}
+
+/*
+ * Returns 1 when argument number index of function f is changed at most
+ * before element m of a table is read with it, otherwise 0.
+ */
+static int is_changed_before(const clean_pass *c, uint32_t f, int index, uint32_t m)
+{
+    uint32_t p = c->nodes[f].flags & JS_HAS_NAME ? c->nodes[c->nodes[f].first].next : c->nodes[f].first;
+    while (index-- > 0)
+        p = c->nodes[p].next;
+    for (uint32_t u = c->names.bindings[c->names.binding[p]].first_use; u != 0; u = c->names.next_use[u])
+        if (c->names.use[u] == USE_WRITE && c->nodes[u].start > c->nodes[m].end)
+            return 0;
+    return 1;
 }
 
 /*
@@ -424,9 +478,10 @@ static void add_decoder(clean_pass *c, uint32_t t, uint32_t m)
     uint32_t f = js_function_around(names, m);
     uint32_t b = f != 0 ? name_of_function(c, f) : 0;
     shifted index;
-    if (b == 0 || names->bindings[b].flags != 0 || c->info[b].call_state == KNOWN_YES
+    if (b == 0 || names->bindings[b].flags != 0 || c->info[b].in_eval || c->info[b].call_state == KNOWN_YES
         || !(c->nodes[m].flags & JS_COMPUTED) || names->use[m] == USE_WRITE
-        || !read_shifted(c, c->nodes[c->nodes[m].first].next, f, 0, &index) || index.argument < 0)
+        || !read_shifted(c, c->nodes[c->nodes[m].first].next, f, 0, &index) || index.argument < 0
+        || !is_changed_before(c, f, index.argument, m))
         return;
     uint32_t declaration = clean_declaration(c, b);
     uint32_t whole = names->parent[names->bindings[b].node];
@@ -441,7 +496,7 @@ static void add_decoder(clean_pass *c, uint32_t t, uint32_t m)
     read_encoding(c, &d, whole);
     d.is_exact &= returns_element(c, f, m);
     d.call = (call_target){.add = index.add, .decoder = c->decoder_count, .index_arg = index.argument, .key_arg = -1,
-                           .text_index = index.text_works};
+                           .text_index = index.text_works && index.is_converted};
     if (d.is_rc4)
         d.call.key_arg = index.argument == 0 ? 1 : 0;
     c->info[b].call = d.call;
@@ -628,6 +683,64 @@ static int fit(clean_pass *c, checksum *s, uint32_t t, double sum)
     return fits && !c->limit;
 }
 
+/* Returns the innermost loop around node n within its function, or 0. */
+static uint32_t loop_around(const clean_pass *c, uint32_t n)
+{
+    uint32_t p = c->names.parent[n];
+    for (; p != 0; p = c->names.parent[p]) {
+        uint8_t type = c->nodes[p].type;
+        if (type == JS_WHILE_STATEMENT || type == JS_FOR_STATEMENT || type == JS_DO_WHILE_STATEMENT)
+            return p;
+        if (type == JS_FUNCTION_EXPRESSION || type == JS_ARROW_FUNCTION_EXPRESSION || type == JS_FUNCTION_DECLARATION)
+            return 0;
+    }
+    return 0;
+}
+
+/*
+ * Counts the places in the code of node n that turn an array: those in a
+ * catch clause in *caught, the others in *turns. Returns 1 when all of them
+ * stand directly in loop, otherwise 0.
+ */
+static int count_turns(clean_pass *c, uint32_t n, uint32_t loop, unsigned *turns, unsigned *caught)
+{
+    const js_names *names = &c->names;
+    *turns = *caught = 0;
+    if (!clean_spend(c, names->rank[n] - names->low[n]))
+        return 0;
+    for (uint32_t i = names->low[n]; i < names->rank[n]; i++) {
+        uint32_t p = names->order[i];
+        if (!clean_is_turn(c, p))
+            continue;
+        if (loop_around(c, p) != loop)
+            return 0;
+        while (p != loop && c->nodes[p].type != JS_CATCH_CLAUSE)
+            p = names->parent[p];
+        ++*(p != loop ? caught : turns);
+    }
+    return 1;
+}
+
+/*
+ * Returns 1 when the loop around comparison n ends as soon as it holds, as
+ * in if (n === sum) break, and code turns the table once each time it does
+ * not: there or where an error is caught. Otherwise returns 0.
+ */
+static int stops_when_fit(clean_pass *c, uint32_t n, uint32_t code)
+{
+    uint32_t test = c->names.parent[n];
+    uint32_t then = c->nodes[n].next;
+    unsigned turns, caught;
+    if (c->nodes[test].type != JS_IF_STATEMENT || c->nodes[test].first != n)
+        return 0;
+    if (c->nodes[then].type == JS_BLOCK_STATEMENT)
+        then = c->nodes[then].first;
+    if (c->nodes[then].type != JS_BREAK_STATEMENT && c->nodes[then].type != JS_RETURN_STATEMENT)
+        return 0;
+    uint32_t loop = loop_around(c, n);
+    return loop != 0 && count_turns(c, code, loop, &turns, &caught) && turns == 1 && caught <= 1;
+}
+
 /*
  * Looks inside function f for the comparison of a checksum over table t
  * with a constant, and rotates the table until it holds. Returns the
@@ -643,7 +756,8 @@ static clean_reason solve_checksum(clean_pass *c, uint32_t t, uint32_t f)
     for (uint32_t i = names->low[f]; i < names->rank[f] && reason != CLEAN_FINE && !c->limit; i++) {
         const js_node *node = &c->nodes[names->order[i]];
         double sum;
-        if (node->type != JS_BINARY_EXPRESSION || (node->op != P_STRICT_EQ && node->op != P_EQ))
+        if (node->type != JS_BINARY_EXPRESSION || (node->op != P_STRICT_EQ && node->op != P_EQ)
+            || !stops_when_fit(c, names->order[i], f))
             continue;
         uint32_t left = node->first;
         uint32_t right = c->nodes[left].next;
@@ -733,6 +847,12 @@ static int is_table(const clean_pass *c, uint32_t n, uint32_t t, int called, uns
     return from != 0 && is_table(c, from, t, called, depth + 1, handed);
 }
 
+int clean_is_table(const clean_pass *c, uint32_t n, uint32_t t)
+{
+    uint32_t handed = 0;
+    return t != 0 && is_table(c, n, t, 0, 0, &handed);
+}
+
 /*
  * Returns 1 when call n, as in a.push(a.shift()), turns the array of table
  * t, otherwise 0. *handed becomes the call that hands the table over, or 0.
@@ -773,10 +893,12 @@ static int solve_count(clean_pass *c, uint32_t t, uint32_t f)
         uint32_t loop, handed;
         uint32_t test = loop_condition(c, n, &loop);
         uint32_t counter = c->nodes[test].first;
+        unsigned turns, caught;
         if (!js_is_inside(names, n, f) || !turns_table(c, n, t, &handed) || test == 0
             || c->nodes[test].type != JS_UPDATE_EXPRESSION || !(c->nodes[test].flags & JS_PREFIX)
             || c->nodes[test].op != P_DECREMENT || c->nodes[counter].type != JS_IDENTIFIER
-            || names->rank[loop] - names->low[loop] > MAX_DEPTH)
+            || names->rank[loop] - names->low[loop] > MAX_DEPTH || !count_turns(c, f, loop, &turns, &caught)
+            || turns != 1 || caught != 0)
             continue;
         uint32_t b = names->binding[counter];
         uint32_t inner = js_function_around(names, loop);
@@ -843,6 +965,33 @@ static uint32_t rotating_code(const clean_pass *c, uint32_t n, uint32_t *stateme
     return loop;
 }
 
+/* Returns the list of statements that statement, or part of a declaration or comma list, n stands in, or 0. */
+static uint32_t list_around(const clean_pass *c, uint32_t n)
+{
+    while (n != 0 && !clean_in_list(c, n))
+        n = c->names.parent[n];
+    return c->names.parent[n];
+}
+
+/*
+ * Returns 1 when the code that rotates table t surely runs, once, and
+ * before the table is used, because it stands in the same list of
+ * statements as the table, and all parts of the table can be dropped with
+ * it. Otherwise returns 0.
+ */
+static int is_rotated_once(const clean_pass *c, uint32_t t)
+{
+    const string_table *table = &c->tables[t];
+    if (table->statement == 0 || table->declaration == 0
+        || list_around(c, table->statement) != list_around(c, table->declaration)
+        || (table->turned != 0 && clean_declaration(c, table->turned) == 0))
+        return 0;
+    for (uint32_t d = 1; d < c->decoder_count; d++)
+        if (c->decoders[d].table == t && c->decoders[d].declaration == 0)
+            return 0;
+    return 1;
+}
+
 /*
  * Finds the code that turns table t until it is in order, and turns it
  * likewise. Returns the outcome; a table that nothing turns counts as fine
@@ -864,7 +1013,7 @@ static clean_reason rotate(clean_pass *c, uint32_t t)
             statement = clean_call_statement(c, handed);
         else
             found = rotating_code(c, n, &statement);
-        if (found == 0 || (code != 0 && found != code))
+        if (found == 0 || (code != 0 && found != code) || names->rank[found] - names->low[found] > MAX_ROTATION_NODES)
             return CLEAN_TABLE_USED;
         code = found;
         turned = names->binding[c->nodes[c->nodes[n].first].first];
@@ -876,6 +1025,8 @@ static clean_reason rotate(clean_pass *c, uint32_t t)
     uint32_t init = turned != c->tables[t].binding ? clean_initial(c, turned) : 0;
     if (init != 0 && !js_is_inside(names, init, code))
         c->tables[t].turned = turned;
+    if (!is_rotated_once(c, t))
+        return CLEAN_TABLE_USED;
     clean_reason reason = solve_checksum(c, t, code);
     return reason == CLEAN_NO_CHECKSUM && solve_count(c, t, code) ? CLEAN_FINE : reason;
 }
@@ -930,6 +1081,8 @@ static int has_tool_name(const clean_pass *c, uint32_t b)
     size_t len = node->end - node->start;
     size_t digits = 0;
     size_t at = 0;
+    if (len > KEY_BYTES)
+        return 0;
     while (at + 3 <= len && memcmp(s + at, "_0x", 3) != 0)
         at++;
     while (at + 3 + digits < len && strchr("0123456789abcdef", s[at + 3 + digits]) != NULL)
@@ -938,9 +1091,32 @@ static int has_tool_name(const clean_pass *c, uint32_t b)
 }
 
 /*
+ * Returns 1 when the functions and the rotation around table t, whose
+ * decoders are those from number first on, hold nothing but what the tool
+ * writes, otherwise 0.
+ */
+static int is_all_own_code(clean_pass *c, uint32_t t, uint32_t first)
+{
+    const js_names *names = &c->names;
+    const string_table *table = &c->tables[t];
+    if (table->is_function && !clean_is_own_code(c, names->parent[names->bindings[table->binding].node], t, 0))
+        return 0;
+    if (table->rotation != 0 && !clean_is_own_code(c, table->rotation, t, 0))
+        return 0;
+    for (uint32_t d = first; d < c->decoder_count; d++) {
+        uint32_t b = c->decoders[d].binding;
+        if (!(c->decoders[d].is_exact || c->decoders[d].is_encoded)
+            || !clean_is_own_code(c, names->parent[names->bindings[b].node], t, b))
+            return 0;
+    }
+    return 1;
+}
+
+/*
  * Solves table t: finds its decoders and rotation. A checksum that fits
  * proves that all was read correctly; without one the table must have the
- * tool's kind of name and decoders whose code leaves no doubt.
+ * tool's kind of name. Either way its code must leave no doubt about what
+ * it does.
  */
 static void solve_table(clean_pass *c, uint32_t t)
 {
@@ -951,11 +1127,10 @@ static void solve_table(clean_pass *c, uint32_t t)
     clean_reason reason = rotate(c, t);
     if (reason == CLEAN_FINE && !uses_explained(c, t))
         reason = CLEAN_TABLE_USED;
-    if (reason == CLEAN_FINE && c->tables[t].rotation == 0) {
-        for (uint32_t d = before; d < c->decoder_count; d++)
-            if (!has_tool_name(c, c->tables[t].binding) || !(c->decoders[d].is_exact || c->decoders[d].is_encoded))
-                reason = CLEAN_NO_CHECKSUM;
-    }
+    if (reason == CLEAN_FINE && c->tables[t].rotation == 0 && !has_tool_name(c, c->tables[t].binding))
+        reason = CLEAN_NO_CHECKSUM;
+    if (reason == CLEAN_FINE && !is_all_own_code(c, t, before))
+        reason = c->limit ? CLEAN_LIMIT : CLEAN_OTHER_CODE;
     c->tables[t].reason = reason;
     c->tables[t].solved = reason == CLEAN_FINE && !c->limit && !c->failed;
 }
@@ -971,7 +1146,7 @@ uint32_t clean_find_tables(clean_pass *c)
         uint8_t type = c->nodes[f].type;
         uint32_t array = 0;
         int is_function = type == JS_FUNCTION_DECLARATION || type == JS_FUNCTION_EXPRESSION;
-        if (binding->flags != 0 || names->has_with || binding->uses == 0)
+        if (binding->flags != 0 || names->has_with || c->info[b].in_eval || binding->uses == 0)
             continue;
         if (is_function) {
             uint32_t first = c->nodes[f].flags & JS_HAS_NAME ? c->nodes[c->nodes[f].first].next : c->nodes[f].first;

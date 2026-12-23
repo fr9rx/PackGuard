@@ -9,6 +9,7 @@
 #define MAX_ITEMS 64u
 #define ITEM_STEPS 8u
 #define JOIN_STEPS 32u
+#define EVAL_ROUNDS 4u
 
 /* The element a function passed to map() is called with: its parameters, the element and its index. */
 typedef struct {
@@ -83,7 +84,7 @@ static int is_plain_template(const clean_pass *c, uint32_t n)
 int clean_is_global(const clean_pass *c, uint32_t n, const char *name)
 {
     return c->nodes[n].type == JS_IDENTIFIER && c->names.use[n] == USE_READ && c->names.binding[n] == 0
-           && js_name_is(&c->names, n, name);
+           && (c->guessing || !c->names.has_with) && js_name_is(&c->names, n, name);
 }
 
 /* Returns 1 for a kind of node whose children are statements that can come and go, otherwise 0. */
@@ -102,7 +103,7 @@ int clean_in_list(const clean_pass *c, uint32_t n)
 /* Returns 1 when binding b is declared in one place that no other code can see in a second way, otherwise 0. */
 static int is_plain_binding(const clean_pass *c, uint32_t b)
 {
-    return b != 0 && c->names.bindings[b].flags == 0 && !c->names.has_with;
+    return b != 0 && c->names.bindings[b].flags == 0 && (c->guessing || (!c->names.has_with && !c->info[b].in_eval));
 }
 
 uint32_t clean_initial(const clean_pass *c, uint32_t b)
@@ -122,6 +123,16 @@ uint32_t clean_initial(const clean_pass *c, uint32_t b)
     return c->nodes[binding->node].next;
 }
 
+/* Returns the innermost function around node n, not n itself, looking past static blocks, or 0 when there is none. */
+static uint32_t function_around(const clean_pass *c, uint32_t n)
+{
+    const js_names *names = &c->names;
+    uint32_t s = names->scopes[names->scope[n]].function;
+    while (s != 0 && !is_function(c, names->scopes[s].node))
+        s = names->scopes[names->scopes[s].parent].function;
+    return names->scopes[s].node;
+}
+
 /*
  * Returns the function that node n stands in and that itself stands
  * directly in function outer (0 for the file), or 0 when n is directly in
@@ -130,14 +141,14 @@ uint32_t clean_initial(const clean_pass *c, uint32_t b)
 static uint32_t function_below(const clean_pass *c, uint32_t n, uint32_t outer, int *deep)
 {
     uint32_t below = 0;
-    uint32_t f = js_function_around(&c->names, n);
+    uint32_t f = function_around(c, n);
     for (unsigned i = 0; f != 0 && f != outer; i++) {
         if (i == MAX_DEPTH) {
             *deep = 1;
             return 0;
         }
         below = f;
-        f = js_function_around(&c->names, f);
+        f = function_around(c, f);
     }
     return below;
 }
@@ -146,7 +157,9 @@ static uint32_t function_below(const clean_pass *c, uint32_t n, uint32_t outer, 
  * Returns where in the text the code of scope s, a function or the file,
  * first uses one of the functions declared in it, or UINT32_MAX when it
  * never does. Before that place none of them can run. Uses inside such
- * functions do not count, as they run only after another use.
+ * functions do not count, as they run only after another use; one inside a
+ * function declared in a block counts from the start of that block. A
+ * function named in an eval text can run at any time.
  */
 static uint32_t first_call(clean_pass *c, uint32_t s)
 {
@@ -158,11 +171,17 @@ static uint32_t first_call(clean_pass *c, uint32_t s)
     for (uint32_t b = names->scopes[s].first; b != 0; b = names->bindings[b].next) {
         if (names->bindings[b].kind != USE_FUNCTION)
             continue;
+        if (c->info[b].in_eval)
+            first = 0;
         for (uint32_t u = names->bindings[b].first_use; u != 0; u = names->next_use[u]) {
             int deep = 0;
             uint32_t f = function_below(c, u, outer, &deep);
-            if ((f == 0 || c->nodes[f].type != JS_FUNCTION_DECLARATION) && c->nodes[u].start < first)
-                first = c->nodes[u].start;
+            int is_declared = f != 0 && c->nodes[f].type == JS_FUNCTION_DECLARATION;
+            if (is_declared && names->scope[f] == s)
+                continue;
+            uint32_t start = c->nodes[is_declared ? names->scopes[names->scope[f]].node : u].start;
+            if (deep || start < first)
+                first = deep ? 0 : start;
         }
     }
     c->first_call[s] = first ? first : 1;
@@ -227,33 +246,85 @@ uint32_t clean_function(const clean_pass *c, uint32_t b)
     return f != 0 && is_function(c, f) && !(c->nodes[f].flags & (JS_ASYNC | JS_GENERATOR)) ? f : 0;
 }
 
-uint32_t clean_returned(const clean_pass *c, uint32_t f)
+uint32_t clean_returned(clean_pass *c, uint32_t f)
 {
     uint32_t body = c->nodes[f].last;
     if (c->nodes[f].flags & JS_EXPRESSION_BODY)
         return body;
     uint32_t s = c->nodes[body].first;
-    for (unsigned i = 0; i < MAX_DEPTH && c->nodes[s].type == JS_VARIABLE_DECLARATION; i++)
+    for (unsigned i = 0; i < MAX_DEPTH && c->nodes[s].type == JS_VARIABLE_DECLARATION; i++) {
+        if (!clean_is_inert(c, s))
+            return 0;
         s = c->nodes[s].next;
+    }
     return s != 0 && c->nodes[s].type == JS_RETURN_STATEMENT && c->nodes[s].next == 0 ? c->nodes[s].first : 0;
 }
 
-/* Returns 1 when member expression m is called with a function of at most two parameters written there, otherwise 0. */
-static int has_short_callback(const clean_pass *c, uint32_t m)
+int clean_has_plain_parameters(const clean_pass *c, uint32_t f)
 {
-    uint32_t f = c->nodes[m].next;
-    uint32_t p = c->nodes[f].first;
-    if (f == 0 || !is_function(c, f) || c->names.parent[m] != c->names.parent[f] || (c->nodes[f].flags & JS_HAS_NAME))
-        return 0;
-    for (unsigned i = 0; i < 2 && p != c->nodes[f].last; i++)
+    uint32_t p = c->nodes[f].flags & JS_HAS_NAME ? c->nodes[c->nodes[f].first].next : c->nodes[f].first;
+    while (p != c->nodes[f].last && c->nodes[p].type == JS_IDENTIFIER)
         p = c->nodes[p].next;
     return p == c->nodes[f].last;
 }
 
 /*
+ * Returns 1 when node f is a function that map() can call without handing
+ * it the list itself: at most two plain parameters, no use of arguments.
+ */
+static int is_short_callback(const clean_pass *c, uint32_t f)
+{
+    if (f == 0 || !is_function(c, f) || (c->nodes[f].flags & (JS_HAS_NAME | JS_ASYNC | JS_GENERATOR))
+        || !clean_has_plain_parameters(c, f) || c->names.scopes[c->names.scope[c->nodes[f].last]].has_arguments)
+        return 0;
+    uint32_t p = c->nodes[f].first;
+    for (unsigned i = 0; i < 2 && p != c->nodes[f].last; i++)
+        p = c->nodes[p].next;
+    return p == c->nodes[f].last;
+}
+
+/* Returns 1 when node n runs at most once for each time binding b is set, with no loop or function between, otherwise 0. */
+static int runs_once(clean_pass *c, uint32_t n, uint32_t b)
+{
+    uint32_t holder = c->names.scopes[c->names.bindings[b].scope].node;
+    for (uint32_t p = c->names.parent[n]; p != 0 && clean_spend(c, 1); p = c->names.parent[p]) {
+        uint8_t type = c->nodes[p].type;
+        if (type == JS_FOR_STATEMENT || type == JS_FOR_IN_STATEMENT || type == JS_FOR_OF_STATEMENT
+            || type == JS_WHILE_STATEMENT || type == JS_DO_WHILE_STATEMENT)
+            return 0;
+        if (p == holder)
+            return 1;
+        if (is_function(c, p) || type == JS_CLASS_EXPRESSION || type == JS_CLASS_DECLARATION)
+            return 0;
+    }
+    return 0;
+}
+
+/* Returns 1 when n is String.fromCharCode, otherwise 0. */
+static int is_from_char_code(clean_pass *c, uint32_t n)
+{
+    char key[KEY_BYTES];
+    return c->nodes[n].type == JS_MEMBER_EXPRESSION && clean_is_global(c, c->nodes[n].first, "String")
+           && clean_key(c, n, key) && strcmp(key, "fromCharCode") == 0;
+}
+
+/* Returns 1 when list u is only handed to String.fromCharCode, spread or by apply(), otherwise 0. */
+static int is_code_list(clean_pass *c, uint32_t u)
+{
+    uint32_t p = c->names.parent[u];
+    uint32_t object;
+    if (c->nodes[p].type == JS_SPREAD_ELEMENT) {
+        uint32_t call = c->names.parent[p];
+        return c->nodes[call].type == JS_CALL_EXPRESSION && is_from_char_code(c, c->nodes[call].first);
+    }
+    return clean_is_method_call(c, p, "apply", &object) && is_from_char_code(c, object) && clean_child(c, p, 2) == u;
+}
+
+/*
  * Returns 1 when every use of binding b, whose value is a list, only reads
  * it: an element, its length, or a method that leaves it as it is and does
- * not hand it on to a callback.
+ * not hand it on to a callback. Turning it around is fine when that is the
+ * only use and happens once.
  */
 static int list_stays(clean_pass *c, uint32_t b)
 {
@@ -263,13 +334,16 @@ static int list_stays(clean_pass *c, uint32_t b)
         uint32_t m = names->parent[u];
         char key[KEY_BYTES];
         int found = 0;
+        if (!clean_spend(c, 1))
+            return 0;
+        if (is_code_list(c, u))
+            continue;
         if (c->nodes[m].type != JS_MEMBER_EXPRESSION || c->nodes[m].first != u || names->use[m] == USE_WRITE
-            || c->nodes[names->parent[m]].type == JS_UNARY_EXPRESSION)
+            || c->nodes[names->parent[m]].type == JS_UNARY_EXPRESSION || !clean_key(c, m, key)
+            || (strcmp(key, "map") == 0 && !is_short_callback(c, c->nodes[m].next)))
             return 0;
-        if (names->bindings[b].uses == 1)
-            return 1;
-        if (!clean_key(c, m, key) || (strcmp(key, "map") == 0 && !has_short_callback(c, m)))
-            return 0;
+        if (strcmp(key, "reverse") == 0)
+            return names->bindings[b].uses == 1 && runs_once(c, u, b);
         for (size_t i = 0; i < sizeof harmless / sizeof harmless[0]; i++)
             found |= strcmp(key, harmless[i]) == 0;
         if (!found && strspn(key, "0123456789") != strlen(key))
@@ -286,8 +360,8 @@ static uint32_t binding_value(clean_pass *c, uint32_t b)
         return info->value;
     if (info->value_state != KNOWN_NOT_YET)
         return 0;
-    uint32_t init = info->in_eval == EVAL_CHANGES ? 0 : clean_initial(c, b);
-    if (init == 0 && info->in_eval != EVAL_CHANGES && c->names.bindings[b].writes == 0)
+    uint32_t init = clean_initial(c, b);
+    if (init == 0 && c->names.bindings[b].writes == 0)
         init = clean_argument(c, b);
     if (init == 0) {
         info->value_state = KNOWN_NO;
@@ -639,31 +713,30 @@ static int map_number(clean_pass *c, uint32_t n, const map_call *call, unsigned 
     return v != 0 && c->pool.items[v].kind == CONST_NUMBER && const_to_number(&c->pool, v, out);
 }
 
-/* Returns 1 when n is String.fromCharCode, otherwise 0. */
-static int is_from_char_code(clean_pass *c, uint32_t n)
+/* Returns 1 when parameter b, or 0 for none, is declared once and never assigned, otherwise 0. */
+static int is_fixed_parameter(const clean_pass *c, uint32_t b)
 {
-    char key[KEY_BYTES];
-    return c->nodes[n].type == JS_MEMBER_EXPRESSION && clean_is_global(c, c->nodes[n].first, "String")
-           && clean_key(c, n, key) && strcmp(key, "fromCharCode") == 0;
+    return b == 0 || (is_plain_binding(c, b) && c->names.bindings[b].writes == 0);
 }
 
 /* Returns the list that mapping list v through function f gives, when f turns numbers into characters, otherwise 0. */
 static uint32_t map_list(clean_pass *c, uint32_t v, uint32_t f)
 {
     size_t count = c->pool.items[v].length;
-    if (f == 0 || !is_function(c, f) || (c->nodes[f].flags & (JS_ASYNC | JS_GENERATOR | JS_HAS_NAME)))
+    if (!is_short_callback(c, f))
         return 0;
     uint32_t param = c->nodes[f].first;
     uint32_t second = c->nodes[param].next;
     uint32_t call = clean_returned(c, f);
-    if (param == c->nodes[f].last || c->nodes[param].type != JS_IDENTIFIER || call == 0
-        || c->nodes[call].type != JS_CALL_EXPRESSION || !is_from_char_code(c, c->nodes[call].first))
+    if (param == c->nodes[f].last || call == 0 || c->nodes[call].type != JS_CALL_EXPRESSION
+        || !is_from_char_code(c, c->nodes[call].first))
         return 0;
     uint32_t code = c->nodes[c->nodes[call].first].next;
     map_call with = {.element_name = c->names.binding[param]};
-    if (second != c->nodes[f].last && c->nodes[second].type == JS_IDENTIFIER)
+    if (second != c->nodes[f].last)
         with.index_name = c->names.binding[second];
-    if (code == 0 || c->nodes[code].next != 0 || c->names.bindings[with.element_name].writes != 0)
+    if (code == 0 || c->nodes[code].next != 0 || !is_fixed_parameter(c, with.element_name)
+        || !is_fixed_parameter(c, with.index_name))
         return 0;
     uint32_t *items = malloc((count ? count : 1) * sizeof *items);
     if (items == NULL) {
@@ -1045,68 +1118,122 @@ static void evaluate_node(clean_pass *c, uint32_t n)
     }
 }
 
-/* Notes that the code in an eval text at node n names the variable s (len bytes) that is visible there, and how. */
-static void note_eval_name(clean_pass *c, uint32_t n, const unsigned char *s, size_t len, eval_use use)
+/*
+ * Notes that the variable s (len bytes) that is visible at node n is named
+ * in an eval text, or for arguments that every function around n may change
+ * its parameters. Returns 1 when that was not known yet, otherwise 0.
+ */
+static int note_eval_name(clean_pass *c, uint32_t n, const unsigned char *s, size_t len)
 {
-    const js_names *names = &c->names;
+    js_names *names = &c->names;
+    int news = 0;
+    int is_arguments = len == 9 && memcmp(s, "arguments", len) == 0;
     for (uint32_t scope = names->scope[n]; scope != 0; scope = names->scopes[scope].parent) {
+        if (is_arguments) {
+            news |= !names->scopes[scope].has_arguments;
+            names->scopes[scope].has_arguments = 1;
+        }
         for (uint32_t b = names->scopes[scope].first; b != 0; b = names->bindings[b].next) {
             const js_node *node = &c->nodes[names->bindings[b].node];
             if (!clean_spend(c, 1))
-                return;
+                return 0;
             if (node->end - node->start != len || memcmp(c->src + node->start, s, len) != 0)
                 continue;
-            if (c->info[b].in_eval < use)
-                c->info[b].in_eval = (uint8_t)use;
-            return;
+            news |= !c->info[b].in_eval;
+            c->info[b].in_eval = 1;
+            return news;
         }
     }
+    return news;
 }
 
-/* Returns 1 for the tokens = to ??= and for ++ and --, otherwise 0. */
-static int is_assigning(uint8_t id)
+/* Returns 1 when a byte can be part of a name, otherwise 0. */
+static int is_name_byte(unsigned char b)
 {
-    return (id >= P_ASSIGN && id <= P_NULLISH_ASSIGN) || id == P_INCREMENT || id == P_DECREMENT;
+    return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '$' || b >= 0x80;
 }
 
 /*
- * Looks at every name in the constant text that call n passes to eval() and
- * notes the variables around the call that it means. One next to an
- * assignment, or declared there, counts as changed.
+ * Looks at the constant text a that call n runs as code and notes the
+ * variables around the call that it names, anywhere, since the text can
+ * hold strings that are run in turn. An escape such as \u0078 can stand for
+ * any name, so then nothing is certain any more. Returns 1 when this
+ * brought something new, otherwise 0.
  */
-static void read_eval(clean_pass *c, uint32_t n)
+static int read_eval(clean_pass *c, uint32_t n, uint32_t a)
 {
     out_buffer text = {0};
-    uint32_t v = clean_value(c, clean_child(c, n, 1));
-    if (v == 0 || !const_is_text(&c->pool, v))
-        return;
+    int news = 0;
+    uint32_t v = clean_value(c, a);
+    if (v == 0 || !const_is_text(&c->pool, v) || !spend_on(c, v))
+        return 0;
     const_write_utf8(&c->pool, v, &text);
     c->failed |= text.failed || c->pool.failed;
-    js_lexer lex = {.src = text.data, .len = (uint32_t)text.len};
-    js_token before = {0}, name = {0}, after = {0};
-    while (!c->failed && !c->limit && text.len > 0) {
-        js_lex_next(&lex, &after);
-        c->failed |= lex.failed;
-        if (name.id >= TOK_NAME && before.id != P_DOT) {
-            int changes = is_assigning(after.id) || is_assigning(before.id) || before.id == W_VAR
-                          || before.id == W_FUNCTION;
-            note_eval_name(c, n, text.data + name.start, name.end - name.start, changes ? EVAL_CHANGES : EVAL_READS);
-        }
-        if (after.id == TOK_EOF)
-            break;
-        before = name;
-        name = after;
+    for (size_t i = 0; i < text.len && !c->failed && !c->limit;) {
+        size_t start = i;
+        while (i < text.len && is_name_byte(text.data[i]))
+            i++;
+        if (i > start)
+            news |= note_eval_name(c, n, text.data + start, i - start);
+        else if (text.data[i++] == '\\' && i < text.len && (text.data[i] == 'u' || text.data[i] == 'x')
+                 && !c->names.has_with)
+            news = c->names.has_with = 1;
     }
-    free(lex.braces);
     free(text.data);
+    return news;
+}
+
+/* Reads every constant text that is run by eval() or made a function by Function(). Returns 1 when that brought news. */
+static int read_evals(clean_pass *c)
+{
+    int news = 0;
+    for (uint32_t n = 1; n < c->names.node_count && !c->failed && !c->limit; n++) {
+        uint8_t type = c->nodes[n].type;
+        uint32_t callee = c->nodes[n].first;
+        if (type != JS_CALL_EXPRESSION && type != JS_NEW_EXPRESSION)
+            continue;
+        uint32_t called = c->nodes[callee].type == JS_SEQUENCE_EXPRESSION ? c->nodes[callee].last : callee;
+        if (!clean_is_global(c, called, "eval") && !clean_is_global(c, called, "Function"))
+            continue;
+        for (uint32_t a = c->nodes[callee].next; a != 0; a = c->nodes[a].next)
+            news |= read_eval(c, n, a);
+    }
+    return news;
+}
+
+void clean_start_again(clean_pass *c)
+{
+    size_t nodes = c->names.node_count;
+    for (size_t n = 0; n < nodes; n++)
+        c->state[n] &= NODE_FUNCTION;
+    memset(c->value, 0, nodes * sizeof *c->value);
+    memset(c->link, 0, nodes * sizeof *c->link);
+    memset(c->action, 0, nodes * sizeof *c->action);
+    memset(c->op, 0, nodes * sizeof *c->op);
+    memset(c->first_call, 0, c->names.scope_count * sizeof *c->first_call);
+    for (uint32_t b = 0; b < c->names.binding_count; b++)
+        c->info[b] = (binding_info){.in_eval = c->info[b].in_eval};
+    free(c->buckets);
+    c->buckets = NULL;
+    c->object_count = 1;
+    c->entry_count = 1;
+    c->group_count = 1;
+    c->turn_count = 0;
+    for (uint32_t d = 1; d < c->decoder_count; d++) {
+        binding_info *info = &c->info[c->decoders[d].binding];
+        info->call = c->decoders[d].call;
+        info->call_state = KNOWN_YES;
+    }
 }
 
 void clean_evaluate(clean_pass *c)
 {
     const js_names *names = &c->names;
-    for (uint32_t n = 1; n < names->node_count; n++)
-        if (c->nodes[n].type == JS_CALL_EXPRESSION && clean_is_global(c, c->nodes[n].first, "eval"))
-            read_eval(c, n);
+    for (unsigned round = 0; !c->guessing && read_evals(c) && !c->failed && !c->limit; round++) {
+        if (round == EVAL_ROUNDS)
+            c->names.has_with = 1;
+        clean_start_again(c);
+    }
     for (uint32_t i = 0; i <= names->rank[names->root] && !c->failed && !c->limit; i++) {
         if (!(c->state[names->order[i]] & NODE_SEEN))
             evaluate_node(c, names->order[i]);

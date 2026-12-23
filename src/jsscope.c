@@ -115,6 +115,7 @@ static int may_probe(name_finder *f)
 {
     if (f->probes == 0) {
         f->failed = 1;
+        f->out->collides = 1;
         return 0;
     }
     f->probes--;
@@ -347,7 +348,10 @@ static void find_declarations(name_finder *f)
     names->scope[root] = add_scope(f, 0, 0, root);
     for (uint32_t n = root; n != 0 && !f->failed; n = next_in_tree(names, n)) {
         if (names->nodes[n].type == JS_IDENTIFIER) {
+            const js_node *node = &names->nodes[n];
             f->name_of[n] = number_text(f, n);
+            names->has_with |= names->use[n] != USE_NONE
+                               && memchr(names->src + node->start, '\\', node->end - node->start) != NULL;
             if (names->use[n] >= USE_VAR)
                 declare_here(f, n);
             continue;
@@ -356,7 +360,32 @@ static void find_declarations(name_finder *f)
         uint32_t index = 0;
         for (uint32_t c = names->nodes[n].first; c != 0; c = names->nodes[c].next)
             place_child(names, n, c, index++, inner);
+        if (names->nodes[n].type == JS_SWITCH_STATEMENT)
+            names->scope[names->nodes[n].first] = names->scope[n];
     }
+}
+
+/*
+ * Returns the binding that identifier n means when b is the innermost one
+ * of that name: b itself, or one further out when n stands in the default
+ * value of a parameter and b in the body of that function, or when n is in
+ * what a switch looks at and b is declared in its cases.
+ */
+static uint32_t skip_hidden(const js_names *names, uint32_t n, uint32_t b)
+{
+    for (; b != 0; b = names->bindings[b].outer) {
+        const js_binding *binding = &names->bindings[b];
+        uint32_t s = names->scopes[binding->scope].node;
+        int is_hidden = 0;
+        if (names->nodes[s].type == JS_SWITCH_STATEMENT)
+            is_hidden = js_is_inside(names, n, names->nodes[s].first);
+        else if (is_function(names->nodes[s].type))
+            is_hidden = binding->kind != USE_PARAM && names->parent[binding->node] != s
+                        && names->rank[n] < names->low[names->nodes[s].last];
+        if (!is_hidden)
+            break;
+    }
+    return b;
 }
 
 /* Makes the names of scope s the visible ones, or with back set the ones they hid. */
@@ -389,8 +418,9 @@ static void mark_arguments(js_names *names, uint32_t s)
 static void add_use(name_finder *f, uint32_t n, uint32_t b)
 {
     js_names *names = f->out;
+    b = skip_hidden(names, n, b);
     names->binding[n] = b;
-    if (b == 0 && js_name_is(names, n, "arguments"))
+    if (js_name_is(names, n, "arguments"))
         mark_arguments(names, names->scope[n]);
     if (b == 0)
         return;
@@ -526,8 +556,11 @@ done:
     free(f.slots);
     free(f.text_table);
     free(f.texts);
-    if (f.failed)
+    if (f.failed) {
+        int collides = out->collides;
         js_names_free(out);
+        out->collides = collides;
+    }
     return f.failed ? -1 : 0;
 }
 

@@ -255,13 +255,37 @@ static void read_entry(clean_pass *c, uint32_t e)
 }
 
 /*
+ * Returns 1 when value n of an entry that is no operator, call or constant
+ * does nothing when the object is made, and cannot reach the object through
+ * this later, otherwise 0. Reading a property can fail, so *stays is set
+ * when it does that: such an object is not dropped.
+ */
+static int is_quiet_value(clean_pass *c, uint32_t n, int *stays)
+{
+    const js_names *names = &c->names;
+    uint8_t type = c->nodes[n].type;
+    int is_function = type == JS_FUNCTION_EXPRESSION || type == JS_ARROW_FUNCTION_EXPRESSION;
+    if ((!is_function && !clean_is_inert(c, n)) || !clean_spend(c, names->rank[n] - names->low[n] + 1))
+        return 0;
+    for (uint32_t i = names->low[n]; i <= names->rank[n]; i++) {
+        type = c->nodes[names->order[i]].type;
+        if (type == JS_THIS_EXPRESSION)
+            return 0;
+        *stays |= !is_function && type == JS_MEMBER_EXPRESSION;
+    }
+    return 1;
+}
+
+/*
  * Returns 1 when every use of binding b reads an entry of object that is
- * there, apart from handed, the one that hands the object on, and the
- * assignments that fill it, which *fills counts down. Otherwise returns 0.
+ * there by then, apart from handed, the one that hands the object on, and
+ * the assignments that fill it, which *fills counts down. Otherwise returns
+ * 0.
  */
 static int uses_known(clean_pass *c, uint32_t b, uint32_t object, uint32_t handed, uint32_t *fills)
 {
     const js_names *names = &c->names;
+    uint32_t home = js_function_around(names, names->bindings[b].node);
     char key[KEY_BYTES];
     for (uint32_t u = names->bindings[b].first_use; u != 0; u = names->next_use[u]) {
         uint32_t m = names->parent[u];
@@ -279,7 +303,10 @@ static int uses_known(clean_pass *c, uint32_t b, uint32_t object, uint32_t hande
         }
         if ((c->nodes[around].type == JS_UNARY_EXPRESSION && c->nodes[around].op == W_DELETE)
             || (c->nodes[around].type == JS_TAGGED_TEMPLATE_EXPRESSION && c->nodes[around].first == m)
-            || !clean_key(c, m, key) || find_key(c, object, key, &crowded) == 0 || !clean_reaches(c, b, u))
+            || !clean_key(c, m, key) || !clean_reaches(c, b, u))
+            return 0;
+        uint32_t e = find_key(c, object, key, &crowded);
+        if (e == 0 || (c->nodes[c->entries[e].node].end > c->nodes[u].start && js_function_around(names, u) == home))
             return 0;
     }
     return 1;
@@ -326,7 +353,8 @@ static void forget_object(clean_pass *c, const object_reader *r)
  * Reads the object that binding b holds: written as a literal, possibly
  * filled by assignments right after, or handed over from a variable that
  * has no other use, which is how transformObjectKeys writes it. Returns its
- * index, or 0 when it is no lookup object.
+ * index, or 0 when it is no lookup object. A variable that could not be
+ * handed over once is not looked at again for its next alias.
  */
 static uint32_t read_object(clean_pass *c, uint32_t b)
 {
@@ -339,7 +367,8 @@ static uint32_t read_object(clean_pass *c, uint32_t b)
         r.source = c->names.binding[init];
         handed = init;
         init = clean_initial(c, r.source);
-        if (init == 0 || c->info[r.source].object_state == KNOWN_BUSY || !clean_reaches(c, r.source, handed))
+        if (init == 0 || c->info[r.source].object_state == KNOWN_BUSY || c->info[r.source].is_shared
+            || !clean_reaches(c, r.source, handed))
             return 0;
     }
     if (init == 0 || c->nodes[init].type != JS_OBJECT_EXPRESSION)
@@ -358,13 +387,17 @@ static uint32_t read_object(clean_pass *c, uint32_t b)
         read_fills(c, &r);
     uint32_t end = c->entry_count;
     uint32_t fills = r.fills;
+    int stays = 0;
     ok = ok && end - c->objects[r.object].first == c->objects[r.object].count
          && uses_known(c, r.source, r.object, handed, &fills) && fills == 0
          && (r.alias == 0 || uses_known(c, r.alias, r.object, 0, &fills));
-    for (uint32_t e = c->objects[r.object].first; ok && e < end; e++)
+    for (uint32_t e = c->objects[r.object].first; ok && e < end; e++) {
         read_entry(c, e);
+        ok = c->entries[e].kind != ENTRY_UNKNOWN || is_quiet_value(c, c->entries[e].node, &stays);
+    }
     if (!ok || !is_from_tool(c, &r)) {
         forget_object(c, &r);
+        c->info[r.source].is_shared = r.alias != 0;
         return 0;
     }
     c->objects[r.object].is_lookup = r.tool_keys;
@@ -373,7 +406,7 @@ static uint32_t read_object(clean_pass *c, uint32_t b)
     c->info[r.source].object_state = KNOWN_YES;
     uint32_t declared = clean_declaration(c, r.source);
     uint32_t passed = r.alias != 0 ? clean_declaration(c, r.alias) : declared;
-    if (declared == 0 || passed == 0) {
+    if (declared == 0 || passed == 0 || stays) {
         forget_object(c, &r);
         return r.object;
     }
