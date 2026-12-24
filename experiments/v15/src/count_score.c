@@ -201,14 +201,15 @@ static void balance(side *a, side *b)
 
 /*
  * Thread body: counts the chosen files of one side. A package above the cap
- * gives evenly spread blocks of BLOCK symbols that add up to about the cap.
+ * gives the start of each of its blocks of BLOCK symbols, the same share of
+ * every block, which adds up to the cap within one symbol.
  */
 static void *count_side(void *arg)
 {
     side *s = arg;
     const corpus *c = s->c;
-    size_t *block_of = calloc(c->package_count + 1, sizeof *block_of);
-    s->failed = block_of == NULL || model_init(&s->model, c->alphabet) != 0;
+    size_t *done = calloc(c->package_count + 1, sizeof *done);
+    s->failed = done == NULL || model_init(&s->model, c->alphabet) != 0;
     for (size_t i = 0; i < c->file_count && !s->failed; i++) {
         const corpus_file *f = &c->files[i];
         if (!s->use[i])
@@ -220,13 +221,14 @@ static void *count_side(void *arg)
         }
         double share = (double)s->cap / (double)total;
         for (size_t at = 0; at < f->count && !s->failed; at += BLOCK) {
-            double number = (double)block_of[f->package]++;
             size_t n = f->count - at < BLOCK ? f->count - at : BLOCK;
-            if (floor((number + 1) * share) > floor(number * share))
-                s->failed = model_count(&s->model, c->symbols + f->start + at, n) != 0;
+            size_t before = done[f->package];
+            size_t take = (size_t)(floor((double)(before + n) * share) - floor((double)before * share));
+            done[f->package] = before + n;
+            s->failed = model_count(&s->model, c->symbols + f->start + at, take) != 0;
         }
     }
-    free(block_of);
+    free(done);
     return NULL;
 }
 

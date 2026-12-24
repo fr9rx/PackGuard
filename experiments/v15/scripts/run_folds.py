@@ -41,16 +41,16 @@ def time_runs(packages):
     cuts = (days[int(len(days) * 0.64)], days[int(len(days) * 0.8)], "9999")
     print("malware cuts", cuts, flush=True)
     for name, until, held_out in (("time_threshold", 0, (0, 1)), ("time_final", 1, (0,))):
-        counted = {p["group"] for p in packages if p["side"] == "malware" and (p["date"] or "") < cuts[until]}
+        counted = {p["group"] for p in packages
+                   if ((p["date"] or "") < cuts[until] if p["side"] == "malware" else p["part"] not in held_out)}
 
         def role(p, letter, until=until, held_out=held_out, counted=counted):
-            """Returns the role of p: older malware is counted, the next slice is scored unless its group was counted."""
-            if letter == "b":
-                return "s" if p["part"] == held_out[-1] else "-" if p["part"] in held_out else "b"
+            """Returns the role of p: what is not counted is scored only when nothing of its group was counted."""
             day = p["date"] or ""
-            if day < cuts[until]:
-                return "m"
-            return "s" if day < cuts[until + 1] and p["group"] not in counted else "-"
+            if day < cuts[until] if letter == "m" else p["part"] not in held_out:
+                return letter
+            due = day < cuts[until + 1] if letter == "m" else p["part"] == held_out[-1]
+            return "s" if due and p["group"] not in counted else "-"
         yield name, role
 
 

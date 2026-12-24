@@ -45,6 +45,43 @@ def choose(corpus, inner, benign, missed):
     return best
 
 
+def judge_time(data, packages, missed, calm):
+    """
+    Returns the result of the check by time: thresholds from the run on the
+    older malware, applied to the newest malware and one part of the benign
+    packages. Caught is counted over all newest malware that was scored, and
+    over those of them that Stage 1 is known to miss.
+    """
+    result, caught, scored = {}, set(), set()
+    for corpus in WINDOWS:
+        inner, final = read_scores(data, corpus, "time_threshold"), read_scores(data, corpus, "time_final")
+        newer = [i for i in inner if packages[i]["side"] == "malware"]
+        setting, threshold, _ = choose(corpus, inner, [i for i in calm[corpus] if i in inner], newer)
+        newest = [i for i in final if packages[i]["side"] == "malware"]
+        quiet = [i for i in calm[corpus] if i in final]
+        flagged = {i for i in final if value(final[i], setting) > threshold}
+        caught |= flagged & set(newest)
+        scored |= set(newest)
+        alarms = len(flagged & set(quiet))
+        result[corpus] = {"order": setting[0], "window": setting[1], "threshold": round(threshold, 4),
+                          "malware": len(newest), "caught": len(flagged & set(newest)), "benign": len(quiet),
+                          "benign_flagged": alarms, "benign_share": wilson(alarms, len(quiet))}
+    known = scored & set(missed)
+    result["both"] = {"malware": len(scored), "caught": len(caught), "share": wilson(len(caught), len(scored)),
+                      "missed_by_stage1": len(known), "missed_caught": len(caught & known)}
+    return result
+
+
+def file_sizes(data, packages):
+    """Returns ([path and size of every JavaScript corpus file], {package number: bytes of JavaScript})."""
+    files, totals = [], {}
+    for line in open(os.path.join(data, "js.list")):
+        i, path = line.rstrip("\n").split("\t")
+        files.append((path, os.path.getsize(path)))
+        totals[int(i)] = totals.get(int(i), 0) + files[-1][1]
+    return files, totals
+
+
 def main():
     """Chooses thresholds inside the counted parts, applies them to the held-out ones and judges the pass rule."""
     ap = argparse.ArgumentParser()
@@ -102,6 +139,17 @@ def main():
         "script_benign_share": wilson(len(alarms["scripts"]), len(calm["scripts"])),
         "chosen": chosen,
         "pass": len(both) >= PASS["caught"] and len(alarms["js"]) <= PASS["benign"] and share <= PASS["script_share"]}
+    files, totals = file_sizes(args.data, packages)
+    small = [i for i in caught["js"] if files[hits["js"][i]["file"]][1] <= 65536 and totals[i] <= 131072]
+    result["caught_js_of_benign_size"] = len(small)
+    texts = {i: open(os.path.join(packages[i]["path"], "install_scripts.txt"), "rb").read() for i in calm["scripts"]}
+    alone = [i for i in calm["scripts"]
+             if not any(texts[j] == texts[i] and packages[j]["part"] != packages[i]["part"] for j in calm["scripts"])]
+    result["script_texts"] = len(set(texts.values()))
+    result["script_texts_flagged"] = len({texts[i] for i in alarms["scripts"]})
+    result["script_unseen_benign"] = len(alone)
+    result["script_unseen_flagged"] = len(set(alone) & set(alarms["scripts"]))
+    result["time"] = judge_time(args.data, packages, missed, calm)
     details = {kind: {c: [dict(hits[c][i], package=packages[i]["folder"], number=i) for i in found[c]] for c in found}
                for kind, found in (("caught", caught), ("alarms", alarms))}
     os.makedirs(args.out, exist_ok=True)

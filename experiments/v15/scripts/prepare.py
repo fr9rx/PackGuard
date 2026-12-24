@@ -12,7 +12,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "v2", "scripts"))
 
-from build_dataset import trivial_scripts
+from build_dataset import install_scripts, trivial_scripts
 
 PARTS = 5
 SEED = 1
@@ -58,6 +58,23 @@ def publish_dates(args):
     return dates
 
 
+def authored_scripts(row, meta_dir):
+    """
+    Returns the install scripts of a fetched package without the
+    "node-gyp rebuild" that npm itself adds to the registry's copy of a
+    package with a .gyp file: the package.json that a scan reads lacks it.
+    """
+    doc = json.load(open(os.path.join(meta_dir, row["name"].replace("/", "__") + ".json")))
+    manifest = doc["versions"].get(row["version"])
+    if manifest is None:
+        return row["scripts"]
+    scripts = manifest.get("scripts") or {}
+    if manifest.get("gypfile") and scripts.get("install") == "node-gyp rebuild" and "preinstall" not in scripts:
+        scripts = {k: v for k, v in scripts.items() if k != "install"}
+        return install_scripts(json.dumps({"scripts": scripts}).encode("utf-8", "surrogatepass")).decode("utf-8", "replace")
+    return row["scripts"]
+
+
 def write_lists(args):
     """Numbers every package, looks up its date and writes the file lists for tokenise."""
     dates = publish_dates(args)
@@ -68,9 +85,16 @@ def write_lists(args):
             packages.append({"side": side, "folder": folder, "name": name, "path": os.path.join(root, folder),
                              "date": dates.get((side, name, version))})
     root = os.path.join(args.out, "benign_scripts")
+    changed = emptied = 0
     for source in sorted(glob.glob(args.scripts)):
         for line in open(source, encoding="utf-8"):
             row = json.loads(line)
+            text = authored_scripts(row, os.path.join(os.path.dirname(source), "metadata"))
+            changed += text != row["scripts"]
+            emptied += not text
+            if not text:
+                continue
+            row["scripts"] = text
             folder = "%s@%s" % (row["name"].replace("/", "_"), row["version"])
             path = os.path.join(root, folder)
             os.makedirs(path, exist_ok=True)
@@ -91,6 +115,7 @@ def write_lists(args):
                     p["script"] = 1
                     sh.write("%d\t%s\n" % (i, path))
     json.dump(packages, open(os.path.join(args.out, "packages.json"), "w"), indent=0)
+    print("node-gyp line added by npm removed from", changed, "packages,", emptied, "of them have no other script")
     for side in ("malware", "benign", "benign_scripts"):
         own = [p for p in packages if p["side"] == side]
         print(side, len(own), "dated", sum(p["date"] is not None for p in own), "with js", sum(p["js"] > 0 for p in own),

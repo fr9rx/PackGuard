@@ -74,6 +74,23 @@ the program may link the existing sources (`ast_js()`, `collapse_repeats()`, `co
    The threshold aims at 0.6%, not at the limit of 1%, because a threshold set exactly at the limit
    would exceed it on new packages about half of the time. Install commands that only start a local
    `.js` file are neither counted nor scored: the references leave them out on the malware side.
+
+   **Made exact after the code review, also before the first scoring run:**
+
+   - The 0.6% is taken of the benign packages Stage 1 does not already flag, and a threshold is
+     never below 0.
+   - A capped package gives the same share of each of its blocks of 512 symbols.
+   - npm adds `node-gyp rebuild` to the registry's copy of a package with a `.gyp` file. That line
+     is removed, because the package's own `package.json` lacks it.
+   - "On no malware list" means the names in v9's index (DataDog `malicious_intent` and the two
+     other sources), the references and the test sets. The OpenSSF list is not used: fetching it was
+     not approved. Downloads have a lower limit of 50 a month and no upper one.
+   - The benign references hold only files up to 64 KiB and packages up to 128 KiB; the malware
+     references go higher. Catches within those limits are also reported on their own, because
+     larger benign code was never tested for false alarms.
+   - The check by time sets its thresholds with the malware from 64% to 80% by date and reports
+     the newest 20%: all of it, and the part Stage 1 is known to miss. A package is only scored when
+     nothing of its group was counted.
 4. **Second check, by time:** count the older packages, score the newest. Reported, not part of
    the pass rule. The benign references have no publish dates (found 2026-12-24), so only the
    malware is split by date (oldest 80% counted, newest 20% scored); the benign packages scored are
