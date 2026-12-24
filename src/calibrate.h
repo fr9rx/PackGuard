@@ -18,10 +18,12 @@ typedef struct {
     verdict_limits limits;
 } scan_settings;
 
-/* What to calibrate on, how many packages to sample, and where the results go. */
+/* What to calibrate on (folders, or archives below those names), how many packages to sample, and where results go. */
 typedef struct {
     const char *ref_dir;
     const char *benign_dir;
+    const archive *ref_files;
+    const archive *benign_files;
     const char *out_file;
     const char *packages_file;
     size_t nthreads;

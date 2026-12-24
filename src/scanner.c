@@ -5,6 +5,7 @@
 #include "clean.h"
 #include "compresser.h"
 #include "manifest.h"
+#include "message.h"
 #include "normalise.h"
 #include "platform.h"
 #include "prefilter.h"
@@ -43,7 +44,16 @@ typedef struct {
     const size_t *digest_first;
     const lzjd_index *index;
     uint32_t *slots;
+    const char *step;
+    const struct scan_worker *reporter;
 } pass;
+
+/* A file to read: its path for messages and reports, and its place in from unless it is on disk. */
+typedef struct {
+    const char *path;
+    const archive *from;
+    size_t index;
+} input_file;
 
 /* A holder of a dropped copy of the kept reference chunk at index kept. */
 typedef struct {
@@ -110,6 +120,20 @@ static int is_js(const char *name)
     return 0;
 }
 
+/*
+ * Reads the whole of file into a malloc'd buffer and stores its size in *len.
+ * Returns NULL on failure (with a message).
+ */
+static unsigned char *read_input(const input_file *file, size_t *len)
+{
+    if (file->from != NULL)
+        return archive_read(file->from, file->index, len);
+    unsigned char *data = read_file(file->path, len);
+    if (data == NULL)
+        complain("%s: %s", file->path, strerror(errno));
+    return data;
+}
+
 /* Returns 1 if the last component of path is exactly name, otherwise 0. */
 static int has_name(const char *path, const char *name)
 {
@@ -164,7 +188,7 @@ static int add_buffer(file_list *list, const char *path, unsigned char *buf, siz
     chunk_list chunks;
     int rc = use_cdc ? split_buffer_cdc(buf, len, &chunks) : split_buffer(buf, len, &chunks);
     if (rc != 0) {
-        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+        complain("%s: %s", path, strerror(errno));
         return -1;
     }
     return add_chunks(list, path, chunks, kind);
@@ -268,7 +292,7 @@ static int add_text(file_list *list, const char *path, const unsigned char *data
             memcpy(buf, data, len);
     }
     if (buf == NULL) {
-        fprintf(stderr, "packguard: %s: %s\n", path, view->normalise ? "normalising failed" : "out of memory");
+        complain("%s: %s", path, view->normalise ? "normalising failed" : "out of memory");
         return -1;
     }
     size_t at = list->count;
@@ -315,20 +339,19 @@ static int add_both(file_list *list, const char *path, const unsigned char *raw,
 }
 
 /*
- * Reads the JavaScript file at path, cleans it (see clean_js()), counts in
+ * Reads the JavaScript file, cleans it (see clean_js()), counts in
  * list what cleaning did and appends the file as view->clean asks (see
  * collect_files_ex()). An empty file is not added, and one that cleaning
  * would leave empty is read as it is.
  * Returns 0 on success, -1 on failure.
  */
-static int add_cleaned_file(file_list *list, const char *path, const view_options *view)
+static int add_cleaned_file(file_list *list, const input_file *file, const view_options *view)
 {
+    const char *path = file->path;
     size_t len = 0;
-    unsigned char *raw = read_file(path, &len);
-    if (raw == NULL) {
-        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+    unsigned char *raw = read_input(file, &len);
+    if (raw == NULL)
         return -1;
-    }
     if (len == 0) {
         free(raw);
         return 0;
@@ -337,7 +360,7 @@ static int add_cleaned_file(file_list *list, const char *path, const view_option
     size_t cleaned_len = 0;
     unsigned char *cleaned = clean_js(raw, len, &stats, &cleaned_len);
     if (cleaned == NULL) {
-        fprintf(stderr, "packguard: %s: cleaning failed\n", path);
+        complain("%s: cleaning failed", path);
         free(raw);
         return -1;
     }
@@ -363,18 +386,23 @@ static int add_cleaned_file(file_list *list, const char *path, const view_option
 }
 
 /*
- * Reads and splits the file at path and appends it to list, using
+ * Reads and splits file and appends it to list, using
  * content-defined chunking when view->use_cdc is nonzero, followed by its
  * payload files when it is JavaScript and view->decode is 2. Files with no
  * chunks (empty files) are not added.
  * Returns 0 on success, -1 on failure.
  */
-static int add_file(file_list *list, const char *path, file_kind kind, const view_options *view)
+static int add_file(file_list *list, const input_file *file, file_kind kind, const view_options *view)
 {
+    const char *path = file->path;
     chunk_list chunks;
-    int rc = view->use_cdc ? split_file_cdc(path, &chunks) : split_file(path, &chunks);
+    size_t len = 0;
+    unsigned char *data = read_input(file, &len);
+    if (data == NULL)
+        return -1;
+    int rc = view->use_cdc ? split_buffer_cdc(data, len, &chunks) : split_buffer(data, len, &chunks);
     if (rc != 0) {
-        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+        complain("%s: %s", path, strerror(errno));
         return -1;
     }
     if (kind != FILE_JS || view->decode != 2 || chunks.count == 0)
@@ -387,25 +415,24 @@ static int add_file(file_list *list, const char *path, file_kind kind, const vie
 }
 
 /*
- * Reads the JavaScript file at path, replaces it with its normalised token
+ * Reads the JavaScript file, replaces it with its normalised token
  * stream as view asks for it (see normalised_copy()), splits that stream and
  * appends it to list under the original path, followed by its normalised
  * payload files when view->decode is 2.
  * Returns 0 on success, -1 on failure.
  */
-static int add_normalised_file(file_list *list, const char *path, const view_options *view)
+static int add_normalised_file(file_list *list, const input_file *file, const view_options *view)
 {
+    const char *path = file->path;
     size_t len = 0;
-    unsigned char *raw = read_file(path, &len);
-    if (raw == NULL) {
-        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+    unsigned char *raw = read_input(file, &len);
+    if (raw == NULL)
         return -1;
-    }
     size_t norm_len = 0;
     unsigned char *norm = normalised_copy(raw, len, view, &norm_len);
     if (norm == NULL) {
         free(raw);
-        fprintf(stderr, "packguard: %s: normalising failed\n", path);
+        complain("%s: normalising failed", path);
         return -1;
     }
     size_t at = list->count;
@@ -419,19 +446,18 @@ static int add_normalised_file(file_list *list, const char *path, const view_opt
 }
 
 /*
- * Reads the package.json at path, keeps only its install-script text (see
+ * Reads the package.json file, keeps only its install-script text (see
  * install_scripts()) and appends that to list under the same path.
  * A package.json with no install scripts is not added.
  * Returns 0 on success, -1 on failure.
  */
-static int add_manifest(file_list *list, const char *path)
+static int add_manifest(file_list *list, const input_file *file)
 {
+    const char *path = file->path;
     size_t len = 0;
-    unsigned char *json = read_file(path, &len);
-    if (json == NULL) {
-        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+    unsigned char *json = read_input(file, &len);
+    if (json == NULL)
         return -1;
-    }
     unsigned char *text;
     size_t text_len;
     int rc = install_scripts(json, len, &text, &text_len);
@@ -445,7 +471,7 @@ static int add_manifest(file_list *list, const char *path)
 }
 
 /*
- * Adds path to list; depth is 0 for the path the caller passed, which is
+ * Adds one file to list; depth is 0 for the path the caller passed, which is
  * added even when its name is not .js, .cjs or .mjs. A file named
  * package.json contributes only its install scripts (see install_scripts()),
  * and only when it is the path itself or directly inside it, since npm runs
@@ -459,32 +485,42 @@ static int add_manifest(file_list *list, const char *path)
  * collect_files_ex() describes.
  * Returns 0 on success, -1 on failure.
  */
+static int collect_one(file_list *list, const input_file *file, int depth, const view_options *view)
+{
+    const char *path = file->path;
+    if (has_name(path, "package.json"))
+        return view->normalise || depth > 1 ? 0 : add_manifest(list, file);
+    if (view->clean != CLEAN_OFF && is_js(path))
+        return add_cleaned_file(list, file, view);
+    if (view->normalise)
+        return is_js(path) ? add_normalised_file(list, file, view) : 0;
+    if (depth != 0 && !is_js(path) && !has_name(path, SCRIPTS_FILE))
+        return 0;
+    return add_file(list, file, has_name(path, SCRIPTS_FILE) ? FILE_INSTALL_SCRIPT
+                           : is_js(path) ? FILE_JS : FILE_OTHER, view);
+}
+
+/*
+ * Adds the file at path, or every file of the folder there except those in
+ * node_modules folders, to list (see collect_one() for depth).
+ * Returns 0 on success, -1 on failure.
+ */
 static int collect(file_list *list, const char *path, int depth, const view_options *view)
 {
     path_kind kind = path_type(path);
     if (kind == PATH_MISSING) {
-        fprintf(stderr, "packguard: %s: no such file or directory\n", path);
+        complain("%s: no such file or directory", path);
         return -1;
     }
-    if (kind == PATH_FILE) {
-        if (has_name(path, "package.json"))
-            return view->normalise || depth > 1 ? 0 : add_manifest(list, path);
-        if (view->clean != CLEAN_OFF && is_js(path))
-            return add_cleaned_file(list, path, view);
-        if (view->normalise)
-            return is_js(path) ? add_normalised_file(list, path, view) : 0;
-        if (depth != 0 && !is_js(path) && !has_name(path, SCRIPTS_FILE))
-            return 0;
-        return add_file(list, path, has_name(path, SCRIPTS_FILE) ? FILE_INSTALL_SCRIPT
-                               : is_js(path) ? FILE_JS : FILE_OTHER, view);
-    }
+    if (kind == PATH_FILE)
+        return collect_one(list, &(input_file){.path = path}, depth, view);
     if (kind != PATH_DIR)
         return 0;
 
     char **names;
     size_t n;
     if (list_dir(path, &names, &n) != 0) {
-        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+        complain("%s: %s", path, strerror(errno));
         return -1;
     }
     size_t plen = strlen(path);
@@ -516,6 +552,57 @@ int collect_files(file_list *list, const char *path)
 int collect_files_ex(file_list *list, const char *path, const view_options *view)
 {
     return collect(list, path, 0, view);
+}
+
+/*
+ * Returns how many components name has, or 0 when it lies in a folder called
+ * node_modules or is itself called that, which a folder walk skips.
+ */
+static int walk_depth(const char *name)
+{
+    int depth = 0;
+    while (*name != '\0') {
+        size_t part = strcspn(name, "/");
+        if (part == strlen("node_modules") && strncmp(name, "node_modules", part) == 0)
+            return 0;
+        depth++;
+        name += part;
+        name += *name == '/';
+    }
+    return depth;
+}
+
+int is_scanned_name(const char *name)
+{
+    int depth = walk_depth(name);
+    if (depth == 0)
+        return 0;
+    if (has_name(name, "package.json"))
+        return depth == 1;
+    return is_js(name) || has_name(name, SCRIPTS_FILE);
+}
+
+int collect_archive(file_list *list, const archive *from, const char *root, const view_options *view)
+{
+    size_t root_len = strlen(root);
+    for (size_t i = 0; i < from->count; i++) {
+        report_progress("read", i, from->count);
+        const char *name = from->files[i].path;
+        if (!is_scanned_name(name))
+            continue;
+        size_t len = root_len + strlen(name) + 2;
+        char *path = malloc(len);
+        if (path == NULL) {
+            complain("%s: out of memory", name);
+            return -1;
+        }
+        snprintf(path, len, "%s/%s", root, name);
+        int rc = collect_one(list, &(input_file){path, from, i}, walk_depth(name), view);
+        free(path);
+        if (rc != 0)
+            return -1;
+    }
+    return 0;
 }
 
 void free_files(file_list *list)
@@ -680,6 +767,8 @@ static void *cache_worker(void *arg)
         size_t begin = atomic_fetch_add(&p->next, WORK_BLOCK);
         if (begin >= p->count || atomic_load(&p->failed))
             break;
+        if (w == p->reporter)
+            report_progress(p->step, begin, p->count);
         size_t end = begin + WORK_BLOCK < p->count ? begin + WORK_BLOCK : p->count;
         for (size_t i = begin; i < end; i++) {
             const file_chunk *c = p->refs[i].chunk;
@@ -704,6 +793,8 @@ static void *digest_worker(void *arg)
         size_t begin = atomic_fetch_add(&p->next, WORK_BLOCK);
         if (begin >= p->count || atomic_load(&p->failed))
             break;
+        if (w == p->reporter)
+            report_progress(p->step, begin, p->count);
         size_t end = begin + WORK_BLOCK < p->count ? begin + WORK_BLOCK : p->count;
         for (size_t i = begin; i < end; i++) {
             const file_chunk *c = p->refs[i].chunk;
@@ -1160,7 +1251,8 @@ static int build_digests(reference_set *set)
     set->digest_len = malloc(set->count * sizeof *set->digest_len);
     if (digests == NULL || first == NULL || set->digest_len == NULL)
         goto done;
-    pass p = {.refs = set->refs, .count = set->count, .digests = digests, .digest_len = set->digest_len};
+    pass p = {.refs = set->refs, .count = set->count, .digests = digests, .digest_len = set->digest_len,
+              .step = "index", .reporter = set->workers};
     if (run_pass(set, &p, digest_worker) != 0)
         goto done;
 
@@ -1288,9 +1380,10 @@ static int start_score(const reference_set *set, const file_chunk *chunk, ref_ho
     return 0;
 }
 
-int load_references_ex(reference_set *set, const char *dir, size_t nthreads, size_t candidates,
-                       int drop_boilerplate, const view_options *view, int use_exact_hash)
+int load_references_from(reference_set *set, const reference_source *source, size_t nthreads, size_t candidates,
+                         int drop_boilerplate, const view_options *view, int use_exact_hash)
 {
+    const char *dir = source->root;
     *set = (reference_set){0};
     if (nthreads == 0)
         nthreads = 1;
@@ -1304,16 +1397,18 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
             goto fail;
     set->pool = pool_create(nthreads);
     if (set->pool == NULL) {
-        fprintf(stderr, "packguard: could not start %zu threads\n", nthreads);
+        complain("could not start %zu threads", nthreads);
         goto fail;
     }
 
-    if (collect(&set->files, dir, 0, view) != 0)
+    int read = source->files != NULL ? collect_archive(&set->files, source->files, dir, view)
+                                     : collect(&set->files, dir, 0, view);
+    if (read != 0)
         goto fail;
     for (size_t i = 0; i < set->files.count; i++)
         set->total_chunks += set->files.items[i].chunks.count;
     if (set->total_chunks == 0) {
-        fprintf(stderr, "packguard: %s: no reference files\n", dir);
+        complain("%s: no reference files", dir);
         goto fail;
     }
 
@@ -1345,14 +1440,14 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
         set->boilerplate_chunks = set->count - kept;
         set->count = kept;
         if (set->count == 0) {
-            fprintf(stderr, "packguard: %s: no reference chunks after dropping boilerplate\n", dir);
+            complain("%s: no reference chunks after dropping boilerplate", dir);
             goto fail;
         }
     }
     if (count_holder_refs(set) != 0 || (use_exact_hash && exact_hash_build(set) != 0))
         goto fail;
 
-    pass p = {.refs = set->refs, .count = set->count};
+    pass p = {.refs = set->refs, .count = set->count, .step = "compress", .reporter = set->workers};
     if (run_pass(set, &p, cache_worker) != 0)
         goto fail;
     if (candidates > 0 && candidates < set->count) {
@@ -1365,6 +1460,13 @@ int load_references_ex(reference_set *set, const char *dir, size_t nthreads, siz
 fail:
     free_references(set);
     return -1;
+}
+
+int load_references_ex(reference_set *set, const char *dir, size_t nthreads, size_t candidates,
+                       int drop_boilerplate, const view_options *view, int use_exact_hash)
+{
+    reference_source source = {dir, NULL};
+    return load_references_from(set, &source, nthreads, candidates, drop_boilerplate, view, use_exact_hash);
 }
 
 int load_references(reference_set *set, const char *dir, size_t nthreads, size_t candidates,

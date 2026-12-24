@@ -2,6 +2,7 @@
 #define PACKGUARD_PLATFORM_H
 
 #include <stddef.h>
+#include <stdio.h>
 
 #ifdef _WIN32
 /* A worker thread started by thread_start(). */
@@ -66,6 +67,29 @@ void pool_run(thread_pool *pool, void (*fn)(void *arg, size_t worker), void *arg
 
 /* Wakes and joins every worker of pool and frees it. NULL is ignored. */
 void pool_free(thread_pool *pool);
+
+/* A thread that reads lines from a file while others work, and the lines nobody took yet. */
+typedef struct line_reader line_reader;
+
+/*
+ * Starts reading in line by line on a thread of its own. Nothing else may
+ * read in until line_reader_free().
+ *
+ * Returns the reader, or NULL if memory runs out or the thread cannot start.
+ */
+line_reader *line_reader_start(FILE *in);
+
+/*
+ * Waits until a line has been read or the file has ended, then moves up to
+ * max lines that are there into lines, in order and without their line
+ * breaks. Empty lines are left out. The caller frees each line.
+ *
+ * Returns how many lines it stored; 0 means that the file has ended.
+ */
+size_t line_reader_take(line_reader *reader, char **lines, size_t max);
+
+/* Waits for the file to end, then frees the reader and the lines nobody took. NULL is ignored. */
+void line_reader_free(line_reader *reader);
 
 /* Returns what path names, following symbolic links. */
 path_kind path_type(const char *path);

@@ -441,3 +441,127 @@ void pool_free(thread_pool *pool)
     free(pool->threads);
     free(pool);
 }
+
+/* A line that was read and not taken yet. */
+typedef struct queued_line {
+    struct queued_line *next;
+    char *text;
+} queued_line;
+
+/* The file being read, its thread, and the queue between that thread and the one that takes lines. */
+struct line_reader {
+    FILE *in;
+    thread_handle thread;
+    pool_mutex lock;
+    pool_cond ready;
+    pool_cond unused;
+    queued_line *first;
+    queued_line *last;
+    int ended;
+};
+
+/*
+ * Reads one line of any length from in without its line break.
+ * Returns it malloc'd, or NULL at the end of the file or if memory runs out.
+ */
+static char *read_line(FILE *in)
+{
+    size_t cap = 256;
+    size_t len = 0;
+    char *line = malloc(cap);
+    while (line != NULL && fgets(line + len, (int)(cap - len), in) != NULL) {
+        len += strlen(line + len);
+        if (len > 0 && line[len - 1] == '\n') {
+            while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+                line[--len] = '\0';
+            return line;
+        }
+        if (len + 1 < cap)
+            continue;
+        cap *= 2;
+        char *bigger = cap <= 1u << 20 ? realloc(line, cap) : NULL;
+        if (bigger == NULL)
+            free(line);
+        line = bigger;
+    }
+    if (line != NULL && len > 0)
+        return line;
+    free(line);
+    return NULL;
+}
+
+/* Body of a line reader's thread: puts every line that is not empty in the queue until the file ends. */
+static void *read_lines(void *param)
+{
+    line_reader *r = param;
+    char *text;
+    while ((text = read_line(r->in)) != NULL) {
+        queued_line *line = text[0] != '\0' ? malloc(sizeof *line) : NULL;
+        if (line == NULL) {
+            free(text);
+            continue;
+        }
+        *line = (queued_line){NULL, text};
+        mutex_lock(&r->lock);
+        if (r->last != NULL)
+            r->last->next = line;
+        else
+            r->first = line;
+        r->last = line;
+        cond_wake_all(&r->ready);
+        mutex_unlock(&r->lock);
+    }
+    mutex_lock(&r->lock);
+    r->ended = 1;
+    cond_wake_all(&r->ready);
+    mutex_unlock(&r->lock);
+    return NULL;
+}
+
+line_reader *line_reader_start(FILE *in)
+{
+    line_reader *r = calloc(1, sizeof *r);
+    if (r == NULL)
+        return NULL;
+    r->in = in;
+    sync_init(&r->lock, &r->ready, &r->unused);
+    if (thread_start(&r->thread, read_lines, r) != 0) {
+        sync_free(&r->lock, &r->ready, &r->unused);
+        free(r);
+        return NULL;
+    }
+    return r;
+}
+
+size_t line_reader_take(line_reader *reader, char **lines, size_t max)
+{
+    size_t n = 0;
+    mutex_lock(&reader->lock);
+    while (reader->first == NULL && !reader->ended)
+        cond_wait(&reader->ready, &reader->lock);
+    while (n < max && reader->first != NULL) {
+        queued_line *line = reader->first;
+        reader->first = line->next;
+        if (reader->first == NULL)
+            reader->last = NULL;
+        lines[n++] = line->text;
+        free(line);
+    }
+    mutex_unlock(&reader->lock);
+    return n;
+}
+
+void line_reader_free(line_reader *reader)
+{
+    if (reader == NULL)
+        return;
+    thread_join(&reader->thread);
+    while (reader->first != NULL) {
+        queued_line *line = reader->first;
+        reader->first = line->next;
+        free(line->text);
+        free(line);
+    }
+    sync_free(&reader->lock, &reader->ready, &reader->unused);
+    free(reader);
+}
