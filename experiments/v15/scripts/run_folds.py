@@ -36,24 +36,21 @@ def fold_runs(packages, scored):
 
 
 def time_runs(packages):
-    """Yields the two runs of the check by time: the threshold run inside the older packages, and the final one."""
-    cuts = {}
-    for side in ("malware", "benign", "benign_scripts"):
-        days = sorted(p["date"] for p in packages if p["side"] == side and p["date"])
-        if days:
-            cuts[side] = (days[int(len(days) * 0.64)], days[int(len(days) * 0.8)])
-    print("time cuts", cuts, flush=True)
-    for name, until in (("time_threshold", 0), ("time_final", 1)):
-        counted = {p["group"] for p in packages if p["side"] in cuts and (p["date"] or "") < cuts[p["side"]][until]}
+    """Yields the two runs of the check by time: malware is split by date, benign code, which has no dates, by part."""
+    days = sorted(p["date"] for p in packages if p["side"] == "malware" and p["date"])
+    cuts = (days[int(len(days) * 0.64)], days[int(len(days) * 0.8)], "9999")
+    print("malware cuts", cuts, flush=True)
+    for name, until, held_out in (("time_threshold", 0, (0, 1)), ("time_final", 1, (0,))):
+        counted = {p["group"] for p in packages if p["side"] == "malware" and (p["date"] or "") < cuts[until]}
 
-        def role(p, letter, until=until, counted=counted):
-            """Returns the role of p for this cut: older is counted, newer is scored unless a counted package is close."""
-            day, limits = p["date"] or "", cuts[p["side"]]
-            if day < limits[until]:
-                return letter
-            if p["group"] in counted or (until == 0 and day >= limits[1]):
-                return "-"
-            return "s"
+        def role(p, letter, until=until, held_out=held_out, counted=counted):
+            """Returns the role of p: older malware is counted, the next slice is scored unless its group was counted."""
+            if letter == "b":
+                return "s" if p["part"] == held_out[-1] else "-" if p["part"] in held_out else "b"
+            day = p["date"] or ""
+            if day < cuts[until]:
+                return "m"
+            return "s" if day < cuts[until + 1] and p["group"] not in counted else "-"
         yield name, role
 
 

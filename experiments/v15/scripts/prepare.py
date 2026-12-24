@@ -1,6 +1,7 @@
 import argparse
 import collections
 import concurrent.futures
+import glob
 import hashlib
 import json
 import os
@@ -66,9 +67,9 @@ def write_lists(args):
             name, version = split_folder(folder)
             packages.append({"side": side, "folder": folder, "name": name, "path": os.path.join(root, folder),
                              "date": dates.get((side, name, version))})
-    if os.path.exists(args.scripts):
-        root = os.path.join(args.out, "benign_scripts")
-        for line in open(args.scripts, encoding="utf-8"):
+    root = os.path.join(args.out, "benign_scripts")
+    for source in sorted(glob.glob(args.scripts)):
+        for line in open(source, encoding="utf-8"):
             row = json.loads(line)
             folder = "%s@%s" % (row["name"].replace("/", "_"), row["version"])
             path = os.path.join(root, folder)
@@ -153,7 +154,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--malware", default="/root/pg-curve/seed20261114/p100/malware")
     ap.add_argument("--benign", default="/root/pg-curve/seed20261114/p100/benign")
-    ap.add_argument("--scripts", default="/root/pg-count/scripts-data/benign_scripts.jsonl")
+    ap.add_argument("--scripts", default="/root/pg-count/scripts-data/benign_scripts_*.jsonl")
     ap.add_argument("--malware-index", default="/root/packguard-data/v9/index_cache.json")
     ap.add_argument("--benign-manifest", default="/root/packguard-data/v9/benign_new_manifest.json")
     ap.add_argument("--jobs", type=int, default=3)

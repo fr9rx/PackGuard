@@ -75,7 +75,9 @@ the program may link the existing sources (`ast_js()`, `collapse_repeats()`, `co
    would exceed it on new packages about half of the time. Install commands that only start a local
    `.js` file are neither counted nor scored: the references leave them out on the malware side.
 4. **Second check, by time:** count the older packages, score the newest. Reported, not part of
-   the pass rule. Packages without a date are only counted.
+   the pass rule. The benign references have no publish dates (found 2026-12-24), so only the
+   malware is split by date (oldest 80% counted, newest 20% scored); the benign packages scored are
+   one of the five parts. Malware without a date is only counted.
 5. The six test sets and the 600 held-out benign packages are **not touched**.
 
 ## Pass or fail, fixed before any run

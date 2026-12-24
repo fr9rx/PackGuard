@@ -53,7 +53,7 @@ def banned_keys(args):
 def latest_manifest(name):
     """Returns the package.json of the latest version of name, or None when it cannot be fetched."""
     try:
-        return json.loads(registry.get("https://registry.npmjs.org/%s/latest" % urllib.parse.quote(name, safe="@"), gap=0.1))
+        return json.loads(registry.get("https://registry.npmjs.org/%s/latest" % urllib.parse.quote(name, safe="@"), gap=0.05))
     except Exception:
         return None
 
@@ -98,22 +98,25 @@ def main():
     ap.add_argument("--malware", required=True)
     ap.add_argument("--benign", required=True)
     ap.add_argument("--tests", required=True)
-    ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--source", choices=["popular", "search"], required=True)
+    ap.add_argument("--jobs", type=int, default=5)
     args = ap.parse_args()
     meta_dir = os.path.join(args.out, "metadata")
     for d in (meta_dir, os.path.join(args.out, "search")):
         os.makedirs(d, exist_ok=True)
 
-    drop_broken_pages(os.path.join(args.out, "search"))
     banned, counts = banned_keys(args)
     print("banned", len(banned), counts, flush=True)
     popular = registry.high_impact_names(args.out)
-    registry.KEYWORDS = EXTRA_KEYWORDS + registry.KEYWORDS
-    found = registry.search_candidates(os.path.join(args.out, "search"), 4)
-    jobs = [("popular", n, None) for n in popular]
-    known = set(popular)
-    jobs += [("search", n, dl) for n, (date, dl) in sorted(found.items())
-             if n not in known and dl is not None and dl >= MIN_DOWNLOADS and date <= CUTOFF]
+    if args.source == "popular":
+        jobs = [("popular", n, None) for n in popular]
+    else:
+        drop_broken_pages(os.path.join(args.out, "search"))
+        registry.KEYWORDS = EXTRA_KEYWORDS + registry.KEYWORDS
+        found = registry.search_candidates(os.path.join(args.out, "search"), 4)
+        known = set(popular)
+        jobs = [("search", n, dl) for n, (date, dl) in sorted(found.items())
+                if n not in known and dl is not None and dl >= MIN_DOWNLOADS and date <= CUTOFF]
     total = len(jobs)
     jobs = [j for j in jobs if registry.norm_key(j[1]).strip("_") not in banned]
     print("candidates", total, "after exclusion", len(jobs), flush=True)
@@ -127,13 +130,13 @@ def main():
             if i % 500 == 0:
                 print("looked up", i, "of", len(jobs), outcomes, flush=True)
     rows.sort(key=lambda r: r["name"])
-    with open(os.path.join(args.out, "benign_scripts.jsonl"), "w", encoding="utf-8") as f:
+    with open(os.path.join(args.out, "benign_scripts_%s.jsonl" % args.source), "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r) + "\n")
     summary = {"banned": counts, "candidates": total, "looked_up": len(jobs), "outcomes": outcomes,
                "kept": len(rows), "not_trivial": sum(not r["trivial"] for r in rows),
                "distinct_not_trivial": len({r["scripts"] for r in rows if not r["trivial"]})}
-    with open(os.path.join(args.out, "summary.json"), "w") as f:
+    with open(os.path.join(args.out, "summary_%s.json" % args.source), "w") as f:
         json.dump(summary, f, indent=1)
     print("DONE", json.dumps(summary), flush=True)
 
