@@ -14,6 +14,7 @@ typedef enum {
     BODY_SKIP,
     BODY_KEEP,
     BODY_LONG_NAME,
+    BODY_LONG_LINK,
     BODY_PAX,
     BODY_PAX_GLOBAL
 } body_kind;
@@ -33,6 +34,7 @@ typedef struct {
     char *next_name;
     uint64_t next_size;
     int has_next_size;
+    int has_next_link;
     int zero_blocks;
     uint64_t stream;
     uint64_t kept;
@@ -92,16 +94,95 @@ static int read_number(const unsigned char *p, size_t len, uint64_t *out)
     return 0;
 }
 
-/* Returns 1 when the checksum of a tar header is right, otherwise 0. */
+/*
+ * Returns 1 when the checksum of a tar header is right, otherwise 0. It has to
+ * be octal text that ends inside its field, because npm reads on after it.
+ */
 static int checksum_fits(const unsigned char *h)
 {
     uint64_t want;
     uint64_t sum = 0;
-    if (read_number(h + 148, 8, &want) != 0)
+    if ((h[148] & 0x80u) || (h[155] >= '0' && h[155] <= '7') || read_number(h + 148, 8, &want) != 0)
         return 0;
     for (size_t i = 0; i < BLOCK; i++)
         sum += i >= 148 && i < 156 ? ' ' : h[i];
     return sum == want;
+}
+
+/*
+ * Returns 1 when npm can read the number field of a tar header, otherwise 0:
+ * text of any kind, or a binary number that is below 2^53 without its sign.
+ */
+static int npm_reads_number(const unsigned char *p, size_t len)
+{
+    if (!(p[0] & 0x80u))
+        return 1;
+    if (p[0] != 0x80u && p[0] != 0xFFu)
+        return 0;
+    unsigned char fill = p[0] == 0xFFu ? 0xFFu : 0;
+    uint64_t value = fill ? UINT64_MAX : 0;
+    for (size_t i = 1; i < len; i++) {
+        if (len - i > 8 && p[i] != fill)
+            return 0;
+        value = value << 8 | p[i];
+    }
+    return (fill ? 0 - value : value) < UINT64_C(1) << 53;
+}
+
+/*
+ * Returns 1 when a text field of a tar header, or a long name, is read the same
+ * by npm: npm leaves out what follows a zero byte only up to the next line end.
+ */
+static int npm_ends_text(const unsigned char *p, size_t len)
+{
+    const unsigned char *zero = len > 0 ? memchr(p, '\0', len) : NULL;
+    for (; zero != NULL && zero < p + len; zero++)
+        if (*zero == '\n' || *zero == '\r' || *zero == 0xE2u)
+            return 0;
+    return 1;
+}
+
+/*
+ * Returns NULL when npm takes the header h as the start of an entry, otherwise
+ * what is wrong with it. npm passes over a header it does not like without a
+ * word and reads the body as further headers, where files could hide.
+ */
+static const char *header_problem(const unsigned char *h)
+{
+    static const size_t numbers[][2] = {{100, 8}, {108, 8}, {116, 8}, {136, 12},
+                                        {329, 8}, {337, 8}, {476, 12}, {488, 12}};
+    int has_prefix = memcmp(h + 257, "ustar\0" "00", 8) == 0;
+    size_t count = !has_prefix ? 4 : h[475] != '\0' ? 6 : 8;
+    unsigned char type = h[156];
+    for (size_t i = 0; i < count; i++)
+        if (!npm_reads_number(h + numbers[i][0], numbers[i][1]))
+            return "it is damaged: a header of the tar file is invalid";
+    if (!npm_ends_text(h, 100) || !npm_ends_text(h + 157, 100)
+        || (has_prefix && !npm_ends_text(h + 345, h[475] != '\0' ? 155 : 130)))
+        return "a name in a header holds a zero byte";
+    if (has_prefix && h[475] != '\0' && h[345] == '\0')
+        return "a header has an empty folder name";
+    if (type != 'x' && type != 'g' && (type == '1' || type == '2') != (h[157] != '\0'))
+        return "a header has a link name where none belongs, or lacks one";
+    return NULL;
+}
+
+/* Returns 1 when text of len bytes is valid UTF-8, otherwise 0. */
+static int is_utf8(const unsigned char *p, size_t len)
+{
+    for (size_t i = 0; i < len;) {
+        unsigned char c = p[i++];
+        size_t more = c < 0x80u ? 0 : c < 0xE0u ? 1 : c < 0xF0u ? 2 : 3;
+        if ((c >= 0x80u && c < 0xC2u) || c > 0xF4u || more > len - i)
+            return 0;
+        if (more > 1 && ((c == 0xE0u && p[i] < 0xA0u) || (c == 0xEDu && p[i] > 0x9Fu) || (c == 0xF0u && p[i] < 0x90u)
+                         || (c == 0xF4u && p[i] > 0x8Fu)))
+            return 0;
+        for (; more > 0; more--)
+            if ((p[i++] & 0xC0u) != 0x80u)
+                return 0;
+    }
+    return 1;
 }
 
 /* Returns the malloc'd name a header itself gives its entry, prefix included, or NULL if memory runs out. */
@@ -121,20 +202,41 @@ static char *header_name(const unsigned char *h)
 }
 
 /*
- * Reads the records of a pax header in t->body. A path or size of an entry's
- * own header goes to the next entry; in a global header they are refused.
+ * Returns 1 when a value of a pax record holds a line end that npm, which reads
+ * line by line, can take for the start of another record, otherwise 0.
+ */
+static int hides_record(const unsigned char *p, size_t len)
+{
+    for (size_t i = 0; i < len; i++) {
+        if (p[i] != '\n')
+            continue;
+        size_t next = i + 1;
+        while (next < len && (p[next] <= ' ' || p[next] == '+' || p[next] >= 0x80u) && p[next] != '\n')
+            next++;
+        if (next < len && p[next] >= '0' && p[next] <= '9')
+            return 1;
+    }
+    return 0;
+}
+
+/*
+ * Reads the records of a pax header in t->body. A path, link path or size of an
+ * entry's own header goes to the next entry; in a global header they are
+ * refused, and so is every header that npm reads in another way.
  * Returns 0 on success, -1 when the header is invalid.
  */
 static int read_pax(tar_reader *t, int global)
 {
     const unsigned char *p = t->body.data;
     size_t left = t->body.len;
-    while (left > 0 && *p != '\0') {
+    while (left > 0 && p[left - 1] == '\0')
+        left--;
+    while (left > 0) {
         size_t len = 0;
         size_t i = 0;
         for (; i < left && i < 8 && p[i] >= '0' && p[i] <= '9'; i++)
             len = len * 10 + (size_t)(p[i] - '0');
-        if (i == 0 || i >= left || p[i] != ' ' || len > left || len < i + 3 || p[len - 1] != '\n')
+        if (i == 0 || p[0] == '0' || i >= left || p[i] != ' ' || len > left || len < i + 3 || p[len - 1] != '\n')
             return fail(t, "a pax header is invalid");
         const unsigned char *key = p + i + 1;
         size_t text = len - i - 2;
@@ -146,15 +248,22 @@ static int read_pax(tar_reader *t, int global)
         size_t value_len = text - key_len - 1;
         int is_path = key_len == 4 && memcmp(key, "path", 4) == 0;
         int is_size = key_len == 4 && memcmp(key, "size", 4) == 0;
-        if (global && (is_path || is_size))
+        int is_link = key_len == 8 && memcmp(key, "linkpath", 8) == 0;
+        if (global && (is_path || is_size || is_link))
             return fail(t, "a global pax header renames or resizes files");
+        if (hides_record(key, text))
+            return fail(t, "a pax header holds a record inside another one");
+        if ((is_path || is_link)
+            && (memchr(value, '\0', value_len) != NULL || memchr(value, '\n', value_len) != NULL
+                || !is_utf8(value, value_len)))
+            return fail(t, "a file name holds a zero byte, a line end or invalid text");
         if (is_path) {
-            if (memchr(value, '\0', value_len) != NULL)
-                return fail(t, "a file name holds a zero byte");
             free(t->next_name);
             t->next_name = copy_name(value, value_len);
             if (t->next_name == NULL)
                 return fail(t, "out of memory");
+        } else if (is_link) {
+            t->has_next_link = 1;
         } else if (is_size) {
             uint64_t size = 0;
             if (value_len == 0 || value_len > 15)
@@ -192,7 +301,11 @@ static int finish_body(tar_reader *t)
             free(file.data);
         if (rc < 0)
             return fail(t, "out of memory");
-    } else if (t->kind == BODY_LONG_NAME) {
+    } else if (t->kind == BODY_LONG_LINK) {
+        t->has_next_link |= t->body.len > 0;
+    } else if (t->kind == BODY_LONG_NAME && t->body.len > 0) {
+        if (!npm_ends_text(t->body.data, t->body.len))
+            return fail(t, "a file name holds a zero byte, a line end or invalid text");
         free(t->next_name);
         t->next_name = copy_name(t->body.data, t->body.len);
         if (t->next_name == NULL)
@@ -207,19 +320,61 @@ static int finish_body(tar_reader *t)
     return rc < 0 ? -1 : 0;
 }
 
+/* Returns 1 when name is package.json but for the case of its letters, which Windows and macOS do not tell apart. */
+static int is_misspelt_manifest(const char *name)
+{
+    static const char manifest[] = "package.json";
+    size_t i = 0;
+    while (manifest[i] != '\0'
+           && (name[i] == manifest[i] || (name[i] >= 'A' && name[i] <= 'Z' && name[i] + 32 == manifest[i])))
+        i++;
+    return manifest[i] == '\0' && name[i] == '\0' && strcmp(name, manifest) != 0;
+}
+
+/*
+ * Returns NULL when npm puts a file called name (with the package's own folder
+ * in front) in the same place on every system, otherwise what is wrong.
+ */
+static const char *name_problem(const char *name)
+{
+    size_t len = strlen(name);
+    size_t folders = 0;
+    for (size_t i = 0; i < len; i++)
+        folders += name[i] == '/';
+    if (memchr(name, '\\', len) != NULL)
+        return "a file name holds a backslash, which only Windows takes for a folder";
+    if (folders > ARCHIVE_MAX_TAR_DEPTH)
+        return "a file lies more than 1,000 folders deep";
+    if (len > 0 && name[len - 1] == '/')
+        return "a file has the name of a folder";
+    const char *rest = strchr(name, '/');
+    while (rest != NULL && *rest == '/')
+        rest++;
+    int is_drive = rest != NULL && (*rest | 32) >= 'a' && (*rest | 32) <= 'z' && rest[1] == ':';
+    if (is_drive || (rest != NULL && rest[0] == '?' && rest[1] == '/'))
+        return "a file name starts with a drive";
+    return NULL;
+}
+
 /*
  * Returns 1 when the file called name (with the package's own folder in
- * front) is wanted, 0 when it is not, and -1 when the name leads outside the
- * package or memory runs out.
+ * front) is wanted, 0 when it is not, and -1 when npm may put it elsewhere or
+ * memory runs out.
  */
 static int is_wanted(tar_reader *t, const char *name)
 {
+    const char *problem = name_problem(name);
+    if (problem != NULL)
+        return fail(t, problem);
     archive probe = {0};
     int rc = archive_add(&probe, name, 1, (archive_file){0});
     int wanted = rc == 0 && t->wanted(probe.files[0].path);
+    int misspelt = rc == 0 && is_misspelt_manifest(probe.files[0].path);
     archive_free(&probe);
     if (rc < 0)
         return fail(t, "a file name leads outside the package");
+    if (misspelt)
+        return fail(t, "its package.json is spelt with other letters");
     return wanted;
 }
 
@@ -241,40 +396,53 @@ static int start_entry(tar_reader *t)
         return fail(t, "it is damaged: a header of the tar file is invalid");
     if (++t->entries > ARCHIVE_MAX_TAR_FILES)
         return fail(t, "it holds more than 500,000 entries");
+    const char *problem = header_problem(h);
+    if (problem != NULL)
+        return fail(t, problem);
 
-    int is_note = type == 'x' || type == 'X' || type == 'g' || type == 'L' || type == 'N';
+    int is_long = type == 'L' || type == 'N' || type == 'K';
+    int is_note = type == 'x' || type == 'X' || type == 'g' || is_long;
+    int is_normal = type == '\0' || (type >= '0' && type <= '7') || type == 'D';
+    if (h[0] == '\0' && (!is_normal || t->next_name == NULL))
+        return fail(t, "an entry has no name");
     if (is_note) {
         if (size > ARCHIVE_MAX_TAR_NOTE)
             return fail(t, "a name or pax header is larger than 1 MiB");
-        t->kind = type == 'g' ? BODY_PAX_GLOBAL : type == 'x' || type == 'X' ? BODY_PAX : BODY_LONG_NAME;
+        if (t->has_next_size)
+            return fail(t, "a pax header with a size is not followed by its file");
+        t->kind = type == 'g' ? BODY_PAX_GLOBAL : !is_long ? BODY_PAX : type == 'K' ? BODY_LONG_LINK : BODY_LONG_NAME;
     } else {
-        t->name = header_name(h);
+        int is_file = type == '0' || type == '\0' || type == '7';
+        if (is_normal && t->next_name != NULL) {
+            t->name = t->next_name;
+            t->next_name = NULL;
+        } else {
+            t->name = header_name(h);
+        }
         if (t->name == NULL)
             return fail(t, "out of memory");
         size_t len = strlen(t->name);
-        int is_file = type == '0' || type == '\0' || type == '7';
-        int is_folder = type == '5' || (is_file && len > 0 && t->name[len - 1] == '/');
-        if (t->next_name != NULL) {
-            free(t->name);
-            t->name = t->next_name;
-            t->next_name = NULL;
-        }
-        if (t->has_next_size)
+        if (len == 0 || len > ARCHIVE_MAX_TAR_NAME)
+            return fail(t, len == 0 ? "an entry has no name" : "a file name is longer than 4,096 bytes");
+        if (t->has_next_link && type != '1' && type != '2')
+            return fail(t, "a file that is not a link has a link name");
+        int is_folder = type == '5' || (is_file && type != '7' && t->name[len - 1] == '/');
+        if (t->has_next_size && is_normal)
             size = t->next_size;
-        t->has_next_size = 0;
         if (is_folder)
             size = 0;
-        for (char *c = t->name; *c != '\0'; c++)
-            if (*c == '\\')
-                *c = '/';
+        free(t->next_name);
+        t->next_name = NULL;
+        t->has_next_size = 0;
+        t->has_next_link = 0;
         int wanted = is_file && !is_folder ? is_wanted(t, t->name) : 0;
         if (wanted < 0)
             return -1;
         t->kind = wanted ? BODY_KEEP : BODY_SKIP;
-        if (wanted && (size > ARCHIVE_MAX_TAR_KEPT || t->kept + size > ARCHIVE_MAX_TAR_KEPT))
+        if (wanted && (size > ARCHIVE_MAX_TAR_KEPT || t->kept + size + len > ARCHIVE_MAX_TAR_KEPT))
             return fail(t, "it holds more than 512 MiB of JavaScript");
         if (wanted)
-            t->kept += size;
+            t->kept += size + len;
     }
     if (size > ARCHIVE_MAX_TAR_STREAM)
         return fail(t, "it unpacks to more than 4 GiB");

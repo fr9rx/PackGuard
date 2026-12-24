@@ -20,6 +20,8 @@
 #include <unistd.h>
 #endif
 
+#define LONGEST_LINE 65536u
+
 /* qsort() comparator for an array of C strings, ordered by strcmp(). */
 static int compare_names(const void *a, const void *b)
 {
@@ -203,9 +205,10 @@ int is_path_sep(char c)
     return c == '/' || c == '\\';
 }
 
-void stdout_binary(void)
+/* Makes f pass on its bytes as they are, without changes to line ends and without an end at Ctrl+Z. */
+static void make_binary(FILE *f)
 {
-    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(f), _O_BINARY);
 }
 
 #else
@@ -331,11 +334,18 @@ int is_path_sep(char c)
     return c == '/';
 }
 
-void stdout_binary(void)
+/* Files pass on their bytes as they are here, so there is nothing to do for f. */
+static void make_binary(FILE *f)
 {
+    (void)f;
 }
 
 #endif
+
+void stdout_binary(void)
+{
+    make_binary(stdout);
+}
 
 /* One pool thread: its handle, its index and the pool it serves. */
 typedef struct {
@@ -458,49 +468,52 @@ struct line_reader {
     queued_line *first;
     queued_line *last;
     int ended;
+    int lost;
 };
 
 /*
- * Reads one line of any length from in without its line break.
- * Returns it malloc'd, or NULL at the end of the file or if memory runs out.
+ * Reads one line from in without its line break into buffer, which holds
+ * LONGEST_LINE + 1 bytes. A line that cannot be a path is changed so that it
+ * still names no file: a zero byte becomes a line break, and what goes past
+ * LONGEST_LINE is left out. Returns 1, or 0 at the end of the file.
  */
-static char *read_line(FILE *in)
+static int read_line(FILE *in, char *buffer)
 {
-    size_t cap = 256;
     size_t len = 0;
-    char *line = malloc(cap);
-    while (line != NULL && fgets(line + len, (int)(cap - len), in) != NULL) {
-        len += strlen(line + len);
-        if (len > 0 && line[len - 1] == '\n') {
-            while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
-                line[--len] = '\0';
-            return line;
-        }
-        if (len + 1 < cap)
-            continue;
-        cap *= 2;
-        char *bigger = cap <= 1u << 20 ? realloc(line, cap) : NULL;
-        if (bigger == NULL)
-            free(line);
-        line = bigger;
-    }
-    if (line != NULL && len > 0)
-        return line;
-    free(line);
-    return NULL;
+    int c = getc(in);
+    if (c == EOF)
+        return 0;
+    for (; c != EOF && c != '\n'; c = getc(in))
+        if (len < LONGEST_LINE)
+            buffer[len++] = (char)(c == '\0' ? '\n' : c);
+    while (len > 0 && buffer[len - 1] == '\r')
+        len--;
+    buffer[len] = '\0';
+    return 1;
 }
 
-/* Body of a line reader's thread: puts every line that is not empty in the queue until the file ends. */
+/*
+ * Body of a line reader's thread: puts every line that is not empty in the
+ * queue until the file ends, or until memory runs out and a line is lost.
+ */
 static void *read_lines(void *param)
 {
     line_reader *r = param;
-    char *text;
-    while ((text = read_line(r->in)) != NULL) {
-        queued_line *line = text[0] != '\0' ? malloc(sizeof *line) : NULL;
-        if (line == NULL) {
+    char *buffer = malloc(LONGEST_LINE + 1);
+    int lost = buffer == NULL;
+    while (!lost && read_line(r->in, buffer)) {
+        if (buffer[0] == '\0')
+            continue;
+        size_t size = strlen(buffer) + 1;
+        char *text = malloc(size);
+        queued_line *line = malloc(sizeof *line);
+        if (text == NULL || line == NULL) {
             free(text);
+            free(line);
+            lost = 1;
             continue;
         }
+        memcpy(text, buffer, size);
         *line = (queued_line){NULL, text};
         mutex_lock(&r->lock);
         if (r->last != NULL)
@@ -511,7 +524,9 @@ static void *read_lines(void *param)
         cond_wake_all(&r->ready);
         mutex_unlock(&r->lock);
     }
+    free(buffer);
     mutex_lock(&r->lock);
+    r->lost = lost;
     r->ended = 1;
     cond_wake_all(&r->ready);
     mutex_unlock(&r->lock);
@@ -524,6 +539,7 @@ line_reader *line_reader_start(FILE *in)
     if (r == NULL)
         return NULL;
     r->in = in;
+    make_binary(in);
     sync_init(&r->lock, &r->ready, &r->unused);
     if (thread_start(&r->thread, read_lines, r) != 0) {
         sync_free(&r->lock, &r->ready, &r->unused);
@@ -551,11 +567,12 @@ size_t line_reader_take(line_reader *reader, char **lines, size_t max)
     return n;
 }
 
-void line_reader_free(line_reader *reader)
+int line_reader_free(line_reader *reader)
 {
     if (reader == NULL)
-        return;
+        return 0;
     thread_join(&reader->thread);
+    int rc = reader->lost ? -1 : 0;
     while (reader->first != NULL) {
         queued_line *line = reader->first;
         reader->first = line->next;
@@ -564,4 +581,5 @@ void line_reader_free(line_reader *reader)
     }
     sync_free(&reader->lock, &reader->ready, &reader->unused);
     free(reader);
+    return rc;
 }

@@ -1,10 +1,4 @@
 {
- "backslash.tar": [
-  "lib/index.js 55 b3bd6f77"
- ],
- "backslash.tgz": [
-  "lib/index.js 55 b3bd6f77"
- ],
  "bad_after_end.tar": "error",
  "bad_after_end.tgz": "error",
  "bad_checksum.tar": "error",
@@ -30,6 +24,74 @@
  "bad_large_size.tgz": "error",
  "bad_not_a_tar.tar": "error",
  "bad_not_a_tar.tgz": "error",
+ "bad_npm_backslash.tar": "error",
+ "bad_npm_backslash.tgz": "error",
+ "bad_npm_backslash_top.tar": "error",
+ "bad_npm_backslash_top.tgz": "error",
+ "bad_npm_case_of_manifest.tar": "error",
+ "bad_npm_case_of_manifest.tgz": "error",
+ "bad_npm_deep.tar": "error",
+ "bad_npm_deep.tgz": "error",
+ "bad_npm_drive.tar": "error",
+ "bad_npm_drive.tgz": "error",
+ "bad_npm_drive_after_slashes.tar": "error",
+ "bad_npm_drive_after_slashes.tgz": "error",
+ "bad_npm_drive_folder.tar": "error",
+ "bad_npm_drive_folder.tgz": "error",
+ "bad_npm_empty_name.tar": "error",
+ "bad_npm_empty_name.tgz": "error",
+ "bad_npm_empty_name_with_prefix.tar": "error",
+ "bad_npm_empty_name_with_prefix.tgz": "error",
+ "bad_npm_empty_prefix.tar": "error",
+ "bad_npm_empty_prefix.tgz": "error",
+ "bad_npm_link_name_on_file.tar": "error",
+ "bad_npm_link_name_on_file.tgz": "error",
+ "bad_npm_link_without_name.tar": "error",
+ "bad_npm_link_without_name.tgz": "error",
+ "bad_npm_long_link_after_name.tar": "error",
+ "bad_npm_long_link_after_name.tgz": "error",
+ "bad_npm_long_link_after_path.tar": "error",
+ "bad_npm_long_link_after_path.tgz": "error",
+ "bad_npm_long_name_after_zero.tar": "error",
+ "bad_npm_long_name_after_zero.tgz": "error",
+ "bad_npm_long_name_too_long.tar": "error",
+ "bad_npm_long_name_too_long.tgz": "error",
+ "bad_npm_long_name_zero_only.tar": "error",
+ "bad_npm_long_name_zero_only.tgz": "error",
+ "bad_npm_manifest_after_zero.tar": "error",
+ "bad_npm_manifest_after_zero.tgz": "error",
+ "bad_npm_mode.tar": "error",
+ "bad_npm_mode.tgz": "error",
+ "bad_npm_mode_large.tar": "error",
+ "bad_npm_mode_large.tgz": "error",
+ "bad_npm_mode_shadow.tar": "error",
+ "bad_npm_mode_shadow.tgz": "error",
+ "bad_npm_name_after_zero.tar": "error",
+ "bad_npm_name_after_zero.tgz": "error",
+ "bad_npm_pax_after_zero.tar": "error",
+ "bad_npm_pax_after_zero.tgz": "error",
+ "bad_npm_pax_bad_text.tar": "error",
+ "bad_npm_pax_bad_text.tgz": "error",
+ "bad_npm_pax_empty_path.tar": "error",
+ "bad_npm_pax_empty_path.tgz": "error",
+ "bad_npm_pax_global_link.tar": "error",
+ "bad_npm_pax_global_link.tgz": "error",
+ "bad_npm_pax_in_comment.tar": "error",
+ "bad_npm_pax_in_comment.tgz": "error",
+ "bad_npm_pax_leading_zero.tar": "error",
+ "bad_npm_pax_leading_zero.tgz": "error",
+ "bad_npm_pax_link_on_file.tar": "error",
+ "bad_npm_pax_link_on_file.tgz": "error",
+ "bad_npm_pax_path_line_end.tar": "error",
+ "bad_npm_pax_path_line_end.tgz": "error",
+ "bad_npm_pax_size_before_note.tar": "error",
+ "bad_npm_pax_size_before_note.tgz": "error",
+ "bad_npm_pax_size_before_volume_name.tar": "error",
+ "bad_npm_pax_size_before_volume_name.tgz": "error",
+ "bad_npm_slash_on_type_7.tar": "error",
+ "bad_npm_slash_on_type_7.tgz": "error",
+ "bad_npm_sum_without_end.tar": "error",
+ "bad_npm_sum_without_end.tgz": "error",
  "bad_parent.tar": "error",
  "bad_parent.tgz": "error",
  "bad_pax_length.tar": "error",
@@ -46,6 +108,14 @@
  "binary_size.tgz": [
   "a.js 55 b3bd6f77"
  ],
+ "case_of_code.tar": [
+  "A.js 55 b3bd6f77",
+  "a.js 1 8cdc1683"
+ ],
+ "case_of_code.tgz": [
+  "A.js 55 b3bd6f77",
+  "a.js 1 8cdc1683"
+ ],
  "dot_folder.tar": [
   "package/index.js 55 b3bd6f77"
  ],
@@ -57,6 +127,12 @@
  ],
  "empty_file.tgz": [
   "a.js 0 00000000"
+ ],
+ "empty_long_name.tar": [
+  "index.js 55 b3bd6f77"
+ ],
+ "empty_long_name.tgz": [
+  "index.js 55 b3bd6f77"
  ],
  "file_and_folder.tar": [
   "a 55 b3bd6f77",
@@ -128,6 +204,18 @@
  "links_left_out.tgz": [
   "c.js 55 b3bd6f77"
  ],
+ "long_link_between_path.tar": [
+  "a.js 55 b3bd6f77"
+ ],
+ "long_link_between_path.tgz": [
+  "a.js 55 b3bd6f77"
+ ],
+ "negative_owner.tar": [
+  "a.js 55 b3bd6f77"
+ ],
+ "negative_owner.tgz": [
+  "a.js 55 b3bd6f77"
+ ],
  "no_end.tar": [
   "index.js 55 b3bd6f77"
  ],
@@ -162,6 +250,36 @@
  "pax_comment.tgz": [
   "a.js 55 b3bd6f77"
  ],
+ "pax_file_name.tar": [
+  "index.js 1024 2f61793f"
+ ],
+ "pax_file_name.tgz": [
+  "index.js 1024 2f61793f"
+ ],
+ "pax_folder_name.tar": [
+  "index.js 55 b3bd6f77"
+ ],
+ "pax_folder_name.tgz": [
+  "index.js 55 b3bd6f77"
+ ],
+ "pax_folder_over_file.tar": [
+  "index.js 55 b3bd6f77"
+ ],
+ "pax_folder_over_file.tgz": [
+  "index.js 55 b3bd6f77"
+ ],
+ "pax_link_path.tar": [
+  "a.js 55 b3bd6f77"
+ ],
+ "pax_link_path.tgz": [
+  "a.js 55 b3bd6f77"
+ ],
+ "pax_odd_value.tar": [
+  "a.js 55 b3bd6f77"
+ ],
+ "pax_odd_value.tgz": [
+  "a.js 55 b3bd6f77"
+ ],
  "pax_path.tar": [
   "a-rather-long-folder-name/a-rather-long-folder-name/a-rather-long-folder-name/a-rather-long-folder-name/a-rather-long-folder-name/a-rather-long-folder-name/a-rather-long-folder-name/a-rather-long-folder-name/a-rather-long-folder-name/index.js 55 b3bd6f77"
  ],
@@ -173,6 +291,12 @@
  ],
  "pax_size.tgz": [
   "a.js 55 b3bd6f77"
+ ],
+ "pax_size_not_for_volume.tar": [
+  "index.js 55 b3bd6f77"
+ ],
+ "pax_size_not_for_volume.tgz": [
+  "index.js 55 b3bd6f77"
  ],
  "plain.tar": [
   "index.js 55 b3bd6f77",

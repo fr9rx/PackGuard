@@ -14,6 +14,8 @@
 #define ARCHIVE_MAX_TAR_FILES  500000u
 #define ARCHIVE_MAX_TAR_KEPT   (UINT64_C(512) << 20)
 #define ARCHIVE_MAX_TAR_NOTE   (1u << 20)
+#define ARCHIVE_MAX_TAR_NAME   4096u
+#define ARCHIVE_MAX_TAR_DEPTH  1000u
 
 /* One file of an archive: its name, its size, and its bytes (tar) or where a zip holds them. */
 typedef struct {
@@ -66,7 +68,10 @@ int archive_open_zips(archive *a, char *const *paths, size_t count, const char *
  *
  * Damage, names that lead outside the package and more data than the
  * ARCHIVE_MAX_TAR limits give an error, so that a package that cannot be read
- * in full is never judged on a part.
+ * in full is never judged on a part. So does everything that npm itself would
+ * skip without a word, or read or place differently on another system: headers
+ * it does not accept, odd pax records, backslashes and drives in file names,
+ * and a package.json spelt with capitals.
  *
  * Returns 0 on success, -1 on failure (with a message on stderr); a is then
  * empty.

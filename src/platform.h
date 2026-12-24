@@ -82,14 +82,19 @@ line_reader *line_reader_start(FILE *in);
 /*
  * Waits until a line has been read or the file has ended, then moves up to
  * max lines that are there into lines, in order and without their line
- * breaks. Empty lines are left out. The caller frees each line.
+ * breaks. Empty lines are left out. A line with a zero byte or more than
+ * 65,536 bytes comes back changed or cut, never as the path of a file. The
+ * caller frees each line.
  *
  * Returns how many lines it stored; 0 means that the file has ended.
  */
 size_t line_reader_take(line_reader *reader, char **lines, size_t max);
 
-/* Waits for the file to end, then frees the reader and the lines nobody took. NULL is ignored. */
-void line_reader_free(line_reader *reader);
+/*
+ * Waits for the file to end, then frees the reader and the lines nobody took.
+ * NULL is ignored. Returns 0, or -1 when memory ran out and lines were lost.
+ */
+int line_reader_free(line_reader *reader);
 
 /* Returns what path names, following symbolic links. */
 path_kind path_type(const char *path);

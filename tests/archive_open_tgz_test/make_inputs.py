@@ -13,11 +13,15 @@ CODE = b"module.exports = function add(a, b) { return a + b; };\n"
 BAD = "error"
 
 
-def header(name, size=0, kind=b"0", magic=b"ustar\x0000", prefix=b"", raw_size=None, checksum=None):
+def header(name, size=0, kind=b"0", magic=b"ustar\x0000", prefix=b"", raw_size=None, checksum=None, link=None,
+           mode=b"0000644\0", last_prefix_byte=0, sum_text=b"%06o\0 "):
     name = name if isinstance(name, bytes) else name.encode()
+    link = link if link is not None else b"package/target.js" if kind in b"12" else b""
     block = bytearray(512)
     block[0:len(name)] = name
-    block[100:108] = b"0000644\0"
+    block[100:108] = mode
+    block[157:157 + len(link)] = link
+    block[475] = last_prefix_byte
     block[124:136] = raw_size if raw_size is not None else b"%011o\0" % size
     block[136:148] = b"00000000000\0"
     block[156:157] = kind
@@ -25,7 +29,7 @@ def header(name, size=0, kind=b"0", magic=b"ustar\x0000", prefix=b"", raw_size=N
     block[345:345 + len(prefix)] = prefix
     block[148:156] = b" " * 8
     total = sum(block) if checksum is None else checksum
-    block[148:156] = b"%06o\0 " % total
+    block[148:156] = sum_text % total
     return bytes(block)
 
 
@@ -56,7 +60,15 @@ TAR_CASES = {
     "top_level_left_out": (entry("package/package.json", MANIFEST) + entry("package.json", b"{}") + END,
                            {"package.json": MANIFEST}),
     "dot_folder": (entry("./package/index.js", CODE) + END, {"package/index.js": CODE}),
-    "backslash": (entry("package\\lib\\index.js", CODE) + END, {"lib/index.js": CODE}),
+    "long_link_between_path": (pax([("path", b"package/index.js")]) + entry("K", b"zz\0", b"K")
+                               + entry("package/x.txt", b"", b"2") + entry("package/a.js", CODE) + END, {"a.js": CODE}),
+    "empty_long_name": (entry("L", b"", b"L") + entry("package/index.js", CODE) + END, {"index.js": CODE}),
+    "pax_link_path": (pax([("linkpath", b"a/b.js")]) + entry("package/l.js", b"", b"2") + entry("package/a.js", CODE)
+                      + END, {"a.js": CODE}),
+    "pax_odd_value": (pax([("SCHILY.xattr.x", b"\x01\0\xff\nzz\n")]) + entry("package/a.js", CODE) + END,
+                      {"a.js": CODE}),
+    "negative_owner": (entry("package/a.js", CODE, mode=b"\xff" * 7 + b"\xfe") + END, {"a.js": CODE}),
+    "case_of_code": (entry("package/A.js", CODE) + entry("package/a.js", b"x") + END, {"A.js": CODE, "a.js": b"x"}),
     "links_left_out": (entry("package/a.js", b"", b"1") + entry("package/b.js", b"", b"2")
                        + entry("package/c.js", CODE) + END, {"c.js": CODE}),
     "old_file_types": (entry("package/a.js", CODE, b"\0") + entry("package/b.js", CODE, b"7") + END,
@@ -96,6 +108,59 @@ TAR_CASES = {
     "bad_empty": (END, BAD),
     "bad_not_a_tar": (CODE * 40, BAD),
 }
+
+INNER = entry("package/index.js", CODE)
+PLAIN = entry("package/x.txt", CODE)
+VOLUME = entry("v", CODE, b"V")
+
+MISREAD_CASES = {
+    "name_after_zero": entry(b"a\0\n" + b"index.js".rjust(97, b"/"), CODE),
+    "manifest_after_zero": entry(b"a\0\n" + b"package.json".rjust(97, b"/"), MANIFEST),
+    "long_name_after_zero": entry("L", b"a\0\n/index.js", b"L") + PLAIN,
+    "long_name_too_long": entry("L", b"package/" + b"a" * 4096 + b".js\0", b"L") + PLAIN,
+    "long_name_zero_only": entry("L", b"\0", b"L") + PLAIN,
+    "link_name_on_file": entry("package/readme.txt", INNER, link=b"x"),
+    "link_without_name": entry("package/readme.txt", INNER, b"2", link=b""),
+    "mode": entry("package/readme.txt", INNER, mode=b"\x81" + b"0" * 7),
+    "mode_large": entry("package/readme.txt", INNER, mode=b"\x80" + b"\xff" * 7),
+    "mode_shadow": INNER + entry("package/index.js", b"", mode=b"\x81" + b"0" * 7),
+    "empty_name": entry("", INNER),
+    "empty_name_with_prefix": entry("", CODE, prefix=b"package/index.js"),
+    "sum_without_end": entry("package/readme.txt", INNER, sum_text=b"%08o"),
+    "long_link_after_path": pax([("path", b"package/index.js")]) + entry("K", b"zz\0", b"K") + PLAIN,
+    "long_link_after_name": entry("L", b"package/index.js\0", b"L") + entry("K", b"zz\0", b"K") + PLAIN,
+    "pax_in_comment": pax([("comment", b"x\n25 path=package/index.js")]) + PLAIN,
+    "pax_path_line_end": pax([("path", b"package/x\n.txt")]) + INNER,
+    "pax_after_zero": entry("PaxHeader", b"\0\n25 path=package/index.js\n", b"x") + PLAIN,
+    "pax_bad_text": pax([("path", b"package/\xff.txt")]) + INNER,
+    "pax_empty_path": pax([("path", b"")]) + INNER,
+    "pax_leading_zero": entry("PaxHeader", b"026 path=package/index.js\n", b"x") + PLAIN,
+    "pax_size_before_note": pax([("size", b"0")]) + entry("L", b"package/index.js\0", b"L") + PLAIN,
+    "pax_size_before_volume_name": pax([("size", b"0"), ("path", b"package/index.js")]) + entry("", b"", b"V") + INNER,
+    "pax_link_on_file": INNER + pax([("linkpath", b"../../x")]) + entry("package/index.js", b"x"),
+    "pax_global_link": pax([("linkpath", b"../../x")], b"g") + INNER,
+    "slash_on_type_7": entry("package/index.js/", VOLUME, b"7"),
+    "empty_prefix": entry("package.json", MANIFEST, last_prefix_byte=1),
+    "drive_folder": entry("package/c:/package.json", MANIFEST),
+    "drive": entry("package/c:package.json", MANIFEST),
+    "drive_after_slashes": entry("package///C:/index.js", CODE),
+    "case_of_manifest": entry("package/package.json", b"{}") + entry("package/Package.json", MANIFEST),
+    "deep": INNER + pax([("path", b"package/" + b"./" * 1100 + b"index.js")]) + entry("package/x", b"x"),
+    "backslash": entry("package/lib\\index.js", CODE),
+    "backslash_top": entry("package\\index.js", CODE),
+}
+TAR_CASES.update({f"bad_npm_{name}": (data + END, BAD) for name, data in MISREAD_CASES.items()})
+
+FOLDER_CASES = {
+    "pax_folder_name": (pax([("path", b"package/x.txt/")]) + header("package/x.txt", len(INNER)) + INNER,
+                        {"index.js": CODE}),
+    "pax_file_name": (pax([("path", b"package/index.js")]) + entry("package/x/", VOLUME), {"index.js": VOLUME}),
+    "pax_size_not_for_volume": (pax([("size", str(len(INNER)).encode())]) + entry("package/v", b"", b"V") + INNER,
+                                {"index.js": CODE}),
+    "pax_folder_over_file": (INNER + pax([("path", b"package/index.js/")]) + entry("package/index.js"),
+                             {"index.js": CODE}),
+}
+TAR_CASES.update({name: (data + END, files) for name, (data, files) in FOLDER_CASES.items()})
 
 
 def real_tar():

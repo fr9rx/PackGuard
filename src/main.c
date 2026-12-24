@@ -1807,7 +1807,10 @@ static int run_jobs(const scan_view *views, const options *opt)
         if (ferror(stdout))
             return -1;
     }
-    line_reader_free(reader);
+    if (line_reader_free(reader) != 0) {
+        job_fatal("out of memory while reading standard input");
+        return -1;
+    }
     return failures;
 }
 
