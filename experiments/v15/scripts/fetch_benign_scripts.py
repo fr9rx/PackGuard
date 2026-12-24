@@ -90,6 +90,29 @@ def drop_broken_pages(folder):
             print("dropped broken page", name, flush=True)
 
 
+def finished_lookups(path):
+    """
+    Returns {name: [outcome, row or None]} of the lookups an interrupted run
+    saved in path, and rewrites path without a line that was cut off.
+    Packages without metadata are left out, so that they are tried again.
+    """
+    done = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    name, outcome, row = json.loads(line)
+                except ValueError:
+                    continue
+                if outcome != "no_metadata":
+                    done[name] = [outcome, row]
+    with open(path + ".part", "w", encoding="utf-8") as f:
+        for name, (outcome, row) in done.items():
+            f.write(json.dumps([name, outcome, row]) + "\n")
+    os.replace(path + ".part", path)
+    return done
+
+
 def main():
     """Collects the install scripts of benign npm packages from registry metadata, without any package code."""
     ap = argparse.ArgumentParser()
@@ -121,9 +144,16 @@ def main():
     jobs = [j for j in jobs if registry.norm_key(j[1]).strip("_") not in banned]
     print("candidates", total, "after exclusion", len(jobs), flush=True)
 
+    log_path = os.path.join(args.out, "lookups_%s.jsonl" % args.source)
+    done = finished_lookups(log_path)
+    print("already looked up", len(done), flush=True)
     outcomes, rows = {}, []
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
-        for i, (outcome, row) in enumerate(ex.map(lambda j: look_up(j, meta_dir), jobs), 1):
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex, open(log_path, "a", encoding="utf-8") as log:
+        results = ex.map(lambda j: done.get(j[1]) or look_up(j, meta_dir), jobs)
+        for i, (job, (outcome, row)) in enumerate(zip(jobs, results), 1):
+            if job[1] not in done:
+                log.write(json.dumps([job[1], outcome, row]) + "\n")
+                log.flush()
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
             if row:
                 rows.append(row)
