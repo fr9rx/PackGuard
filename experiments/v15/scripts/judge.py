@@ -143,6 +143,11 @@ def main():
         "script_benign_share": wilson(len(alarms["scripts"]), len(calm["scripts"])),
         "chosen": chosen,
         "pass": len(both) >= PASS["caught"] and len(alarms["js"]) <= PASS["benign"] and share <= PASS["script_share"]}
+    stage1 = {side: sum(k[0] == side and flagged for k, flagged in verdict.items()) for side in ("malware", "benign")}
+    sampled = sum(k[0] == "malware" for k in verdict)
+    result["stage1_alone"] = {"caught": wilson(stage1["malware"], sampled), "benign": wilson(stage1["benign"], all_benign)}
+    result["with_models"] = {"caught": wilson(stage1["malware"] + len(both), sampled),
+                             "benign": wilson(stage1["benign"] + len(alarms["js"]), all_benign)}
     files, totals = file_sizes(args.data, packages)
     small = [i for i in caught["js"] if files[hits["js"][i]["file"]][1] <= 65536 and totals[i] <= 131072]
     result["caught_js_of_benign_size"] = len(small)

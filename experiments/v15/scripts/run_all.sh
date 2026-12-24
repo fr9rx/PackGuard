@@ -23,6 +23,9 @@ time)
 judge)
     python3 -I "$scripts/judge.py" --data "$data" --calibrated "$calibrated" --out "$base/results/primary"
     python3 -I "$scripts/judge.py" --data "$data" --calibrated "$calibrated" --out "$base/results/secondary" --whole
+    "$base/bin/rule_check" < "$data/scripts.list" > "$data/rule.txt"
+    python3 -I "$scripts/explain.py" --data "$data" --calibrated "$calibrated" --results "$base/results/primary" \
+        --rule "$data/rule.txt" > "$base/results/explain.log"
     ;;
 esac
 echo "STEP $1 DONE"
