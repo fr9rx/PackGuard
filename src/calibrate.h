@@ -66,7 +66,9 @@ typedef struct {
  * benign references without itself (false alarms). Every rule of
  * decision_rules is judged from the same scan with the limits of settings,
  * and choose_rule() picks one. Without opt->benign_dir only recall is
- * measured and the rule stays R1.
+ * measured and the rule stays R1. The install-script rule that a scan in
+ * known mode also applies (--script-rule) is not part of these figures: it
+ * does not depend on the references.
  *
  * With opt->ast the AST view is measured too, on the same packages with the
  * same hold-outs: for the chosen rule, how many packages are flagged without

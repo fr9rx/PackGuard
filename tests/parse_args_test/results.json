@@ -421,7 +421,7 @@
    "targets\\short_norm@1.0.0"
   ],
   "code": 0,
-  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.1 s on 8 threads, no prefilter: NCD on every chunk\npackguard:   cfg.js @0: ncd 0.9949\npackguard: .\\targets\\short_norm@1.0.0: 1 files, 1 chunks, score 0.9949 (low confidence), raw 0.9949, 0.0 s\n"
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 8 threads, no prefilter: NCD on every chunk\npackguard:   cfg.js @0: ncd 0.9949\npackguard: .\\targets\\short_norm@1.0.0: 1 files, 1 chunks, score 0.9949 (low confidence), raw 0.9949, 0.0 s\n"
  },
  "m0_then_known": {
   "args": [
@@ -458,6 +458,101 @@
   ],
   "code": 2,
   "stderr": "packguard: -M needs 0 to 16384\nusage: packguard [scan] [--mode known|new] [-j threads] [-p candidates] [-m bytes]\n                 [-M bytes] [-b 0|1] [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1]\n                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n                 [-k groups] [-C calibration.json] [-a as"
+ },
+ "rule_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "rule_empty": {
+  "code": 2,
+  "error": "packguard: --script-rule needs 0 or 1",
+  "on": false
+ },
+ "rule_empty_equals": {
+  "code": 2,
+  "error": "packguard: --script-rule needs 0 or 1",
+  "on": false
+ },
+ "rule_joined": {
+  "code": 2,
+  "error": "packguard: bad option --script-rule1",
+  "on": false
+ },
+ "rule_known_default": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "rule_last_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "rule_no_value": {
+  "code": 2,
+  "error": "packguard: --script-rule needs 0 or 1",
+  "on": false
+ },
+ "rule_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "rule_off_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "rule_off_equals": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "rule_off_without_t": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "rule_on": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "rule_on_equals": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "rule_t_default": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "rule_trailing": {
+  "code": 2,
+  "error": "packguard: --script-rule needs 0 or 1",
+  "on": false
+ },
+ "rule_two": {
+  "code": 2,
+  "error": "packguard: --script-rule needs 0 or 1",
+  "on": false
+ },
+ "rule_with_t": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "rule_without_t": {
+  "code": 2,
+  "error": "packguard: --script-rule 1 needs --mode known or -t",
+  "on": false
+ },
+ "rule_word": {
+  "code": 2,
+  "error": "packguard: --script-rule needs 0 or 1",
+  "on": false
  },
  "too_large": {
   "args": [

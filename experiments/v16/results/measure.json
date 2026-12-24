@@ -1,0 +1,412 @@
+{
+ "sets": {
+  "benign": {
+   "before": "5.5% (33 of 600; 3.9-7.6%)",
+   "after": "5.5% (33 of 600; 3.9-7.6%)"
+  },
+  "known_mal_newname": {
+   "before": "96.2% (481 of 500; 94.1-97.6%)",
+   "after": "99.6% (498 of 500; 98.6-99.9%)"
+  },
+  "new_mal_encoded": {
+   "before": "99.7% (335 of 336; 98.3-99.9%)",
+   "after": "99.7% (335 of 336; 98.3-99.9%)"
+  },
+  "new_mal_scripts": {
+   "before": "98.2% (280 of 285; 96.0-99.2%)",
+   "after": "98.2% (280 of 285; 96.0-99.2%)"
+  },
+  "new_mal_shape": {
+   "before": "95.1% (214 of 225; 91.5-97.2%)",
+   "after": "95.6% (215 of 225; 92.0-97.6%)"
+  },
+  "new_mal_stream": {
+   "before": "98.4% (492 of 500; 96.9-99.2%)",
+   "after": "98.6% (493 of 500; 97.1-99.3%)"
+  }
+ },
+ "malware": {
+  "before": "97.6% (1802 of 1846; 96.8-98.2%)",
+  "after": "98.6% (1821 of 1846; 98.0-99.1%)"
+ },
+ "malware_sharing_nothing": {
+  "before": "94.1% (623 of 662; 92.0-95.7%)",
+  "after": "97.0% (642 of 662; 95.4-98.0%)"
+ },
+ "newly_flagged": [
+  [
+   "known_mal_newname",
+   "code-nasa-gov@9.9.9",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "compassrnsampleapp@9.9.9",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "contaxy-webapp@4.4.4",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "devpod@12.9.9",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "eslint-plugin-react-hooks-published@1.0.0",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "flashcards-sdk-converter@1.0.0",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "geotab-sdk@9.9.10",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "github-webhook-ip-validator@6.0.1",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "mozilla-central@1.1.1",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "my-wallet-backupt-decryption-tool@0.0.0",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "pxsceneui-example-02@1.0.2",
+   "net webhook exec"
+  ],
+  [
+   "known_mal_newname",
+   "real-world1@99.0.0",
+   "net webhook exec"
+  ],
+  [
+   "known_mal_newname",
+   "rust-analyzer@21.0.0",
+   "net webhook exec"
+  ],
+  [
+   "known_mal_newname",
+   "segment-anything-mini-demo@99.99.1",
+   "net webhook exec"
+  ],
+  [
+   "known_mal_newname",
+   "swap-token-list@2.0.0",
+   "net webhook exec"
+  ],
+  [
+   "known_mal_newname",
+   "sync-ghes-actions@0.0.9",
+   "net webhook host exec"
+  ],
+  [
+   "known_mal_newname",
+   "testin-elengo@1.0.1",
+   "net webhook host exec"
+  ],
+  [
+   "new_mal_shape",
+   "dx-chat-ai-client@99.0.0",
+   "net webhook host exec"
+  ],
+  [
+   "new_mal_stream",
+   "dx-chat-ai-client@1.0.0",
+   "net webhook host exec"
+  ]
+ ],
+ "still_missed": [
+  [
+   "known_mal_newname",
+   "color-diff-napi@0.0.1",
+   [
+    "js"
+   ]
+  ],
+  [
+   "known_mal_newname",
+   "namaframwork@1.0.0",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_encoded",
+   "@linx-ui__admin@1.0.0",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_scripts",
+   "@veertly__web-app@100.0.0",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_scripts",
+   "aries-bifold-root@2.0.0",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_scripts",
+   "db-connections-templates@1.0.0",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_scripts",
+   "react-type-next@0.1.1",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_scripts",
+   "ua.unitedforbusiness.frontend@9.9.9",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "@dailyapy-rn__rn-push-provisioning@101.101.101",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "@domons__test@1.0.0",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "@row-components__pricing-embedded-sui@78.0.0",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "@shadowmonarchx__eslint_plugin_react@7.29.5",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "baby-loris@1.0.3",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "jquery.ui.widget.js@1.0.0",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "node-calculator-68f8@2.2.5",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "node-calculator-8ddb@1.0.11",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "pizza-delivery@0.0.1",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_shape",
+   "react-type-next@0.1.0",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_stream",
+   "@isv-occ-payment__occ-payment-service@77.77.78",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_stream",
+   "@lensapp__eslint-config@99.99.99",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_stream",
+   "artifact-registry-client@99.99.99",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_stream",
+   "focal-examples@9.9.14",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_stream",
+   "storj-satellite@1.0.0",
+   [
+    "install_script"
+   ]
+  ],
+  [
+   "new_mal_stream",
+   "ua.unitedforbusiness.frontend@9.9.12",
+   [
+    "install_script",
+    "js"
+   ]
+  ],
+  [
+   "new_mal_stream",
+   "wrap.scrt.network@0.0.1",
+   [
+    "install_script"
+   ]
+  ]
+ ],
+ "calibrate_malware": {
+  "before": "75.1% (1502 of 2000; 73.2-76.9%)",
+  "after": "83.8% (1675 of 2000; 82.1-85.3%)"
+ },
+ "calibrate_benign": {
+  "before": "6.2% (121 of 1949; 5.2-7.4%)",
+  "after": "6.2% (121 of 1949; 5.2-7.4%)"
+ },
+ "benign_scripts": {
+  "flagged": "0.9% (18 of 1922; 0.6-1.5%)",
+  "packages": [
+   [
+    "@aleworm_usb2@1.7.11",
+    "net exec"
+   ],
+   [
+    "@chaingun_socketcluster-connector@0.23.7",
+    "net env exec"
+   ],
+   [
+    "@chaingun_socketcluster-worker@0.23.7",
+    "net env exec"
+   ],
+   [
+    "@jscad_cli@2.3.8",
+    "net exec"
+   ],
+   [
+    "@niuxe_template-engine@1.4.0",
+    "net exec"
+   ],
+   [
+    "@notabug_chaingun-socket-cluster-connector@0.0.3",
+    "net env exec"
+   ],
+   [
+    "@notabug_nab-wire-validation@0.88.0",
+    "net env exec"
+   ],
+   [
+    "@poccomaxa_request-queue@4.1.0",
+    "net exec"
+   ],
+   [
+    "can-cube-timer@1.1.1",
+    "net env exec"
+   ],
+   [
+    "cli-time-warp-app@0.3.0",
+    "net exec"
+   ],
+   [
+    "cli-time-warp@0.2.8",
+    "net exec"
+   ],
+   [
+    "cryptocurrency-address-checker@0.1.18",
+    "net env exec"
+   ],
+   [
+    "deepmd-kit@2.2.7",
+    "net exec"
+   ],
+   [
+    "filter-empty@0.1.12",
+    "net exec"
+   ],
+   [
+    "safe-postinstall-test@0.0.1",
+    "net exec"
+   ],
+   [
+    "simple-mask-money@4.1.4",
+    "net exec"
+   ],
+   [
+    "stb-cookie@0.0.1-beta",
+    "net exec"
+   ],
+   [
+    "test-preinstall-echo@1.0.3",
+    "net exec"
+   ]
+  ]
+ },
+ "full_check": {
+  "scanned": 79,
+  "wrong": []
+ }
+}

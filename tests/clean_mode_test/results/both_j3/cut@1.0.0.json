@@ -13,8 +13,11 @@
   "ast_threshold": 0.4500,
   "ast_flagged": false,
   "clean": {"mode": "both", "changed": 1, "solved": 0, "unsolved": 0},
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
   "benign_vetoed": 0,
-  "seconds": 0.0075,
+  "seconds": 0.0074,
   "matched_packages": [
     { "package": "parser@1.0.0", "group": "groupD", "ncd": 0.9693, "chunks": 1 }
   ],

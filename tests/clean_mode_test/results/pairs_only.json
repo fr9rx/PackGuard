@@ -41,5 +41,5 @@
      "false_alarms": {"flagged": 0, "total": 4, "percent": 0.000, "interval": [0.000, 48.990]}}
   ],
   "chunks_with_fewer_than_k_groups": {"malware": {"raw": {"chunks": 6, "1": 0, "2": 0, "3": 0, "4": 0, "5": 6}, "normalized": {"chunks": 1, "1": 0, "2": 0, "3": 0, "4": 0, "5": 1}}, "benign": {"raw": {"chunks": 4, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0}, "normalized": {"chunks": 1, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0}}},
-  "seconds": 0.2
+  "seconds": 0.0
 }

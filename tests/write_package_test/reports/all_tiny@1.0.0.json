@@ -6,7 +6,7 @@
   "low_confidence": true,
   "threshold": 0.1900,
   "flagged": false,
-  "seconds": 0.0124,
+  "seconds": 0.0024,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "groupA", "ncd": 1.0000, "chunks": 1 }
   ],

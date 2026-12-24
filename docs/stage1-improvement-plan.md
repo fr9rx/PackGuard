@@ -209,7 +209,7 @@ Paper:
 Order set by the repository owner on 2026-12-23, after the AST view (v13):
 
 1. De-obfuscation pre-pass (section 4), as v14: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md). **Done 2026-12-24.**
-2. Count models (section 4), moved ahead of the grammar layer by the owner on 2026-12-24, because they work without it and give the baseline it has to beat. **Trial done 2026-12-24 and passed** ([`experiments/v15/`](../experiments/v15/README.md)). Proposed next step, not confirmed: [`specs/stage1-install-scripts.md`](../specs/stage1-install-scripts.md). Light and full mode follow later.
+2. Count models (section 4), moved ahead of the grammar layer by the owner on 2026-12-24, because they work without it and give the baseline it has to beat. **Trial done 2026-12-24 and passed** ([`experiments/v15/`](../experiments/v15/README.md)). Then the install-script rule of `--mode new` for known mode, chosen by the owner to go first: **done 2026-12-24**, `--script-rule`, on by default in known mode, 1,821 instead of 1,802 of 1,846 malware packages caught ([`experiments/v16/`](../experiments/v16/README.md)). The count model of install scripts comes later: [`specs/stage1-install-scripts.md`](../specs/stage1-install-scripts.md), step 2, not confirmed. Light and full mode follow after that.
 3. Grammar layer (section 4), kept only if it beats the count models alone.
 4. Obfuscated benign references. **Starts only when the owner says so**, and is decided again after steps 1 to 3.
 

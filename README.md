@@ -158,7 +158,7 @@ build/packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes] [-M b
                 [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1] [-t threshold] [-s script_threshold] \
                 [-u norm_threshold] [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin] \
                 [-k groups] [-C calibration.json] [-a ast_threshold] [--clean off|only|both] \
-                [-o report.json | -d report_dir] <reference_dir> <package_path>...
+                [--script-rule 0|1] [-o report.json | -d report_dir] <reference_dir> <package_path>...
 build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tolerance points] \
                 [--ast 0|1] [--alarm-tolerance points] [-j threads] [--packages file.csv] \
                 [--clean off|only|both] [-o calibration.json] <reference_dir>
@@ -187,6 +187,7 @@ build/packguard clean <file>
 | `-C` | Judge chunks by the rule `packguard calibrate` chose and wrote to this file (default: R1, the closest reference alone), and turn the AST view on when the file holds a threshold for it. Warns when the references changed since |
 | `-a` | Turn on the AST view and flag its chunks at this threshold (default: off). Needs `--mode known` or `-n 1 -t`; uses the normalised view's margin (`-G`) and minimum length (`-M`). After `-C` it overrides the file's threshold |
 | `--clean` | De-obfuscate JavaScript before every view, in the references and the scanned packages: `off` (default), `only` judges the cleaned code, `both` judges the original and the cleaned code and either can flag. Use a calibration file made with the same mode; `-C` warns when it was not |
+| `--script-rule` | `1` also flags a package whose install scripts combine network use with reading the host or environment, running a command, encoding or a sensitive path, and adds `primitive_score`, `primitive_flagged` and `primitive_hits` for them (default `0`; `1` in `--mode known` since v16, where `--script-rule 0` after `--mode` turns it off). Needs `--mode known` or `-t`; `--mode new` always does this, and for JavaScript too. See [`experiments/v16/`](experiments/v16/README.md) |
 | `-o` | Write the report of a single package to a file (default: stdout) |
 | `-d` | Write one report per package to `report_dir/<package folder>.json` |
 
