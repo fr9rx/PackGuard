@@ -6,12 +6,17 @@ in lookup objects. Stage 1 then compares the tool's code more than the program's
 experiment takes the tool's work off before the views compare anything. The spec is
 [`specs/stage1-deobfuscator.md`](../../specs/stage1-deobfuscator.md) (plan section 4).
 
-**Result: the cleaner takes the tool's work off almost completely, and the test sets hardly change:
-3 fewer of 1,846 malware packages caught, the same benign ones flagged.**
+**Result: obfuscated benign packages are no longer taken for malware: 10 of 200 flagged instead of
+151. The test sets hardly change: 3 fewer of 1,846 malware packages caught, the same benign ones
+flagged. The tool's high preset is not solved.**
 
 | | Cleaning off (v13) | `only` |
 |---|---|---|
-| Strings of obfuscated benign code in their place | 22.1% | **99.5%** |
+| Benign packages flagged after the tool's default (5.12.2) | 151 of 200 | **10 of 200** |
+| … after its high preset | 49 of 100 | 41 of 100 |
+| Known malware caught after the tool's default | 176 of 200 | **196 of 200** |
+| … by a match with its own original | 32 of 200 | **174 of 200** |
+| Strings of obfuscated benign code in their place | 22.2% | **99.5%** |
 | Malware references with a rotated table, solved | | **609 of 634** |
 | Six test sets, malware caught | 1,802 of 1,846 | 1,799 of 1,846 |
 | Benign test packages flagged | 33 of 600 | 33 of 600 |
@@ -58,7 +63,7 @@ Cleaning is **off by default** (`--clean off|only|both`). The owner decides from
 ## How well does it clean?
 
 **Strings of benign code come back.** The 200 benign packages of the real-tools test, obfuscated
-with every version and setting (12,384 files). A string counts when the original has it with 4 or
+with every version and setting (12,416 files). A string counts when the original has it with 4 or
 more characters and it stands in its place again:
 
 | Setting, four versions together | Before cleaning | After |
@@ -66,13 +71,14 @@ more characters and it stands in its place again:
 | default | 25.3% | 100% |
 | base64 table | 25.3% | 100% |
 | RC4 table | 25.0% | 100% |
-| default with control flow flattening | 12.9% | 97.8% |
-| **all** | 22.1% | **99.5%** (176,450 of 177,408) |
+| default with control flow flattening | 13.0% | 97.8% |
+| **all** | 22.2% | **99.5%** (176,786 of 177,744) |
 
-The tool's code is gone from all 12,320 files that had a string table, and no cleaned file stopped
+The tool's code is gone from all 12,352 files that had a string table, and no cleaned file stopped
 parsing. All 958 missing strings are in flattened files, where 498 of 11,745 lookup objects
-stay; a string inside one does not count as back. The figures cover 199 of the 200 packages; the script stopped at the last one and is being run again
-([`quality.log`](results/quality/quality.log)).
+stay; a string inside one does not count as back ([`quality.log`](results/quality/quality.log)).
+The first run stopped at the last package because of a fault in the counting script; these are the
+figures of the second run, with the script fixed and the same cleaner.
 
 **Real malware: 609 of 634 packages with a rotated table are solved** (96.1%; 94.2–97.3%): the
 checksum fits, no decoder call is left and the table is gone. The other 25
@@ -98,7 +104,7 @@ come from 4 package names and are 0.12% of the malware references.
 |---|---|
 | Our own 51 programs, plain and obfuscated with every version and setting, cleaned and run with Node | 853 of 853 print the same (the tool itself breaks or refuses 14 more) |
 | 314 small cases, original and cleaned code run side by side | 0 differ |
-| Cleaned code parses with acorn whenever the original did, all 45,704 reference files | no file broken |
+| Cleaned code parses with acorn whenever the original did: all 45,704 reference files and all 4,855 files of the real-tools packages ([`check.log`](results/checks/check.log)) | no file broken |
 | Benign references that cleaning changes | 511 of 24,096 files, almost all because a joined string is written as one |
 | … the program after folding constants is the same tree (`same_meaning.js`) | 503 of 511; the other 8 were read by hand and are correct |
 | … 50 of the 511, drawn at random, compared by hand | 50 of 50 keep their meaning |
@@ -107,8 +113,7 @@ come from 4 package names and are 0.12% of the malware references.
 
 More is in [`docs/memory-safety.md`](../../docs/memory-safety.md) and `tests/clean_js_test/`.
 
-**What the reviews found.** Reviews by independent Opus subagents found about 80 faults before the
-measuring runs, and two later rounds about 20 ways to hide malicious code in what the cleaner
+**What the reviews found.** Independent reviews found about 80 faults before the measuring runs, and two later rounds about 20 ways to hide malicious code in what the cleaner
 drops: in the rotation loop, in the decoder, in comments, names and property keys. That led to the
 rule that nothing readable is dropped. All are fixed, with a test each, or listed under
 "Limits". The last fixes were checked with the reviewer's own attack cases and the new tests, but
@@ -181,7 +186,58 @@ seeing this, because the test sets are not for tuning.
 
 ## Real tools
 
-Still running at the time of this commit. This section follows.
+200 malware packages from the references and 200 benign test packages, none of them used in v13,
+rewritten with the tool and scanned with cleaning off and with `only`. The high preset covers the
+first 100 of each side. AST view on
+([`matches-off.json`](results/realtools/matches-off.json),
+[`matches-on.json`](results/realtools/matches-on.json),
+[`manifest.json`](results/realtools/manifest.json)).
+
+**Benign packages flagged:**
+
+| Rewritten by | Cleaning off | `only` |
+|---|---|---|
+| nothing (original) | 4.5% (9/200; 2.4–8.3%) | 4.5% (9/200; 2.4–8.3%) |
+| 5.12.2 default | 75.5% (151/200; 69.1–80.9%) | **5.0%** (10/200; 2.7–9.0%) |
+| 2.19.1 default | 75.5% (151/200; 69.1–80.9%) | **5.5%** (11/200; 3.1–9.6%) |
+| 5.12.2 base64 table and flattening | 84.0% (168/200; 78.3–88.4%) | **7.5%** (15/200; 4.6–12.0%) |
+| 5.12.2 high preset | 49.0% (49/100; 39.4–58.7%) | 41.0% (41/100; 31.9–50.8%) |
+
+**Malware packages flagged,** and how many of them match their own original in the references:
+
+| Rewritten by | Cleaning off | own original | `only` | own original |
+|---|---|---|---|---|
+| nothing (original) | 200/200 | 200 | 200/200 | 200 |
+| 5.12.2 default | 88.0% (176/200; 82.8–91.8%) | 32 | **98.0%** (196/200; 95.0–99.2%) | **174** |
+| 2.19.1 default | 90.0% (180/200; 85.1–93.4%) | 33 | **98.0%** (196/200; 95.0–99.2%) | **174** |
+| 5.12.2 base64 table and flattening | 86.5% (173/200; 81.1–90.6%) | 4 | **98.0%** (196/200; 95.0–99.2%) | **174** |
+| 5.12.2 high preset | 47.0% (47/100; 37.5–56.7%) | 1 | 61.0% (61/100; 51.2–70.0%) | 3 |
+
+- **Obfuscation no longer makes a benign package look like malware**, except with the high preset. v13
+  flagged 162 of its 200 benign packages after the 5.12.2 default; here 151 without cleaning
+  and 10 with it. 4 of those 10 are not flagged as originals; they are the same 4 with 2.19.1. Why
+  was not looked into.
+- **A match now names the real malware.** After the 5.12.2 default 174 of 200 packages match their own
+  original instead of 32 (v13: 37).
+- Without the AST view the picture is the same: 8, 8, 13 and 41 benign and 195, 195, 195 and 61
+  malware packages flagged with `only`, in the order of the tables.
+
+**The high preset is not solved.** Its string tables are read in all 338 benign files and in 145 of
+161 malware files (11 without a recognised decoder, 5 with an unknown checksum). But the preset also
+adds protection code: against reformatting ("self-defending"), against debuggers and against console
+output. That code stays in all 98 cleaned benign files that were looked at, one per package. They
+are 8.6 KB longer than their originals (median). All 41 flagged benign packages match one
+malware reference that carries the same protection code, `mimelib2@1.0.0`, and so do 48 of the 61
+malware packages. These matches say "high preset", not "malware". One harmless program, obfuscated
+by hand with one option at a time (no script kept), shows what is missing:
+
+| Protection code | Removed |
+|---|---|
+| Self-defending | yes, but not when fake branches are mixed into it, as the preset does |
+| Against debuggers, against console output | no, the cleaner does not know them; the spec names only the self-defending code |
+
+Nothing was changed after seeing this: it would have meant tuning on this test and repeating every
+run above. Teaching the cleaner these two blocks and the fake branches is its next step.
 
 ## Cost
 
@@ -215,9 +271,10 @@ test, p100, 3 threads, two runs each, nothing else running
   the references were cleaned (see "Final test run").
 - The six test sets are almost full and overlap with the references, hence the separate figure for
   the 662 packages that share nothing with them.
-- Only `javascript-obfuscator` and the small string tricks are covered. Shuffled code blocks and
-  fake branches stay, so cleaned code of the high preset is for comparing, not for running: some of
-  it hangs.
+- Only `javascript-obfuscator` and the small string tricks are covered. Shuffled code blocks, fake
+  branches and the tool's code against debuggers and console output stay. So the high preset still
+  makes benign packages look like malware (see "Real tools"), and its cleaned code is for comparing,
+  not for running: some of it hangs.
 - Code can still be hidden from the cleaned text where it could not be read in the original either:
   cut into pieces of 4 characters or fewer, or written as number codes, inside the tool's own code.
 - The meaning can change in rare code: a variable changed by an `eval` whose text is not constant,

@@ -1,0 +1,166 @@
+p100/malware
+  100 of 8440 packages
+  200 of 8440 packages
+  300 of 8440 packages
+  400 of 8440 packages
+  500 of 8440 packages
+  600 of 8440 packages
+  700 of 8440 packages
+  800 of 8440 packages
+  900 of 8440 packages
+  1000 of 8440 packages
+  1100 of 8440 packages
+  1200 of 8440 packages
+  1300 of 8440 packages
+  1400 of 8440 packages
+  1500 of 8440 packages
+  1600 of 8440 packages
+  1700 of 8440 packages
+  1800 of 8440 packages
+  1900 of 8440 packages
+  2000 of 8440 packages
+  2100 of 8440 packages
+  2200 of 8440 packages
+  2300 of 8440 packages
+  2400 of 8440 packages
+  2500 of 8440 packages
+  2600 of 8440 packages
+  2800 of 8440 packages
+  2700 of 8440 packages
+  2900 of 8440 packages
+  3000 of 8440 packages
+  3100 of 8440 packages
+  3200 of 8440 packages
+  3300 of 8440 packages
+  3400 of 8440 packages
+  3500 of 8440 packages
+  3600 of 8440 packages
+  3700 of 8440 packages
+  3800 of 8440 packages
+  3900 of 8440 packages
+  4000 of 8440 packages
+  4100 of 8440 packages
+  4200 of 8440 packages
+  4300 of 8440 packages
+  4400 of 8440 packages
+  4500 of 8440 packages
+  4600 of 8440 packages
+  4700 of 8440 packages
+  4800 of 8440 packages
+  4900 of 8440 packages
+  5000 of 8440 packages
+  5100 of 8440 packages
+  5200 of 8440 packages
+  5300 of 8440 packages
+  5400 of 8440 packages
+  5500 of 8440 packages
+  5600 of 8440 packages
+  5700 of 8440 packages
+  5800 of 8440 packages
+  5900 of 8440 packages
+  6000 of 8440 packages
+  6100 of 8440 packages
+  6200 of 8440 packages
+  6300 of 8440 packages
+  6400 of 8440 packages
+  6500 of 8440 packages
+  6600 of 8440 packages
+  6700 of 8440 packages
+  6800 of 8440 packages
+  6900 of 8440 packages
+  7000 of 8440 packages
+  7100 of 8440 packages
+  7200 of 8440 packages
+  7300 of 8440 packages
+  7400 of 8440 packages
+  7500 of 8440 packages
+  7600 of 8440 packages
+  7700 of 8440 packages
+  7800 of 8440 packages
+  7900 of 8440 packages
+  8000 of 8440 packages
+  8100 of 8440 packages
+  8200 of 8440 packages
+  8300 of 8440 packages
+  8400 of 8440 packages
+p100/malware: 8440 packages, 21608 files, 3308 changed, 2316 solved, 49 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {
+  'the checksum was not understood': 4,
+  'its code does something else too': 15,
+  'no decoder was recognised': 17,
+  'the table is used by other code': 9,
+  'the file does not parse': 4
+}
+p100/benign
+  100 of 1949 packages
+  200 of 1949 packages
+  300 of 1949 packages
+  400 of 1949 packages
+  500 of 1949 packages
+  600 of 1949 packages
+  700 of 1949 packages
+  800 of 1949 packages
+  900 of 1949 packages
+  1000 of 1949 packages
+  1100 of 1949 packages
+  1200 of 1949 packages
+  1300 of 1949 packages
+  1400 of 1949 packages
+  1500 of 1949 packages
+  1600 of 1949 packages
+  1700 of 1949 packages
+  1800 of 1949 packages
+  1900 of 1949 packages
+p100/benign: 1949 packages, 24096 files, 511 changed, 0 solved, 0 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {}
+targets/benign-original
+  100 of 200 packages
+  200 of 200 packages
+targets/benign-original: 200 packages, 776 files, 19 changed, 0 solved, 0 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {}
+targets/benign-v2.19.1-default
+  100 of 200 packages
+  200 of 200 packages
+targets/benign-v2.19.1-default: 200 packages, 776 files, 772 changed, 772 solved, 0 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {}
+targets/benign-v5.12.2-base64-flat
+  100 of 200 packages
+  200 of 200 packages
+targets/benign-v5.12.2-base64-flat: 200 packages, 776 files, 772 changed, 772 solved, 0 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {}
+targets/benign-v5.12.2-default
+  100 of 200 packages
+  200 of 200 packages
+targets/benign-v5.12.2-default: 200 packages, 776 files, 772 changed, 772 solved, 0 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {}
+targets/benign-v5.12.2-high
+  100 of 100 packages
+targets/benign-v5.12.2-high: 100 packages, 338 files, 338 changed, 338 solved, 0 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {}
+targets/malware-original
+  100 of 200 packages
+  200 of 200 packages
+targets/malware-original: 200 packages, 313 files, 47 changed, 28 solved, 1 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: { 'its code does something else too': 1 }
+targets/malware-v2.19.1-default
+  100 of 200 packages
+  200 of 200 packages
+targets/malware-v2.19.1-default: 200 packages, 313 files, 312 changed, 311 solved, 1 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: { 'its code does something else too': 1 }
+targets/malware-v5.12.2-base64-flat
+  100 of 200 packages
+  200 of 200 packages
+targets/malware-v5.12.2-base64-flat: 200 packages, 313 files, 312 changed, 311 solved, 1 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: { 'its code does something else too': 1 }
+targets/malware-v5.12.2-default
+  100 of 200 packages
+  200 of 200 packages
+targets/malware-v5.12.2-default: 200 packages, 313 files, 312 changed, 311 solved, 1 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: { 'its code does something else too': 1 }
+targets/malware-v5.12.2-high
+  100 of 100 packages
+targets/malware-v5.12.2-high: 100 packages, 161 files, 161 changed, 145 solved, 16 unsolved, 0 no longer parse, 0 failed
+  unsolved by reason: {
+  'the checksum was not understood': 5,
+  'no decoder was recognised': 11
+}

@@ -612,12 +612,20 @@ experiment (`experiments/v14/README.md`):
 
 | | Cleaning off | `only` |
 |---|---|---|
+| Benign packages flagged after the tool's default | 151 of 200 | 10 of 200 |
+| … after its high preset | 49 of 100 | 41 of 100 |
+| Known malware that matches its own original after the tool's default | 32 of 200 | 174 of 200 |
 | Strings of obfuscated benign code in their place | 22% | 99.5% |
 | Malware references with a string table, solved | | 609 of 634 |
 | Six test sets, malware caught | 1,802 of 1,846 | 1,799 of 1,846 |
 | Benign test packages flagged | 33 of 600 | 33 of 600 |
 | Scanning 200 packages, half of them obfuscated | 117 s | 77 s |
 | Loading the references | 88 s | 113 s |
+
+**What the high preset shows.** It also adds code against debuggers and console output, which the cleaner does
+not know. That code stays, the same parts in every file, and 41 of 100 benign packages match one malware
+reference that carries it. It is the old problem again, only smaller: whatever the tool adds and the cleaner
+leaves is what the scanner recognises.
 
 **A lesson about cleaning both sides.** The three packages lost on the test sets carry an obfuscated file with
 a syntax error. The cleaner cannot read it, so it stays obfuscated, while its near-copies in the references

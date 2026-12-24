@@ -1,0 +1,470 @@
+{
+ "variants": {
+  "benign-original": {
+   "packages": 200,
+   "js_bytes": 2781208,
+   "with_ast": {
+    "flagged": 9,
+    "own": 0,
+    "other_only": 9,
+    "only_obfuscated_matches": 2,
+    "top_matches": {
+     "@0xengine_meow@1.2.7": 1,
+     "@antoncallahan_aws-user-helper@1.0.6": 1,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "epxresso@5.1.3": 1,
+     "ethblk-tracker@8.1.0": 1
+    },
+    "distinct_matches": 12
+   },
+   "without_ast": {
+    "flagged": 8,
+    "own": 0,
+    "other_only": 8,
+    "only_obfuscated_matches": 2,
+    "top_matches": {
+     "@0xengine_meow@1.2.7": 1,
+     "@antoncallahan_aws-user-helper@1.0.6": 1,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "epxresso@5.1.3": 1,
+     "ethblk-tracker@8.1.0": 1
+    },
+    "distinct_matches": 11
+   },
+   "views": {
+    "raw": {
+     "flagged": 5,
+     "own": 0
+    },
+    "normalised": {
+     "flagged": 8,
+     "own": 0
+    },
+    "ast": {
+     "flagged": 6,
+     "own": 0
+    }
+   }
+  },
+  "benign-v2.19.1-default": {
+   "packages": 200,
+   "js_bytes": 3808481,
+   "with_ast": {
+    "flagged": 11,
+    "own": 0,
+    "other_only": 11,
+    "only_obfuscated_matches": 5,
+    "top_matches": {
+     "@depro-tech_cortana-md@1.0.4": 3,
+     "@antoncallahan_aws-user-helper@1.0.6": 1,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "@rafaelsene01_agent-flow@1.0.4": 1,
+     "epxresso@5.1.3": 1
+    },
+    "distinct_matches": 12
+   },
+   "without_ast": {
+    "flagged": 8,
+    "own": 0,
+    "other_only": 8,
+    "only_obfuscated_matches": 5,
+    "top_matches": {
+     "@depro-tech_cortana-md@1.0.4": 3,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "@rafaelsene01_agent-flow@1.0.4": 1,
+     "epxresso@5.1.3": 1,
+     "ethblk-tracker@8.1.0": 1
+    },
+    "distinct_matches": 9
+   },
+   "views": {
+    "raw": {
+     "flagged": 5,
+     "own": 0
+    },
+    "normalised": {
+     "flagged": 6,
+     "own": 0
+    },
+    "ast": {
+     "flagged": 6,
+     "own": 0
+    }
+   }
+  },
+  "benign-v5.12.2-base64-flat": {
+   "packages": 200,
+   "js_bytes": 6236330,
+   "with_ast": {
+    "flagged": 15,
+    "own": 0,
+    "other_only": 15,
+    "only_obfuscated_matches": 10,
+    "top_matches": {
+     "@depro-tech_cortana-md@1.0.4": 3,
+     "meid-cli@1.0.10": 2,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "@rafaelsene01_agent-flow@1.0.4": 1,
+     "epxresso@5.1.3": 1
+    },
+    "distinct_matches": 15
+   },
+   "without_ast": {
+    "flagged": 13,
+    "own": 0,
+    "other_only": 13,
+    "only_obfuscated_matches": 10,
+    "top_matches": {
+     "@depro-tech_cortana-md@1.0.4": 3,
+     "meid-cli@1.0.10": 2,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "@rafaelsene01_agent-flow@1.0.4": 1,
+     "epxresso@5.1.3": 1
+    },
+    "distinct_matches": 13
+   },
+   "views": {
+    "raw": {
+     "flagged": 5,
+     "own": 0
+    },
+    "normalised": {
+     "flagged": 12,
+     "own": 0
+    },
+    "ast": {
+     "flagged": 5,
+     "own": 0
+    }
+   }
+  },
+  "benign-v5.12.2-default": {
+   "packages": 200,
+   "js_bytes": 3771294,
+   "with_ast": {
+    "flagged": 10,
+    "own": 0,
+    "other_only": 10,
+    "only_obfuscated_matches": 5,
+    "top_matches": {
+     "@depro-tech_cortana-md@1.0.4": 3,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "@rafaelsene01_agent-flow@1.0.4": 1,
+     "epxresso@5.1.3": 1,
+     "ethblk-tracker@8.1.0": 1
+    },
+    "distinct_matches": 11
+   },
+   "without_ast": {
+    "flagged": 8,
+    "own": 0,
+    "other_only": 8,
+    "only_obfuscated_matches": 5,
+    "top_matches": {
+     "@depro-tech_cortana-md@1.0.4": 3,
+     "@rafaelsene01_agent-flow@1.0.3": 1,
+     "@rafaelsene01_agent-flow@1.0.4": 1,
+     "epxresso@5.1.3": 1,
+     "ethblk-tracker@8.1.0": 1
+    },
+    "distinct_matches": 9
+   },
+   "views": {
+    "raw": {
+     "flagged": 5,
+     "own": 0
+    },
+    "normalised": {
+     "flagged": 6,
+     "own": 0
+    },
+    "ast": {
+     "flagged": 5,
+     "own": 0
+    }
+   }
+  },
+  "benign-v5.12.2-high": {
+   "packages": 100,
+   "js_bytes": 34893571,
+   "with_ast": {
+    "flagged": 41,
+    "own": 0,
+    "other_only": 41,
+    "only_obfuscated_matches": 41,
+    "top_matches": {
+     "mimelib2@1.0.0": 41,
+     "crypto-encrypt-ts@5.5.9": 1,
+     "universal-airdrop-checker-ai@1.0.0": 1
+    },
+    "distinct_matches": 3
+   },
+   "without_ast": {
+    "flagged": 41,
+    "own": 0,
+    "other_only": 41,
+    "only_obfuscated_matches": 41,
+    "top_matches": {
+     "mimelib2@1.0.0": 41,
+     "crypto-encrypt-ts@5.5.9": 1,
+     "universal-airdrop-checker-ai@1.0.0": 1
+    },
+    "distinct_matches": 3
+   },
+   "views": {
+    "raw": {
+     "flagged": 0,
+     "own": 0
+    },
+    "normalised": {
+     "flagged": 41,
+     "own": 0
+    },
+    "ast": {
+     "flagged": 0,
+     "own": 0
+    }
+   }
+  },
+  "malware-original": {
+   "packages": 200,
+   "js_bytes": 1499518,
+   "with_ast": {
+    "flagged": 200,
+    "own": 200,
+    "other_only": 0,
+    "only_obfuscated_matches": 25,
+    "top_matches": {
+     "bignum.js@9.1.2": 6,
+     "debug11@1.0.0": 3,
+     "@isimplelab_ng2-charts@10.12.14": 2,
+     "dev-filterjs@1.0.5": 2,
+     "dynamic-stealer@2.9.9": 2
+    },
+    "distinct_matches": 256
+   },
+   "without_ast": {
+    "flagged": 200,
+    "own": 200,
+    "other_only": 0,
+    "only_obfuscated_matches": 25,
+    "top_matches": {
+     "bignum.js@9.1.2": 6,
+     "debug11@1.0.0": 3,
+     "dev-filterjs@1.0.5": 2,
+     "dynamic-stealer@2.9.9": 2,
+     "frontend-metrics-collector-sdk@99.0.0": 2
+    },
+    "distinct_matches": 252
+   },
+   "views": {
+    "raw": {
+     "flagged": 200,
+     "own": 200
+    },
+    "normalised": {
+     "flagged": 175,
+     "own": 129
+    },
+    "ast": {
+     "flagged": 187,
+     "own": 139
+    }
+   }
+  },
+  "malware-v2.19.1-default": {
+   "packages": 200,
+   "js_bytes": 1880536,
+   "with_ast": {
+    "flagged": 196,
+    "own": 174,
+    "other_only": 22,
+    "only_obfuscated_matches": 24,
+    "top_matches": {
+     "@pgc-web_web-creation@2.2.2": 7,
+     "bignum.js@9.1.2": 6,
+     "cargo-hub-ui-api-internal@420.6.10": 4,
+     "debug11@1.0.0": 3,
+     "@depro-tech_cortana-md@1.0.4": 2
+    },
+    "distinct_matches": 277
+   },
+   "without_ast": {
+    "flagged": 195,
+    "own": 165,
+    "other_only": 30,
+    "only_obfuscated_matches": 35,
+    "top_matches": {
+     "@pgc-web_web-creation@2.2.2": 7,
+     "bignum.js@9.1.2": 6,
+     "cargo-hub-ui-api-internal@420.6.10": 4,
+     "debug11@1.0.0": 3,
+     "@depro-tech_cortana-md@1.0.4": 2
+    },
+    "distinct_matches": 251
+   },
+   "views": {
+    "raw": {
+     "flagged": 172,
+     "own": 146
+    },
+    "normalised": {
+     "flagged": 174,
+     "own": 118
+    },
+    "ast": {
+     "flagged": 186,
+     "own": 136
+    }
+   }
+  },
+  "malware-v5.12.2-base64-flat": {
+   "packages": 200,
+   "js_bytes": 3514488,
+   "with_ast": {
+    "flagged": 196,
+    "own": 174,
+    "other_only": 22,
+    "only_obfuscated_matches": 24,
+    "top_matches": {
+     "@pgc-web_web-creation@2.2.2": 8,
+     "bignum.js@9.1.2": 6,
+     "cargo-hub-ui-api-internal@420.6.10": 3,
+     "debug11@1.0.0": 3,
+     "matka@99.99.99": 3
+    },
+    "distinct_matches": 277
+   },
+   "without_ast": {
+    "flagged": 195,
+    "own": 164,
+    "other_only": 31,
+    "only_obfuscated_matches": 35,
+    "top_matches": {
+     "@pgc-web_web-creation@2.2.2": 8,
+     "bignum.js@9.1.2": 6,
+     "cargo-hub-ui-api-internal@420.6.10": 3,
+     "debug11@1.0.0": 3,
+     "matka@99.99.99": 3
+    },
+    "distinct_matches": 250
+   },
+   "views": {
+    "raw": {
+     "flagged": 173,
+     "own": 148
+    },
+    "normalised": {
+     "flagged": 174,
+     "own": 118
+    },
+    "ast": {
+     "flagged": 185,
+     "own": 136
+    }
+   }
+  },
+  "malware-v5.12.2-default": {
+   "packages": 200,
+   "js_bytes": 1911324,
+   "with_ast": {
+    "flagged": 196,
+    "own": 174,
+    "other_only": 22,
+    "only_obfuscated_matches": 24,
+    "top_matches": {
+     "@pgc-web_web-creation@2.2.2": 7,
+     "bignum.js@9.1.2": 6,
+     "cargo-hub-ui-api-internal@420.6.10": 4,
+     "debug11@1.0.0": 3,
+     "@depro-tech_cortana-md@1.0.4": 2
+    },
+    "distinct_matches": 274
+   },
+   "without_ast": {
+    "flagged": 195,
+    "own": 164,
+    "other_only": 31,
+    "only_obfuscated_matches": 35,
+    "top_matches": {
+     "@pgc-web_web-creation@2.2.2": 7,
+     "bignum.js@9.1.2": 6,
+     "cargo-hub-ui-api-internal@420.6.10": 4,
+     "debug11@1.0.0": 3,
+     "@depro-tech_cortana-md@1.0.4": 2
+    },
+    "distinct_matches": 248
+   },
+   "views": {
+    "raw": {
+     "flagged": 172,
+     "own": 147
+    },
+    "normalised": {
+     "flagged": 174,
+     "own": 118
+    },
+    "ast": {
+     "flagged": 186,
+     "own": 137
+    }
+   }
+  },
+  "malware-v5.12.2-high": {
+   "packages": 100,
+   "js_bytes": 20439800,
+   "with_ast": {
+    "flagged": 61,
+    "own": 3,
+    "other_only": 58,
+    "only_obfuscated_matches": 58,
+    "top_matches": {
+     "mimelib2@1.0.0": 48,
+     "universal-airdrop-checker-ai@1.0.0": 11,
+     "awetz@99.9.23": 1,
+     "baileys-ud@1.0.0": 1,
+     "discord-utils-enhanced@1.0.1": 1
+    },
+    "distinct_matches": 11
+   },
+   "without_ast": {
+    "flagged": 61,
+    "own": 3,
+    "other_only": 58,
+    "only_obfuscated_matches": 58,
+    "top_matches": {
+     "mimelib2@1.0.0": 48,
+     "universal-airdrop-checker-ai@1.0.0": 11,
+     "awetz@99.9.23": 1,
+     "baileys-ud@1.0.0": 1,
+     "discord-utils-enhanced@1.0.1": 1
+    },
+    "distinct_matches": 11
+   },
+   "views": {
+    "raw": {
+     "flagged": 3,
+     "own": 3
+    },
+    "normalised": {
+     "flagged": 59,
+     "own": 0
+    },
+    "ast": {
+     "flagged": 0,
+     "own": 0
+    }
+   }
+  }
+ },
+ "references": {
+  "malware": {
+   "obfuscated": 713,
+   "packages": 8440
+  },
+  "benign": {
+   "obfuscated": 0,
+   "packages": 1949
+  }
+ }
+}

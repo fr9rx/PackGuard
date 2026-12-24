@@ -1,0 +1,32 @@
+2026-12-23T21:21:36+01:00 off60 start
+2026-12-23T21:25:58+01:00 off60 finished: identical 60 of 60, exit status 0 and 0, warnings 0 and 0
+2026-12-23T21:25:58+01:00 solved start
+2026-12-23T21:26:10+01:00 solved finished:      1 packages,    4 files: table not read: the checksum was not understood
+2026-12-23T21:26:11+01:00 quality start
+2026-12-23T21:38:15+01:00 quality FAILED: 2.18.1 default-flat    files 774 | strings 11088, present 8632, in place 1438, back 10850 (97.85%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
+total                  files 12384 | strings 177408, present 92644, in place 39292, back 176450 (99.46%) | tool gone 12320/12320 | broken 0 | tool failed 0, clean failed 0
+2026-12-23T21:38:15+01:00 asan start
+2026-12-23T21:39:06+01:00 asan finished: 8
+2026-12-23T21:39:06+01:00 tsan start
+2026-12-23T21:41:36+01:00 tsan finished: 8
+2026-12-23T21:41:36+01:00 calibrate-only start
+2026-12-24T00:05:07+01:00 calibrate-only finished: ALL DONE 2026-12-24T00:05:07+01:00 status=0
+mode only, R1 catches 1492 of 2000 with only
+the calibration chose R1
+2026-12-24T00:05:07+01:00 final start
+2026-12-24T00:49:57+01:00 final finished: ALL DONE 2026-12-24T00:49:57+01:00 failed=0
+2026-12-24T00:49:57+01:00 threads start
+2026-12-24T00:59:07+01:00 threads finished: identical 60 of 60, exit status 0 and 0, warnings 0 and 0
+2026-12-24T00:59:07+01:00 cost start
+2026-12-24T01:12:16+01:00 cost finished: ALL DONE 2026-12-24T01:12:16+01:00 failed=0
+2026-12-24T01:12:16+01:00 tools-off start
+2026-12-24T03:15:44+01:00 tools-off finished: ALL DONE 2026-12-24T03:15:44+01:00 failed=0
+2026-12-24T03:15:44+01:00 tools-on start
+2026-12-24T04:08:27+01:00 tools-on finished: ALL DONE 2026-12-24T04:08:27+01:00 failed=0
+2026-12-24T04:08:27+01:00 matches-off start
+2026-12-24T04:08:32+01:00 matches-off finished:                              raw 1 (own 1), normalised 46 (own 1), ast 1 (own 0) | 20.4 MB
+2026-12-24T04:08:32+01:00 matches-on start
+2026-12-24T04:08:34+01:00 matches-on finished:                              raw 3 (own 3), normalised 59 (own 0), ast 0 (own 0) | 20.4 MB
+2026-12-24T04:08:34+01:00 check start
+2026-12-24T04:16:59+01:00 check finished: }
+EVERYTHING DONE 2026-12-24T04:16:59+01:00

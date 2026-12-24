@@ -1,19 +1,20 @@
   100 of 200 packages
   200 of 200 packages
-5.12.2 default         files 774 | strings 11088, present 8943, in place 2818, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-5.12.2 base64          files 774 | strings 11088, present 2818, in place 2818, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-5.12.2 rc4             files 774 | strings 11088, present 2788, in place 2788, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-5.12.2 default-flat    files 774 | strings 11088, present 8659, in place 1448, back 10844 (97.80%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-4.1.1 default          files 774 | strings 11088, present 8934, in place 2802, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-4.1.1 base64           files 774 | strings 11088, present 2802, in place 2802, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-4.1.1 rc4              files 774 | strings 11088, present 2756, in place 2756, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-4.1.1 default-flat     files 774 | strings 11088, present 8648, in place 1430, back 10850 (97.85%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.19.1 default         files 774 | strings 11088, present 8934, in place 2802, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.19.1 base64          files 774 | strings 11088, present 2802, in place 2802, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.19.1 rc4             files 774 | strings 11088, present 2756, in place 2756, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.19.1 default-flat    files 774 | strings 11088, present 8644, in place 1422, back 10850 (97.85%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.18.1 default         files 774 | strings 11088, present 8920, in place 2802, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.18.1 base64          files 774 | strings 11088, present 2802, in place 2802, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.18.1 rc4             files 774 | strings 11088, present 2806, in place 2806, back 11088 (100.00%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-2.18.1 default-flat    files 774 | strings 11088, present 8632, in place 1438, back 10850 (97.85%) | tool gone 770/770 | broken 0 | tool failed 0, clean failed 0
-total                  files 12384 | strings 177408, present 92644, in place 39292, back 176450 (99.46%) | tool gone 12320/12320 | broken 0 | tool failed 0, clean failed 0
+5.12.2 default         files 776 | strings 11109, present 8959, in place 2822, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+5.12.2 base64          files 776 | strings 11109, present 2822, in place 2822, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+5.12.2 rc4             files 776 | strings 11109, present 2793, in place 2793, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+5.12.2 default-flat    files 776 | strings 11109, present 8676, in place 1456, back 10865 (97.80%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+4.1.1 default          files 776 | strings 11109, present 8950, in place 2806, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+4.1.1 base64           files 776 | strings 11109, present 2806, in place 2806, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+4.1.1 rc4              files 776 | strings 11109, present 2761, in place 2761, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+4.1.1 default-flat     files 776 | strings 11109, present 8665, in place 1438, back 10871 (97.86%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.19.1 default         files 776 | strings 11109, present 8950, in place 2806, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.19.1 base64          files 776 | strings 11109, present 2806, in place 2806, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.19.1 rc4             files 776 | strings 11109, present 2761, in place 2761, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.19.1 default-flat    files 776 | strings 11109, present 8661, in place 1430, back 10871 (97.86%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.18.1 default         files 776 | strings 11109, present 8935, in place 2806, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.18.1 base64          files 776 | strings 11109, present 2806, in place 2806, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.18.1 rc4             files 776 | strings 11109, present 2808, in place 2808, back 11109 (100.00%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+2.18.1 default-flat    files 776 | strings 11109, present 8648, in place 1446, back 10871 (97.86%) | tool gone 772/772 | broken 0 | tool failed 0, clean failed 0
+total                  files 12416 | strings 177744, present 92807, in place 39373, back 176786 (99.46%) | tool gone 12352/12352 | broken 0 | tool failed 0, clean failed 0
+QEXIT 0

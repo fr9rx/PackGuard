@@ -1,0 +1,1271 @@
+{
+ "calibrate": {
+  "mode": "only",
+  "runs": {
+   "off": {
+    "calibration_chose": "R1",
+    "false_alarms": {
+     "flagged": 121,
+     "interval": [
+      5.22073145634346,
+      7.3681851255237
+     ],
+     "percent": 6.20831195484864,
+     "total": 1949
+    },
+    "recall": {
+     "flagged": 1502,
+     "interval": [
+      73.15786180484643,
+      76.94589889160783
+     ],
+     "percent": 75.1,
+     "total": 2000
+    },
+    "rule": "R1",
+    "seconds": 8967.7
+   },
+   "only": {
+    "calibration_chose": "R1",
+    "false_alarms": {
+     "flagged": 122,
+     "interval": [
+      5.267840683520935,
+      7.423490758824415
+     ],
+     "percent": 6.259620318111852,
+     "total": 1949
+    },
+    "recall": {
+     "flagged": 1492,
+     "interval": [
+      72.64630926318591,
+      76.45936855086886
+     ],
+     "percent": 74.6,
+     "total": 2000
+    },
+    "rule": "R1",
+    "seconds": 8610.4
+   }
+  }
+ },
+ "check": {
+  "p100/benign": {
+   "broken": 0,
+   "changed": 511,
+   "failed": 0,
+   "files": 24096,
+   "packages": 1949,
+   "reasons": {},
+   "solved": 0,
+   "unsolved": 0
+  },
+  "p100/malware": {
+   "broken": 0,
+   "changed": 3308,
+   "failed": 0,
+   "files": 21608,
+   "packages": 8440,
+   "reasons": {
+    "its code does something else too": 15,
+    "no decoder was recognised": 17,
+    "the checksum was not understood": 4,
+    "the file does not parse": 4,
+    "the table is used by other code": 9
+   },
+   "solved": 2316,
+   "unsolved": 49
+  },
+  "targets/benign-original": {
+   "broken": 0,
+   "changed": 19,
+   "failed": 0,
+   "files": 776,
+   "packages": 200,
+   "reasons": {},
+   "solved": 0,
+   "unsolved": 0
+  },
+  "targets/benign-v2.19.1-default": {
+   "broken": 0,
+   "changed": 772,
+   "failed": 0,
+   "files": 776,
+   "packages": 200,
+   "reasons": {},
+   "solved": 772,
+   "unsolved": 0
+  },
+  "targets/benign-v5.12.2-base64-flat": {
+   "broken": 0,
+   "changed": 772,
+   "failed": 0,
+   "files": 776,
+   "packages": 200,
+   "reasons": {},
+   "solved": 772,
+   "unsolved": 0
+  },
+  "targets/benign-v5.12.2-default": {
+   "broken": 0,
+   "changed": 772,
+   "failed": 0,
+   "files": 776,
+   "packages": 200,
+   "reasons": {},
+   "solved": 772,
+   "unsolved": 0
+  },
+  "targets/benign-v5.12.2-high": {
+   "broken": 0,
+   "changed": 338,
+   "failed": 0,
+   "files": 338,
+   "packages": 100,
+   "reasons": {},
+   "solved": 338,
+   "unsolved": 0
+  },
+  "targets/malware-original": {
+   "broken": 0,
+   "changed": 47,
+   "failed": 0,
+   "files": 313,
+   "packages": 200,
+   "reasons": {
+    "its code does something else too": 1
+   },
+   "solved": 28,
+   "unsolved": 1
+  },
+  "targets/malware-v2.19.1-default": {
+   "broken": 0,
+   "changed": 312,
+   "failed": 0,
+   "files": 313,
+   "packages": 200,
+   "reasons": {
+    "its code does something else too": 1
+   },
+   "solved": 311,
+   "unsolved": 1
+  },
+  "targets/malware-v5.12.2-base64-flat": {
+   "broken": 0,
+   "changed": 312,
+   "failed": 0,
+   "files": 313,
+   "packages": 200,
+   "reasons": {
+    "its code does something else too": 1
+   },
+   "solved": 311,
+   "unsolved": 1
+  },
+  "targets/malware-v5.12.2-default": {
+   "broken": 0,
+   "changed": 312,
+   "failed": 0,
+   "files": 313,
+   "packages": 200,
+   "reasons": {
+    "its code does something else too": 1
+   },
+   "solved": 311,
+   "unsolved": 1
+  },
+  "targets/malware-v5.12.2-high": {
+   "broken": 0,
+   "changed": 161,
+   "failed": 0,
+   "files": 161,
+   "packages": 100,
+   "reasons": {
+    "no decoder was recognised": 11,
+    "the checksum was not understood": 5
+   },
+   "solved": 145,
+   "unsolved": 16
+  }
+ },
+ "cost": {
+  "change_percent": {
+   "loading": 29.361459521094634,
+   "peak_mib": -9.054905176474692,
+   "scan": -34.389721627408996,
+   "total": -7.04328686720469
+  },
+  "off": {
+   "loading": 87.7,
+   "peak_mib": 1567.26171875,
+   "runs": [
+    {
+     "loading": "90.9",
+     "pass": "1",
+     "peak_kb": "1604876",
+     "scan": "117.6",
+     "status": "0",
+     "total": "208.5"
+    },
+    {
+     "loading": "84.5",
+     "pass": "2",
+     "peak_kb": "1600336",
+     "scan": "115.9",
+     "status": "0",
+     "total": "200.4"
+    }
+   ],
+   "scan": 116.75,
+   "total": 204.45
+  },
+  "on": {
+   "loading": 113.45,
+   "peak_mib": 1425.34765625,
+   "runs": [
+    {
+     "loading": "114.2",
+     "pass": "1",
+     "peak_kb": "1459556",
+     "scan": "78.0",
+     "status": "0",
+     "total": "192.2"
+    },
+    {
+     "loading": "112.7",
+     "pass": "2",
+     "peak_kb": "1459156",
+     "scan": "75.2",
+     "status": "0",
+     "total": "187.9"
+    }
+   ],
+   "scan": 76.6,
+   "total": 190.05
+  }
+ },
+ "final": {
+  "changed_verdicts": {
+   "benign": {
+    "gained": [],
+    "lost": []
+   },
+   "known_mal_newname": {
+    "gained": [],
+    "lost": []
+   },
+   "new_mal_encoded": {
+    "gained": [],
+    "lost": [
+     "chai-await-utils@2.2.6",
+     "cookie-validate@2.2.4"
+    ]
+   },
+   "new_mal_scripts": {
+    "gained": [],
+    "lost": []
+   },
+   "new_mal_shape": {
+    "gained": [],
+    "lost": [
+     "chai-async-flow@2.2.6"
+    ]
+   },
+   "new_mal_stream": {
+    "gained": [],
+    "lost": []
+   }
+  },
+  "clean": {
+   "benign": {
+    "changed": 171,
+    "solved": 0,
+    "unsolved": 0
+   },
+   "known_mal_newname": {
+    "changed": 17,
+    "solved": 2,
+    "unsolved": 1
+   },
+   "new_mal_encoded": {
+    "changed": 71,
+    "solved": 26,
+    "unsolved": 7
+   },
+   "new_mal_scripts": {
+    "changed": 8,
+    "solved": 2,
+    "unsolved": 0
+   },
+   "new_mal_shape": {
+    "changed": 16,
+    "solved": 5,
+    "unsolved": 2
+   },
+   "new_mal_stream": {
+    "changed": 10,
+    "solved": 0,
+    "unsolved": 0
+   }
+  },
+  "totals": {
+   "v13, cleaning off": {
+    "benign": {
+     "flagged": 33,
+     "interval": [
+      3.9427897903584608,
+      7.623422275852282
+     ],
+     "percent": 5.5,
+     "total": 600
+    },
+    "disjoint": {
+     "flagged": 623,
+     "interval": [
+      92.04775915894191,
+      95.66078894018557
+     ],
+     "percent": 94.10876132930514,
+     "total": 662
+    },
+    "recall": {
+     "flagged": 1802,
+     "interval": [
+      96.81546197577205,
+      98.21970211611558
+     ],
+     "percent": 97.61646803900325,
+     "total": 1846
+    }
+   },
+   "v14, cleaning on": {
+    "benign": {
+     "flagged": 33,
+     "interval": [
+      3.9427897903584608,
+      7.623422275852282
+     ],
+     "percent": 5.5,
+     "total": 600
+    },
+    "disjoint": {
+     "flagged": 623,
+     "interval": [
+      92.04775915894191,
+      95.66078894018557
+     ],
+     "percent": 94.10876132930514,
+     "total": 662
+    },
+    "recall": {
+     "flagged": 1799,
+     "interval": [
+      96.63084286172429,
+      98.07996913428661
+     ],
+     "percent": 97.45395449620801,
+     "total": 1846
+    }
+   }
+  }
+ },
+ "quality": {
+  "packages": 200,
+  "rows": {
+   "2.18.1 base64": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8303,
+    "hidden_back": 8303,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2806,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2806
+   },
+   "2.18.1 default": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8303,
+    "hidden_back": 8303,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2806,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8935
+   },
+   "2.18.1 default-flat": {
+    "all_gone": 772,
+    "back": 10871,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 9663,
+    "hidden_back": 9425,
+    "joined": 100,
+    "lookups": 2950,
+    "lookups_left": 123,
+    "parsed": 776,
+    "placed": 1446,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8648
+   },
+   "2.18.1 rc4": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8301,
+    "hidden_back": 8301,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2808,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2808
+   },
+   "2.19.1 base64": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8303,
+    "hidden_back": 8303,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2806,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2806
+   },
+   "2.19.1 default": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8303,
+    "hidden_back": 8303,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2806,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8950
+   },
+   "2.19.1 default-flat": {
+    "all_gone": 772,
+    "back": 10871,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 9679,
+    "hidden_back": 9441,
+    "joined": 100,
+    "lookups": 2950,
+    "lookups_left": 123,
+    "parsed": 776,
+    "placed": 1430,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8661
+   },
+   "2.19.1 rc4": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8348,
+    "hidden_back": 8348,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2761,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2761
+   },
+   "4.1.1 base64": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8303,
+    "hidden_back": 8303,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2806,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2806
+   },
+   "4.1.1 default": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8303,
+    "hidden_back": 8303,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2806,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8950
+   },
+   "4.1.1 default-flat": {
+    "all_gone": 772,
+    "back": 10871,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 9671,
+    "hidden_back": 9433,
+    "joined": 110,
+    "lookups": 2925,
+    "lookups_left": 125,
+    "parsed": 776,
+    "placed": 1438,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8665
+   },
+   "4.1.1 rc4": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8348,
+    "hidden_back": 8348,
+    "joined": 114,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2761,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2761
+   },
+   "5.12.2 base64": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8287,
+    "hidden_back": 8287,
+    "joined": 111,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2822,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2822
+   },
+   "5.12.2 default": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8287,
+    "hidden_back": 8287,
+    "joined": 111,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2822,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8959
+   },
+   "5.12.2 default-flat": {
+    "all_gone": 772,
+    "back": 10865,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 9653,
+    "hidden_back": 9409,
+    "joined": 108,
+    "lookups": 2920,
+    "lookups_left": 127,
+    "parsed": 776,
+    "placed": 1456,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 8676
+   },
+   "5.12.2 rc4": {
+    "all_gone": 772,
+    "back": 11109,
+    "broken": 0,
+    "calls_left": 0,
+    "clean_failed": 0,
+    "decoder_gone": 772,
+    "files": 776,
+    "hidden": 8316,
+    "hidden_back": 8316,
+    "joined": 111,
+    "lookups": 0,
+    "lookups_left": 0,
+    "parsed": 776,
+    "placed": 2793,
+    "rotation_gone": 772,
+    "solved": 772,
+    "strings": 11109,
+    "table_gone": 772,
+    "tables": 772,
+    "tool_failed": 0,
+    "unsolved": 0,
+    "visible": 2793
+   }
+  },
+  "total": {
+   "all_gone": 12352,
+   "back": 176786,
+   "broken": 0,
+   "calls_left": 0,
+   "clean_failed": 0,
+   "decoder_gone": 12352,
+   "files": 12416,
+   "hidden": 138371,
+   "hidden_back": 137413,
+   "joined": 1777,
+   "lookups": 11745,
+   "lookups_left": 498,
+   "parsed": 12416,
+   "placed": 39373,
+   "rotation_gone": 12352,
+   "solved": 12352,
+   "strings": 177744,
+   "table_gone": 12352,
+   "tables": 12352,
+   "tool_failed": 0,
+   "unsolved": 0,
+   "visible": 92807
+  }
+ },
+ "solved": {
+  "packages": 634,
+  "solved": 609,
+  "unsolved_packages_by_reason": {
+   "decoder calls left": 2,
+   "table not read: its code does something else too": 4,
+   "table not read: no decoder was recognised": 9,
+   "table not read: no reason given": 2,
+   "table not read: the checksum was not understood": 1,
+   "table not read: the file does not parse": 4,
+   "table not read: the table is used by other code": 3
+  }
+ },
+ "tools": {
+  "benign-original": {
+   "off": {
+    "with_ast": {
+     "flagged": 9,
+     "interval": [
+      2.3852271724704166,
+      8.329759366096786
+     ],
+     "percent": 4.5,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 8,
+     "interval": [
+      2.040538715065641,
+      7.693293829419883
+     ],
+     "percent": 4.0,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 9,
+     "interval": [
+      2.3852271724704166,
+      8.329759366096786
+     ],
+     "percent": 4.5,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 8,
+     "interval": [
+      2.040538715065641,
+      7.693293829419883
+     ],
+     "percent": 4.0,
+     "total": 200
+    }
+   }
+  },
+  "benign-v2.19.1-default": {
+   "off": {
+    "with_ast": {
+     "flagged": 151,
+     "interval": [
+      69.09563161285152,
+      80.9432220853141
+     ],
+     "percent": 75.5,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 151,
+     "interval": [
+      69.09563161285152,
+      80.9432220853141
+     ],
+     "percent": 75.5,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 11,
+     "interval": [
+      3.09850208013701,
+      9.57879244659355
+     ],
+     "percent": 5.5,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 8,
+     "interval": [
+      2.040538715065641,
+      7.693293829419883
+     ],
+     "percent": 4.0,
+     "total": 200
+    }
+   }
+  },
+  "benign-v5.12.2-base64-flat": {
+   "off": {
+    "with_ast": {
+     "flagged": 168,
+     "interval": [
+      78.28581380609876,
+      88.43265779145541
+     ],
+     "percent": 84.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 168,
+     "interval": [
+      78.28581380609876,
+      88.43265779145541
+     ],
+     "percent": 84.0,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 15,
+     "interval": [
+      4.597450705725241,
+      12.004459797332034
+     ],
+     "percent": 7.5,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 13,
+     "interval": [
+      3.837598764975976,
+      10.802003749917946
+     ],
+     "percent": 6.5,
+     "total": 200
+    }
+   }
+  },
+  "benign-v5.12.2-default": {
+   "off": {
+    "with_ast": {
+     "flagged": 151,
+     "interval": [
+      69.09563161285152,
+      80.9432220853141
+     ],
+     "percent": 75.5,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 151,
+     "interval": [
+      69.09563161285152,
+      80.9432220853141
+     ],
+     "percent": 75.5,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 10,
+     "interval": [
+      2.7382349028644986,
+      8.957905629784383
+     ],
+     "percent": 5.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 8,
+     "interval": [
+      2.040538715065641,
+      7.693293829419883
+     ],
+     "percent": 4.0,
+     "total": 200
+    }
+   }
+  },
+  "benign-v5.12.2-high": {
+   "off": {
+    "with_ast": {
+     "flagged": 49,
+     "interval": [
+      39.42183009238615,
+      58.65215952256586
+     ],
+     "percent": 49.0,
+     "total": 100
+    },
+    "without_ast": {
+     "flagged": 49,
+     "interval": [
+      39.42183009238615,
+      58.65215952256586
+     ],
+     "percent": 49.0,
+     "total": 100
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 41,
+     "interval": [
+      31.867157095664655,
+      50.79874943890338
+     ],
+     "percent": 41.0,
+     "total": 100
+    },
+    "without_ast": {
+     "flagged": 41,
+     "interval": [
+      31.867157095664655,
+      50.79874943890338
+     ],
+     "percent": 41.0,
+     "total": 100
+    }
+   }
+  },
+  "malware-original": {
+   "off": {
+    "with_ast": {
+     "flagged": 200,
+     "interval": [
+      98.11539940816792,
+      100.0
+     ],
+     "percent": 100.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 200,
+     "interval": [
+      98.11539940816792,
+      100.0
+     ],
+     "percent": 100.0,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 200,
+     "interval": [
+      98.11539940816792,
+      100.0
+     ],
+     "percent": 100.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 200,
+     "interval": [
+      98.11539940816792,
+      100.0
+     ],
+     "percent": 100.0,
+     "total": 200
+    }
+   },
+   "own": {
+    "off": {
+     "with_ast": 200,
+     "without_ast": 200
+    },
+    "on": {
+     "with_ast": 200,
+     "without_ast": 200
+    }
+   }
+  },
+  "malware-v2.19.1-default": {
+   "off": {
+    "with_ast": {
+     "flagged": 180,
+     "interval": [
+      85.05931364369145,
+      93.43300588284289
+     ],
+     "percent": 90.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 179,
+     "interval": [
+      84.48186177864639,
+      93.02930375380627
+     ],
+     "percent": 89.5,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 196,
+     "interval": [
+      94.97121344948062,
+      99.21956998236058
+     ],
+     "percent": 98.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 195,
+     "interval": [
+      94.2820855848383,
+      98.92754385292123
+     ],
+     "percent": 97.5,
+     "total": 200
+    }
+   },
+   "own": {
+    "off": {
+     "with_ast": 33,
+     "without_ast": 33
+    },
+    "on": {
+     "with_ast": 174,
+     "without_ast": 165
+    }
+   }
+  },
+  "malware-v5.12.2-base64-flat": {
+   "off": {
+    "with_ast": {
+     "flagged": 173,
+     "interval": [
+      81.07074954488287,
+      90.55349202307971
+     ],
+     "percent": 86.5,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 172,
+     "interval": [
+      80.51000619915237,
+      90.13308137472852
+     ],
+     "percent": 86.0,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 196,
+     "interval": [
+      94.97121344948062,
+      99.21956998236058
+     ],
+     "percent": 98.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 195,
+     "interval": [
+      94.2820855848383,
+      98.92754385292123
+     ],
+     "percent": 97.5,
+     "total": 200
+    }
+   },
+   "own": {
+    "off": {
+     "with_ast": 4,
+     "without_ast": 4
+    },
+    "on": {
+     "with_ast": 174,
+     "without_ast": 164
+    }
+   }
+  },
+  "malware-v5.12.2-default": {
+   "off": {
+    "with_ast": {
+     "flagged": 176,
+     "interval": [
+      82.76563857409516,
+      91.80206497611246
+     ],
+     "percent": 88.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 175,
+     "interval": [
+      82.19846471534161,
+      91.38808484078432
+     ],
+     "percent": 87.5,
+     "total": 200
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 196,
+     "interval": [
+      94.97121344948062,
+      99.21956998236058
+     ],
+     "percent": 98.0,
+     "total": 200
+    },
+    "without_ast": {
+     "flagged": 195,
+     "interval": [
+      94.2820855848383,
+      98.92754385292123
+     ],
+     "percent": 97.5,
+     "total": 200
+    }
+   },
+   "own": {
+    "off": {
+     "with_ast": 32,
+     "without_ast": 32
+    },
+    "on": {
+     "with_ast": 174,
+     "without_ast": 164
+    }
+   }
+  },
+  "malware-v5.12.2-high": {
+   "off": {
+    "with_ast": {
+     "flagged": 47,
+     "interval": [
+      37.51065198210374,
+      56.71131686275227
+     ],
+     "percent": 47.0,
+     "total": 100
+    },
+    "without_ast": {
+     "flagged": 46,
+     "interval": [
+      36.56064385333187,
+      55.73531460647615
+     ],
+     "percent": 46.0,
+     "total": 100
+    }
+   },
+   "on": {
+    "with_ast": {
+     "flagged": 61,
+     "interval": [
+      51.20283616749817,
+      69.98327806802979
+     ],
+     "percent": 61.0,
+     "total": 100
+    },
+    "without_ast": {
+     "flagged": 61,
+     "interval": [
+      51.20283616749817,
+      69.98327806802979
+     ],
+     "percent": 61.0,
+     "total": 100
+    }
+   },
+   "own": {
+    "off": {
+     "with_ast": 1,
+     "without_ast": 1
+    },
+    "on": {
+     "with_ast": 3,
+     "without_ast": 3
+    }
+   }
+  }
+ }
+}

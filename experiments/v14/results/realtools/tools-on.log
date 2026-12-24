@@ -1,0 +1,21 @@
+2026-12-24T03:18:53+01:00 benign-original start
+2026-12-24T03:24:30+01:00 benign-original finished 337s
+2026-12-24T03:24:30+01:00 benign-v2.19.1-default start
+2026-12-24T03:29:34+01:00 benign-v2.19.1-default finished 304s
+2026-12-24T03:29:34+01:00 benign-v5.12.2-base64-flat start
+2026-12-24T03:35:00+01:00 benign-v5.12.2-base64-flat finished 326s
+2026-12-24T03:35:00+01:00 benign-v5.12.2-default start
+2026-12-24T03:40:08+01:00 benign-v5.12.2-default finished 308s
+2026-12-24T03:40:08+01:00 benign-v5.12.2-high start
+2026-12-24T03:48:09+01:00 benign-v5.12.2-high finished 481s
+2026-12-24T03:48:09+01:00 malware-original start
+2026-12-24T03:51:47+01:00 malware-original finished 218s
+2026-12-24T03:51:47+01:00 malware-v2.19.1-default start
+2026-12-24T03:55:19+01:00 malware-v2.19.1-default finished 212s
+2026-12-24T03:55:19+01:00 malware-v5.12.2-base64-flat start
+2026-12-24T03:58:51+01:00 malware-v5.12.2-base64-flat finished 212s
+2026-12-24T03:58:51+01:00 malware-v5.12.2-default start
+2026-12-24T04:02:29+01:00 malware-v5.12.2-default finished 218s
+2026-12-24T04:02:29+01:00 malware-v5.12.2-high start
+2026-12-24T04:08:27+01:00 malware-v5.12.2-high finished 358s
+ALL DONE 2026-12-24T04:08:27+01:00 failed=0
