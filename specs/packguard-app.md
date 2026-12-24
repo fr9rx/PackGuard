@@ -105,6 +105,20 @@ ground, through one tall glass gate per stage. The glass bends and blurs what pa
 - **Advanced:** every option of `packguard scan`, with the scanner's defaults and a short explanation each.
   `calibrate` and `clean` have a page too. A test compares the page with `packguard -h`, so that a new
   option cannot be forgotten.
+- **Glass switches** (asked for by the owner on 2026-12-24). On the glass panel where the user chooses how
+  to run a scan, everything the core can turn on or off is one row: the option's name, and right next to
+  it a switch. The switch is a horizontal glass capsule with a round knob in it. Pressing it slides the
+  knob to the other side with a small spring, and the knob and capsule change colour.
+  - Switches: Stage 2, normalised view (`-n`), AST view (`-a`), install-script rule (`--script-rule`),
+    repeat collapsing (`-x`), dropping compiled stubs (`-b`), and the benign check (`-B`).
+  - Options with more than two values are not switches. Mode (known, new), `--clean` (off, only, both),
+    `-c` and `-e` use a glass capsule with one segment per value, and the knob slides between them.
+    Numbers, such as thresholds, use a field. A switch that needs a number, such as `-a`, shows its field
+    when it is on.
+  - Every switch starts at the scanner's default for the chosen mode, and changing the mode moves them. A
+    switch that cannot be used with the others is dimmed and says why.
+  - On and off also differ by the knob's place, not only by colour. Space or Enter presses a switch. With
+    reduced motion the knob changes place without sliding.
 - **References:** choose zips or folders. Two sets are offered: full (p100: 8,440 malware and 1,949 benign
   packages) and half (p050). The app suggests one from the free memory. In v9 half the references caught
   94.7% instead of 98.0% of the test malware, so the app says that half catches less.
