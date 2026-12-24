@@ -53,6 +53,9 @@ PackGuard/
 │   ├── jslex.c / .h            # JavaScript tokens for the parser
 │   ├── jsparse.c / .h          # Error-tolerant JavaScript parser: syntax tree with ESTree node kinds
 │   ├── ast_view.c / .h         # AST view: the syntax tree written in one standard form
+│   ├── clean*.c / .h           # De-obfuscator: takes the work of javascript-obfuscator off a file
+│   ├── jsscope.c / .h          # Which declaration each name in the syntax tree belongs to
+│   ├── jsconst.c / .h          # Constant JavaScript values: strings, numbers and their arithmetic
 │   ├── manifest.c / .h         # Install scripts (preinstall, install, postinstall) from package.json
 │   ├── report.c / .h           # JSON output per package
 │   ├── platform.c / .h         # Threads, directory walk, clock (POSIX and Win32)
@@ -154,11 +157,12 @@ docker run --rm --network none -v "$PWD/refs:/refs:ro" -v "$PWD/samples:/work:ro
 build/packguard [--mode known|new] [-j threads] [-p candidates] [-m bytes] [-M bytes] [-b 0|1] \
                 [-c 0|1|2] [-n 0|1] [-e 0|1|2] [-x 0|1] [-t threshold] [-s script_threshold] \
                 [-u norm_threshold] [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin] \
-                [-k groups] [-C calibration.json] [-a ast_threshold] \
+                [-k groups] [-C calibration.json] [-a ast_threshold] [--clean off|only|both] \
                 [-o report.json | -d report_dir] <reference_dir> <package_path>...
 build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tolerance points] \
                 [--ast 0|1] [--alarm-tolerance points] [-j threads] [--packages file.csv] \
-                [-o calibration.json] <reference_dir>
+                [--clean off|only|both] [-o calibration.json] <reference_dir>
+build/packguard clean <file>
 ```
 
 | Option | Meaning |
@@ -182,6 +186,7 @@ build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tole
 | `-k` | Per chunk of either view, also list the `k` closest reference groups (first folder below `reference_dir`, the code-shape folder in v1; the package name without its version when that folder is `<package>@<version>`) |
 | `-C` | Judge chunks by the rule `packguard calibrate` chose and wrote to this file (default: R1, the closest reference alone), and turn the AST view on when the file holds a threshold for it. Warns when the references changed since |
 | `-a` | Turn on the AST view and flag its chunks at this threshold (default: off). Needs `--mode known` or `-n 1 -t`; uses the normalised view's margin (`-G`) and minimum length (`-M`). After `-C` it overrides the file's threshold |
+| `--clean` | De-obfuscate JavaScript before every view, in the references and the scanned packages: `off` (default), `only` judges the cleaned code, `both` judges the original and the cleaned code and either can flag. Use a calibration file made with the same mode; `-C` warns when it was not |
 | `-o` | Write the report of a single package to a file (default: stdout) |
 | `-d` | Write one report per package to `report_dir/<package folder>.json` |
 
@@ -224,6 +229,8 @@ The C scanner must be built first and either be on `PATH` as `packguard` (`packg
 **Normalised view.** `-n 1` adds a second view for known malware that has been renamed or reformatted. Comments and whitespace are removed, string literals become `S`, numbers become `N`, and identifiers become `I`, while language keywords and common built-ins stay. Long base64 and hex payloads are decoded with `-e 1`, including a whole file that is one encoded payload. The scanner loads a normalised reference set once and scores each JavaScript file against it; the package score is the lower of the raw and normalised scores. An exact normalised hash gives a byte-identical normalised chunk a distance of 0 without running NCD. The report adds `score_raw`, `score_normalized`, `score_view` and `normalized_match`; v3 reports are unchanged without `-n`.
 
 **AST view.** `-a <threshold>`, or a calibration file with an AST threshold, adds a third view for code whose structure was rewritten, not only its names. Each JavaScript file is parsed into a syntax tree and the tree is written out in one standard form, so that `a && b()` and `if (a) { b(); }`, `x["y"]` and `x.y`, or an arrow function and a `function` give the same stream; the 14 rules and the encoding are in [`src/ast_view.h`](src/ast_view.h). The stream is chunked, compared and judged like the normalised view, next to the other two and never in their place. The parser is PackGuard's own, has no dependency, and marks code it cannot read and carries on. The view is **off by default**, and reports are then unchanged. When it is on, the report adds `score_ast`, `ast_threshold`, `ast_flagged`, `ast_match`, `ignored_small_ast_chunks` and `ast_chunks`; `score` still comes from the raw and normalised views only. On the p100 references `calibrate` chose 0.45: no gain on the test sets (2 more of 600 benign packages flagged), 2 more of 200 known malware packages caught after `terser` or `esbuild`, none after `javascript-obfuscator`, and about a quarter more scan time. See [`experiments/v13/`](experiments/v13/README.md).
+
+**De-obfuscation.** `--clean only` takes the work of `javascript-obfuscator` off every JavaScript file, in the references and in the scanned packages, before any view reads it: string tables (rotated, base64, RC4) are decoded and every string put back, operators and calls come out of lookup objects, and strings cut into pieces, reversed or written as character codes become one string, in every file. A constant string given to `eval` or `Function` is scanned as a file of its own. PackGuard never runs the code; it recognises the patterns and does their arithmetic itself. It removes the tool's functions only when every name and text in them is the tool's own, so that malware cannot hide in what is dropped. `--clean both` judges the original as well, as `<file>` next to `<file>#clean`. `packguard clean <file>` prints the cleaned code. It is **off by default**, and reports are then unchanged; when it is on, the report adds `clean` with the number of files changed, solved and unsolved. On benign code obfuscated with four versions of the tool 99.5% of the strings come back, and 609 of 634 malware packages with a string table are solved. Of 200 benign packages rewritten by the tool 10 are flagged instead of 151; after its high preset, which is not solved, 41 of 100 instead of 49. On the test sets it changes little: 1,799 instead of 1,802 of 1,846 malware packages caught, the same 33 of 600 benign ones flagged. With `only`, a file that cannot be cleaned no longer matches its cleaned copies in the references, which is how the three were lost. See [`experiments/v14/`](experiments/v14/README.md).
 
 **Content-defined chunking.** `-c 1` cuts large files at boundaries chosen by a gear-style rolling hash (2/8/16 KiB minimum/average/maximum) instead of fixed offsets, so an insertion or deleted block does not shift every later boundary. `-c 2` applies that only to the normalised view; `-c 0` is the fixed 8 KiB/4 KiB windows of v3. On the v4 mangling benchmark, CDC on the raw view lost recall on padded samples, while CDC on the normalised view alone added a small gain; see [`experiments/v4/`](experiments/v4/README.md).
 

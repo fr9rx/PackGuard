@@ -7,7 +7,7 @@ Ideas for improving the compression scanner over about three months, collected o
 - Known mode (v6) on the T1–T4 benchmark: 94–98% recall at 2.2% benign flagged. There is little room left on this benchmark, and more tuning on it risks fitting the benchmark.
 - The room is outside it. Known gaps:
   - `mal_newver`: 125/200 (62.5%) in the validation sample. New versions often move the attack into an install script with a new endpoint.
-  - Obfuscated benign code: known mode flags 162 of 200 benign packages rewritten by `javascript-obfuscator`, and 161 of them match only malware references that hold that tool's output. 713 malware reference packages do, and no benign one ([`experiments/v13/`](../experiments/v13/README.md)).
+  - Obfuscated benign code: known mode flags 162 of 200 benign packages rewritten by `javascript-obfuscator`, and 161 of them match only malware references that hold that tool's output. 713 malware reference packages do, and no benign one ([`experiments/v13/`](../experiments/v13/README.md)). With `--clean only` (v14, off by default) it is 10 of 200 other packages instead of 151, but still 41 of 100 after the tool's high preset.
   - The false-alarm figure rests on a small benign set. On 600 held-out benign packages of up to 128 KiB (section 6), known mode flags 11.5%; the causes are in [`stage1-false-alarms.md`](stage1-false-alarms.md).
   - The six test sets overlap with the malware references: 1,184 of 1,846 malware packages share a package name or a whole file (64 bytes or more) with them, 168 of them the name, because the leak check missed that `@scope__name` and `@scope_name` are the same. v12 catches 97.6% of all, and 94.1% (623 of 662; 92.0–95.7%) of those that share nothing. Found 2026-12-23. `known_mal_newname` holds republished copies on purpose.
   - The 20,135-package test sets were only sampled (10–20 per category).
@@ -25,7 +25,7 @@ Without these, it is not possible to tell where the ceiling is.
 - Check for leakage: no test package name or code shape may appear in the references.
 - False-alarm triage (done 2026-12-08): causes of the 69/600 and 92/600 benign false alarms from section 6 in [`stage1-false-alarms.md`](stage1-false-alarms.md) and [`experiments/v10/`](../experiments/v10/README.md).
 
-Real tools (done 2026-12-23, [`experiments/v13/`](../experiments/v13/README.md)): of 200 known malware packages, 195 are still caught after `terser`, 197 after `esbuild --minify`, 169 after `javascript-obfuscator` and 108 after its high preset. The last two mostly recognise the tool, not the malware: the same tool on benign packages gives 162 and 114 of 200 flagged.
+Real tools (done 2026-12-23, [`experiments/v13/`](../experiments/v13/README.md)): of 200 known malware packages, 195 are still caught after `terser`, 197 after `esbuild --minify`, 169 after `javascript-obfuscator` and 108 after its high preset. The last two mostly recognise the tool, not the malware: the same tool on benign packages gives 162 and 114 of 200 flagged. Repeated on 2026-12-24 with other packages and `--clean only` ([`experiments/v14/`](../experiments/v14/README.md)): after the default 196 of 200 malware packages are caught, 174 of them by their own original, and 10 of 200 benign ones are flagged; after the high preset 61 of 100 and 41 of 100.
 
 Still open from this list: bundled output, where many modules end up in one file (webpack, `esbuild --bundle`), is untested.
 
@@ -62,7 +62,10 @@ Papers:
 
 The normalised view is lexical (identifiers to `I`, strings to `S`, numbers to `N`). Stronger obfuscation changes structure, not only names.
 
-- Add a de-obfuscation pre-pass: constant folding, string-array unpacking, dead-code removal. This extends the base64 and hex decoding already in place. The AST view of v13 gains nothing on obfuscated code without it.
+- Add a de-obfuscation pre-pass: string-array unpacking, hidden operators and calls put back, constant folding of strings. This extends the base64 and hex decoding already in place. The AST view of v13 gains nothing on obfuscated code without it. Plan, confirmed by the owner on 2026-12-23: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md). Of the 8,440 malware references, 707 hold `javascript-obfuscator` output: 634 with a rotated string table, 307 with operators or calls hidden in a lookup object, 50 with shuffled blocks (`experiments/v14/scripts/count_tricks.py`).
+  - Done 2026-12-24, off by default (`--clean off|only|both`): 99.5% of the strings of obfuscated benign code come back and 609 of the 634 malware packages with a rotated table are solved. On the test sets `only` catches 1,799 instead of 1,802 of 1,846 and flags the same 33 of 600 benign packages. Of 200 benign packages rewritten by the tool it flags 10 instead of 151 ([`experiments/v14/`](../experiments/v14/README.md)).
+  - Open: the high preset. The tool's code against debuggers and console output stays, and so does its self-defending code when fake branches are mixed in; 41 of 100 benign packages match one malware reference that carries the same code. Next step for the cleaner: these blocks and the fake branches.
+  - Open: with `only`, an obfuscated file that cannot be cleaned no longer matches its cleaned copies in the references. `both` should avoid that and is not measured. Cleaning the references once and storing them would save the 26 s that loading takes longer.
 - Put obfuscated copies of benign packages into the benign references, so that the benign check can cancel the code `javascript-obfuscator` itself adds. Suggested by v13, not tried; queued last (see "Queue").
 - Score slices around sensitive calls: only the code that flows into `child_process`, network or file APIs.
 
@@ -204,12 +207,18 @@ Paper:
 
 Order set by the repository owner on 2026-12-23, after the AST view (v13):
 
-1. De-obfuscation pre-pass (section 4).
+1. De-obfuscation pre-pass (section 4), as v14: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md). **Done 2026-12-24.**
 2. Grammar layer (section 4).
 3. Count-model layer, then light and full mode (section 4).
 4. Obfuscated benign references. **Starts only when the owner says so**, and is decided again after steps 1 to 3.
 
-Why step 4 can wait: the 162 of 200 flagged benign packages in v13 were obfuscated on purpose. None of the 600 benign test packages and none of the 1,949 benign references holds `javascript-obfuscator` output (names such as `_0x1a2b` 20 times or more in one file), so the case looks rare in practice. Step 1 may also shrink the problem, because it removes part of the code the tool adds. When step 1 is built, repeat v13's real-tools test on packages that were not used there, so that nothing is tuned on them.
+Why step 4 can wait: the 162 of 200 flagged benign packages in v13 were obfuscated on purpose. None of the 600 benign test packages and none of the 1,949 benign references holds `javascript-obfuscator` output (names such as `_0x1a2b` 20 times or more in one file), so the case looks rare in practice. Step 1 shrinks the problem as well: v13's real-tools test, repeated in v14 on packages that were not used there, flags 10 of 200 benign packages after the tool's default instead of 151. What is left for step 4 is mainly the high preset (41 of 100).
+
+Left out of step 1 by the owner on 2026-12-23, each a possible task of its own:
+
+- **Calculator for unknown decoders:** a small interpreter in C that can only compute with text and numbers. Step 1 counts the files its patterns cannot solve; that number decides. Counted 2026-12-24: at most 10 of the 8,440 malware references, from 4 package names, could need it, so it is not worth a task on this data.
+- **Real decryption (AES):** 141 malware references contain decryption code, but most of it decrypts something that is not in the package. 25 run code they made from text, and 22 have a literal key in the file.
+- **Shuffled code blocks** and fake branches: 50 malware references.
 
 ## When to stop
 

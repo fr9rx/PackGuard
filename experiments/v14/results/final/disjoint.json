@@ -1,0 +1,2679 @@
+{
+ "test_malware": 1846,
+ "rule": "malware references, 64 bytes counted raw",
+ "reproduces": true,
+ "count": 662,
+ "flagged": 623,
+ "readings": {
+  "malware references, 64 bytes counted raw": {
+   "disjoint": 662,
+   "share_name": 168,
+   "flagged": 623
+  },
+  "malware references, 64 bytes counted stripped": {
+   "disjoint": 665,
+   "share_name": 168,
+   "flagged": 625
+  },
+  "malware+benign references, 64 bytes counted raw": {
+   "disjoint": 662,
+   "share_name": 168,
+   "flagged": 623
+  },
+  "malware+benign references, 64 bytes counted stripped": {
+   "disjoint": 665,
+   "share_name": 168,
+   "flagged": 625
+  }
+ },
+ "packages": [
+  {
+   "set": "known_mal_newname",
+   "package": "1inch-p2p-sdk@0.1.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@dvargas135__gunpowder-ghost@3.45.012"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@espace-client-axafr__block-advisor@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@espace-client-axafr__completer-arret-travail@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@espace-client-axafr__remplacement-auto@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@hotels-at-home__hah-fe-core@11.11.11"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@monorepo-lens__pnpm-collector@99.99.99"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@openzeppelin-compact__fungible-token@0.24.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@pubmatic__pmac@1.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@sporta-technology__d11-web-components.checkbox@0.0.54"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@sporta-technology__d11-web-components.popout@0.0.9999"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@sporta-technology__d11-web-components.progress-line@0.0.49"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@sporta-technology__d11-web-components.shell-loading@0.0.9999"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@sporta-technology__d11-web-components.tags.tags-status@0.0.78"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@sporta-technology__d11-web-components.toggle-button@0.0.72"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "@sporta-technology__dream11_msd.card@0.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "ace-tools@1.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "action-schema-compiler@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "airbnb-base-typescript-prettier@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "airbnb-typescript@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "amagi-kanban@0.2.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "android-mobile-agent@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "api-demo-sample-lib1@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "api-demo-sample-lib3@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "app_storefront_core@99.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "auth0-base@1.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "awx-sme@10.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "axis-abc-search-account@100.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "balanced_harrier_z3n@4.3.3"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "bankingbundleserv@1.99.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "base-encryption@9.9.10"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "bastion-react-app@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "bitfinex-dev@19.4.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "borsh-js@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "buck2_explain@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "built-with-workers@99.99.99"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "buoyant-utils@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "buoyant-utils@1.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "cds-shared@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "chia.dock1@1.1.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "chief_wallaby_z3n@1.1.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "circuit-retained@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "circuit-sharedelements-test@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "code-nasa-gov@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "color-diff-napi@0.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "com.db.gtb.ppe.rtp-authjs@8.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "compassrnsampleapp@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "compiler-version@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "compute-file-server@7.7.7"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "contaxy-webapp@4.4.4"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "core-registry-dashboardx@1.0.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "customer-preference@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "daglavaa2@0.1.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "data-xabit@1.2.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "dazaar-cli@99.10.10"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "decentraland-credits-squid@0.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "demeter-protocol@1.1.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "deploy-pages@4.3.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "devpod@12.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "docusaurus-theme@0.2.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "dx-chat-ai-client@99.5.3"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "e2e-test-server@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "eclipse-tractusx-github-io@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "effector-react-kws@25.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "electron-dependency-confusion-window@3.0.3"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "elegant_catfish_z3n@3.3.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "elf-stats-jubilant-wreath-403@5.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "elf-stats-northbound-star-801@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "es6-recommended@6.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "escaux-scrumboard-api@999.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "eslint-config-googlejs-es6@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "eslint-config-scality@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "eslint-plugin-ethereumjs@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "eslint-plugin-react-discord@9.0.3"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "eslint-plugin-react-hooks-published@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "ethers-address@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "examples-lib@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "explore-assistant@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "expvariantassignmentsdk@10.0.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "firefox-screenshots@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "flashcards-sdk-converter@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "flow-parser-oxidized@0.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "ft-flow@9.9.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "geotab-sdk@9.9.10"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "github-webhook-ip-validator@6.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "heft-example-lifecycle-plugin@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "hemi-tunnel-actions@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "hiagentevilmcp@1.6.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "iconfont-icons@99.0.4"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "idkit-monorepo@1.3.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "image_classification@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "import-zod@8.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "integrator-2829@1.4.5"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "interim_mammal_z3n@4.2.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "internallib_v14@1.0.30"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "jaeger-ui@2.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "json-parse-genie@1.6.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "kikimbappe@99.0.100"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "kindred-ui-kit@12.7.7"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "knowpro@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "kubernetes.io@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "learning-kotlin@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "miro-plugin-tag-crawler@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "money-market@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "monorepo-lens@99.99.99"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "mozilla-central@1.1.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "msal-node1@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "multiturn-prompts-agent@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "my-amazing-app@19.1.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "my-wallet-backupt-decryption-tool@0.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "namaframwork@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "neuroglancer-rspack-project-source@2.0.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "no-type-assertion@9.9.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "nodejs-example-google-cloud-trace@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "nr-reports-core@1.1.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "o2_console_front@1.2.41"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "old-celo-base@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "only-warn@9.9.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "openmct-e2e@10.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "orchestration-types@10.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "orderly.network@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "organisational_mollusk_z3n@1.3.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "outstanding_gibbon_z3n@3.4.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "pages-e2e@99.99.99"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "parliament-ui-components@6.1.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "paypal-url-generator@1.1.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "paystack-music@7.7.7"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "pegin-address-verificator@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "phx-core@9.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "polycard@99.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "popular_prawn_z3n@1.2.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "pxsceneui-example-02@1.0.2"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "raml-toolkit@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "ready_bat_z3n@3.3.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "real-world1@99.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "redirect-cx4vm0@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "redirect-gzkgcn@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "redux-probe-unknown-action-rce@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "refocus-sgt-trust1@2.2.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "relay-optimizer-plugin@7.0.27"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "remark-canonical-link-plugin@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "remark-cross-site-link-plugin@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "ringcentral-web-phone-v2@10.0.4"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "rush-b@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "rush-cyclic-dep-2@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "rust-analyzer@21.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "securedrop@9.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "segment-anything-mini-demo@99.99.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "semantic-release-dependencies@9.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "shopify-dev@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "shopify-function-trampoline@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "sling-calendar-sdk@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "some-other-config-you-use@99.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "spacelift-webhook-receiver@1.1.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "sqldbproj@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "src_dev-tool_index_ts@6.5.8"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "src_pages_list_index_tsx@5.0.5"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "src_plugin_index_ts@6.2.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "statsd-jvm-profiler-dash@2.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "swap-token-list@2.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "sync-ghes-actions@0.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "syntax-do-expressions@6.13.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "testin-elengo@1.0.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "tether-base@99.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "thiserror@0.10.1"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "transform-dynamic-import@8.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "transform-proto-to-assign@6.26.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "transform-react-constant-elements@9.9.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "transform-react-jsx-source@9.9.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "tw-modern-ui@2.4.6"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "typescript-5.2@99.0.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "uber-gateway@999.9.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "uniswappols@1.0.3"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "uniswappools@1.0.5"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "world-id-poap@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "xo-login-components@88.8.9"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "z0ra-helper@1.0.0"
+  },
+  {
+   "set": "known_mal_newname",
+   "package": "zesty_prawn_z3n@2.2.4"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "@erfix__frontend-logge@8.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "@hpx-core-experiences__react-my-account@10.9.9"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "@inter-ikea-gallery__integration@99.9.9"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "@seo-frontend-components__card-blog-carousel-mobile@1.999.2"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "ads-skeleton@99.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "advertising-banners-frontend@99.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "advertising-charts@99.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "andes-react-floater@99.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "blog-client@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "braze-web-sdk@3.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "business-kpi-manager@4.0.4"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "buyingflow-core-nav-web@99.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "cbt-gs-switcher-library@99.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "codex-devcontainer-install@99.9.1"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "codex-devcontainer-install@99.9.2"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "com.unity.platforms@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "commerce-utils@0.0.1"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "core-example@1.0.1"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "dev-api-client@33.12.10"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "dev.voltstro.unitywebbrowser@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "dot-net-interactive-kernels@90.99.99"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "elf-stats-cocoa-pinecone-118@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "elf-stats-cosy-wishlist-811@1.0.2"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "elf-stats-sleighing-hammer-214@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "elf-stats-whimsical-muffin-613@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "elf-stats-whimsical-satchel-586@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "frontend-google-tag-manager@99.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "fund-list-filter@999.9.12"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "gbc-viewer@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "gbc-viewer@1.1.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "gcp-api-enabler@99.8.1"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "infra-metrics@33.12.10"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "ing-feat-ui-image@99.99.99"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "inicontohrcekak@3.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "internal-auth@33.12.10"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "just-elements@0.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "kingsly@13.8.9"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "ml-payment@33.12.12"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "nimiq-albatross-policy@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "nimiq-validators-trustscore@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "on-off-ramp-demo@90.99.99"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "os-apps-ui-curvelibrary1@12.1.1"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "pay-internal@33.12.13"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "pay-reconciler@33.12.13"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "penny-core@99.0.1"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "penny-core@99.0.2"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "podium-pride@1.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "prod-shared@33.12.10"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "producao@33.12.12"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "qlkube-docs@2.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "qlkube-docs@2.0.2"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "samba-core@33.12.12"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "sap-apage@0.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "sap-auto@0.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "sap-autofix@0.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "sap-backend@0.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "sap-branch@0.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "sap-catname@0.0.0"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "testhelloworldfromitaly@1.999.2"
+  },
+  {
+   "set": "new_mal_encoded",
+   "package": "testhelloworldfromitaly@1.999.7"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@angular_devkit__architect@99.1.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@chatbot-builder__core@10.1.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@cryptochords__shared@1.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@infinid-indonesia__ui-kit@10.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@roku-web-ui__kitchensink-ui-base@99.9.7"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@sas-dvr__ltjs-bird@132.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@sas-dvr__ltjs-sasicu@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@sas-dvr__nova-crossorigin-auth@132.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@shopify.com__shopifyql-parser@3.400.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@tsign__tsign-ui-doesnt-exisit@19.18.1337"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@virtru-private__infer-web-env@9.9.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "@zuora-marketing__linting@6.1.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "ab-typescript-app@9.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "acm-nano-logger-fe@1.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "actions-languageservice@99.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "aem-headless-web-component@5.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "airbnb-dls-web@0.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "aps-configurator-inventor@2.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "aries-bifold-root@2.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "asdfghjklzxcvbnmmnbvcx@10.10.11"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "at-validation-paypal@19.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "att-bit@6.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "autobahn-testsuite-docker@8.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "azurestack-common@1.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "base_sdk_const@99.2.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "bugbounty-test-123@99.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "build-test-utilities@99.99.99"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "cbd2.1@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "certik-swc-registry@1.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "certik-swc-registry@1.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "client-authentication-module@99.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "collabs-influencer-ui@1.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "contactbookmgmtserv@19.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "custom-serverless-plugin@9.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "db-connections-templates@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "dbx-bazel-utils@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "dbximgs@2.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "demo-bike-store@2.0.3"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "demo-pet-store@2.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "depx-contract@1.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "depx-contract@1.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "dev.voltstro.nativearrayspanextensions@1.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "devops-challenge@99.99.990"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "donateweb@25.1.0-mtfNS"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "drift-v1-cli@1.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "elf-stats-mistletoe-cookie-256@1.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "eslint-plugin-whatever@9.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "example-app-node@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "exclusivemaximum@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "fgrttry565be@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "fluentui-repo@3.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "franklin-service@9.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "gear-idea-common@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "gft-model-utils@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "harper-web@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "hellosign-embed-with-dbx-file@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "ig-grunt-file-list@2.2.3"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "innersource-sig@2.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "install-with-shrinkwrap@20.999.99"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "invoicelifecycle-paypal@19.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "issue-label-notification-action@1.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "jaeger-ui-monorepo@1.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "jquery.pstrength@11.11.11"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "jupyter-binding@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "keeper-secrets-manager@1.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "leonardo-monorepo@9.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "lunasec@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "mattermost-plugin-playbooks-loadtest-browser@1.31.3"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "microsoft.applicationinsights@99.99.99"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "migrate-npm-registry@2.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "mocha-dast-reporter@9.9.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "mono-faucet@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "move-binary-format-wasm@1.3.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "ms-azuretools.vscode-azureresourcegroups@99.99.99"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "mtfe_cos_track@99.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "mttdocs@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "multi-fnft@9.9.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "nemo-dast-plugin@1.8.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "nsot@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "ochot@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "os-apps-ui-placement-manager@99.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "pay-gateway@33.12.13"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "prismjs-editor-v1@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "pusher-js_v7.0.3@1.0.4"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "react-native-google-acm@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "react-type-next@0.1.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "react-vis-master@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "realityspiral@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "riskchallengeserv-paypal@19.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "rita-remoteista@15.0.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "roblox-lua-promise@99.9.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "ru.rustore.core@99.1.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "sap-callf@0.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "semaphore-relayersteiner@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "sendbird-notifications-extension-example@1019.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "serval-integrations-common-frontend@7.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "shader-examples@9.9.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "shaktihacker2026@99.9.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "shopifyql-parser@20.110.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "simmons@2.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "snapon-imageviewer@17.0.0-R"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "starship-timeline@1.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "substrate-faucet@99.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "sugamogarxxx@10.1.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "tagmyphotosblog@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "talk-desktop@1.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "talsec-react-native-security-plugin@1.1.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "the-storyverse@5.6.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "third-party-dep-a@1.3.99"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "tokenization-lab@1.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "ua.unitedforbusiness.frontend@9.9.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "uber-direct-js-sdk-examples@1.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "user_migration@9.99.9"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "v-pure-tooltip@2.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "vega-embed-v6@19.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "voice-quickstart-server-node@1.1.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "volkswagen-onehub-components-raj@70.0.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "vscode-bazel-bsp@8.0.0"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "web-speed-test@1.2.2"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "worker-common@99.99.99"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "wp-crontrol@1.17.1"
+  },
+  {
+   "set": "new_mal_scripts",
+   "package": "yandex-metrica@50.50.50"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@afg-ikea__ikea-family-registration-module@99.9.9"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@afound__common@10.10.12"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@angular_devkit__build_angular@99.1.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@cryptochords__shared@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@domons__test@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@liquid-web__services@1.2.9213"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@pentestleg__core@10.1.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@row-components__pricing-embedded-sui@78.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@sas-dvr__ltjs-sasicu@118.3.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@smt-front__inner-landing@158.1.5"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "@umreg__zxcvbn@10.10.12"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "ac-dom-nodes@1.9.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "across-indexer-monorepo@7.1.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "app-tcm-collab@100.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "auth0-styleguide-website@55.3.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "azure-functions-templates-build@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "azure-pipelines@2.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "baby-loris@1.0.3"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "bohr-web@1.0.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "cbpay-js@3.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "cdc-chatbot@99.99.99"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "claud-code@0.2.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "client-file-manager-module@99.0.2"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "com.unity.rendering.light-transport@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "crew-toolbox@5.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "dx-chat-ai-client@99.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "dx-chat-ai-client@99.0.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "dx-chat-ai-client@99.5.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "electron-dependency-confusion-window@1.999.3"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "emergency-pull-request-probot-app@1.1.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "epic-fortnite-shared-values@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "f0-state-manager@99.13.9"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "gatsby-mars-pet-parent-journey--server@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "globals-package@2.9.9"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "gql-test-client@100.99.99"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "gurubu@1.2.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "headless-skia@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "iff-root@2.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "infra-metrics@33.12.12"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "ing-util-analytics6@15.1.26"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "jquery.ui.widget.js@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "kalitest11@9.1.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "mi-account@99.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "mongodb-chatbot-verified-answers@11.11.11"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "move-binary-format-wasm@1.1.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "native-component-list@99.1.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "next-tab@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "node-calculator-68f8@2.2.5"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "node-calculator-8ddb@1.0.11"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "nodes-tree-visualizer-server@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "novacredit-global2@1.1.2"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "otomi-console@9.9.9"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "pizza-delivery@0.0.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "prototype-poisoning-package@2.9.9"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "react-type-next@0.1.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "reason-calculator@3.1.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "req-bans@3.3.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "sendbird-uikit-testing-tools@1019.0.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "shopify-draggable@99.9.2"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "taskcluster-db@107.99.99"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "tdm-react@9990.0.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "translatables@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "twofactor_webauthn@2.6.0-dev.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "ugc-kit@99.99.99"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "unisys-auth@99.99.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "ven0m90test1@1.0.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "wave-charts-sdk@43.0.1"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "wdio-common@1.5.0"
+  },
+  {
+   "set": "new_mal_shape",
+   "package": "wpe-php-compat1mm@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@angular_devkit__build-webpack@99.1.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@checkbox-technology-pty-ltd__custom-block-kit@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@crepo__crepo-url-query-mapper@11.11.12"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@flight-common__models@1.2.9213"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@fmr-pr103625__apex-core@1.999.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@fmr-pr103625__apex-core@1.999.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@isv-occ-payment__occ-payment-service@77.77.78"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@liquid-web__app-services@1.2.9213"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@monkey-tilt__ui@1.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@qbr-runway__tokens@100.99.99"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@roku-web-ui__legacy-styleguide@99.9.7"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@roku-web-ui__standard-footer@99.9.7"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@rrvis__ui@99.99.3"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@sas-dvr__ltjs-gtl@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@sas-dvr__ltjs-gtl@132.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@sber-business-id-kekw__srp@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@self-sell__guards@1.2.9213"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@seo-frontend-components__blog-schema@1.999.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@seo-frontend-components__card-blog-carousel@1.999.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@shopify.com__shopifyql-parser@3.410.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@team-event__models@1.2.9213"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@tezign__html-webpack-plugin@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "@virtru-private__infer-web-env@99.9.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "aaaaaxxxxx@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "admission-server@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "aem-guides-wknd-app@3.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "airbnb-datepickeroptions@10.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "airwallex-platform-onboarding-sdk-demo-react@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "alchemy-asset-transfers-benchmark@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "alchemy-web3-webpack-example@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "aog-checker@99.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "appqos-client@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "artifact-registry-client@99.99.99"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "arubaiothubdemoapp@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "azure-ipam-ui@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "azure-sdk-tools@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "azure_monitor_workbook_templates@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "azuredatastudio@1.54.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "baby-loris@1.0.5"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "backpack-foundations@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "bandwith-sdk@6.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "bazelbuild.vscode-bazel@9.9.99"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "bc-swipe-fade@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "bitmex-node-fetch@100.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "blurmph@2.9.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "braze-cordova-sdk@14.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "breadcrumb-service@999.11.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "bug-monorepo@3.1.94"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "byted-midas-render-plugin@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "byted-midas-render-plugin@3.0.11"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "calling-an-api@55.3.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "calling-integration-sdk-demo-react-ts@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cargo-cyclonedx@0.3.10"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cargo-cyclonedx@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cassadasdasdasdwad@10.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ccs-react-lib@7.7.8"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "celtra-auto-exporter@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "checkout-app@1.5.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "chromecast-receiver@2.0.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cli-docs-site@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "client-controls-module@99.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "codeql-query@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "codesandbox-deps@99.1.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cognito_authorizer@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "coinbase-wallet-history-frontend@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "com.unity.robotics.warehouse.base@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "controlplane@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cortex-app-utils@11.0.14"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cosmos-hub-docs-site@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cra-react-router@55.3.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "crew-toolbox@9.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cx-logger-library@1.1.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "cyclotron-svc@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "dc-spectrum-v3-core@99.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "demo-mercadopago-mcp-server@99.0.4"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "demo-vault-backup-webapp@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "dep-graph-gen@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "deuro-landing-page@5.9.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "dex-sample-app@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "distylai@1.2.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "dragonhack-workshop@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "dx-chat-ai-client@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ebtc-zap-router@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "editions-dev-workshop@5.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "edubrite@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "elastic-buildkite-manager@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "electron-dependency-confusion-window@1.999.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "electron-wix-msi-local@4.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "elf-stats-wintry-chimney-348@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "equipment-icon-mapper@9.9.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "eslint-plugin-i18n-strings@100.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "eslint-plugin-i18n-strings@100.1.3"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "esm-appdynamics-grafana-react-datasource@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ezviz-shop-mall@2.2.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ezviz-shop-mall@2.2.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "f0-errors@3.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "fake-yaml@0.0.5"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "fc-system-testing@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "file-dependency@7.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "filecoin-checker-shared@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "flow-docscanner-db@10.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "focal-examples@9.9.14"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "fontcharacter@9.9.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "gatsby-eui-starter@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "glean-mcp-server@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "gna_university@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "google-fonts-to-wordpress-collection@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "grafana-sentry-datasource@1.0.3"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "graphql.vscode-graphql-syntax@99.99.991"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "guests@5.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "gutenberg-kit@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "hd-base@99.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "hts-open-dex-react-ui@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "human-protocol@1.99.99"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ico-maker@30.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "identitydocumentserv-multipart-paypal@19.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ids-core@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ifood-companies-manager-front@1.99.199"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ifood-faster-remote-config@3.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ing-ideal-acquiring-shared@15.1.26"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "invoicetemplate-paypal@19.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "jenkins-for-jira-ui@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "justsupport@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "keycloak-theme@3.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "kitchensink-ui-base@99.9.7"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "kreme-crypto@0.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "lana-docs-site@1.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "lappsec-testpackage@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "list-files-in-pr@69.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "lunasec-go-monorepo@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "lynx-dev@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "masons-chat-ui@2.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "merchantauxiliaryserv@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "metamask-sdk-e2e@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "mhnumjp@1.999.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "midle-contracts@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "moonpay-sign@0.2.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "morganstanley.github.io@2.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "my-signature@5.3.22"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "navi-design-system@99.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "near-abi-client-js@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "nemo-dast-plugin@2.9.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "nemo-dast-plugin@3.3.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "nextiva-dot-com@1.1.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "nextiva-partners-microsite@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "nio4r@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "non-modular-buildable@10.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "normal-dep@6.9.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "notificationsandbox@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "npmkoopwwww@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "npmkoopxxxz@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "oasis-os-common@5.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ocular-monorepo@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "onchain-commerce-template@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "open-banking-reference-application-australia-region@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "org.cocoapods.csv@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "osm-legal-speed@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "otelcollector@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "payment-integration-template@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "payouts-banking-info@5.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "paypalmeserv@19.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "pcln-popver@5.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "pinot-controller-ui@69.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "pluxee-design-system@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "pokedex-vue3@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "powpeg@2.3.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "pre-commit-tasks@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "precompiled-iris300@1.2.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "presto-ui@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "print-vault-node@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "probe.gl-monorepo@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "proton-vpn-browser-extension@999.99.99"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "publish-private-provider-action@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "qs-appbar-menus@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "qwant-extension@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "rainbowkit-next-app@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "realtime-from-scratch@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "redis_mktg@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "reload-nucleus-views-on-compile@10.10.10"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "rjs-test@55.3.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "sahasuhdjdhajdhja@0.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "sap-bucket@0.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "security-admin@69.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "sendmoneyserv@19.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "sensei-lms@4.25.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "servicecore-response-handler@4.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "servicecore-response-handler@5.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "servicecore-response-handler@7.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "shipmenttrackingserv-paypal@19.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "side-effects-package@2.9.9"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "sky-enablement@2.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "skyoauth2@2.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "slack-astra-app@0.6.4"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "solana-gateway-contracts-private@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "something-not-in-cache@9999.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "storj-satellite@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "temhe-dev@99.9.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "tesdf45454t@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "testhelloworldfromitaly@1.999.3"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "testhelloworldfromitaly@1.999.5"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "testnet-contracts@2.1.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "theme-tools@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "third-party-dep-b@1.3.99"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "tree-sitter-strings@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ts-parsec-repo@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "tsign-uix@17.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "typespublishercontenthash@99.99.99"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "ua.unitedforbusiness.frontend@9.9.12"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "umaaas-api@1.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "unified-login-url@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "unified-login-url@1.4.9-beta"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "unified-login-url@2.4.9-beta"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "unified-login-url@3.3.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "updox@99.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "user-switching@1.9.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "vas_extension@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "visitor-targeting@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "visitor-targeting@1.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "visitor-targeting@1.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "vue-search-ui-demo@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "vusd-lib@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "waseem987@2.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "web-app-express@55.3.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "web3-trade@4.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "webinarwebhookapp@1.1.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "webpack-cli-4@19.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "whaletail@1.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "whatfix-icons@7.0.0"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "wkndaemassetcompute@0.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "wkndaemassetcompute@0.0.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "woltpickerapp@40.6.2"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "wrap.scrt.network@0.0.1"
+  },
+  {
+   "set": "new_mal_stream",
+   "package": "yandex-pandora-docs@1.0.0"
+  }
+ ]
+}

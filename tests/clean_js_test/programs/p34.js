@@ -1,0 +1,15 @@
+const fixed = new Date(Date.UTC(2021, 0, 31, 23, 59, 58, 7));
+console.log(fixed.toISOString());
+console.log(fixed.getUTCFullYear(), fixed.getUTCMonth(), fixed.getUTCDate(), fixed.getUTCDay());
+console.log(fixed.getUTCHours(), fixed.getUTCMinutes(), fixed.getUTCSeconds(), fixed.getUTCMilliseconds());
+console.log(fixed.getTime(), +fixed, fixed.valueOf() - 7);
+console.log(JSON.stringify({ at: fixed }), fixed.toUTCString());
+const later = new Date(fixed.getTime() + 2000);
+console.log(later.toISOString(), later - fixed, later > fixed);
+const parsed = new Date('2000-02-28T12:00:00Z');
+parsed.setUTCDate(parsed.getUTCDate() + 1);
+console.log(parsed.toISOString().slice(0, 10));
+const zero = new Date(0);
+console.log(zero.toISOString(), zero instanceof Date, typeof zero, Object.prototype.toString.call(zero));
+console.log(Date.parse('1970-01-02T00:00:00.000Z') / 36e5);
+console.log(String(new Date(NaN).getTime()), Date.UTC(1999, 11, 31));

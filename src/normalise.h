@@ -54,6 +54,21 @@ int decode_payload(const unsigned char *s, size_t n, int trim, unsigned char **o
  */
 void find_payloads(const unsigned char *data, size_t len, payload_list *out);
 
+/*
+ * Appends to out, which the caller has set up, the payloads of data at one
+ * level, without searching the decoded bytes again: the whole buffer when it
+ * is one encoded payload, otherwise every encoded string literal in the order
+ * found, stopping once out holds PAYLOAD_MAX_COUNT payloads. Payloads are
+ * recognised as find_payloads() describes.
+ */
+void find_direct_payloads(const unsigned char *data, size_t len, payload_list *out);
+
+/*
+ * Hands the malloc'd payload s of n bytes to list, which then owns it.
+ * Returns 1 on success, or 0 after freeing s when list is full.
+ */
+int add_payload(payload_list *list, unsigned char *s, size_t n);
+
 /* Frees every payload in list and resets it to empty. */
 void free_payloads(payload_list *list);
 

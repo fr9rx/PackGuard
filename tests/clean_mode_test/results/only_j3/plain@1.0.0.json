@@ -1,0 +1,29 @@
+{
+  "package": "plain",
+  "version": "1.0.0",
+  "score": 0.8476,
+  "score_raw": 0.8476,
+  "score_ast": null,
+  "score_view": "raw",
+  "ignored_small_norm_chunks": 1,
+  "ignored_small_ast_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": false,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "clean": {"mode": "only", "changed": 0, "solved": 0, "unsolved": 0},
+  "benign_vetoed": 0,
+  "seconds": 0.0035,
+  "matched_packages": [
+    { "package": "cutter@1.0.0", "group": "groupC", "ncd": 0.8476, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.8476, "threshold": 0.7000, "flagged": false, "match": { "file": "groupC/cutter@1.0.0/index.js", "package": "cutter@1.0.0", "start": 0 }, "benign_ncd": 0.8386, "benign_match": "dates@1.0.0/index.js", "text": "function toFahrenheit(celsius) {\n    return celsius * 9 / 5 + 32;\n}\n\nfunction toCelsius(fahrenheit) {\n    return (fahrenheit - 32) * 5 / 9;\n}\n\nconst table = [];\nfor (let degrees = -40; degrees <= 100; degrees += 20) {\n    table.push({ celsius: degrees, fahrenheit: toFahrenheit(degrees), back: toCelsius(toFahrenheit(degrees)) });\n}\nconsole.table(table);\nmodule.exports = { toFahrenheit, toCelsius };\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 190, "ncd": 0.6124, "match": "groupC/cutter@1.0.0/index.js", "benign_ncd": 0.6378, "benign_match": "dates@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 243, "ncd": 0.5846, "match": "groupC/cutter@1.0.0/index.js", "benign_ncd": 0.6154, "benign_match": "dates@1.0.0/index.js", "threshold": 0.4500, "flagged": false, "ignored": true }
+  ]
+}

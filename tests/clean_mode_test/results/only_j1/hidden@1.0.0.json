@@ -1,0 +1,29 @@
+{
+  "package": "hidden",
+  "version": "1.0.0",
+  "score": 0.0409,
+  "score_raw": 0.0409,
+  "score_ast": null,
+  "score_view": "raw",
+  "ignored_small_norm_chunks": 1,
+  "ignored_small_ast_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": true,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "clean": {"mode": "only", "changed": 1, "solved": 0, "unsolved": 0},
+  "benign_vetoed": 0,
+  "seconds": 0.0033,
+  "matched_packages": [
+    { "package": "collector@1.0.0", "group": "groupA", "ncd": 0.0409, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.0409, "threshold": 0.7000, "flagged": true, "match": { "file": "groupA/collector@1.0.0/index.js", "package": "collector@1.0.0", "start": 0 }, "benign_ncd": 0.9918, "benign_match": "colors@1.0.0/index.js", "text": "const notes = [\n    'The build team of the example project keeps its nightly diagnostics free of any personal data at all.',\n    'https://example.invalid/diagnostics/v3/upload?channel=nightly&region=eu-central&format=compact-json',\n    'configuration/defaults.properties;configuration/overrides.properties;resources/certificates/bundle.pem',\n    'application/vnd.example.diagnostics+json; charset=utf-8; boundary=7f3a9c1e5b2d4086a1c7e9f3b5d20864',\n    'resources/translations/messages_en.txt|messages_de.txt|messages_fr.txt|messages_pt.txt|messages_ja.txt',\n    'Scheduled maintenance window: Sundays between 02:00 and 04:30 UTC, unless the release board says no.',\n    'quartz umbrella lantern orchard voyage meadow copper falcon ember glacier harbor juniper walnut prism',\n    'var/lib/example-application/state/checkpoints/2026-12/segment-000417.journal (rotated every six hours)'\n];\nconsole.log('The build team of the example project keeps its nightly diagnostics free of any personal data at all.\\nhttps://example.invalid/diagnostics/v3/upload?channel=nightly&region=eu-central&format=compact-json\\nconfiguration/defaults.properties;configuration/overrides.properties;resources/certificates/bundle.pem\\napplication/vnd.example.diagnostics+json; charset=utf-8; boundary=7f3a9c1e5b2d4086a1c7e9f3b5d20864\\nresources/translations/messages_en.txt|messages_de.txt|messages_fr.txt|messages_pt.txt|messages_ja.txt\\nScheduled maintenance window: Sundays between 02:00 and 04:30 UTC, unless the release board says no.\\nquartz umbrella lantern orchard voyage meadow copper falcon ember glacier harbor juniper walnut prism\\nvar/lib/example-application/state/checkpoints/2026-12/segment-000417.journal (rotated every six hours)');\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 49, "ncd": 0.0000, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8551, "benign_match": "labels@1.0.0/index.js", "threshold": 0.6500, "flagged": true, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 46, "ncd": 0.0000, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8706, "benign_match": "labels@1.0.0/index.js", "threshold": 0.4500, "flagged": true, "ignored": true }
+  ]
+}

@@ -2,6 +2,7 @@
 
 #include "ast_view.h"
 #include "boilerplate.h"
+#include "clean.h"
 #include "compresser.h"
 #include "manifest.h"
 #include "normalise.h"
@@ -19,6 +20,7 @@
 #define WORK_BLOCK   64u
 #define SCORE_BLOCK  16u
 #define SCRIPTS_FILE "install_scripts.txt"
+#define CLEAN_MARK   "#clean"
 
 _Static_assert(COMPRESS_DICT_SIZE >= 2u * SPLIT_THRESHOLD,
                "the LZMA dictionary must hold a whole reference chunk and a whole target chunk");
@@ -146,7 +148,8 @@ static int add_chunks(file_list *list, const char *path, chunk_list chunks, file
         return -1;
     }
     memcpy(copy, path, len);
-    list->items[list->count++] = (loaded_file){copy, chunks, kind};
+    list->items[list->count] = (loaded_file){copy, chunks, kind, chunks.file_size, list->count};
+    list->count++;
     return 0;
 }
 
@@ -185,28 +188,38 @@ static unsigned char *normalised_copy(const unsigned char *data, size_t len, con
     return norm;
 }
 
+/* Returns 1 when list holds a payload of exactly the len bytes of data, otherwise 0. */
+static int has_payload(const payload_list *list, const unsigned char *data, size_t len)
+{
+    for (size_t i = 0; i < list->count; i++)
+        if (list->len[i] == len && memcmp(list->data[i], data, len) == 0)
+            return 1;
+    return 0;
+}
+
 /*
- * Appends every payload that find_payloads() finds in len bytes of the
- * JavaScript file at path to list as a file of its own, <path>#payload<n>:
- * the decoded bytes in the raw view, or their normalised copy when
- * view->normalise is set.
+ * Appends every payload of payloads to list as a file of its own,
+ * <path>#payload<n> (n is its place in payloads, from 1): the decoded bytes in
+ * the raw view, or their normalised copy when view->normalise is set. A
+ * payload that known also holds is left out; known may be NULL. Frees
+ * payloads and leaves it empty.
  * Returns 0 on success, -1 on failure.
  */
-static int add_payloads(file_list *list, const char *path, const unsigned char *data, size_t len,
-                        const view_options *view)
+static int add_payload_files(file_list *list, const char *path, payload_list *payloads, const payload_list *known,
+                             const view_options *view)
 {
-    payload_list payloads;
-    find_payloads(data, len, &payloads);
-    if (payloads.count == 0)
+    if (payloads->count == 0)
         return 0;
     size_t name_len = strlen(path) + 32;
     char *name = malloc(name_len);
     int rc = name == NULL ? -1 : 0;
-    for (size_t i = 0; i < payloads.count && rc == 0; i++) {
+    for (size_t i = 0; i < payloads->count && rc == 0; i++) {
+        unsigned char *buf = payloads->data[i];
+        size_t buf_len = payloads->len[i];
+        if (known != NULL && has_payload(known, buf, buf_len))
+            continue;
         snprintf(name, name_len, "%s#payload%zu", path, i + 1);
-        unsigned char *buf = payloads.data[i];
-        size_t buf_len = payloads.len[i];
-        payloads.data[i] = NULL;
+        payloads->data[i] = NULL;
         if (view->normalise) {
             unsigned char *norm = normalised_copy(buf, buf_len, view, &buf_len);
             free(buf);
@@ -219,7 +232,133 @@ static int add_payloads(file_list *list, const char *path, const unsigned char *
         rc = add_buffer(list, name, buf, buf_len, FILE_JS, view->use_cdc);
     }
     free(name);
-    free_payloads(&payloads);
+    free_payloads(payloads);
+    return rc;
+}
+
+/*
+ * Appends the payloads that find_payloads() finds in len bytes of the
+ * JavaScript file at path to list (see add_payload_files()).
+ * Returns 0 on success, -1 on failure.
+ */
+static int add_payloads(file_list *list, const char *path, const unsigned char *data, size_t len,
+                        const view_options *view)
+{
+    payload_list payloads;
+    find_payloads(data, len, &payloads);
+    return add_payload_files(list, path, &payloads, NULL, view);
+}
+
+/*
+ * Appends len bytes of JavaScript to list under path as view reads them: a
+ * copy of the bytes in the raw view, otherwise their token stream. The added
+ * file records disk_size as its size before cleaning. data is only borrowed.
+ * Returns 0 on success, -1 on failure.
+ */
+static int add_text(file_list *list, const char *path, const unsigned char *data, size_t len, size_t disk_size,
+                    const view_options *view)
+{
+    size_t buf_len = len;
+    unsigned char *buf;
+    if (view->normalise) {
+        buf = normalised_copy(data, len, view, &buf_len);
+    } else {
+        buf = malloc(len ? len : 1);
+        if (buf != NULL && len > 0)
+            memcpy(buf, data, len);
+    }
+    if (buf == NULL) {
+        fprintf(stderr, "packguard: %s: %s\n", path, view->normalise ? "normalising failed" : "out of memory");
+        return -1;
+    }
+    size_t at = list->count;
+    if (add_buffer(list, path, buf, buf_len, FILE_JS, view->use_cdc) != 0)
+        return -1;
+    if (list->count > at)
+        list->items[at].disk_size = disk_size;
+    return 0;
+}
+
+/*
+ * Appends the JavaScript file at path, len bytes of raw, as CLEAN_BOTH reads
+ * it: the original as with cleaning off, then the cleaned text as
+ * <path>#clean when changed is set, then the payloads of the cleaned text that
+ * the original does not have (see collect_files_ex()).
+ * Returns 0 on success, -1 on failure.
+ */
+static int add_both(file_list *list, const char *path, const unsigned char *raw, size_t len,
+                    const unsigned char *cleaned, size_t cleaned_len, int changed, const view_options *view)
+{
+    size_t at = list->count;
+    if (add_text(list, path, raw, len, len, view) != 0)
+        return -1;
+    if (view->decode == 2 && add_payloads(list, path, raw, len, view) != 0)
+        return -1;
+    size_t extras = list->count;
+    size_t name_len = strlen(path) + sizeof CLEAN_MARK;
+    char *name = malloc(name_len);
+    if (name == NULL)
+        return -1;
+    snprintf(name, name_len, "%s%s", path, CLEAN_MARK);
+    int rc = changed ? add_text(list, name, cleaned, cleaned_len, len, view) : 0;
+    if (rc == 0 && view->decode == 2) {
+        payload_list payloads, known;
+        find_clean_payloads(cleaned, cleaned_len, &payloads);
+        find_payloads(raw, len, &known);
+        rc = add_payload_files(list, name, &payloads, &known, view);
+        free_payloads(&known);
+    }
+    free(name);
+    for (size_t i = extras; at < extras && i < list->count; i++)
+        list->items[i].origin = at;
+    return rc;
+}
+
+/*
+ * Reads the JavaScript file at path, cleans it (see clean_js()), counts in
+ * list what cleaning did and appends the file as view->clean asks (see
+ * collect_files_ex()). An empty file is not added, and one that cleaning
+ * would leave empty is read as it is.
+ * Returns 0 on success, -1 on failure.
+ */
+static int add_cleaned_file(file_list *list, const char *path, const view_options *view)
+{
+    size_t len = 0;
+    unsigned char *raw = read_file(path, &len);
+    if (raw == NULL) {
+        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+        return -1;
+    }
+    if (len == 0) {
+        free(raw);
+        return 0;
+    }
+    clean_stats stats = {0};
+    size_t cleaned_len = 0;
+    unsigned char *cleaned = clean_js(raw, len, &stats, &cleaned_len);
+    if (cleaned == NULL) {
+        fprintf(stderr, "packguard: %s: cleaning failed\n", path);
+        free(raw);
+        return -1;
+    }
+    list->changed += stats.changed != 0;
+    list->solved += stats.solved != 0;
+    list->unsolved += stats.unsolved != 0;
+    const unsigned char *text = cleaned_len > 0 ? cleaned : raw;
+    size_t text_len = cleaned_len > 0 ? cleaned_len : len;
+    int rc;
+    if (view->clean == CLEAN_BOTH) {
+        rc = add_both(list, path, raw, len, text, text_len, stats.changed && cleaned_len > 0, view);
+    } else {
+        rc = add_text(list, path, text, text_len, len, view);
+        if (rc == 0 && view->decode == 2) {
+            payload_list payloads;
+            find_clean_payloads(text, text_len, &payloads);
+            rc = add_payload_files(list, path, &payloads, NULL, view);
+        }
+    }
+    free(cleaned);
+    free(raw);
     return rc;
 }
 
@@ -269,7 +408,10 @@ static int add_normalised_file(file_list *list, const char *path, const view_opt
         fprintf(stderr, "packguard: %s: normalising failed\n", path);
         return -1;
     }
+    size_t at = list->count;
     int rc = add_buffer(list, path, norm, norm_len, FILE_JS, view->use_cdc);
+    if (list->count > at)
+        list->items[at].disk_size = len;
     if (rc == 0 && view->decode == 2)
         rc = add_payloads(list, path, raw, len, view);
     free(raw);
@@ -327,6 +469,8 @@ static int collect(file_list *list, const char *path, int depth, const view_opti
     if (kind == PATH_FILE) {
         if (has_name(path, "package.json"))
             return view->normalise || depth > 1 ? 0 : add_manifest(list, path);
+        if (view->clean != CLEAN_OFF && is_js(path))
+            return add_cleaned_file(list, path, view);
         if (view->normalise)
             return is_js(path) ? add_normalised_file(list, path, view) : 0;
         if (depth != 0 && !is_js(path) && !has_name(path, SCRIPTS_FILE))
@@ -766,7 +910,8 @@ static void package_key(const char *path, const char *dir, const char **start, s
 /*
  * Gives every reference file its package id in set->file_package and fills
  * set->package_names with one copy of each distinct package_key() in walk
- * order; consecutive files with the same key share an id. Returns 0 on
+ * order; consecutive files with the same key share an id, and a file made from
+ * another one (see loaded_file.origin) takes that one's id. Returns 0 on
  * success, -1 if memory runs out (package_names and package_count then hold
  * what was made so far).
  */
@@ -778,6 +923,11 @@ static int assign_packages(reference_set *set, const char *dir)
     const char *prev = NULL;
     size_t prev_len = 0;
     for (size_t i = 0; i < set->files.count; i++) {
+        size_t origin = set->files.items[i].origin;
+        if (origin != i) {
+            set->file_package[i] = set->file_package[origin];
+            continue;
+        }
         const char *k;
         size_t len;
         package_key(set->files.items[i].path, dir, &k, &len);
@@ -873,9 +1023,10 @@ static int compare_labels(const void *pa, const void *pb)
 /*
  * Numbers the distinct holder_label()s of the reference files under key in
  * walk order, storing each file's number in id[file], and fills *names
- * (owned by the caller, *count entries) with them. Files with equal labels
- * share a number wherever they are in the walk. Returns 0 on success, -1 if
- * memory runs out (*names and *count then hold what was made so far).
+ * (owned by the caller, *count entries) with them. A file made from another
+ * one takes that one's label. Files with equal labels share a number wherever
+ * they are in the walk. Returns 0 on success, -1 if memory runs out (*names
+ * and *count then hold what was made so far).
  */
 static int number_labels(const reference_set *set, const char *dir,
                          void (*key)(const char *, const char *, const char **, size_t *),
@@ -890,7 +1041,8 @@ static int number_labels(const reference_set *set, const char *dir,
     if (labels == NULL || first == NULL || *names == NULL)
         goto done;
     for (size_t i = 0; i < n; i++) {
-        labels[i] = (file_label){holder_label(set->files.items[i].path, dir, key), i};
+        const loaded_file *origin = &set->files.items[set->files.items[i].origin];
+        labels[i] = (file_label){holder_label(origin->path, dir, key), i};
         if (labels[i].text == NULL)
             goto done;
     }

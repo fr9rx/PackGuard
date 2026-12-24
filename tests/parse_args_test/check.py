@@ -56,6 +56,25 @@ def check_ast(r):
               "--alarm-tolerance rejects %s" % name)
 
 
+def check_clean(r):
+    """Checks how scan and calibrate parse --clean."""
+    accepted = {"only": "only", "both": "both", "off": None, "only_equals": "only", "both_equals": "both",
+                "off_equals": None, "last_off": None, "last_both": "both", "before_mode": "only",
+                "after_mode": "both", "scan_word": "only"}
+    for name, mode in accepted.items():
+        got = r["clean_" + name]
+        check(got["code"] == 0 and got["mode"] == mode,
+              "--clean %s: cleaning mode %s" % (name.replace("_", " "), mode or "off"))
+    for name in ("word", "word_equals", "upper", "empty", "empty_equals", "trailing", "joined"):
+        got = r["clean_" + name]
+        check(got["code"] == 2 and "--clean" in got["error"], "--clean rejects %s" % name.replace("_", " "))
+    check(r["clean_no_value"]["code"] == 2, "--clean without a value is a usage error")
+    for name in ("word", "word_equals", "empty_equals"):
+        got = r["calibrate_clean_" + name]
+        check(got["code"] == 2 and "--clean" in got["error"], "calibrate --clean rejects %s" % name.replace("_", " "))
+    check(r["calibrate_clean_no_value"]["code"] == 2, "calibrate --clean without a value is a usage error")
+
+
 def main():
     """Checks how packguard parses -M and how --mode known sets it."""
     with open(os.path.join(HERE, "results.json"), encoding="utf-8") as f:
@@ -85,6 +104,7 @@ def main():
     check(cfgb.get("ignored") is True, "--mode known overrides an earlier -M")
 
     check_ast(r)
+    check_clean(r)
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

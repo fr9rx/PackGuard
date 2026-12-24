@@ -111,7 +111,8 @@ enum {
     JS_HAS_HANDLER = 1 << 13,
     JS_HAS_FINALLY = 1 << 14,
     JS_HAS_SOURCE = 1 << 14,
-    JS_JUMPS = 1 << 15
+    JS_JUMPS = 1 << 15,
+    JS_BRACKETS = 1 << 15
 };
 
 /* One tree node: its kind, operator or literal kind, flags, source range, and its children as a linked list of indexes. */
@@ -151,8 +152,10 @@ typedef struct {
  * such as a + b + c is as deep as it is long. No part of the input is read
  * more than a fixed number of times, so the time is linear in len.
  *
- * start and end are the exact range of names, literals and template
- * elements; of any other node they only say where it starts.
+ * start and end are the exact range of a node in data, as acorn gives it: a
+ * statement includes its ';', and an expression in brackets leaves them out,
+ * while one that begins with such an expression includes them. Only a node
+ * that a JS_ERROR cuts off can end too early.
  *
  * What the children of a node are, in order, where it is not plain ESTree
  * (a part in brackets is there only when the flag after it is set):
@@ -174,7 +177,8 @@ typedef struct {
  * statement means for await, JS_GENERATOR on a yield means yield*.
  * JS_JUMPS is set on a statement after which the next one is never reached:
  * return, throw, break, continue, a block that ends in one, and an if whose
- * two branches both do.
+ * two branches both do. JS_BRACKETS, the same bit, is set on an expression
+ * that stands in brackets of its own.
  *
  * Returns 0 on success, -1 if memory runs out, with *out empty. Release the
  * tree with js_tree_free(). It keeps no pointer into data.

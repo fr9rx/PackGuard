@@ -13,26 +13,38 @@ typedef enum {
     FILE_OTHER
 } file_kind;
 
-/* How JavaScript is read: chunking, view (0 raw, 1 normalised, 2 AST), decoding (0 off, 1 inline, 2 separate), collapsing. */
+typedef enum {
+    CLEAN_OFF,
+    CLEAN_ONLY,
+    CLEAN_BOTH
+} clean_mode;
+
+/* How JavaScript is read: chunking, view (0 raw, 1 normalised, 2 AST), decoding, collapsing and cleaning. */
 typedef struct {
     int use_cdc;
     int normalise;
     int decode;
     int collapse;
+    int clean;
 } view_options;
 
-/* One file read into memory, split into chunks and tagged with what it holds. */
+/* One loaded file: its chunks, its kind, its size before cleaning and the index of the file it was made from. */
 typedef struct {
     char *path;
     chunk_list chunks;
     file_kind kind;
+    size_t disk_size;
+    size_t origin;
 } loaded_file;
 
-/* A growable list of loaded files in walk order. */
+/* A growable list of loaded files in walk order, with how many of its JavaScript files cleaning changed and solved. */
 typedef struct {
     loaded_file *items;
     size_t count;
     size_t cap;
+    size_t changed;
+    size_t solved;
+    size_t unsolved;
 } file_list;
 
 /* Who holds a copy of a reference chunk: a group and a package name, as indexes into the set. */
@@ -120,6 +132,18 @@ int collect_files(file_list *list, const char *path);
  * own, named
  * <path>#payload<n> (n from 1), in any view: the decoded bytes in the raw
  * view, their token stream in the other two.
+ *
+ * view->clean is a clean_mode. With CLEAN_ONLY every JavaScript file is run
+ * through clean_js() first, each view works on the cleaned text and the
+ * payload files come from find_clean_payloads(). With CLEAN_BOTH the file is
+ * added as with CLEAN_OFF and, when cleaning changed it, the cleaned text
+ * follows as <path>#clean; the payloads that find_clean_payloads() finds and
+ * that are not byte-identical to one of the original's follow as
+ * <path>#clean#payload<n>, also for an unchanged file. Those extra files have
+ * the index of the original in origin; every other file has its own. Install
+ * scripts and other files are never cleaned. With cleaning on, list->changed,
+ * list->solved and list->unsolved count the JavaScript files on disk that
+ * clean_js() reported so.
  *
  * Returns 0 on success, -1 on failure.
  */

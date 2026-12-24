@@ -1,0 +1,6 @@
+200 packages: 100 benign originals and 100 malware after 5.12.2 default, mode only
+run=off pass=1 status=0 total=208.5 loading=90.9 scan=117.6 peak_kb=1604876 warnings=0
+run=on pass=1 status=0 total=192.2 loading=114.2 scan=78.0 peak_kb=1459556 warnings=0
+run=on pass=2 status=0 total=187.9 loading=112.7 scan=75.2 peak_kb=1459156 warnings=0
+run=off pass=2 status=0 total=200.4 loading=84.5 scan=115.9 peak_kb=1600336 warnings=0
+ALL DONE 2026-12-24T01:12:16+01:00 failed=0

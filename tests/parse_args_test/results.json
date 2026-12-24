@@ -266,6 +266,121 @@
   "code": 2,
   "error": "packguard: --ast needs a whole number from 0 to 1"
  },
+ "calibrate_clean_empty_equals": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "calibrate_clean_no_value": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "calibrate_clean_word": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "calibrate_clean_word_equals": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "clean_after_mode": {
+  "code": 0,
+  "error": "",
+  "mode": "both"
+ },
+ "clean_before_mode": {
+  "code": 0,
+  "error": "",
+  "mode": "only"
+ },
+ "clean_both": {
+  "code": 0,
+  "error": "",
+  "mode": "both"
+ },
+ "clean_both_equals": {
+  "code": 0,
+  "error": "",
+  "mode": "both"
+ },
+ "clean_empty": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "clean_empty_equals": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "clean_joined": {
+  "code": 2,
+  "error": "packguard: bad option --cleanonly",
+  "mode": null
+ },
+ "clean_last_both": {
+  "code": 0,
+  "error": "",
+  "mode": "both"
+ },
+ "clean_last_off": {
+  "code": 0,
+  "error": "",
+  "mode": null
+ },
+ "clean_no_value": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "clean_off": {
+  "code": 0,
+  "error": "",
+  "mode": null
+ },
+ "clean_off_equals": {
+  "code": 0,
+  "error": "",
+  "mode": null
+ },
+ "clean_only": {
+  "code": 0,
+  "error": "",
+  "mode": "only"
+ },
+ "clean_only_equals": {
+  "code": 0,
+  "error": "",
+  "mode": "only"
+ },
+ "clean_scan_word": {
+  "code": 0,
+  "error": "",
+  "mode": "only"
+ },
+ "clean_trailing": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "clean_upper": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "clean_word": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
+ "clean_word_equals": {
+  "code": 2,
+  "error": "packguard: --clean needs off, only or both",
+  "mode": null
+ },
  "known": {
   "args": [
    "--mode",
@@ -306,7 +421,7 @@
    "targets\\short_norm@1.0.0"
   ],
   "code": 0,
-  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 8 threads, no prefilter: NCD on every chunk\npackguard:   cfg.js @0: ncd 0.9949\npackguard: .\\targets\\short_norm@1.0.0: 1 files, 1 chunks, score 0.9949 (low confidence), raw 0.9949, 0.0 s\n"
+  "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.1 s on 8 threads, no prefilter: NCD on every chunk\npackguard:   cfg.js @0: ncd 0.9949\npackguard: .\\targets\\short_norm@1.0.0: 1 files, 1 chunks, score 0.9949 (low confidence), raw 0.9949, 0.0 s\n"
  },
  "m0_then_known": {
   "args": [

@@ -26,7 +26,9 @@ typedef struct {
  * nesting depth, whether a syntax error is being unwound (and whether its node
  * is in the tree already), whether the expression just read is an arrow
  * function without brackets around it, which no operator can follow, and
- * whether the file has declared something called await.
+ * whether the file has declared something called await. last_end is where the
+ * token before the current one ends, and inner_end the same before the token
+ * that closed the last list of items.
  */
 typedef struct {
     js_lexer lex;
@@ -35,6 +37,8 @@ typedef struct {
     js_tree tree;
     js_context ctx;
     uint32_t depth;
+    uint32_t last_end;
+    uint32_t inner_end;
     uint8_t has_ahead;
     uint8_t previous;
     uint8_t panic;
@@ -71,6 +75,7 @@ static void next(js_parser *p)
     if (p->oom)
         return;
     p->previous = p->tok.id;
+    p->last_end = p->tok.end;
     if (p->has_ahead) {
         p->tok = p->ahead;
         p->has_ahead = 0;
@@ -117,15 +122,37 @@ static uint32_t node_here(js_parser *p, js_type type)
     return new_node(p, type, p->tok.start, p->tok.end);
 }
 
-/* Returns a new node of the given type that starts where node first does, with first as its first child. */
-static uint32_t node_around(js_parser *p, js_type type, uint32_t first)
+/*
+ * Returns a new node of the given type with first as its first child. It
+ * starts at start, which is before first when that stands in brackets.
+ */
+static uint32_t node_around(js_parser *p, js_type type, uint32_t start, uint32_t first)
 {
-    uint32_t n = new_node(p, type, at(p, first)->start, at(p, first)->end);
+    uint32_t n = new_node(p, type, start, at(p, first)->end);
     if (n != 0) {
         at(p, n)->first = first;
         at(p, n)->last = first;
     }
     return n;
+}
+
+/* Lets node n end where the last token read ends, unless that is before its start, and returns n. */
+static uint32_t close_node(js_parser *p, uint32_t n)
+{
+    if (n != 0 && p->last_end > at(p, n)->start)
+        at(p, n)->end = p->last_end;
+    return n;
+}
+
+/*
+ * Closes every node from n down to stop, which is left alone, going from
+ * each to its last child. While an error is unwound the nodes keep the range
+ * they have.
+ */
+static void close_chain(js_parser *p, uint32_t n, uint32_t stop)
+{
+    for (; !p->panic && n != 0 && n != stop; n = at(p, n)->last)
+        close_node(p, n);
 }
 
 /* Makes child the last child of parent; 0 for either is ignored. */
@@ -310,7 +337,7 @@ static uint32_t parse_spread(js_parser *p)
 {
     uint32_t n = parse_leaf(p, JS_SPREAD_ELEMENT);
     append(p, n, parse_assign(p));
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads one item of a list: an expression or a spread. */
@@ -321,7 +348,8 @@ static uint32_t parse_item(js_parser *p)
 
 /*
  * Reads items up to the closing token, which is moved past, as children of
- * parent. Returns 1 when a comma stood before the closing token, otherwise 0.
+ * parent, and leaves the end of what stood before it in p->inner_end.
+ * Returns 1 when a comma stood before the closing token, otherwise 0.
  */
 static int parse_items(js_parser *p, uint32_t parent, js_token_id closing)
 {
@@ -332,6 +360,7 @@ static int parse_items(js_parser *p, uint32_t parent, js_token_id closing)
         if (!comma)
             break;
     }
+    p->inner_end = p->last_end;
     expect(p, closing);
     return comma;
 }
@@ -368,7 +397,7 @@ static uint32_t parse_function(js_parser *p, js_type type, uint32_t start, unsig
     }
     set_flags(p, n, flags);
     parse_function_rest(p, n);
-    return n;
+    return close_node(p, n);
 }
 
 /*
@@ -396,7 +425,7 @@ static uint32_t parse_arrow(js_parser *p, uint32_t start, uint32_t first, uint32
     p->ctx = saved;
     set_flags(p, n, flags);
     p->arrow = 1;
-    return n;
+    return close_node(p, n);
 }
 
 /* Returns 1 when the current token is a "=>" that can follow a parameter list, otherwise 0. */
@@ -432,18 +461,33 @@ static uint32_t parse_async(js_parser *p)
     return parse_name(p, start, 0);
 }
 
-/* Reads a '(': an expression in brackets or the parameters of an arrow function. */
+/*
+ * Reads a '(': an expression in brackets, whose range leaves the brackets
+ * out and whose JS_BRACKETS flag tells of them, or the parameters of an
+ * arrow function.
+ */
 static uint32_t parse_parenthesis(js_parser *p)
 {
+    uint32_t start = p->tok.start;
     uint32_t n = parse_leaf(p, JS_SEQUENCE_EXPRESSION);
+    uint32_t inner = p->tok.start;
     int comma = parse_items(p, n, P_RPAREN);
+    uint32_t inner_end = p->inner_end;
     if (at_arrow(p))
-        return parse_arrow(p, at(p, n)->start, at(p, n)->first, at(p, n)->last, 0);
+        return parse_arrow(p, start, at(p, n)->first, at(p, n)->last, 0);
     p->arrow = 0;
     uint32_t first = at(p, n)->first;
     if (!p->panic && (first == 0 || comma || at(p, at(p, n)->last)->type == JS_SPREAD_ELEMENT))
         append(p, n, fail_node(p));
-    return first != 0 && at(p, first)->next == 0 ? first : n;
+    if (n != 0 && inner_end > inner) {
+        at(p, n)->start = inner;
+        at(p, n)->end = inner_end;
+    }
+    if (first != 0 && at(p, first)->next == 0)
+        n = first;
+    if (!p->panic)
+        set_flags(p, n, JS_BRACKETS);
+    return n;
 }
 
 /* Reads an array literal. */
@@ -460,7 +504,7 @@ static uint32_t parse_array(js_parser *p)
             break;
     }
     expect(p, P_RBRACKET);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads the name of an object or class member as a child of n, setting JS_COMPUTED on n for one in brackets. */
@@ -508,7 +552,7 @@ static uint32_t parse_method(js_parser *p, unsigned flags)
     uint32_t n = node_here(p, JS_FUNCTION_EXPRESSION);
     set_flags(p, n, flags & (JS_ASYNC | JS_GENERATOR));
     parse_function_rest(p, n);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads one member of an object literal. */
@@ -529,15 +573,16 @@ static uint32_t parse_property(js_parser *p)
         set_flags(p, n, JS_SHORTHAND);
         uint32_t value = new_node(p, JS_IDENTIFIER, name.start, name.end);
         if (p->tok.id == P_ASSIGN) {
-            value = node_around(p, JS_ASSIGNMENT_PATTERN, value);
+            value = node_around(p, JS_ASSIGNMENT_PATTERN, name.start, value);
             next(p);
             append(p, value, parse_assign(p));
+            close_node(p, value);
         }
         append(p, n, value);
     } else {
         fail(p);
     }
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads an object literal. */
@@ -550,7 +595,7 @@ static uint32_t parse_object(js_parser *p)
             break;
     }
     expect(p, P_RBRACE);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads one member of a class. */
@@ -561,8 +606,12 @@ static uint32_t parse_class_member(js_parser *p)
     if (p->tok.id == W_STATIC) {
         uint8_t after = peek(p)->id;
         if (after == P_LBRACE) {
+            uint32_t start = p->tok.start;
             next(p);
-            return parse_block(p, JS_STATIC_BLOCK);
+            uint32_t block = parse_block(p, JS_STATIC_BLOCK);
+            if (block != 0)
+                at(p, block)->start = start;
+            return block;
         }
         if (starts_member(after) || after == P_MUL) {
             next(p);
@@ -577,7 +626,7 @@ static uint32_t parse_class_member(js_parser *p)
     if (modifiers != 0 || p->tok.id == P_LPAREN) {
         at(p, n)->type = JS_METHOD_DEFINITION;
         append(p, n, parse_method(p, modifiers));
-        return n;
+        return close_node(p, n);
     }
     if (eat(p, P_ASSIGN)) {
         js_context saved = p->ctx;
@@ -586,7 +635,7 @@ static uint32_t parse_class_member(js_parser *p)
         p->ctx = saved;
     }
     end_statement(p);
-    return n;
+    return close_node(p, n);
 }
 
 /*
@@ -613,7 +662,8 @@ static uint32_t parse_class(js_parser *p, js_type type)
         if (!eat(p, P_SEMICOLON))
             append(p, body, parse_class_member(p));
     expect(p, P_RBRACE);
-    return n;
+    close_node(p, body);
+    return close_node(p, n);
 }
 
 /* Reads a template literal. */
@@ -625,7 +675,7 @@ static uint32_t parse_template(js_parser *p)
         append(p, n, new_node(p, JS_TEMPLATE_ELEMENT, p->tok.start + 1, p->tok.end - (last ? 1 : 2)));
         next(p);
         if (last)
-            return n;
+            return close_node(p, n);
         append(p, n, parse_expression(p));
         if (p->panic || p->tok.id != TOK_TEMPLATE_NEXT) {
             fail(p);
@@ -641,7 +691,7 @@ static uint32_t parse_meta(js_parser *p, uint32_t n)
     append(p, n, new_node(p, JS_IDENTIFIER, at(p, n)->start, at(p, n)->end));
     next(p);
     append(p, n, is_word(p->tok.id) ? parse_leaf(p, JS_IDENTIFIER) : fail_node(p));
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads import(...) or import.meta. */
@@ -652,17 +702,18 @@ static uint32_t parse_import_expression(js_parser *p)
         return parse_meta(p, n);
     if (expect(p, P_LPAREN))
         parse_items(p, n, P_RPAREN);
-    return n;
+    return close_node(p, n);
 }
 
 /*
- * Reads what can follow expression base: member accesses, calls, templates
- * and the "?." of an optional chain, which ends in a ChainExpression. With
- * no_calls set, as after "new", it stops before a '('. With is_async set
- * base is the name async, whose call can turn out to be the parameters of an
- * async arrow function.
+ * Reads what can follow expression base, which starts at start with the
+ * brackets around it: member accesses, calls, templates and the "?." of an
+ * optional chain, which ends in a ChainExpression. With no_calls set, as
+ * after "new", it stops before a '('. With is_async set base is the name
+ * async, whose call can turn out to be the parameters of an async arrow
+ * function.
  */
-static uint32_t parse_subscripts(js_parser *p, uint32_t base, int no_calls, int is_async)
+static uint32_t parse_subscripts(js_parser *p, uint32_t base, uint32_t start, int no_calls, int is_async)
 {
     js_context saved = p->ctx;
     int chain = 0;
@@ -682,13 +733,13 @@ static uint32_t parse_subscripts(js_parser *p, uint32_t base, int no_calls, int 
             next(p);
         }
         if (id == P_DOT) {
-            base = node_around(p, JS_MEMBER_EXPRESSION, base);
+            base = node_around(p, JS_MEMBER_EXPRESSION, start, base);
             if (is_word(p->tok.id) || p->tok.id == TOK_PRIVATE)
                 append(p, base, parse_leaf(p, p->tok.id == TOK_PRIVATE ? JS_PRIVATE_IDENTIFIER : JS_IDENTIFIER));
             else
                 append(p, base, fail_node(p));
         } else if (id == P_LBRACKET) {
-            base = node_around(p, JS_MEMBER_EXPRESSION, base);
+            base = node_around(p, JS_MEMBER_EXPRESSION, start, base);
             flags |= JS_COMPUTED;
             next(p);
             append(p, base, parse_expression(p));
@@ -696,25 +747,26 @@ static uint32_t parse_subscripts(js_parser *p, uint32_t base, int no_calls, int 
         } else if (id == P_LPAREN && !no_calls) {
             int same_line = !p->tok.newline;
             uint32_t callee = base;
-            base = node_around(p, JS_CALL_EXPRESSION, base);
+            base = node_around(p, JS_CALL_EXPRESSION, start, base);
             next(p);
             parse_items(p, base, P_RPAREN);
             if (is_async && same_line && at_arrow(p)) {
                 uint32_t first = at(p, callee)->next;
                 p->ctx = saved;
-                return parse_arrow(p, at(p, base)->start, first, first ? at(p, base)->last : 0, JS_ASYNC);
+                return parse_arrow(p, start, first, first ? at(p, base)->last : 0, JS_ASYNC);
             }
         } else if (id == TOK_TEMPLATE) {
-            base = node_around(p, JS_TAGGED_TEMPLATE_EXPRESSION, base);
+            base = node_around(p, JS_TAGGED_TEMPLATE_EXPRESSION, start, base);
             append(p, base, parse_template(p));
         } else {
             break;
         }
         set_flags(p, base, flags);
+        close_node(p, base);
         is_async = 0;
     }
     p->ctx = saved;
-    return chain ? node_around(p, JS_CHAIN_EXPRESSION, base) : base;
+    return chain ? close_node(p, node_around(p, JS_CHAIN_EXPRESSION, start, base)) : base;
 }
 
 /* Reads a "new" expression or new.target. */
@@ -723,10 +775,12 @@ static uint32_t parse_new(js_parser *p)
     uint32_t n = parse_leaf(p, JS_NEW_EXPRESSION);
     if (p->tok.id == P_DOT)
         return parse_meta(p, n);
-    append(p, n, parse_subscripts(p, parse_primary(p), 1, 0));
+    uint32_t start = p->tok.start;
+    uint32_t callee = parse_primary(p);
+    append(p, n, parse_subscripts(p, callee, start, 1, 0));
     if (eat(p, P_LPAREN))
         parse_items(p, n, P_RPAREN);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads one of the expressions that can hold others: brackets, literals of lists, functions, classes, new. */
@@ -854,20 +908,24 @@ static uint32_t parse_unary(js_parser *p)
             root = n;
     }
     int is_async = p->tok.id == W_ASYNC;
+    uint32_t start = p->tok.start;
     uint32_t n = parse_primary(p);
     if (!p->arrow)
-        n = parse_subscripts(p, n, 0, is_async && at(p, n)->type == JS_IDENTIFIER);
+        n = parse_subscripts(p, n, start, 0, is_async && at(p, n)->type == JS_IDENTIFIER);
     while (!p->panic && !p->arrow && !p->tok.newline && (p->tok.id == P_INCREMENT || p->tok.id == P_DECREMENT)) {
-        n = node_around(p, JS_UPDATE_EXPRESSION, n);
+        n = node_around(p, JS_UPDATE_EXPRESSION, start, n);
         at(p, n)->op = p->tok.id;
         next(p);
+        close_node(p, n);
     }
     if (root != 0) {
         append(p, inner, n);
+        close_chain(p, root, n);
         n = root;
+        start = at(p, root)->start;
     }
     if (!p->panic && !p->arrow && p->tok.id == P_POW) {
-        n = node_around(p, JS_BINARY_EXPRESSION, n);
+        n = node_around(p, JS_BINARY_EXPRESSION, start, n);
         at(p, n)->op = P_POW;
         next(p);
         if (enter(p)) {
@@ -876,6 +934,7 @@ static uint32_t parse_unary(js_parser *p)
         } else {
             append(p, n, fail_node(p));
         }
+        close_node(p, n);
     }
     return n;
 }
@@ -923,22 +982,25 @@ static uint32_t parse_binary(js_parser *p)
     uint32_t waiting[BINARY_LEVELS];
     uint8_t levels[BINARY_LEVELS];
     size_t count = 0;
+    uint32_t start = p->tok.start;
     uint32_t right = parse_unary(p);
     for (;;) {
         unsigned level = binary_level(p);
         while (count > 0 && levels[count - 1] >= level) {
             count--;
             append(p, waiting[count], right);
-            right = waiting[count];
+            right = close_node(p, waiting[count]);
+            start = at(p, right)->start;
         }
         if (level == 0)
             return right;
         uint8_t op = p->tok.id;
-        waiting[count] = node_around(p, level <= 2 ? JS_LOGICAL_EXPRESSION : JS_BINARY_EXPRESSION, right);
+        waiting[count] = node_around(p, level <= 2 ? JS_LOGICAL_EXPRESSION : JS_BINARY_EXPRESSION, start, right);
         at(p, waiting[count])->op = op;
         levels[count] = (uint8_t)level;
         count++;
         next(p);
+        start = p->tok.start;
         right = parse_unary(p);
     }
 }
@@ -954,7 +1016,7 @@ static uint32_t parse_yield(js_parser *p)
     else if (!starts_expression(p->tok.id))
         return n;
     append(p, n, parse_assign(p));
-    return n;
+    return close_node(p, n);
 }
 
 /*
@@ -973,13 +1035,14 @@ static uint32_t parse_assign(js_parser *p)
         return fail_node(p);
     for (;;) {
         int is_yield = p->tok.id == W_YIELD && p->ctx.yield_operator;
+        uint32_t start = p->tok.start;
         uint32_t n = is_yield ? parse_yield(p) : parse_binary(p);
         int more = 1;
         if (p->panic || p->arrow || is_yield) {
             more = 0;
         } else if (p->tok.id == P_QUESTION) {
             js_context saved = p->ctx;
-            n = node_around(p, JS_CONDITIONAL_EXPRESSION, n);
+            n = node_around(p, JS_CONDITIONAL_EXPRESSION, start, n);
             next(p);
             p->ctx.no_in = 0;
             append(p, n, parse_assign(p));
@@ -988,7 +1051,7 @@ static uint32_t parse_assign(js_parser *p)
         } else if (p->tok.id >= P_ASSIGN && p->tok.id <= P_NULLISH_ASSIGN) {
             if (p->tok.id == P_ASSIGN)
                 to_pattern(p, n);
-            n = node_around(p, JS_ASSIGNMENT_EXPRESSION, n);
+            n = node_around(p, JS_ASSIGNMENT_EXPRESSION, start, n);
             at(p, n)->op = p->tok.id;
             next(p);
         } else {
@@ -1002,6 +1065,7 @@ static uint32_t parse_assign(js_parser *p)
         if (!more)
             break;
     }
+    close_chain(p, root, inner);
     p->arrow = 0;
     p->depth--;
     return root;
@@ -1010,13 +1074,14 @@ static uint32_t parse_assign(js_parser *p)
 /* Reads an expression, commas included. */
 static uint32_t parse_expression(js_parser *p)
 {
+    uint32_t start = p->tok.start;
     uint32_t n = parse_assign(p);
     if (p->panic || p->tok.id != P_COMMA)
         return n;
-    n = node_around(p, JS_SEQUENCE_EXPRESSION, n);
+    n = node_around(p, JS_SEQUENCE_EXPRESSION, start, n);
     while (eat(p, P_COMMA))
         append(p, n, parse_assign(p));
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads an expression in brackets, as after "if", as a child of n. */
@@ -1136,7 +1201,7 @@ static uint32_t parse_block(js_parser *p, js_type type)
         set_flags(p, n, JS_JUMPS);
     p->ctx = saved;
     expect(p, P_RBRACE);
-    return n;
+    return close_node(p, n);
 }
 
 /*
@@ -1156,8 +1221,9 @@ static uint32_t parse_variables(js_parser *p)
         append(p, d, parse_binding(p));
         if (eat(p, P_ASSIGN))
             append(p, d, parse_assign(p));
+        close_node(p, d);
     } while (eat(p, P_COMMA));
-    return n;
+    return close_node(p, n);
 }
 
 /* Returns 1 when the current token starts "await using" and a name, all on one line, otherwise 0. */
@@ -1197,7 +1263,7 @@ static uint32_t parse_variable_statement(js_parser *p)
 {
     uint32_t n = parse_variables(p);
     end_statement(p);
-    return n;
+    return close_node(p, n);
 }
 
 /*
@@ -1224,12 +1290,15 @@ static uint32_t parse_if(js_parser *p)
             run = 0;
         else if (run == 0)
             run = n;
-        if (!eat(p, W_ELSE))
+        if (!eat(p, W_ELSE)) {
+            close_chain(p, root, branch);
             return root;
+        }
         if (p->tok.id == W_IF)
             continue;
         branch = parse_statement(p);
         append(p, n, branch);
+        close_chain(p, root, branch);
         if (run != 0 && (at(p, branch)->flags & JS_JUMPS)) {
             for (uint32_t c = run; c != n; c = at(p, c)->last)
                 set_flags(p, c, JS_JUMPS);
@@ -1279,7 +1348,7 @@ static uint32_t parse_for(js_parser *p)
     }
     if (!p->panic)
         append(p, n, parse_statement(p));
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a while loop or a with statement into a node of the given type. */
@@ -1289,7 +1358,7 @@ static uint32_t parse_while(js_parser *p, js_type type)
     parse_condition(p, n);
     if (!p->panic)
         append(p, n, parse_statement(p));
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a do-while loop, whose ';' can always be left out. */
@@ -1300,7 +1369,7 @@ static uint32_t parse_do(js_parser *p)
     if (expect(p, W_WHILE))
         parse_condition(p, n);
     eat(p, P_SEMICOLON);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a switch statement. */
@@ -1319,9 +1388,10 @@ static uint32_t parse_switch(js_parser *p)
         }
         if (expect(p, P_COLON))
             parse_statements(p, c, 1, 1);
+        close_node(p, c);
     }
     expect(p, P_RBRACE);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a try statement. */
@@ -1339,6 +1409,7 @@ static uint32_t parse_try(js_parser *p)
             expect(p, P_RPAREN);
         }
         append(p, c, parse_block(p, JS_BLOCK_STATEMENT));
+        close_node(p, c);
     }
     if (eat(p, W_FINALLY)) {
         set_flags(p, n, JS_HAS_FINALLY);
@@ -1346,7 +1417,7 @@ static uint32_t parse_try(js_parser *p)
     }
     if (!p->panic && !(at(p, n)->flags & (JS_HAS_HANDLER | JS_HAS_FINALLY)))
         fail(p);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a break or continue statement into a node of the given type. */
@@ -1357,7 +1428,7 @@ static uint32_t parse_break(js_parser *p, js_type type)
         append(p, n, parse_identifier(p));
     end_statement(p);
     set_flags(p, n, JS_JUMPS);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a return or throw statement into a node of the given type. */
@@ -1371,7 +1442,7 @@ static uint32_t parse_return(js_parser *p, js_type type)
         fail(p);
     end_statement(p);
     set_flags(p, n, JS_JUMPS);
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a string literal, as the source of an import, as a child of n. */
@@ -1387,6 +1458,7 @@ static void parse_source(js_parser *p, uint32_t n)
         parse_member_name(p, a);
         expect(p, P_COLON);
         append(p, a, !p->panic && p->tok.id == TOK_STRING ? parse_literal(p, JS_LIT_STRING) : fail_node(p));
+        close_node(p, a);
         if (!eat(p, P_COMMA))
             break;
     }
@@ -1416,6 +1488,7 @@ static void parse_specifiers(js_parser *p, uint32_t n, js_type type)
             uint32_t copy = new_node(p, (js_type)at(p, name)->type, at(p, name)->start, at(p, name)->end);
             append(p, s, copy);
         }
+        close_node(p, s);
         if (!eat(p, P_COMMA))
             break;
     }
@@ -1439,6 +1512,7 @@ static uint32_t parse_import(js_parser *p)
             append(p, n, s);
             expect(p, W_AS);
             append(p, s, parse_identifier(p));
+            close_node(p, s);
         } else if (more) {
             parse_specifiers(p, n, JS_IMPORT_SPECIFIER);
         }
@@ -1446,7 +1520,7 @@ static uint32_t parse_import(js_parser *p)
     }
     parse_source(p, n);
     end_statement(p);
-    return n;
+    return close_node(p, n);
 }
 
 /* Returns 1 when the current token is an "async" that starts a function, otherwise 0. */
@@ -1499,7 +1573,7 @@ static uint32_t parse_export(js_parser *p)
     } else {
         append(p, n, fail_node(p));
     }
-    return n;
+    return close_node(p, n);
 }
 
 /* Reads a statement that starts with an expression: that expression, or a label and its statement. */
@@ -1510,15 +1584,15 @@ static uint32_t parse_expression_statement(js_parser *p)
     if (e == 0)
         return 0;
     if (!p->panic && p->tok.id == P_COLON && at(p, e)->type == JS_IDENTIFIER && at(p, e)->start == start) {
-        uint32_t label = node_around(p, JS_LABELED_STATEMENT, e);
+        uint32_t label = node_around(p, JS_LABELED_STATEMENT, start, e);
         next(p);
         append(p, label, parse_statement(p));
-        return label;
+        return close_node(p, label);
     }
     if (at(p, e)->type == JS_ERROR)
         return e;
     end_statement(p);
-    return node_around(p, JS_EXPRESSION_STATEMENT, e);
+    return close_node(p, node_around(p, JS_EXPRESSION_STATEMENT, start, e));
 }
 
 /* Reads one statement of any kind but the depth check. */
@@ -1559,7 +1633,7 @@ static uint32_t parse_any_statement(js_parser *p)
     case W_DEBUGGER:
         n = parse_leaf(p, JS_DEBUGGER_STATEMENT);
         end_statement(p);
-        return n;
+        return close_node(p, n);
     case W_EXPORT:
         return parse_export(p);
     case W_IMPORT:

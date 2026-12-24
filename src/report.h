@@ -84,6 +84,10 @@ typedef struct {
     int has_threshold;
     int flagged;
     const char *rule;
+    const char *clean_mode;
+    size_t clean_changed;
+    size_t clean_solved;
+    size_t clean_unsolved;
     unsigned primitive_score;
     int has_primitive;
     int primitive_flagged;
@@ -119,7 +123,10 @@ typedef struct {
  * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the
  * per-chunk rules and the primitive rule), rule (only when not NULL: the
- * decision rule chunks were judged by), primitive_score,
+ * decision rule chunks were judged by), clean (only when clean_mode is not
+ * NULL, that is when JavaScript was cleaned: {mode, changed, solved,
+ * unsolved}, the mode and how many of the package's JavaScript files cleaning
+ * changed, solved and could not solve), primitive_score,
  * primitive_flagged and primitive_hits (only when has_primitive is set),
  * benign_vetoed (only when has_benign is set: how many chunks were within
  * their threshold but no closer to malware than to benign code by the

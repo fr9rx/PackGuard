@@ -1,0 +1,35 @@
+{
+  "package": "pieces",
+  "version": "1.0.0",
+  "score": 0.0514,
+  "score_raw": 0.0514,
+  "score_ast": 0.0000,
+  "score_view": "raw",
+  "ast_match": { "file": "groupC/cutter@1.0.0/index.js", "package": "cutter@1.0.0", "start": 0, "ncd": 0.0000 },
+  "ignored_small_norm_chunks": 2,
+  "ignored_small_ast_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": true,
+  "ast_threshold": 0.4500,
+  "ast_flagged": true,
+  "benign_vetoed": 0,
+  "seconds": 0.0056,
+  "matched_packages": [
+    { "package": "cutter@1.0.0", "group": "groupC", "ncd": 0.0514, "chunks": 1 },
+    { "package": "parser@1.0.0", "group": "groupD", "ncd": 0.0613, "chunks": 1 },
+    { "package": "collector@1.0.0", "group": "groupA", "ncd": 1.0000, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.0514, "threshold": 0.7000, "flagged": true, "match": { "file": "groupC/cutter@1.0.0/index.js", "package": "cutter@1.0.0", "start": 0 }, "benign_ncd": 0.8842, "benign_match": "colors@1.0.0/index.js", "text": "const childName = 'chi' + 'ld_' + 'process';\nconst runner = require(childName);\nconst greeting = ['ec', 'ho ', 'hel', 'lo'].join('');\nconst folder = 'tem'.concat('por', 'ary-', 'folder');\nfunction announce(times) {\n    for (let index = 0; index < times; index++) {\n        runner.exec(greeting + ' ' + folder, (error, stdout) => {\n            if (error) {\n                return console.error('the gree' + 'ting failed');\n            }\n            console.log(stdout.trim(), index);\n        });\n    }\n}\nmodule.exports = announce;\n" },
+    { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 1.0000, "threshold": 0.5000, "flagged": false, "match": { "file": "groupA/collector@1.0.0/index.js", "package": "collector@1.0.0", "start": 0 }, "benign_ncd": 1.0000, "benign_match": "colors@1.0.0/index.js", "text": "node index.js\n" },
+    { "file": "util.js", "kind": "js", "start": 0, "ncd": 0.0613, "threshold": 0.7000, "flagged": true, "match": { "file": "groupD/parser@1.0.0/index.js", "package": "parser@1.0.0", "start": 0 }, "benign_ncd": 0.8276, "benign_match": "colors@1.0.0/index.js", "text": "function parseLine(line) {\n    const match = /^([a-z]+)=(.*)$/.exec(line);\n    if (!match) {\n        return null;\n    }\n    return { key: match[1], value: match[2] };\n}\n\nfunction parseFile(text) {\n    const result = {};\n    for (const line of text.split(/\\r?\\n/)) {\n        const pair = parseLine(line.trim());\n        if (pair !== null) {\n            result[pair.key] = pair.value;\n        }\n    }\n    return result;\n}\n\nmodule.exports = parseFile;\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 237, "ncd": 0.0000, "match": "groupC/cutter@1.0.0/index.js", "benign_ncd": 0.6908, "benign_match": "colors@1.0.0/index.js", "threshold": 0.6500, "flagged": true, "ignored": true },
+    { "file": "util.js", "start": 0, "length": 221, "ncd": 0.0000, "match": "groupD/parser@1.0.0/index.js", "benign_ncd": 0.6906, "benign_match": "colors@1.0.0/index.js", "threshold": 0.6500, "flagged": true, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 277, "ncd": 0.0000, "match": "groupC/cutter@1.0.0/index.js", "benign_ncd": 0.7181, "benign_match": "dates@1.0.0/index.js", "threshold": 0.4500, "flagged": true },
+    { "file": "util.js", "start": 0, "length": 250, "ncd": 0.0000, "match": "groupD/parser@1.0.0/index.js", "benign_ncd": 0.6204, "benign_match": "colors@1.0.0/index.js", "threshold": 0.4500, "flagged": true, "ignored": true }
+  ]
+}

@@ -84,13 +84,18 @@ int main(int argc, char **argv)
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    if (argc < 2) {
-        fprintf(stderr, "usage: print_tree <file>... | print_tree -\n");
-        return 2;
-    }
     file_buffer file = {0};
     tree_walker walker = {0};
     int failed = 0;
+    if (argc > 1 && strcmp(argv[1], "--ranges") == 0) {
+        walker.ranges = 1;
+        argc--;
+        argv++;
+    }
+    if (argc < 2) {
+        fprintf(stderr, "usage: print_tree [--ranges] <file>... | print_tree [--ranges] -\n");
+        return 2;
+    }
     if (argc == 2 && strcmp(argv[1], "-") == 0) {
         char path[PATH_BYTES];
         while (fgets(path, sizeof path, stdin) != NULL) {

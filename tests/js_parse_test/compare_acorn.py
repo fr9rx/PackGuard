@@ -28,6 +28,16 @@ def find_files(folder):
     return sorted(found)
 
 
+# Returns whether the file is valid UTF-8; in any other one acorn's positions cannot be turned into bytes.
+def is_utf8(path):
+    with open(path, "rb") as handle:
+        try:
+            handle.read().decode("utf-8")
+        except UnicodeDecodeError:
+            return False
+    return True
+
+
 # Splits the paths into chunks bounded in total size and in count.
 def chunks(paths):
     chunk, size = [], 0
@@ -88,7 +98,7 @@ def compare_chunk(paths, tree_command, acorn_command):
     for path in paths:
         line = ours[path][0] if ours[path] else ""
         answers = theirs[path]
-        record = {"path": path, "has_error": "Error" in line.split(" ")}
+        record = {"path": path, "has_error": any(t.split(":")[0] == "Error" for t in line.split(" "))}
         if answers[0] in ("REJECTED", "FAILED", "UNREADABLE"):
             record["kind"] = "rejected" if answers[0] == "REJECTED" else "acorn_failed"
         elif line in answers:
@@ -137,10 +147,14 @@ def main():
     parser.add_argument("acorn")
     parser.add_argument("processes", type=int)
     parser.add_argument("output")
+    parser.add_argument("--ranges", action="store_true", help="also compare where every node starts and ends")
     args = parser.parse_args()
-    tree_command = [os.path.abspath(args.print_tree), "-"]
-    acorn_command = ["node", "--max-old-space-size=900", args.acorn_types, args.acorn, "--both"]
+    ranges = ["--ranges"] if args.ranges else []
+    tree_command = [os.path.abspath(args.print_tree), *ranges, "-"]
+    acorn_command = ["node", "--max-old-space-size=900", args.acorn_types, args.acorn, "--both", *ranges]
     paths = find_files(args.folder)
+    if args.ranges:
+        paths = [path for path in paths if is_utf8(path)]
     with ThreadPoolExecutor(max_workers=max(1, args.processes)) as pool:
         parts = pool.map(lambda chunk: compare_chunk(chunk, tree_command, acorn_command), chunks(paths))
         records = [record for part in parts for record in part]

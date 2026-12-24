@@ -13,6 +13,7 @@ already seen.
 | `compresser.c` | Raw LZMA2 compressed sizes through liblzma: `C(x)` and `C(y|x)` |
 | `normalise.c` | The normalised JavaScript view, payload decoding, repeat collapsing |
 | `jslex.c`, `jsparse.c`, `ast_view.c` | The AST view: tokens, syntax tree, standard form (section 4.14) |
+| `clean*.c`, `jsscope.c`, `jsconst.c` | The de-obfuscator: names, constants, string tables, lookup objects (section 4.15) |
 | `boilerplate.c` | Recognise compiled module stubs |
 | `manifest.c` | Extract install scripts from `package.json` with a small JSON parser |
 | `prefilter.c` | LZJD digests, similarity and the inverted index |
@@ -993,6 +994,63 @@ views.
 removed whether the branches were empty. On normal code that is free; on a crafted 400 KB file it took
 about 50 seconds. A scanner reads files written by attackers, so "slow on strange input" is a security bug.
 The check now runs once, and a test times such inputs.
+
+## 4.15 `clean*.c`, `jsscope.c`, `jsconst.c`: the de-obfuscator
+
+Added in v14, off by default (`--clean`, chapter 5, section 5.14). It takes source text and returns
+source text, so everything after it (the three views, chunking, NCD) works as before:
+
+```
+source → js_parse → js_names_find → constants → string tables → constants again → drops → clean_write → source
+```
+
+**Hardware picture: bypassing a level shifter.** Somebody put a scrambler chip between two blocks of a
+board, with a ROM of permuted values. You do not power the board up to see what comes out. You read
+the ROM, work out the permutation on paper, solder direct wires where the scrambler's outputs went, and
+then lift the chip off, but only once nothing is connected to it any more.
+
+**Software reality.**
+
+| File | Does |
+|---|---|
+| `jsscope.c` | Finds the declaration every name belongs to (`js_names_find()`), so that a shadowed name is never mixed up with the outer one |
+| `jsconst.c` | Constant strings, numbers and lists, and the arithmetic on them. Strings are UTF-16, as in JavaScript, and a join is stored as "left + right" until somebody reads it |
+| `clean_value.c` | Walks the tree once and works out which expressions are constant: `'a'+'b'`, `String.fromCharCode(…)`, a variable that is assigned once |
+| `clean_table.c` | The tool's string table: finds the array, the decoder and the functions wrapped around it, rotates until the checksum fits, decodes base64 and RC4 |
+| `clean_object.c` | Lookup objects that hide operators and calls: `o.add(a, b)` becomes `a + b` |
+| `clean_proof.c` | Checks that a function holds nothing but the tool's own code before it may be dropped |
+| `clean_write.c` | Decides what is unused now, and writes the new text |
+| `clean.c` | `clean_js()`: runs up to 3 passes and checks the result |
+
+- **PackGuard never runs the code.** It recognises what the tool writes and does the same sums in C.
+- **A checksum is the proof.** The tool rotates its table until a sum of `parseInt(…)` terms equals a
+  constant. `clean_js()` tries the same rotations. When one fits, the table was read correctly; when none
+  does, the file stays as it was and counts as unsolved. It is the CRC at the end of a packet: you do not
+  guess whether the data arrived well.
+- **Bytes that do not change are copied, not printed again.** Every tree node knows its exact first and
+  last byte, so the writer copies the source and replaces only the ranges it understood.
+- **Dropping code works like a garbage collector.** Mark everything the rest of the program can reach,
+  then sweep the tool's own table, decoder and wrappers if nothing marked refers to them.
+- **The result is parsed again.** If it does not parse, the original is used. This never replaces a
+  test; it stops a fault here from hiding a file from the scanner.
+- **Work is budgeted.** `clean_spend()` counts steps. A file built to be slow uses up its budget and is
+  scanned unchanged.
+
+**A lesson from the review.** The first version dropped the decoder and the rotation loop as soon as the
+checksum fitted. A reviewer put `console.log('payload')` inside the rotation function, and it was gone from the
+cleaned code. That is a gift to an attacker: write the malware between the tool's own lines and the scanner
+throws it away before looking. The first repair, a list of allowed names, did not hold: the next round hid the
+payload in a comment, in a variable's name, and in a string with a broken byte. A list of what is *allowed to
+run* cannot prove what a program does. The rule that held is simpler: **nothing readable may be dropped**.
+`clean_is_tool_text()` reads the raw bytes, and every word in them must be one the obfuscator writes itself.
+What is left over goes to the end of the file as a list. In hardware terms: before you lift a chip off the
+board, do not ask what it might do, check that every marking on it is the manufacturer's.
+
+**A lesson from testing.** "Constant" is harder than it looks. `const a = 'x'` is constant, but
+`var a = 'x'` read by a function that runs *before* that line is `undefined`; the parameter `p` of
+`function f(p) { arguments[0] = 1; }` changes although nobody assigns it; and a name can be used inside
+the text of an `eval`. Each of these was found by obfuscating small programs, cleaning them, running both
+versions and comparing what they print, not by reading the code.
 
 ## Exercises
 

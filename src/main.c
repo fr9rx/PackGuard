@@ -1,4 +1,5 @@
 #include "calibrate.h"
+#include "clean.h"
 #include "decide.h"
 #include "platform.h"
 #include "primitives.h"
@@ -25,6 +26,8 @@
 #define DEFAULT_OUT        "calibration.json"
 #define VIEWS              3u
 
+static const char *const clean_names[] = {"off", "only", "both"};
+
 typedef enum {
     VIEW_RAW,
     VIEW_NORM,
@@ -46,6 +49,7 @@ typedef struct {
     int collapse;
     int primitives;
     int known_mode;
+    int clean;
     double threshold;
     double script_threshold;
     double norm_threshold;
@@ -73,12 +77,13 @@ static void usage(void)
             "                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n"
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
             "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
-            "                 [-o report.json | -d report_dir]\n"
+            "                 [--clean off|only|both] [-o report.json | -d report_dir]\n"
             "                 <reference_dir> <package_path>...\n"
             "       packguard calibrate [-B benign_dir] [--sample n] [--seed s]\n"
             "                 [--recall-tolerance points] [--ast 0|1] [--alarm-tolerance points]\n"
             "                 [-j threads] [--packages file.csv] [-o calibration.json]\n"
-            "                 <reference_dir>\n"
+            "                 [--clean off|only|both] <reference_dir>\n"
+            "       packguard clean <file>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
             "  references are loaded once for all packages.\n"
@@ -124,6 +129,10 @@ static void usage(void)
             "  -a  add the AST view (the syntax tree in one standard form) and flag its\n"
             "      chunks at this threshold, with -G and -M as for the normalised view;\n"
             "      needs --mode known or -n 1 -t; after -C it overrides the file\n"
+            "  --clean       take a JavaScript obfuscator's work off before every view:\n"
+            "                off (default) reads files as they are, only judges the\n"
+            "                cleaned code, both judges the original and the cleaned\n"
+            "                code. -C never turns it on or off.\n"
             "  -o  write the report of a single package to this file (default: stdout)\n"
             "  -d  write one report per package to report_dir/<package dir name>.json\n"
             "\n"
@@ -137,6 +146,7 @@ static void usage(void)
             "                      (default 0)\n"
             "  --alarm-tolerance   false-alarm points the AST view may add (default %.0f)\n"
             "  --packages          also write every sampled package's verdicts as CSV\n"
+            "  --clean             off (default), only or both, as for a scan\n"
             "  -o                  where to write the result (default %s)\n",
             DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
 }
@@ -168,6 +178,30 @@ static options default_options(void)
                      .normalised = 0, .decode = 1, .primitives = 0, .threshold = -1.0,
                      .script_threshold = 0.45, .norm_threshold = -1.0, .benign_candidates = -1,
                      .ast_threshold = -1.0, .rule = &decision_rules[0]};
+}
+
+/* Returns 1 when arg is --clean or starts with --clean=, otherwise 0. */
+static int is_clean_option(const char *arg)
+{
+    return strcmp(arg, "--clean") == 0 || strncmp(arg, "--clean=", 8) == 0;
+}
+
+/*
+ * Reads the value of the --clean option at argv[*i], after its '=' or in the
+ * next argument, which *i then moves to, into *out.
+ * Returns 0 on success, -1 (with a message) otherwise.
+ */
+static int parse_clean(int argc, char **argv, int *i, int *out)
+{
+    const char *a = argv[*i];
+    const char *mode = a[7] == '=' ? a + 8 : (*i + 1 < argc ? argv[++*i] : NULL);
+    for (int m = CLEAN_OFF; mode != NULL && m <= CLEAN_BOTH; m++)
+        if (strcmp(mode, clean_names[m]) == 0) {
+            *out = m;
+            return 0;
+        }
+    fprintf(stderr, "packguard: --clean needs off, only or both\n");
+    return -1;
 }
 
 /*
@@ -208,6 +242,11 @@ static int parse_args(int argc, char **argv, options *opt)
                 fprintf(stderr, "packguard: --mode needs known or new\n");
                 return -1;
             }
+            continue;
+        }
+        if (is_clean_option(a)) {
+            if (parse_clean(argc, argv, &i, &opt->clean) != 0)
+                return -1;
             continue;
         }
         if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmMbscneBuxgGCa", a[1]) == NULL) {
@@ -399,6 +438,11 @@ static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt)
         }
         if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0)
             return 1;
+        if (is_clean_option(a)) {
+            if (parse_clean(argc, argv, &i, &opt->clean) != 0)
+                return -1;
+            continue;
+        }
         if (i + 1 >= argc) {
             fprintf(stderr, "packguard: bad option %s\n", a);
             return -1;
@@ -624,14 +668,14 @@ typedef struct {
 /* Returns how the raw view reads files: fixed or CDC chunks, with payload files when -e 2. */
 static view_options raw_view_options(const options *opt)
 {
-    return (view_options){.use_cdc = opt->use_cdc == 1, .decode = opt->decode == 2 ? 2 : 0};
+    return (view_options){.use_cdc = opt->use_cdc == 1, .decode = opt->decode == 2 ? 2 : 0, .clean = opt->clean};
 }
 
 /* Returns how the normalised view reads files, as -c, -e and -x ask. */
 static view_options norm_view_options(const options *opt)
 {
     return (view_options){.use_cdc = opt->use_cdc >= 1, .normalise = 1, .decode = opt->decode,
-                          .collapse = opt->collapse};
+                          .collapse = opt->collapse, .clean = opt->clean};
 }
 
 /* Returns how the AST view reads files: as the normalised view does, but from the syntax tree. */
@@ -954,6 +998,10 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .has_threshold = opt->threshold >= 0.0,
         .flagged = flagged,
         .rule = has_rule ? opt->rule->name : NULL,
+        .clean_mode = opt->clean != CLEAN_OFF ? clean_names[opt->clean] : NULL,
+        .clean_changed = targets->changed,
+        .clean_solved = targets->solved,
+        .clean_unsolved = targets->unsolved,
         .primitive_score = primitive_score,
         .has_primitive = opt->primitives,
         .primitive_flagged = primitive_flagged,
@@ -1244,6 +1292,7 @@ static int run_calibrate(int argc, char **argv)
     }
     options opt = default_options();
     set_known_mode(&opt);
+    opt.clean = cal.clean;
     if (cal.benign_dir == NULL)
         fprintf(stderr, "packguard: warning: calibrate without -B cannot measure false alarms, so it keeps R1\n");
     scan_settings settings = {
@@ -1256,6 +1305,73 @@ static int run_calibrate(int argc, char **argv)
         .limits = option_limits(&opt),
     };
     return calibrate(&cal, &settings) == 0 ? 0 : 1;
+}
+
+/*
+ * Prints to stderr one line on what cleaning did to the file at path: whether
+ * it changed, whether a tool's output was solved and if not why, and the
+ * counts of stats.
+ */
+static void print_clean_summary(const char *path, const clean_stats *stats)
+{
+    const char *result = "no tool output found";
+    const char *reason = "";
+    if (stats->unsolved) {
+        result = stats->solved ? "solved in part, unsolved: " : "unsolved: ";
+        reason = clean_reason_text(stats->reason);
+    } else if (stats->solved) {
+        result = "solved";
+    } else if (stats->reason != CLEAN_FINE) {
+        result = "not cleaned: ";
+        reason = clean_reason_text(stats->reason);
+    }
+    fprintf(stderr, "packguard: %s: %s, %s%s; tables %zu, strings %zu, lookups %zu, joins %zu, calls left %zu\n",
+            path, stats->changed ? "changed" : "unchanged", result, reason, stats->tables, stats->strings,
+            stats->lookups, stats->joins, stats->calls_left);
+}
+
+/*
+ * Runs "packguard clean <file>": writes the cleaned code of the file to stdout
+ * and one summary line to stderr. Returns the exit status: 0 on success, 1
+ * when the file cannot be read, cleaned or written out, 2 on a usage error.
+ */
+static int run_clean(int argc, char **argv)
+{
+    int i = 2;
+    if (argc > i && (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0)) {
+        usage();
+        return 0;
+    }
+    int ended = argc > i && strcmp(argv[i], "--") == 0;
+    i += ended;
+    if (argc - i != 1 || (!ended && argv[i][0] == '-' && argv[i][1] != '\0')) {
+        usage();
+        return 2;
+    }
+    const char *path = argv[i];
+    size_t len = 0;
+    unsigned char *raw = read_file(path, &len);
+    if (raw == NULL) {
+        fprintf(stderr, "packguard: %s: %s\n", path, strerror(errno));
+        return 1;
+    }
+    clean_stats stats = {0};
+    size_t cleaned_len = 0;
+    unsigned char *cleaned = clean_js(raw, len, &stats, &cleaned_len);
+    free(raw);
+    if (cleaned == NULL) {
+        fprintf(stderr, "packguard: %s: cleaning failed\n", path);
+        return 1;
+    }
+    stdout_binary();
+    int failed = fwrite(cleaned, 1, cleaned_len, stdout) != cleaned_len || fflush(stdout) != 0;
+    free(cleaned);
+    if (failed) {
+        fprintf(stderr, "packguard: writing the cleaned code failed\n");
+        return 1;
+    }
+    print_clean_summary(path, &stats);
+    return 0;
 }
 
 /* Warns when the loaded references or the limits are not the ones opt's calibration file was made with. */
@@ -1276,6 +1392,9 @@ static void check_calibration(const options *opt, const scan_view *views)
     else if (!same_limits(&opt->calibrated, &limits, opt->candidates, benign_candidates(opt)))
         fprintf(stderr, "packguard: warning: %s was made with other thresholds, margins, minimum lengths or "
                 "prefilter sizes than this scan uses\n", opt->calibration_file);
+    if (opt->calibrated.clean != opt->clean)
+        fprintf(stderr, "packguard: warning: %s was made with --clean %s, this scan uses --clean %s\n",
+                opt->calibration_file, clean_names[opt->calibrated.clean], clean_names[opt->clean]);
     fprintf(stderr, "packguard: judging chunks by rule %s from %s\n", opt->rule->name, opt->calibration_file);
 }
 
@@ -1339,13 +1458,16 @@ static int load_benign(scan_view *views, reference_set *sets, const options *opt
  * lowest chunk score. Reports are written by write_report() in the order the
  * packages were given. A package that fails is skipped and the exit status
  * is 1; a usage error exits with 2. "calibrate" as the first argument runs
- * run_calibrate() instead, and "scan" is accepted and skipped. Stage 2 (the
+ * run_calibrate() instead, "clean" runs run_clean(), and "scan" is accepted
+ * and skipped. Stage 2 (the
  * AI filter) is not wired in yet.
  */
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "calibrate") == 0)
         return run_calibrate(argc, argv);
+    if (argc > 1 && strcmp(argv[1], "clean") == 0)
+        return run_clean(argc, argv);
     if (argc > 1 && strcmp(argv[1], "scan") == 0) {
         argv++;
         argc--;

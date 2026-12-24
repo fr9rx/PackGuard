@@ -1,0 +1,29 @@
+{
+  "package": "friendly",
+  "version": "1.0.0",
+  "score": 0.9209,
+  "score_raw": 0.9209,
+  "score_ast": null,
+  "score_view": "raw",
+  "ignored_small_norm_chunks": 1,
+  "ignored_small_ast_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": false,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "clean": {"mode": "both", "changed": 0, "solved": 0, "unsolved": 0},
+  "benign_vetoed": 0,
+  "seconds": 0.0026,
+  "matched_packages": [
+    { "package": "parser@1.0.0", "group": "groupD", "ncd": 0.9209, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.9209, "threshold": 0.7000, "flagged": false, "match": { "file": "groupD/parser@1.0.0/index.js", "package": "parser@1.0.0", "start": 0 }, "benign_ncd": 0.0000, "benign_match": "labels@1.0.0/index.js#clean", "text": "const labels = {\n    save: 'Save the changes of this document',\n    close: 'Close the window without asking again',\n    print: 'Send the current page to the printer',\n    export: 'Export the table as comma separated values',\n    language: 'Choose the language of the menus and dialogs',\n    zoom: 'Make the text larger or smaller on this screen',\n    history: 'Show the last versions and who changed them'\n};\nmodule.exports = (name) => labels[name] || 'This label has no text yet';\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 90, "ncd": 0.7907, "match": "groupC/cutter@1.0.0/index.js#clean", "benign_ncd": 0.0000, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 117, "ncd": 0.6861, "match": "groupD/parser@1.0.0/index.js", "benign_ncd": 0.0000, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.4500, "flagged": false, "ignored": true }
+  ]
+}

@@ -40,7 +40,7 @@ typedef struct {
     file_kind kind;
 } judged_chunk;
 
-/* The files of one reference package, as a range into the set of each view of its side. */
+/* The files of one reference package, as a range into its side's file order in each view. */
 typedef struct {
     size_t first[VIEWS];
     size_t count[VIEWS];
@@ -51,6 +51,7 @@ typedef struct {
     reference_set sets[VIEWS];
     int loaded[VIEWS];
     package_files *packages;
+    size_t *order[VIEWS];
 } reference_side;
 
 /* The chunks of one batch in one view, with what each hides on either side and how it was judged. */
@@ -157,6 +158,33 @@ static size_t *draw_sample(size_t total, size_t want, uint64_t *state, size_t *c
 }
 
 /*
+ * Stores in side->order[v] the count files of view v sorted by their package,
+ * owner[file], keeping the walk order within a package, and in side->packages
+ * where each package's run starts and how long it is.
+ * Returns 0 on success, -1 if memory runs out.
+ */
+static int order_files(reference_side *side, size_t v, const size_t *owner, size_t count)
+{
+    size_t packages = side->sets[VIEW_RAW].package_count;
+    side->order[v] = malloc((count ? count : 1) * sizeof *side->order[v]);
+    if (side->order[v] == NULL)
+        return -1;
+    for (size_t i = 0; i < count; i++)
+        side->packages[owner[i]].count[v]++;
+    size_t first = 0;
+    for (size_t p = 0; p < packages; p++) {
+        side->packages[p].first[v] = first;
+        first += side->packages[p].count[v];
+        side->packages[p].count[v] = 0;
+    }
+    for (size_t i = 0; i < count; i++) {
+        package_files *p = &side->packages[owner[i]];
+        side->order[v][p->first[v] + p->count[v]++] = i;
+    }
+    return 0;
+}
+
+/*
  * Fills side->packages with the files of every package in each of the first
  * views views. All views walk the same folders in the same order, so the files
  * of a token view are a subsequence of the raw ones.
@@ -166,30 +194,25 @@ static int map_packages(reference_side *side, size_t views)
 {
     const reference_set *raw = &side->sets[VIEW_RAW];
     side->packages = calloc(raw->package_count, sizeof *side->packages);
-    if (side->packages == NULL)
-        return -1;
-    for (size_t i = 0; i < raw->files.count; i++) {
-        package_files *p = &side->packages[raw->file_package[i]];
-        if (p->count[VIEW_RAW]++ == 0)
-            p->first[VIEW_RAW] = i;
-    }
-    for (size_t v = VIEW_NORM; v < views; v++) {
+    size_t *owner = malloc((raw->files.count ? raw->files.count : 1) * sizeof *owner);
+    int rc = side->packages == NULL || owner == NULL ? -1 : 0;
+    if (rc == 0)
+        rc = order_files(side, VIEW_RAW, raw->file_package, raw->files.count);
+    for (size_t v = VIEW_NORM; rc == 0 && v < views; v++) {
         const reference_set *view = &side->sets[v];
         size_t n = 0;
-        for (size_t i = 0; i < raw->files.count; i++) {
-            package_files *p = &side->packages[raw->file_package[i]];
-            if (n < view->files.count && strcmp(view->files.items[n].path, raw->files.items[i].path) == 0) {
-                if (p->count[v]++ == 0)
-                    p->first[v] = n;
-                n++;
-            }
-        }
+        for (size_t i = 0; i < raw->files.count; i++)
+            if (n < view->files.count && strcmp(view->files.items[n].path, raw->files.items[i].path) == 0)
+                owner[n++] = raw->file_package[i];
         if (n != view->files.count) {
             fprintf(stderr, "packguard: %s is in the %s view only\n", view->files.items[n].path, view_names[v]);
-            return -1;
+            rc = -1;
+        } else {
+            rc = order_files(side, v, owner, n);
         }
     }
-    return 0;
+    free(owner);
+    return rc;
 }
 
 /*
@@ -230,9 +253,11 @@ static int load_side(reference_side *side, const char *dir, const scan_settings 
 static void free_side(reference_side *side)
 {
     free(side->packages);
-    for (size_t v = VIEWS; v-- > 0;)
+    for (size_t v = VIEWS; v-- > 0;) {
+        free(side->order[v]);
         if (side->loaded[v])
             free_references(&side->sets[v]);
+    }
 }
 
 /* Returns 1 when every group of set holds files of one package name only, otherwise 0; -1 if memory runs out. */
@@ -288,14 +313,15 @@ static void free_batch(view_batch *b)
 }
 
 /*
- * Appends to b every chunk of files first..first+count of set, the set the
- * sampled package comes from, hiding what hold asks for.
+ * Appends to b every chunk of the count files listed in files, which belong to
+ * set, the set the sampled package comes from, hiding what hold asks for.
  * Returns 0 on success, -1 if memory runs out.
  */
-static int add_files(view_batch *b, const reference_set *set, size_t first, size_t count, hold_kind hold)
+static int add_files(view_batch *b, const reference_set *set, const size_t *files, size_t count, hold_kind hold)
 {
     const ref_holder nothing = {SIZE_MAX, SIZE_MAX};
-    for (size_t f = first; f < first + count; f++) {
+    for (size_t k = 0; k < count; k++) {
+        size_t f = files[k];
         const loaded_file *file = &set->files.items[f];
         ref_holder own = {hold == HOLD_GROUP ? set->file_holder[f].group : SIZE_MAX, set->file_holder[f].name};
         for (size_t c = 0; c < file->chunks.count; c++) {
@@ -481,7 +507,7 @@ static int scan_sample(calibration_run *run, const reference_side *side, const s
             const package_files *p = &side->packages[sample[i]];
             for (size_t v = 0; v < run->views; v++) {
                 first[v][i - at] = batch[v].count;
-                if (add_files(&batch[v], &side->sets[v], p->first[v], p->count[v], hold) != 0)
+                if (add_files(&batch[v], &side->sets[v], side->order[v] + p->first[v], p->count[v], hold) != 0)
                     goto done;
             }
         }
@@ -659,6 +685,8 @@ static int write_calibration(const char *path, const calibrate_options *opt, con
             s->limits.threshold, s->limits.norm_threshold, s->limits.script_threshold, s->limits.margin,
             s->limits.norm_margin, s->limits.min_js_bytes, s->limits.min_norm_bytes, s->candidates,
             s->benign_candidates);
+    if (s->raw_view.clean != CLEAN_OFF)
+        fprintf(out, "  \"clean\": \"%s\",\n", s->raw_view.clean == CLEAN_ONLY ? "only" : "both");
     fprintf(out, "  \"group_holdout_equals_package_holdout\": %s,\n  \"rules\": [", r->same_holdouts ? "true" : "false");
     for (size_t i = 0; i < RULE_COUNT; i++) {
         fprintf(out, "%s\n    {\"rule\": \"%s\", \"k\": %zu,\n     \"package_recall\": ", i ? "," : "",
@@ -843,13 +871,13 @@ reference_print fingerprint_references(const reference_set *set, const char *dir
     size_t dir_len = strlen(dir);
     for (size_t i = 0; i < set->files.count; i++) {
         const loaded_file *file = &set->files.items[i];
-        if (strstr(file->path, PAYLOAD_MARK) != NULL)
+        if (file->origin != i || strstr(file->path, PAYLOAD_MARK) != NULL)
             continue;
         const char *rel = strncmp(file->path, dir, dir_len) == 0 ? file->path + dir_len : file->path;
         while (is_path_sep(*rel))
             rel++;
         char size[32];
-        int n = snprintf(size, sizeof size, "%zu", file->chunks.file_size);
+        int n = snprintf(size, sizeof size, "%zu", file->disk_size);
         p.hash = hash_bytes(p.hash, rel, strlen(rel) + 1);
         p.hash = hash_bytes(p.hash, size, (size_t)n + 1);
         p.files++;
@@ -977,6 +1005,25 @@ static int read_limits(const char *text, calibration *out)
     return 0;
 }
 
+/*
+ * Reads the clean mode of text into *out: CLEAN_OFF when there is no "clean"
+ * key. Returns 0 on success, -1 when its value is not "only" or "both".
+ */
+static int read_clean(const char *text, int *out)
+{
+    *out = CLEAN_OFF;
+    const char *v = value_after(text, "clean");
+    if (v == NULL)
+        return 0;
+    if (strncmp(v, "\"only\"", 6) == 0)
+        *out = CLEAN_ONLY;
+    else if (strncmp(v, "\"both\"", 6) == 0)
+        *out = CLEAN_BOTH;
+    else
+        return -1;
+    return 0;
+}
+
 /* Returns 1 when a and b agree to four decimals, otherwise 0. */
 static int same_number(double a, double b)
 {
@@ -1016,7 +1063,7 @@ int read_calibration(const char *path, calibration *out)
         out->rule = find_rule(name);
         if (read_print(text, "malware_references", &out->malware) != 0
             || read_print(text, "benign_references", &out->benign) != 0 || read_limits(text, out) != 0
-            || read_ast_threshold(text, &out->ast_threshold) != 0)
+            || read_ast_threshold(text, &out->ast_threshold) != 0 || read_clean(text, &out->clean) != 0)
             out->rule = NULL;
     }
     free(text);

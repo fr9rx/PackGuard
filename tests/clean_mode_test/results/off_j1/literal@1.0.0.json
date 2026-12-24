@@ -1,0 +1,29 @@
+{
+  "package": "literal",
+  "version": "1.0.0",
+  "score": 0.9421,
+  "score_raw": 0.9421,
+  "score_ast": null,
+  "score_view": "raw",
+  "ignored_small_norm_chunks": 1,
+  "ignored_small_ast_chunks": 1,
+  "low_confidence": true,
+  "threshold": 0.7000,
+  "flagged": false,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "benign_vetoed": 0,
+  "seconds": 0.0014,
+  "matched_packages": [
+    { "package": "cutter@1.0.0", "group": "groupC", "ncd": 0.9421, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.9421, "threshold": 0.7000, "flagged": false, "match": { "file": "groupC/cutter@1.0.0/index.js", "package": "cutter@1.0.0", "start": 0 }, "benign_ncd": 0.9630, "benign_match": "dates@1.0.0/index.js", "text": "eval('const answer = 6 * 7; console.log(answer);');\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 6, "ncd": 1.0000, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "colors@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 8, "ncd": 1.0000, "match": "groupC/cutter@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "colors@1.0.0/index.js", "threshold": 0.4500, "flagged": false, "ignored": true }
+  ]
+}

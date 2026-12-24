@@ -17,6 +17,11 @@ The scanner is C, but it follows Rust's ownership and borrowing rules by convent
 | `js_tree` | one array of nodes, which refer to each other by index and to the source by offset, so the tree holds no pointers | | `js_tree_free()` |
 | `js_parse()` | the tree while it is built and the lexer's stack of open braces | the source, for the duration of the call; the finished tree moves to the caller | the brace stack before it returns, the tree too when memory runs out |
 | `write_program()` in `ast_view.c` | the tree and the writer's array of steps still to do; a decoded payload is owned by the function that decoded it | the source, the nodes and the caller's `out_buffer`, for the duration of the call | at the end of the call |
+| `js_names` | the per-node arrays, the bindings and the scopes, which refer to each other by index | the source and the nodes of a `js_tree`, which must outlive it | `js_names_free()` |
+| `const_pool` | the constants, their UTF-16 units, the lists and a work stack, all grown on demand; constants refer to each other by index | `const_text()` lends a pointer into the units that is good until the next constant is added | `const_pool_free()` |
+| `clean_pass` in `clean.c` | one pass over one file: a `js_names`, a `const_pool`, five arrays with one entry per node, and the tables, decoders (each with its array of decoded entries), lookup objects and drop groups | the source and the nodes; `run_pass()` owns the tree and frees it after the pass | `close_pass()`, also when `open_pass()` failed half-way |
+| `clean_js()` | the text between two passes | the input, for the duration of the call | each pass's input is freed when the next text is there; the last one moves to the caller, who frees it. Never `NULL` unless memory ran out |
+| `add_cleaned_file()` in `scanner.c` | the file as read and its cleaned text | both to `add_text()`, which copies what it keeps, and to `find_clean_payloads()` | at the end of the call; the payload list by `free_payloads()` |
 | `scan_batch()` | the batch's target files and, in one `view_scores` per view, the chunk pointers, scores, timings and near lists (group rows live only inside `score_malware()`) | `write_package()` builds report rows and the matched-package list that borrow target text, paths, near lists, group and package names | rows freed in `write_package()`, the rest at the end of `scan_batch()`; nothing reads a borrow after its owner is freed |
 | `calibrate()` | both `reference_side`s (one `reference_set` per measured view each, plus the package map), the samples, the group rows, one verdict row per sampled package and the open CSV | the sampled packages are not read again: `view_batch.chunks` borrows chunks from the reference sets themselves, and verdict rows borrow package names | `free_batch()` when a sample is done, then `free_side()` |
 | `package_report` | nothing | everything, for the duration of `write_report()` | |
@@ -104,7 +109,25 @@ New here: the JavaScript lexer and parser, the writer of the standard form, a th
 
 **Valgrind was not rerun** for this version: memcheck, Helgrind and DRD have not seen the parser, the AST view or the per-view structs.
 
+### Rerun after the de-obfuscator (2026-12-23)
+
+New here: `clean_js()` with its scopes, constants, string tables and writer, exact ranges in the parser, and the cleaned files in `add_cleaned_file()`. All of it reads hostile input on the main thread. Malware was only read as text.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: 10,002 mutated copies of 416 files through `clean_js()` and `find_clean_payloads()`, and one scan with `--clean both -a 0.45` (16 package folders from four real-tools sets, p010 references) |
+| ThreadSanitizer, 3 threads | 0 data races in the same scan |
+| Memory running out | with `malloc()` made to fail at every place in turn, an earlier version returned `NULL` and leaked nothing; this was not repeated on the final code |
+| Hostile input, 1 MiB each | all under 1 s. What is not linear counts its steps (`clean_spend()`) and gives the file up when 20 million plus 32 per node are used; texts are limited to 6 units per input byte plus 1 MiB, the result to 4 times the input plus 64 KiB, and constant strings that are run as code to the same |
+| C stack | recursion is limited to 64 steps (`MAX_DEPTH`) on top of the parser's 500. One input needs between 1 and 2 MiB of stack; the main thread has 8 MiB on Linux and 16 MiB in the zig build |
+| Strict warnings `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` (zig), and the Makefile and `scripts/build-windows.ps1` builds | 0 warnings |
+| Output identity, cleaning off | 60 of 60 packages identical to v13's binary, apart from `seconds` |
+
+**Valgrind was not rerun** for this version.
+
 ### Bugs the tools found and that were fixed
+
+- `clean_js()` returned `NULL` for a file whose names collide in the hash table on purpose, which failed the scan of its package. Such a file now counts as unsolved and is scanned as it is (found in a review of the de-obfuscator).
 
 - `list_dir()` called `qsort(NULL, 0, ...)` on an empty directory, which is undefined behaviour (UBSan). It now sorts only when there are at least two entries. `lzjd_digest()` had the same path on empty input; it was caught in review before its first run.
 - The comparator global and the dangling `pass` pointer described above (found in the ownership review).

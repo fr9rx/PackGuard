@@ -1,0 +1,35 @@
+{
+  "package": "hidden",
+  "version": "1.0.0",
+  "score": 0.0409,
+  "score_raw": 0.0409,
+  "score_normalized": 0.6951,
+  "score_ast": 0.6860,
+  "score_view": "raw",
+  "normalized_match": { "file": "groupA/collector@1.0.0/index.js", "package": "collector@1.0.0", "start": 0, "ncd": 0.6951 },
+  "ast_match": { "file": "groupA/collector@1.0.0/index.js", "package": "collector@1.0.0", "start": 0, "ncd": 0.6860 },
+  "ignored_small_norm_chunks": 1,
+  "ignored_small_ast_chunks": 1,
+  "threshold": 0.7000,
+  "flagged": true,
+  "ast_threshold": 0.4500,
+  "ast_flagged": false,
+  "clean": {"mode": "both", "changed": 1, "solved": 0, "unsolved": 0},
+  "benign_vetoed": 0,
+  "seconds": 0.0170,
+  "matched_packages": [
+    { "package": "collector@1.0.0", "group": "groupA", "ncd": 0.0409, "chunks": 2 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.9386, "threshold": 0.7000, "flagged": false, "match": { "file": "groupA/collector@1.0.0/index.js", "package": "collector@1.0.0", "start": 0 }, "benign_ncd": 0.9212, "benign_match": "labels@1.0.0/index.js", "text": "const notes = [\n    ['The', ' bu', 'ild', ' te', 'am ', 'of ', 'the', ' ex', 'amp', 'le ', 'pro', 'jec', 't k', 'eep', 's i', 'ts ', 'nig', 'htl', 'y d', 'iag', 'nos', 'tic', 's f', 'ree', ' of', ' an', 'y p', 'ers', 'ona', 'l d', 'ata', ' at', ' al', 'l.'].join(''),\n    'nosj-tcapmoc=tamrof&lartnec-ue=noiger&ylthgin=lennahc?daolpu/3v/scitsongaid/dilavni.elpmaxe//:sptth'.split('').reverse().join(''),\n    String.fromCharCode(99, 111, 110, 102, 105, 103, 117, 114, 97, 116, 105, 111, 110, 47, 100, 101, 102, 97, 117, 108, 116, 115, 46, 112, 114, 111, 112, 101, 114, 116, 105, 101, 115, 59, 99, 111, 110, 102, 105, 103, 117, 114, 97, 116, 105, 111, 110, 47, 111, 118, 101, 114, 114, 105, 100, 101, 115, 46, 112, 114, 111, 112, 101, 114, 116, 105, 101, 115, 59, 114, 101, 115, 111, 117, 114, 99, 101, 115, 47, 99, 101, 114, 116, 105, 102, 105, 99, 97, 116, 101, 115, 47, 98, 117, 110, 100, 108, 101, 46, 112, 101, 109),\n    String.fromCharCode(97, 112, 112, 108, 105, 99, 97, 116, 105, 111, 110, 47, 118, 110, 100, 46, 101, 120, 97, 109, 112, 108, 101, 46, 100, 105, 97, 103, 110, 111, 115, 116, 105, 99, 115, 43, 106, 115, 111, 110, 59, 32, 99, 104, 97, 114, 115, 101, 116, 61, 117, 116, 102, 45, 56, 59, 32, 98, 111, 117, 110, 100, 97, 114, 121, 61, 55, 102, 51, 97, 57, 99, 49, 101, 53, 98, 50, 100, 52, 48, 56, 54, 97, 49, 99, 55, 101, 57, 102, 51, 98, 53, 100, 50, 48, 56, 54, 52),\n    String.fromCharCode(114, 101, 115, 111, 117, 114, 99, 101, 115, 47, 116, 114, 97, 110, 115, 108, 97, 116, 105, 111, 110, 115, 47, 109, 101, 115, 115, 97, 103, 101, 115, 95, 101, 110, 46, 116, 120, 116, 124, 109, 101, 115, 115, 97, 103, 101, 115, 95, 100, 101, 46, 116, 120, 116, 124, 109, 101, 115, 115, 97, 103, 101, 115, 95, 102, 114, 46, 116, 120, 116, 124, 109, 101, 115, 115, 97, 103, 101, 115, 95, 112, 116, 46, 116, 120, 116, 124, 109, 101, 115, 115, 97, 103, 101, 115, 95, 106, 97, 46, 116, 120, 116),\n    'Sch' + 'edu' + 'led' + ' ma' + 'int' + 'ena' + 'nce' + ' wi' + 'ndo' + 'w: ' + 'Sun' + 'day' + 's b' + 'etw' + 'een' + ' 02' + ':00' + ' an' + 'd 0' + '4:3' + '0 U' + 'TC,' + ' un' + 'les' + 's t' + 'he ' + 'rel' + 'eas' + 'e b' + 'oar' + 'd s' + 'ays' + ' no' + '.',\n    ['qua', 'rtz', ' um', 'bre', 'lla', ' la', 'nte', 'rn ', 'orc', 'har', 'd v', 'oya', 'ge ', 'mea', 'dow', ' co', 'ppe', 'r f', 'alc', 'on ', 'emb', 'er ', 'gla', 'cie', 'r h', 'arb', 'or ', 'jun', 'ipe', 'r w', 'aln', 'ut ', 'pri', 'sm'].join(''),\n    ')sruoh xis yreve detator( lanruoj.714000-tnemges/21-6202/stniopkcehc/etats/noitacilppa-elpmaxe/bil/rav'.split('').reverse().join('')\n];\nconsole.log(notes.join('\\n'));\n" },
+    { "file": "index.js#clean", "kind": "js", "start": 0, "ncd": 0.0409, "threshold": 0.7000, "flagged": true, "match": { "file": "groupA/collector@1.0.0/index.js#clean", "package": "collector@1.0.0", "start": 0 }, "benign_ncd": 0.9918, "benign_match": "colors@1.0.0/index.js", "text": "const notes = [\n    'The build team of the example project keeps its nightly diagnostics free of any personal data at all.',\n    'https://example.invalid/diagnostics/v3/upload?channel=nightly&region=eu-central&format=compact-json',\n    'configuration/defaults.properties;configuration/overrides.properties;resources/certificates/bundle.pem',\n    'application/vnd.example.diagnostics+json; charset=utf-8; boundary=7f3a9c1e5b2d4086a1c7e9f3b5d20864',\n    'resources/translations/messages_en.txt|messages_de.txt|messages_fr.txt|messages_pt.txt|messages_ja.txt',\n    'Scheduled maintenance window: Sundays between 02:00 and 04:30 UTC, unless the release board says no.',\n    'quartz umbrella lantern orchard voyage meadow copper falcon ember glacier harbor juniper walnut prism',\n    'var/lib/example-application/state/checkpoints/2026-12/segment-000417.journal (rotated every six hours)'\n];\nconsole.log('The build team of the example project keeps its nightly diagnostics free of any personal data at all.\\nhttps://example.invalid/diagnostics/v3/upload?channel=nightly&region=eu-central&format=compact-json\\nconfiguration/defaults.properties;configuration/overrides.properties;resources/certificates/bundle.pem\\napplication/vnd.example.diagnostics+json; charset=utf-8; boundary=7f3a9c1e5b2d4086a1c7e9f3b5d20864\\nresources/translations/messages_en.txt|messages_de.txt|messages_fr.txt|messages_pt.txt|messages_ja.txt\\nScheduled maintenance window: Sundays between 02:00 and 04:30 UTC, unless the release board says no.\\nquartz umbrella lantern orchard voyage meadow copper falcon ember glacier harbor juniper walnut prism\\nvar/lib/example-application/state/checkpoints/2026-12/segment-000417.journal (rotated every six hours)');\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 1327, "ncd": 0.6951, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8087, "benign_match": "labels@1.0.0/index.js", "threshold": 0.6500, "flagged": false },
+    { "file": "index.js#clean", "start": 0, "length": 49, "ncd": 0.0000, "match": "groupA/collector@1.0.0/index.js#clean", "benign_ncd": 0.8522, "benign_match": "labels@1.0.0/index.js", "threshold": 0.6500, "flagged": true, "ignored": true }
+  ],
+  "ast_chunks": [
+    { "file": "index.js", "start": 0, "length": 1032, "ncd": 0.6860, "match": "groupA/collector@1.0.0/index.js", "benign_ncd": 0.8244, "benign_match": "labels@1.0.0/index.js", "threshold": 0.4500, "flagged": false },
+    { "file": "index.js#clean", "start": 0, "length": 46, "ncd": 0.0000, "match": "groupA/collector@1.0.0/index.js#clean", "benign_ncd": 0.8706, "benign_match": "labels@1.0.0/index.js#clean", "threshold": 0.4500, "flagged": true, "ignored": true }
+  ]
+}
