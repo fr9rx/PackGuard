@@ -58,6 +58,22 @@ the program may link the existing sources (`ast_js()`, `collapse_repeats()`, `co
 3. **Alarm limit:** at most 1 point more benign packages flagged than Stage 1 flags alone, for
    both models together: 19 of 1,949. Script alarms are measured separately, on benign packages
    that have install scripts, and reported with that number of packages.
+   **Settings, written down on 2026-12-24 before the first scoring run:**
+
+   | Setting | Value |
+   |---|---|
+   | Prediction | PPM, escape method C, blended; contexts of 0 to 6 symbols |
+   | Longest context tried | 3, 4, 6 |
+   | Window tried, in symbols | JavaScript 64, 256, 1,024; install scripts 16, 64, 256 |
+   | Score of a window | sum of its bits / full window length, so short files need stronger evidence |
+   | Counting | one copy of each file per side; files both sides hold are left out; the larger side is cut to the smaller one's size by capping big packages |
+   | Threshold | from scores inside the four counted parts (count on three, score the fourth): the lowest one that flags at most **0.6%** more benign packages there |
+   | Longest context and window | those that catch most missed malware there, at that threshold; ties go to the shorter context, then the shorter window |
+   | Seed of the parts | 1 |
+
+   The threshold aims at 0.6%, not at the limit of 1%, because a threshold set exactly at the limit
+   would exceed it on new packages about half of the time. Install commands that only start a local
+   `.js` file are neither counted nor scored: the references leave them out on the malware side.
 4. **Second check, by time:** count the older packages, score the newest. Reported, not part of
    the pass rule. Packages without a date are only counted.
 5. The six test sets and the 600 held-out benign packages are **not touched**.
