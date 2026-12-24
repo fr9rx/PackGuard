@@ -164,6 +164,17 @@ typedef struct {
 int write_report(FILE *out, const package_report *r);
 
 /*
+ * Writes what write_report() writes, without line breaks and the indentation
+ * after them, so that the whole object is on one line that is not ended yet.
+ *
+ * Returns 0 on success, -1 if r is invalid or writing to out fails.
+ */
+int write_report_line(FILE *out, const package_report *r);
+
+/* Writes s to out as a quoted JSON string, escaped as in write_report(); NULL becomes "". */
+void write_json_string(FILE *out, const char *s);
+
+/*
  * Writes r to a new file at path with write_report(), replacing any file
  * already there.
  *

@@ -1,6 +1,7 @@
 #ifndef PACKGUARD_SCANNER_H
 #define PACKGUARD_SCANNER_H
 
+#include "archive.h"
 #include "chunker.h"
 #include "prefilter.h"
 
@@ -149,8 +150,36 @@ int collect_files(file_list *list, const char *path);
  */
 int collect_files_ex(file_list *list, const char *path, const view_options *view);
 
+/*
+ * Like collect_files_ex() on a folder root that holds the files of from: the
+ * same files are added in the same order, under root/<name>, but their bytes
+ * come from the archive and root is never looked up on disk.
+ *
+ * Returns 0 on success, -1 on failure.
+ */
+int collect_archive(file_list *list, const archive *from, const char *root, const view_options *view);
+
+/*
+ * Returns 1 when collect_archive() would read the file called name in at
+ * least one view, otherwise 0. Fits archive_open_tgz().
+ */
+int is_scanned_name(const char *name);
+
+/*
+ * Returns 1 when the file called name is JavaScript, a package.json or
+ * install scripts that no view reads because it lies in a node_modules
+ * folder, so it belongs to a package bundled inside. Otherwise returns 0.
+ */
+int is_bundled_name(const char *name);
+
 /* Frees every file in list and resets it to empty. */
 void free_files(file_list *list);
+
+/* Where references come from: the folder root, or, when files is set, that archive with its files below root. */
+typedef struct {
+    const char *root;
+    const archive *files;
+} reference_source;
 
 /*
  * Loads every file under dir that collect_files() would add (.js, .cjs,
@@ -206,6 +235,17 @@ int load_references(reference_set *set, const char *dir, size_t nthreads, size_t
  */
 int load_references_ex(reference_set *set, const char *dir, size_t nthreads, size_t candidates,
                        int drop_boilerplate, const view_options *view, int use_exact_hash);
+
+/*
+ * Like load_references_ex() with the references of source. References from an
+ * archive give the same set as a folder with the same files, and tell
+ * report_progress() how far reading ("read"), compressing ("compress") and
+ * indexing ("index") are.
+ *
+ * Returns 0 on success, -1 on failure; set is left empty on failure.
+ */
+int load_references_from(reference_set *set, const reference_source *source, size_t nthreads, size_t candidates,
+                         int drop_boilerplate, const view_options *view, int use_exact_hash);
 
 /*
  * Scores chunk against every reference on all threads:

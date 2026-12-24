@@ -62,19 +62,14 @@ jobs:
             LZMA_LIBDIR="$PWD/build/xz-install/lib" \
             CPPFLAGS="-I$PWD/build/xz-install/include -DLZMA_API_STATIC"
 
-      - name: Build packguard-cli
-        run: cargo build --release --locked --manifest-path frontend/Cargo.toml
-
       - name: Smoke test
-        run: |
-          build/packguard -h > /dev/null
-          frontend/target/release/packguard-cli > /dev/null 2>&1 || test $? -eq 2
+        run: build/packguard -h > /dev/null
 
       - name: Package
         run: |
           mkdir -p dist/package
-          cp build/packguard frontend/target/release/packguard-cli LICENSE.txt README.md dist/package/
-          tar -czf dist/packguard-linux-x86_64.tar.gz -C dist/package packguard packguard-cli LICENSE.txt README.md
+          cp build/packguard LICENSE.txt README.md dist/package/
+          tar -czf dist/packguard-linux-x86_64.tar.gz -C dist/package packguard LICENSE.txt README.md
 
       - name: Upload
         uses: actions/upload-artifact@v4
@@ -100,28 +95,29 @@ jobs:
       - name: Build packguard
         run: ./scripts/build-windows.ps1 -Clean
 
-      - name: Build packguard-cli
-        run: cargo build --release --locked --manifest-path frontend/Cargo.toml
-
       - name: Smoke test
         run: |
           ./build/packguard.exe -h | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "packguard exited with $LASTEXITCODE instead of 0" }
-          ./frontend/target/release/packguard-cli.exe | Out-Null
-          if ($LASTEXITCODE -ne 2) { throw "packguard-cli exited with $LASTEXITCODE instead of 2" }
           exit 0
+
+      - name: Build the app and its installer
+        run: ./frontend/scripts/build-installer.ps1
 
       - name: Package
         run: |
           New-Item -ItemType Directory -Force dist/stage | Out-Null
-          Copy-Item build/packguard.exe, frontend/target/release/packguard-cli.exe, LICENSE.txt, README.md dist/stage/
+          Copy-Item build/packguard.exe, LICENSE.txt, README.md dist/stage/
           Compress-Archive -Path dist/stage/* -DestinationPath dist/packguard-windows-x86_64.zip
+          Copy-Item frontend/target/packguard-setup.exe dist/
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: packguard-windows-x86_64
-          path: dist/packguard-windows-x86_64.zip
+          path: |
+            dist/packguard-windows-x86_64.zip
+            dist/packguard-setup.exe
 
   release:
     name: Publish release
@@ -138,7 +134,7 @@ jobs:
           merge-multiple: true
 
       - name: Write checksums
-        run: cd dist && sha256sum *.tar.gz *.zip > SHA256SUMS
+        run: cd dist && sha256sum *.tar.gz *.zip *.exe > SHA256SUMS
 
       - name: Publish
         env:

@@ -1,12 +1,15 @@
 # Running PackGuard from A to Z
 
-This page goes from a clean checkout to a scored package in order: build the scanner, extract the
-reference sets, build the Rust CLI, install stage 2, scan, and read the results. Every command is
+This page goes from a clean checkout to a scored package in order: build the scanner, prepare the
+reference sets, install stage 2, scan, and read the results. Every command is
 run from the repository root unless a step says otherwise.
+
+On Windows, the app does all of this in a window: see [`../frontend/README.md`](../frontend/README.md).
 
 > **Malware safety.** The samples in `data/` are live malware. Extract and scan them only inside
 > WSL or a virtual machine, never run `npm`, `node` or Windows Script Host on a sample, and never
-> commit extracted files. On Windows, scan only benign code.
+> commit extracted files. On Windows, use the encrypted zips as references with `--ref-zip`, which
+> unpacks nothing to disk.
 
 | Step | What you do | Needed for |
 |---|---|---|
@@ -15,8 +18,8 @@ run from the repository root unless a step says otherwise.
 | 3 | Build the stage 1 scanner | stage 1 |
 | 4 | Extract the malware references | stage 1 |
 | 5 | Prepare benign references (optional) | `--mode known` |
-| 6 | Build the Rust CLI | CLI and TUI |
-| 7 | Install the stage 2 model (optional) | `--stage2` |
+| 6 | Build the app (Windows, optional) | the window |
+| 7 | Install the stage 2 model (optional) | stage 2 |
 | 8 | Prepare packages to scan | everything |
 | 9 | Run a scan | |
 | 10 | Read the results | |
@@ -24,7 +27,7 @@ run from the repository root unless a step says otherwise.
 
 ## Fast path
 
-For a first run on WSL or Linux with the v1 malware set and stage 2:
+For a first run on WSL or Linux with the full reference set and stage 2:
 
 ```bash
 sudo apt update && sudo apt install -y build-essential pkg-config liblzma-dev curl unzip git python3-venv python3-pip
@@ -32,28 +35,22 @@ git clone https://github.com/fr9rx/PackGuard.git
 cd PackGuard
 
 make -j4
-cd frontend && cargo build --release --locked && cd ..
+python3 scripts/build_reference_zips.py --set full
 
-mkdir -p ~/packguard-data/v1/malware_js
-for z in data/v1/malware_js_*.zip; do
-    unzip -q -P infected "$z" -d ~/packguard-data/v1/malware_js
-done
+python3 -m venv ~/pg-stage2
+~/pg-stage2/bin/pip install onnxruntime==1.23.2 tokenizers numpy
+bash "stage 2 LLM Model/v8/install_model.sh"
 
-bash "stage 2 LLM Model/v2/install_model.sh"
+mkdir -p ~/samples/scan ~/pg-reports
+# put one folder or .tgz per package to scan in ~/samples/scan, named name@version
 
-mkdir -p ~/samples/scan
-# put one folder per package to scan in ~/samples/scan, named name@version
-
-frontend/target/release/packguard-cli --mode known \
-    --refs ~/packguard-data/v1/malware_js \
-    --scan-dir ~/samples/scan \
-    --packguard build/packguard \
-    --stage2
+build/packguard --mode known \
+    --ref-zip build/references/full/malware --benign-zip build/references/full/benign \
+    -d ~/pg-reports ~/samples/scan/*
+~/pg-stage2/bin/python "stage 2 LLM Model/v8/stage2_filter.py" --reports ~/pg-reports
 ```
 
-The rest of this page explains each step and the alternatives. Add `--benign <dir>` to the last command
-when you have a benign reference set (step 5); without it the known mode warns and raises more false
-alarms.
+The rest of this page explains each step and the alternatives.
 
 ## 1. Install the tools
 
@@ -61,7 +58,7 @@ alarms.
 |---|---|---|
 | C compiler, GNU Make, pkg-config | C17 compiler (GCC 11+ / Clang 14+), Make 4.x | stage 1 |
 | liblzma (xz) | 5.4.x or a recent 5.8.x, **never 5.6.0 or 5.6.1** | stage 1 |
-| Rust toolchain | current stable (edition 2021) | CLI and TUI |
+| Rust toolchain and Windows SDK | Rust 1.100.1, chosen by `frontend/rust-toolchain.toml` | the app |
 | Python | 3.10+ with `venv` (`python3-venv` on Debian/Ubuntu) | stage 2 and dataset scripts |
 | Docker | any recent version, optional | container runs |
 | zig 0.16+, CMake 3.20+, Make, optional | native Windows build |
@@ -130,14 +127,16 @@ Check the build:
 build/packguard -h            # build\packguard.exe -h on Windows
 ```
 
-The C scanner only needs liblzma. ONNX Runtime is not linked into it yet: stage 2 runs in Python
-(step 7) and the CLI pipes the reports to it.
+The C scanner only needs liblzma. ONNX Runtime is not linked into it: stage 2 runs in Python
+(step 7) on the scanner's reports.
 
 ## 4. Extract the malware references
 
 The scanner compares every chunk against a reference directory shaped
 `<group>/<package>@<version>/<file>`. The shipped v1 and v2 sets are encrypted zips; extract all 16
-into one parent directory, inside WSL or a VM.
+into one parent directory, inside WSL or a VM. Or skip this step and pass the zips themselves with
+`--ref-zip`: the reports are the same and nothing is unpacked to disk
+([`folder-layout.md`](folder-layout.md#or-read-the-zips-directly-without-unpacking)).
 
 v1 (5,904 packages in 4,778 code-shape groups, about 708 MiB extracted):
 
@@ -164,7 +163,7 @@ find ~/packguard-data/v2/malware_js -mindepth 1 -maxdepth 1 -type d | wc -l   # 
 ```
 
 Use one set per run; do not mix v1 and v2. The parent directory is the reference directory passed
-as the first positional argument or with `--refs`.
+as the first positional argument.
 
 You can also build a small custom set by hand:
 
@@ -219,58 +218,46 @@ for directory, _, files in os.walk(root, topdown=False):
 PY
 ```
 
-Pass the directory with `--benign` (CLI) or `-B` (scanner).
+Pass the directory with `-B`, or zips of such a set with `--benign-zip`.
 
-## 6. Build the Rust CLI
+## 6. Build the app (Windows, optional)
 
-```bash
+```powershell
 cd frontend
-cargo build --release --locked
+cargo build --release --locked -p packguard-window
 cd ..
+frontend\target\release\packguard-app.exe
 ```
 
-The binary is `frontend/target/release/packguard-cli` (`packguard-cli.exe` on Windows). Check it:
-
-```bash
-frontend/target/release/packguard-cli --help
-```
-
-The CLI runs the C scanner, which must be on `PATH` as `packguard` (`packguard.exe` on Windows) or
-passed with `--packguard build/packguard` (`build\packguard.exe` on Windows). It also parses the JSON
-reports and runs stage 2 when `--stage2` is given.
+The app starts `packguard.exe` itself and finds it in `build`. It also installs stage 2, so step 7 is not
+needed for it. See [`../frontend/README.md`](../frontend/README.md).
 
 ## 7. Install the stage 2 model (optional)
 
-Stage 2 is a fine-tuned ModernBERT exported to 8-bit ONNX. The installer creates a CPU-only virtual
-environment (no GPU or PyTorch needed), downloads the 147 MB model bundle, checks it by running a
-self-test, and leaves everything ready for the CLI.
+Stage 2 v8.2 is a set of fine-tuned ModernBERT models exported to 8-bit ONNX. It runs on the CPU and
+needs no GPU or PyTorch. The app installs it by itself (step 6). For the command line, make a Python
+environment and download the model (147 MB), whose SHA-256 the installer checks.
 
 Linux, WSL or macOS:
 
 ```bash
-bash "stage 2 LLM Model/v2/install_model.sh"
+python3 -m venv ~/pg-stage2
+~/pg-stage2/bin/pip install onnxruntime==1.23.2 tokenizers numpy
+bash "stage 2 LLM Model/v8/install_model.sh"
+~/pg-stage2/bin/python "stage 2 LLM Model/v8/stage2_filter.py" --self-test
 ```
 
 Windows PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "stage 2 LLM Model\v2\install_model.ps1"
+py -3.12 -m venv "$HOME\pg-stage2"
+& "$HOME\pg-stage2\Scripts\pip" install onnxruntime==1.23.2 tokenizers numpy
+powershell -ExecutionPolicy Bypass -File "stage 2 LLM Model\v8\install_model.ps1"
+& "$HOME\pg-stage2\Scripts\python" "stage 2 LLM Model\v8\stage2_filter.py" --self-test
 ```
 
-Both leave these files in `stage 2 LLM Model/v2/`:
-
-- `.venv-stage2/` with `onnxruntime`, `tokenizers`, `transformers` and `numpy`;
-- `model_int8/packguard_modernbert_v2_int8.onnx`;
-- `model_int8/tokenizer.json` and `model_int8/best_threshold.json`.
-
-The self-test prints one line per sample and should end with `Self-test complete: 4/4 passed`. The
-installer does not compare the download against a checksum: verify it yourself against the SHA-256 in
-[`MODEL_DOWNLOAD.md`](../stage%202%20LLM%20Model/v2/MODEL_DOWNLOAD.md), which also has manual
-download links for when the direct mirrors have expired. Extract the archive into `model_int8/`.
-
-The CLI looks for `stage2_filter.py` in the repository and for `model_int8` next to it, then prefers
-the `.venv-stage2` interpreter. Override any of that with `--stage2-script`, `--stage2-model` and
-`--stage2-python`.
+The model goes to `stage 2 LLM Model/v8/model_int8/`, which git ignores. The self-test should end with
+`35/35 passed`.
 
 ### Retraining (optional)
 
@@ -300,41 +287,10 @@ on a sample.
 
 ## 9. Run a scan
 
-### With the CLI
+### With the app
 
-New-campaign mode, no benign references:
-
-```bash
-frontend/target/release/packguard-cli --mode new \
-    --refs ~/packguard-data/v1/malware_js \
-    --scan-dir ~/samples/scan \
-    --packguard build/packguard
-```
-
-Known-family mode with the benign veto:
-
-```bash
-frontend/target/release/packguard-cli --mode known \
-    --refs ~/packguard-data/v1/malware_js \
-    --benign ~/packguard-data/v6/benign_refs \
-    --scan-dir ~/samples/scan \
-    --packguard build/packguard
-```
-
-Same command with stage 2 chained, keeping the JSON reports:
-
-```bash
-frontend/target/release/packguard-cli --mode known \
-    --refs ~/packguard-data/v1/malware_js \
-    --benign ~/packguard-data/v6/benign_refs \
-    --scan-dir ~/samples/scan \
-    --packguard build/packguard \
-    --reports ~/pg-reports \
-    --stage2
-```
-
-Replace `--scan-dir` with `--package <dir>` (repeatable) to scan individual folders. Other useful
-flags: `--threads N`, `--stage2-model <dir>`, `--stage2-python <path>`.
+Choose a project folder or type an npm name, then press Scan. The references load once; later scans
+start right away.
 
 ### With the C scanner
 
@@ -349,16 +305,15 @@ build/packguard --mode known \
 ```
 
 Use a glob of package folders, as above; passing a parent folder produces one report for the
-parent, not one per package. Add `-o report.json` for a single report on stdout instead.
+parent, not one per package. Add `-o report.json` for a single report in a file instead. Use
+`--mode new` without `-B` for previously unseen campaigns.
 
-### With the TUI
+Then let stage 2 read the reports. It adds `stage2_prob` and `stage2_flagged` to each report that stage 1
+flagged and sets `flagged` to the final verdict:
 
 ```bash
-frontend/target/release/packguard-cli --tui --packguard build/packguard
+~/pg-stage2/bin/python "stage 2 LLM Model/v8/stage2_filter.py" --reports ~/pg-reports
 ```
-
-Set the mode, reference directories, scan directory, the stage 2 filter and its model directory in
-the menu, then press `S` to scan and `R` to read the results.
 
 ### With Docker
 
@@ -375,26 +330,16 @@ docker run --rm --network none \
 
 ## 10. Read the results
 
-The CLI prints a ranked table, flagged packages first:
+The app shows each verdict with its reasons; [`../frontend/README.md`](../frontend/README.md) lists what
+they mean. In a JSON report:
 
-```
-MODE known  threshold 0.70  packages 2
-Stage 2 filter on (probability column, - = not flagged by stage 1)
-PACKAGE                          VERSION             SCORE  PRIM     S2 FLAGGED HITS
-------------------------------------------------------------------------------------------------------------
-my-test-pkg                      1.0.0              0.4100     -  0.913     YES
-left-pad                         1.3.0              0.8700     -      -      no
-
-FLAGGED 1/2 (50.0%)   * = primitive rule fired
-STAGE 1 flagged 1/2   STAGE 2 confirmed 1/1
-```
-
-- **SCORE** is the lowest NCD between the package and the malware references. Lower means more
-  similar; `-` means the package had no JavaScript and no install scripts.
-- **PRIM** is the behavioural primitive score of `--mode new`; `*` marks a primitive-only flag.
-- **S2** is the stage 2 probability that the package is malicious. `-` means stage 1 did not flag
-  it, so it was not sent to the model.
-- **FLAGGED** is the final verdict. With `--stage2` it is stage 1 **and** stage 2.
+- `score` is the lowest NCD between the package and the malware references. Lower means more
+  similar; `null` means the package had no JavaScript and no install scripts.
+- `primitive_flagged` says whether the install-script rule (or, in `--mode new`, the behaviour rule)
+  fired, and `primitive_hits` what it saw.
+- `stage2_prob` is the stage 2 probability that the package is malicious. It is missing when stage 1
+  did not flag the package, because then it was not sent to the model.
+- `flagged` is stage 1's verdict, and after stage 2 the final one: stage 1 **and** stage 2.
 
 The JSON reports keep every chunk:
 
@@ -412,8 +357,7 @@ The JSON reports keep every chunk:
 }
 ```
 
-Report keys are documented in the main [`README.md`](../README.md#scanner-output-format). With
-`--reports <dir>` the JSON files (including the stage 2 fields) stay on disk for further analysis.
+Report keys are documented in the main [`README.md`](../README.md#scanner-output-format).
 
 Exit status is 0 on success, 1 if any package failed and 2 for a usage error.
 
@@ -429,12 +373,18 @@ Exit status is 0 on success, 1 if any package failed and 2 for a usage error.
 
 ## 11. Run the tests
 
-Rust CLI unit tests:
+The app's tests (Windows):
+
+```powershell
+cd frontend
+cargo test --release
+cd ..
+```
+
+Zip and `.tgz` reading, with the harness built from `tests/archive_open_tgz_test/list_archive.c`:
 
 ```bash
-cd frontend
-cargo test
-cd ..
+python3 tests/archive_open_tgz_test/check.py build/list_archive
 ```
 
 Scanner smoke checks:
@@ -447,11 +397,8 @@ build/packguard -j 2 refs/my-campaign tests/split_file_test/sample.txt   # custo
 Stage 2 self-test, which needs the installed model:
 
 ```bash
-"stage 2 LLM Model/v2/.venv-stage2/bin/python" \
-    "stage 2 LLM Model/v2/stage2_filter.py" --self-test
+~/pg-stage2/bin/python "stage 2 LLM Model/v8/stage2_filter.py" --self-test
 ```
-
-On Windows the interpreter is `stage 2 LLM Model\v2\.venv-stage2\Scripts\python.exe`.
 
 Reference-set checks before a long run:
 
@@ -468,13 +415,12 @@ find ~/packguard-data/v6/benign_refs -mindepth 2 -type d | wc -l              # 
 | `pkg-config: command not found` or `liblzma` not found | development package missing | install `pkg-config liblzma-dev` / `brew install xz pkg-config` |
 | Build refuses liblzma 5.6.0 or 5.6.1 | backdoored release | install another version or build 5.8.3 from source |
 | Scanner loads 0 packages | reference path one level too high or too low | pass the parent that directly contains the group folders |
-| `--mode known` warns about the benign veto | no `-B` / `--benign` | add a benign set or use `--mode new` |
-| `cannot find stage2_filter.py` | CLI started outside the repository | pass `--stage2-script "stage 2 LLM Model/v2/stage2_filter.py"` |
-| `No ONNX model found in ...` | model not installed | run the installer or pass `--stage2-model` |
-| `ModuleNotFoundError: onnxruntime` or `tokenizers` | wrong interpreter | pass `--stage2-python <venv>/bin/python` (`Scripts\python.exe` on Windows) |
-| `stage 2 exited with 1` | the filter printed a traceback | read the message after the exit code; it is the filter's stderr |
-| Antivirus deletes samples or paths are too long | Windows limits | do all malware work inside WSL |
-| `packguard produced no reports` | every target failed or no package folders matched | check the scanner's stderr and the folder names |
+| `--mode known` warns about the benign veto | no `-B` / `--benign-zip` | add a benign set or use `--mode new` |
+| `wrong password (see --zip-password)` | the zips use another password | pass it with `--zip-password` |
+| `AES encryption is not supported` or `zip64 files are not supported` | the zip was made with other settings | pack it again with classic zip encryption, under 65,535 files per zip |
+| `No Stage 2 ... ONNX model found in ...` | model not installed | run the installer (step 7) |
+| `ModuleNotFoundError: onnxruntime` or `tokenizers` | wrong interpreter | use the Python of the environment from step 7 |
+| Antivirus deletes samples or paths are too long | Windows limits | use the zips with `--ref-zip`, or work inside WSL |
 | `cargo: command not found` | Rust not installed | install it with rustup and open a new shell |
 
 ## Where to go next
@@ -484,4 +430,4 @@ find ~/packguard-data/v6/benign_refs -mindepth 2 -type d | wc -l              # 
 - [`../experiments/v6/README.md`](../experiments/v6/README.md): the known mode's settings and results.
 - [`../stage 2 LLM Model/v2/README.md`](../stage%202%20LLM%20Model/v2/README.md): stage 2 training,
   evaluation and the ONNX export.
-- [`../frontend/README.md`](../frontend/README.md): the CLI and TUI reference.
+- [`../frontend/README.md`](../frontend/README.md): the app.

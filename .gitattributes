@@ -1,3 +1,6 @@
 data/** -text
 tests/** -text
+frontend/vendor/** -text
+frontend/stage2/** -text
+*.ttf binary
 *.sh text eol=lf

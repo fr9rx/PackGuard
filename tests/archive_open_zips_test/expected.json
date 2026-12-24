@@ -1,0 +1,59 @@
+{
+ "bad_absolute.zip": "error",
+ "bad_aes.zip": "error",
+ "bad_count_high.zip": "error",
+ "bad_count_low.zip": "error",
+ "bad_crc.zip": "error",
+ "bad_cut.zip": "error",
+ "bad_drive.zip": "error",
+ "bad_front_missing.zip": "error",
+ "bad_method.zip": "error",
+ "bad_not_a_zip.zip": "error",
+ "bad_parent.zip": "error",
+ "bad_password.zip": "error",
+ "bad_size.zip": "error",
+ "bad_size_small.zip": "error",
+ "bad_strong.zip": "error",
+ "bad_zero_in_name.zip": "error",
+ "bad_zip64.zip": "error",
+ "comment.zip": [
+  "a/empty.js 0 00000000",
+  "a/z.js 5000 20015142",
+  "a.js 55 b3bd6f77",
+  "b/index.js 22000 06606ed2"
+ ],
+ "deflated.zip": [
+  "a/empty.js 0 00000000",
+  "a/z.js 5000 20015142",
+  "a.js 55 b3bd6f77",
+  "b/index.js 22000 06606ed2"
+ ],
+ "empty.zip": [],
+ "last_wins.zip": [
+  "a.js 55 b3bd6f77"
+ ],
+ "locked.zip": [
+  "a/empty.js 0 00000000",
+  "a/z.js 5000 20015142",
+  "a.js 55 b3bd6f77",
+  "b/index.js 22000 06606ed2"
+ ],
+ "locked_late_crc.zip": [
+  "a/empty.js 0 00000000",
+  "a/z.js 5000 20015142",
+  "a.js 55 b3bd6f77",
+  "b/index.js 22000 06606ed2"
+ ],
+ "locked_stored.zip": [
+  "a/empty.js 0 00000000",
+  "a/z.js 5000 20015142",
+  "a.js 55 b3bd6f77",
+  "b/index.js 22000 06606ed2"
+ ],
+ "stored.zip": [
+  "a/empty.js 0 00000000",
+  "a/z.js 5000 20015142",
+  "a.js 55 b3bd6f77",
+  "b/index.js 22000 06606ed2"
+ ]
+}

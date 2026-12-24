@@ -216,13 +216,13 @@ static int map_packages(reference_side *side, size_t views)
 }
 
 /*
- * Loads the references below dir in the first views views as a scan would and
+ * Loads the references of source in the first views views as a scan would and
  * maps their packages. Exact hashes are used where the scan uses them: always
  * for benign references, and only in the token views for malware.
  * Returns 0 on success, -1 on failure.
  */
-static int load_side(reference_side *side, const char *dir, const scan_settings *s, size_t nthreads, int benign,
-                     size_t views)
+static int load_side(reference_side *side, const reference_source *source, const scan_settings *s, size_t nthreads,
+                     int benign, size_t views)
 {
     static const char *const labels[VIEWS] = {"", "normalised ", "AST "};
     const view_options *options[VIEWS] = {&s->raw_view, &s->norm_view, &s->ast_view};
@@ -232,7 +232,7 @@ static int load_side(reference_side *side, const char *dir, const scan_settings 
     for (size_t v = 0; v < views; v++) {
         int drop = v == VIEW_RAW && !benign ? s->drop_boilerplate : 0;
         int exact = v == VIEW_RAW ? benign : 1;
-        if (load_references_ex(&side->sets[v], dir, nthreads, candidates, drop, options[v], exact) != 0) {
+        if (load_references_from(&side->sets[v], source, nthreads, candidates, drop, options[v], exact) != 0) {
             fprintf(stderr, "packguard: loading the %s%s references failed\n", labels[v], what);
             return -1;
         }
@@ -781,9 +781,11 @@ int calibrate(const calibrate_options *opt, const scan_settings *settings)
             return -1;
         }
     }
-    if (load_side(&run.malware, opt->ref_dir, settings, opt->nthreads, 0, run.views) != 0)
+    reference_source malware = {opt->ref_dir, opt->ref_files};
+    reference_source benign = {opt->benign_dir, opt->benign_files};
+    if (load_side(&run.malware, &malware, settings, opt->nthreads, 0, run.views) != 0)
         goto done;
-    if (run.has_benign && load_side(&run.benign, opt->benign_dir, settings, opt->nthreads, 1, run.views) != 0)
+    if (run.has_benign && load_side(&run.benign, &benign, settings, opt->nthreads, 1, run.views) != 0)
         goto done;
 
     size_t groups = 0;

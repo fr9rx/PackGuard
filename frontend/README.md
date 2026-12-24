@@ -1,110 +1,103 @@
-# PackGuard CLI / TUI frontend
+# The PackGuard app
 
-A small Rust wrapper around the C stage-1 scanner. It does not implement detection: it runs `packguard`, reads the JSON reports, and prints a ranked table. `--tui` opens a full-screen terminal interface built with [Cursive](https://github.com/gyscos/cursive) in the white-on-blue style of a classic ncurses application.
+A Windows window on top of the C scanner, for people who don't want to use a command line. It replaces
+the earlier terminal interface and `packguard-cli`. `packguard` stays the core: the app starts it,
+sends it packages and shows its reports. Everything runs on this PC.
 
-The known/mangled mode (v6) uses thresholds **0.70** raw, **0.65** normalised and **0.50** for install scripts, and needs benign references (`--benign`) for its veto: a chunk only counts when it is closer to malware than to benign code by a margin (0.10 raw, 0.07 normalised). The new-campaign mode uses **0.50** plus behavioural primitives. Stage 2, which is built and committed on `main`, filters the remaining false alarms; `--stage2` runs it on the reports of the same command.
+What it must do is in [`../specs/packguard-app.md`](../specs/packguard-app.md); how it was built and
+measured is in [`../docs/packguard-app.md`](../docs/packguard-app.md).
 
-## Build
+## Install or build
 
-```bash
-cd frontend
-cargo build --release
-```
+`target\packguard-setup.exe` installs the app for the current Windows user, without an administrator:
+the app, the scanner, an uninstaller and shortcuts. Build it from the repository root:
 
-The first build fetches Cursive 0.21 and its dependencies from crates.io and updates `Cargo.lock`.
-
-The C scanner must already be built:
-
-```bash
-# Linux / WSL
-make -j4
-# Windows
+```powershell
 .\scripts\build-windows.ps1
+.\frontend\scripts\build-installer.ps1
 ```
 
-The default scanner is `packguard` from `PATH` (`packguard.exe` on Windows), so either add the scanner's output directory to `PATH` or pass `--packguard ../build/packguard`.
+To build and start the app alone:
 
-## CLI
-
-```bash
-./target/release/packguard-cli --mode new \
-    --refs <reference_dir> \
-    --scan-dir <directory-of-packages>
-
-./target/release/packguard-cli --mode known \
-    --refs <reference_dir> \
-    --benign <benign_reference_dir> \
-    --package <one-package-dir>
-
-./target/release/packguard-cli --mode known \
-    --refs <reference_dir> --benign <benign_reference_dir> \
-    --scan-dir <directory-of-packages> \
-    --stage2 --stage2-model "stage 2 LLM Model/v2/model_int8"
+```powershell
+cd frontend
+cargo run --release -p packguard-window
 ```
 
-Options:
+It needs Rust 1.100.1 (chosen by `rust-toolchain.toml`), the Windows SDK for the shader compiler, and
+a graphics chip with Direct3D 11. The app looks for `packguard.exe` next to itself, then in the
+repository's `build` folder.
 
-| Option | Meaning |
-|---|---|
-| `--mode known\|new` | `known` = v6: raw + normalised views, payload files, repeat collapsing, 0.70 / 0.65 / 0.50 thresholds; `new` = raw NCD + behavioural primitives at 0.50 |
-| `--refs` | Malware reference directory |
-| `--benign` | Benign reference directory, passed to the scanner as `-B` (known mode's benign veto) |
-| `--scan-dir` | Scan every package directly inside this directory |
-| `--package` | Scan one package; repeatable |
-| `--packguard` | Path to the C scanner; defaults to `packguard` from `PATH` (`packguard.exe` on Windows) |
-| `--threads` | Worker threads, default 4 |
-| `--reports` | Keep the JSON reports in this directory instead of a temp directory |
-| `--stage2` | Pass the reports through the stage 2 ONNX filter after stage 1 finishes |
-| `--stage2-model` | Directory holding `packguard_modernbert_v2_int8.onnx`, the tokenizer and `best_threshold.json`; default `model_int8` next to `stage2_filter.py` |
-| `--stage2-python` | Interpreter used for `stage2_filter.py`; default `stage 2 LLM Model/v2/.venv-stage2` when the installer created it, otherwise `python3` (POSIX) or `python` (Windows) |
-| `--stage2-script` | Path to `stage2_filter.py`; by default it is looked up in the repository around the current directory and the binary |
-| `--tui` | Full-screen terminal interface (Cursive) |
+## References
 
-The table shows package, version, NCD score, primitive score, the stage 2 probability, the final flag and the primitive hits. Reports with `--reports` can be handed to stage 2, and a `--stage2` run leaves the stage 2 fields in them.
+Stage 1 compares packages with known malware, so it needs reference zips. They hold live malware and are
+not part of the installer. From a checkout, make both offered sets, still encrypted:
+
+```powershell
+python scripts\build_reference_zips.py
+```
+
+The app finds them in `build\references`, or in `%LOCALAPPDATA%\PackGuard\references` with the same
+folders (`full\malware`, `full\benign`, `half\malware`, `half\benign`). Your own zips or folders of zips
+can be chosen on the Setup page. They are read in memory and never unpacked to disk.
 
 ## Stage 2
 
-`--stage2` chains the two stages in one command. After `packguard` writes the JSON reports, the CLI runs the Python filter:
+The Setup page installs Stage 2 with one click into `%LOCALAPPDATA%\PackGuard\stage2`: a private Python
+environment with fixed library versions, unchanged copies of the files in `stage 2 LLM Model/v8/`, and the
+model (147 MB). It ends with the model's own self-test. Python 3.10 to 3.13 must be installed.
 
-```bash
-<python> "stage 2 LLM Model/v2/stage2_filter.py" \
-    --reports <report_dir> --out-dir <report_dir> \
-    --model-dir <model_dir> --threads <threads>
-```
+The app checks the SHA-256 of every copied file before Stage 2 starts, and refuses to run a changed one.
+[`stage2/bridge.py`](stage2/bridge.py) only passes reports and answers; it holds no detection logic.
 
-The filter scores the packages stage 1 flagged, adds `stage2_prob` and `stage2_flagged` to each report and sets `flagged` to the stage 1 result **and** the stage 2 verdict. The CLI then reads the updated reports, so the `S2` column shows the model's probability (and the footer counts stage 1 flags against stage 2 confirmations) and `FLAGGED` is the final verdict. Packages stage 1 cleared are not sent to the model; their `S2` column shows `-`.
+## What the verdicts mean
 
-Install the model once before the first `--stage2` run:
-
-```bash
-bash "stage 2 LLM Model/v2/install_model.sh"          # Linux / WSL
-powershell -ExecutionPolicy Bypass -File "stage 2 LLM Model\v2\install_model.ps1"
-```
-
-The default model directory is `stage 2 LLM Model/v2/model_int8`; use `--stage2-model` when the ONNX files live elsewhere, and `--stage2-python` when the interpreter or virtual environment is in another place. Stage 2 runs on the CPU through ONNX Runtime and needs no GPU.
-
-## TUI
-
-```bash
-./target/release/packguard-cli --tui --packguard ../build/packguard
-```
-
-`--tui` opens a full-screen Cursive interface modelled on `make menuconfig` / `mconf`, using the terminal's own colors: default background and foreground (black and white in a normal terminal), a bold centred title, a full-width menu with an inverse-video selected row, and the key legend along the bottom.
-
-The main menu is a Kconfig-style list. Entries shown as `(value)` open an edit dialog, `--->` entries open a submenu, and `[*]` marks the active mode, the stage 2 filter or a flagged package. The settings cover the mode, malware and benign reference directories, scan directory, extra packages (separated by `;`), scanner path, thread count, report directory, the stage 2 filter and its model directory.
-
-| Key | Action |
+| Shown as | Meaning |
 |---|---|
-| `Up` / `Down` | Move through the menu |
-| `Space` / `Enter` | Open a submenu, edit a value, or run the action |
-| `Esc` | Leave the current menu; quits from the main menu |
-| `S` | Run a scan |
-| `R` | View results |
-| `H` | Help |
-| `Q` | Quit |
+| Not flagged | Stage 1 found nothing close enough to known malware |
+| Cleared by Stage 2 | Stage 1 flagged it, Stage 2 judged it a false alarm |
+| Malicious | Stage 1 flagged it and Stage 2 confirmed it |
+| Flagged, not confirmed | Stage 1 flagged it and Stage 2 did not run (off, not installed or failed) |
+| Not judged | It could not be read or scanned, so nothing is known about it. Also a `.tgz` or npm package with other packages bundled inside, whose code the scanner does not read |
 
-The results menu ranks flagged packages first, then lowest NCD; `Enter` opens a package's details, including the stage 1 flag and the stage 2 probability when `--stage2` ran. Scans run on a background thread, so the interface keeps redrawing and the status line above the key legend shows elapsed time, progress and errors. The TUI reads the same JSON reports as the CLI, so `--reports <dir>` still keeps them for stage 2.
+## Keys
 
-## Safety
+| Key | Does |
+|---|---|
+| Tab, Shift+Tab | Next or previous control |
+| Space, Enter | Press it; open the marked package |
+| Arrow keys | Pick a segment; move through the results |
+| Ctrl+1 to Ctrl+5 | Gates, List, Advanced, Setup, History |
+| Ctrl+O, F5 | Choose a project, scan |
+| Escape | Close the box, the message or a past scan |
 
-On Windows, scan only benign code. Malware must be handled inside WSL, as in the main project. The wrapper follows the same rule: it runs whatever `packguard` binary you give it and never executes package code.
+## Folders
+
+| Folder | Holds |
+|---|---|
+| `crates/core` | Everything without a window: scanner process, npm download, Stage 2, history |
+| `crates/glass` | The glass panels, the ground and the points, drawn with Direct3D 11 |
+| `crates/window` | The app |
+| `crates/setup` | The installer and uninstaller |
+| `vendor` | GPUI 0.3.0 and its renderer with the glass hook, copied from gitnewton and never edited |
+| `mockups/logos` | The logo ideas; `assets/logo.svg` is the one in use |
+
+After changing the logo: `cargo run --release -p packguard-window --example icon`.
+
+## Tests and measurements
+
+```powershell
+cargo test --release
+cargo test --release -p packguard-core -- --ignored
+target\release\packguard-app.exe --bench flow --packages 5000 --report bench.txt
+powershell -File scripts\measure-idle.ps1 target\release\packguard-app.exe --no-intro
+```
+
+The second line needs the network and an installed Stage 2. The image tests save their pictures to
+`target/images`.
+
+## Licences
+
+The glass, the splash screen, the text field and the installer come from gitnewton (MIT or Apache-2.0,
+see `LICENSE-MIT` and `LICENSE-APACHE`). GPUI is Apache-2.0. The Fira fonts are under the SIL Open Font
+License (`assets/fonts`).

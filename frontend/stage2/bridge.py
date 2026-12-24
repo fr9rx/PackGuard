@@ -1,0 +1,58 @@
+import argparse
+import json
+import math
+import os
+import re
+import sys
+from pathlib import Path
+
+
+def claim_stdout():
+    """Returns a private handle to standard output and sends every other print to standard error."""
+    answers = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    return answers
+
+
+def score(model, report):
+    """Scores one report as stage2_filter.py --reports does for a folder that holds only it."""
+    if model._cache is not None:
+        model._cache._store.clear()
+    _, prob = model.predict_records_batch([report], batch_size=24)[0]
+    if not math.isfinite(float(prob)):
+        raise ValueError(f"the model gave no number: {prob}")
+    return round(float(prob), 6), bool(prob >= model.threshold)
+
+
+def main():
+    """Loads the model once, then answers one JSON line for every report line on standard input."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-dir", required=True)
+    args = parser.parse_args()
+    answers = claim_stdout()
+
+    def answer(value):
+        """Writes one answer line and sends it on."""
+        answers.write(json.dumps(value) + "\n")
+        answers.flush()
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from stage2_filter import PackGuardStage2Model
+
+    model = PackGuardStage2Model(model_dir=Path(args.model_dir))
+    answer({"ready": True, "threshold": model.threshold})
+    for line in sys.stdin.buffer:
+        head = re.match(rb'\{"id":(\d+),', line)
+        ident = int(head.group(1)) if head else None
+        try:
+            request = json.loads(line.decode("utf-8"))
+            ident = request["id"]
+            prob, flagged = score(model, request["report"])
+            answer({"id": ident, "prob": prob, "flagged": flagged, "threshold": model.threshold})
+        except Exception as error:
+            answer({"id": ident, "error": f"{type(error).__name__}: {error}"})
+
+
+if __name__ == "__main__":
+    main()

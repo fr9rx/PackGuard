@@ -1,6 +1,9 @@
+#include "archive.h"
 #include "calibrate.h"
 #include "clean.h"
 #include "decide.h"
+#include "jobs.h"
+#include "message.h"
 #include "platform.h"
 #include "primitives.h"
 #include "report.h"
@@ -8,6 +11,7 @@
 
 #include <errno.h>
 #include <float.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,9 +28,14 @@
 #define DEFAULT_TOLERANCE  1.0
 #define DEFAULT_ALARM      1.0
 #define DEFAULT_OUT        "calibration.json"
+#define DEFAULT_PASSWORD   "infected"
+#define MALWARE_ROOT       "malware-zips"
+#define BENIGN_ROOT        "benign-zips"
+#define JOB_BATCH          16
 #define VIEWS              3u
 
 static const char *const clean_names[] = {"off", "only", "both"};
+static size_t bundled_files;
 
 typedef enum {
     VIEW_RAW,
@@ -34,8 +43,26 @@ typedef enum {
     VIEW_AST
 } view_kind;
 
+/* Paths of zip files, each malloc'd. */
+typedef struct {
+    char **paths;
+    size_t count;
+    size_t cap;
+} zip_list;
+
+/* The zip files references are read from, their password, and what is open of them. */
+typedef struct {
+    zip_list malware;
+    zip_list benign;
+    const char *password;
+    archive malware_files;
+    archive benign_files;
+} zip_options;
+
 /* Command-line settings. */
 typedef struct {
+    zip_options zips;
+    int jobs;
     size_t nthreads;
     size_t near_k;
     size_t candidates;
@@ -79,16 +106,19 @@ static void usage(void)
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
             "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
             "                 [--clean off|only|both] [--script-rule 0|1]\n"
-            "                 [-o report.json | -d report_dir]\n"
+            "                 [--ref-zip path]... [--benign-zip path]... [--zip-password text]\n"
+            "                 [-o report.json | -d report_dir | --jobs]\n"
             "                 <reference_dir> <package_path>...\n"
             "       packguard calibrate [-B benign_dir] [--sample n] [--seed s]\n"
             "                 [--recall-tolerance points] [--ast 0|1] [--alarm-tolerance points]\n"
             "                 [-j threads] [--packages file.csv] [-o calibration.json]\n"
-            "                 [--clean off|only|both] <reference_dir>\n"
+            "                 [--clean off|only|both] [--ref-zip path]... [--benign-zip path]...\n"
+            "                 [--zip-password text] <reference_dir>\n"
             "       packguard clean <file>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
-            "  references are loaded once for all packages.\n"
+            "  references are loaded once for all packages. A package_path is a folder,\n"
+            "  a file, or an npm package as .tgz, which is read in memory.\n"
             "  --mode known  v6: raw + normalised views, CDC on the normalised view,\n"
             "                payload files (-e 2), repeat collapsing (-x 1); thresholds\n"
             "                0.70 raw, 0.65 normalised, 0.50 install scripts; with -B,\n"
@@ -140,6 +170,14 @@ static void usage(void)
             "                encoding or a sensitive path (default 0, 1 in --mode known);\n"
             "                needs --mode known or -t. --mode new always does this, and\n"
             "                for JavaScript too.\n"
+            "  --ref-zip     read the malware references from this zip file, or from every\n"
+            "                .zip of this folder, in place of reference_dir. Repeatable.\n"
+            "                Nothing is unpacked to disk.\n"
+            "  --benign-zip  the same for the benign references, in place of -B\n"
+            "  --zip-password  password of those zips (default %s)\n"
+            "  --jobs        read package paths from standard input, one per line, until it\n"
+            "                closes, and write reports, progress and errors to standard\n"
+            "                output, one JSON object per line\n"
             "  -o  write the report of a single package to this file (default: stdout)\n"
             "  -d  write one report per package to report_dir/<package dir name>.json\n"
             "\n"
@@ -155,7 +193,154 @@ static void usage(void)
             "  --packages          also write every sampled package's verdicts as CSV\n"
             "  --clean             off (default), only or both, as for a scan\n"
             "  -o                  where to write the result (default %s)\n",
-            DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
+            DEFAULT_PASSWORD, DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
+}
+
+/* Prints a formatted warning to stderr and, with opt->jobs, as a line for the program that sends the jobs. */
+static void warn(const options *opt, const char *format, ...)
+{
+    char text[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    if (opt->jobs)
+        job_warning(text);
+    else
+        fprintf(stderr, "packguard: warning: %s\n", text);
+}
+
+/* Returns 1 when path ends in end, whatever the case of its letters, otherwise 0. end is in lower case. */
+static int ends_with(const char *path, const char *end)
+{
+    size_t len = strlen(path);
+    size_t n = strlen(end);
+    if (len < n)
+        return 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = path[len - n + i];
+        if ((c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c) != end[i])
+            return 0;
+    }
+    return 1;
+}
+
+/* Returns how long the ending of an npm package file at the end of path is, or 0 when it has none. */
+static size_t package_file_ending(const char *path)
+{
+    static const char *const endings[] = {".tgz", ".tar.gz"};
+    for (size_t i = 0; i < sizeof endings / sizeof endings[0]; i++)
+        if (ends_with(path, endings[i]))
+            return strlen(endings[i]);
+    return 0;
+}
+
+/*
+ * Appends the path made of folder (which may be NULL), a '/' and name to list.
+ * Returns 0 on success, -1 (with a message) if memory runs out.
+ */
+static int push_zip(zip_list *list, const char *folder, const char *name)
+{
+    if (list->count == list->cap) {
+        size_t cap = list->cap ? list->cap * 2 : 16;
+        char **bigger = realloc(list->paths, cap * sizeof *bigger);
+        if (bigger == NULL) {
+            complain("out of memory");
+            return -1;
+        }
+        list->paths = bigger;
+        list->cap = cap;
+    }
+    size_t len = (folder != NULL ? strlen(folder) + 1 : 0) + strlen(name) + 1;
+    char *path = malloc(len);
+    if (path == NULL) {
+        complain("out of memory");
+        return -1;
+    }
+    snprintf(path, len, "%s%s%s", folder != NULL ? folder : "", folder != NULL ? "/" : "", name);
+    list->paths[list->count++] = path;
+    return 0;
+}
+
+/*
+ * Adds the zip file at path, or every .zip of the folder there, to list.
+ * Returns 0 on success, -1 (with a message) otherwise.
+ */
+static int add_zips(zip_list *list, const char *path)
+{
+    if (path_type(path) != PATH_DIR)
+        return push_zip(list, NULL, path);
+    char **names;
+    size_t n;
+    if (list_dir(path, &names, &n) != 0) {
+        complain("%s: %s", path, strerror(errno));
+        return -1;
+    }
+    size_t before = list->count;
+    int rc = 0;
+    for (size_t i = 0; i < n && rc == 0; i++)
+        if (ends_with(names[i], ".zip"))
+            rc = push_zip(list, path, names[i]);
+    free_names(names, n);
+    if (rc == 0 && list->count == before) {
+        complain("%s: the folder holds no .zip file", path);
+        rc = -1;
+    }
+    return rc;
+}
+
+/*
+ * Reads --ref-zip, --benign-zip or --zip-password at argv[*i], with its value
+ * after a '=' or in the next argument, which *i then moves to, into zips.
+ * Returns 1 when it was one of them, 0 when it was not, and -1 (with a
+ * message) when its value is missing or cannot be used.
+ */
+static int parse_zip_option(int argc, char **argv, int *i, zip_options *zips)
+{
+    static const char *const names[] = {"--ref-zip", "--benign-zip", "--zip-password"};
+    const char *a = argv[*i];
+    for (size_t k = 0; k < sizeof names / sizeof names[0]; k++) {
+        size_t len = strlen(names[k]);
+        if (strncmp(a, names[k], len) != 0 || (a[len] != '\0' && a[len] != '='))
+            continue;
+        const char *value = a[len] == '=' ? a + len + 1 : (*i + 1 < argc ? argv[++*i] : NULL);
+        if (value == NULL || (k < 2 && *value == '\0')) {
+            fprintf(stderr, "packguard: %s needs a value\n", names[k]);
+            return -1;
+        }
+        if (k == 2) {
+            zips->password = value;
+            return 1;
+        }
+        return add_zips(k == 0 ? &zips->malware : &zips->benign, value) == 0 ? 1 : -1;
+    }
+    return 0;
+}
+
+/* Opens the zips that zips names. Returns 0 on success, -1 (with a message) otherwise. */
+static int open_zips(zip_options *zips)
+{
+    if (zips->malware.count > 0
+        && archive_open_zips(&zips->malware_files, zips->malware.paths, zips->malware.count, zips->password) != 0)
+        return -1;
+    if (zips->benign.count > 0
+        && archive_open_zips(&zips->benign_files, zips->benign.paths, zips->benign.count, zips->password) != 0)
+        return -1;
+    return 0;
+}
+
+/* Closes what open_zips() opened and frees the paths of zips. */
+static void close_zips(zip_options *zips)
+{
+    zip_list *lists[] = {&zips->malware, &zips->benign};
+    archive_free(&zips->malware_files);
+    archive_free(&zips->benign_files);
+    for (size_t k = 0; k < 2; k++) {
+        for (size_t i = 0; i < lists[k]->count; i++)
+            free(lists[k]->paths[i]);
+        free(lists[k]->paths);
+        *lists[k] = (zip_list){0};
+    }
 }
 
 /* Sets opt to what --mode known stands for (v6, with the short-chunk minimum of v11 and the script rule of v16). */
@@ -185,7 +370,7 @@ static options default_options(void)
                      .min_js_bytes = 256, .min_norm_bytes = 0, .drop_boilerplate = 1, .use_cdc = 0,
                      .normalised = 0, .decode = 1, .primitives = 0, .threshold = -1.0,
                      .script_threshold = 0.45, .norm_threshold = -1.0, .benign_candidates = -1,
-                     .ast_threshold = -1.0, .rule = &decision_rules[0]};
+                     .ast_threshold = -1.0, .rule = &decision_rules[0], .zips = {.password = DEFAULT_PASSWORD}};
 }
 
 /* Returns 1 when arg is --clean or starts with --clean=, otherwise 0. */
@@ -285,6 +470,15 @@ static int parse_args(int argc, char **argv, options *opt)
                 return -1;
             continue;
         }
+        if (strcmp(a, "--jobs") == 0) {
+            opt->jobs = 1;
+            continue;
+        }
+        int is_zip = parse_zip_option(argc, argv, &i, &opt->zips);
+        if (is_zip < 0)
+            return -1;
+        if (is_zip)
+            continue;
         if (a[2] != '\0' || i + 1 >= argc || strchr("jtodkpqmMbscneBuxgGCa", a[1]) == NULL) {
             fprintf(stderr, "packguard: bad option %s\n", a);
             return -1;
@@ -399,13 +593,26 @@ static int parse_args(int argc, char **argv, options *opt)
             opt->out_dir = value;
         }
     }
-    if (argc - i < 2)
+    int has_zips = opt->zips.malware.count > 0;
+    if (argc - i < !has_zips + !opt->jobs)
         return -1;
     if (opt->norm_threshold < 0.0)
         opt->norm_threshold = opt->threshold;
-    opt->ref_dir = argv[i];
-    opt->packages = argv + i + 1;
-    opt->package_count = (size_t)(argc - i - 1);
+    opt->ref_dir = has_zips ? MALWARE_ROOT : argv[i++];
+    opt->packages = argv + i;
+    opt->package_count = (size_t)(argc - i);
+    if (opt->zips.benign.count > 0) {
+        if (opt->benign_dir != NULL) {
+            fprintf(stderr, "packguard: use -B or --benign-zip, not both\n");
+            return -1;
+        }
+        opt->benign_dir = BENIGN_ROOT;
+    }
+    if (opt->jobs && (opt->package_count > 0 || opt->out_file != NULL || opt->out_dir != NULL)) {
+        fprintf(stderr, "packguard: --jobs reads package paths from standard input and writes to standard output, "
+                "so it takes no package_path, -o or -d\n");
+        return -1;
+    }
     if (opt->out_file != NULL && opt->out_dir != NULL) {
         fprintf(stderr, "packguard: use -o or -d, not both\n");
         return -1;
@@ -461,10 +668,10 @@ static int parse_points(const char *option, const char *value, double *out)
 }
 
 /*
- * Parses the arguments after "calibrate" into opt.
+ * Parses the arguments after "calibrate" into opt and zips.
  * Returns 0 on success, 1 after -h, -1 on a usage error.
  */
-static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt)
+static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt, zip_options *zips)
 {
     *opt = (calibrate_options){.out_file = DEFAULT_OUT, .nthreads = cpu_count(), .sample = DEFAULT_SAMPLE,
                                .seed = DEFAULT_SEED, .tolerance = DEFAULT_TOLERANCE,
@@ -483,6 +690,11 @@ static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt)
                 return -1;
             continue;
         }
+        int is_zip = parse_zip_option(argc, argv, &i, zips);
+        if (is_zip < 0)
+            return -1;
+        if (is_zip)
+            continue;
         if (i + 1 >= argc) {
             fprintf(stderr, "packguard: bad option %s\n", a);
             return -1;
@@ -522,9 +734,17 @@ static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt)
             return -1;
         }
     }
-    if (argc - i != 1)
+    int has_zips = zips->malware.count > 0;
+    if (argc - i != !has_zips)
         return -1;
-    opt->ref_dir = argv[i];
+    opt->ref_dir = has_zips ? MALWARE_ROOT : argv[i];
+    if (zips->benign.count > 0) {
+        if (opt->benign_dir != NULL) {
+            fprintf(stderr, "packguard: use -B or --benign-zip, not both\n");
+            return -1;
+        }
+        opt->benign_dir = BENIGN_ROOT;
+    }
     return 0;
 }
 
@@ -567,13 +787,15 @@ static const char *relative_to(const char *path, const char *root)
 /*
  * Splits the last component of path at its last '@' (not counting a leading
  * one) into package name and version. Without one, the whole component is
- * the name and the version is empty. Writes into name and version, each of
- * size bytes.
+ * the name and the version is empty. The last ending bytes of path, the
+ * .tgz of a package file, belong to neither. Writes into name and version,
+ * each of size bytes.
  */
-static void package_id(const char *path, char *name, char *version, size_t size)
+static void package_id(const char *path, size_t ending, char *name, char *version, size_t size)
 {
     size_t blen;
     const char *base = last_component(path, &blen);
+    blen -= ending;
     const char *at = NULL;
     for (size_t i = 1; i < blen; i++)
         if (base[i] == '@')
@@ -663,9 +885,12 @@ typedef struct {
     reference_set *ben_refs;
 } scan_view;
 
-/* One package of a batch: its path, its files in every view, where their chunks start, and its time. */
+/* One package of a batch: its path, its files in every view, where their chunks start, its time and any problem. */
 typedef struct {
     const char *path;
+    size_t ending;
+    size_t bundled;
+    char *problem;
     file_list targets[VIEWS];
     size_t first[VIEWS];
     size_t count[VIEWS];
@@ -845,7 +1070,8 @@ static void judge_view(const options *opt, const scan_view *view, const view_sco
 
 /*
  * Builds the report of a scored package and writes it to
- * opt->out_dir/<package folder>.json, to opt->out_file, or to stdout.
+ * opt->out_dir/<package folder>.json, to opt->out_file, to stdout, or with
+ * opt->jobs as a line of its own to stdout.
  * scored holds the batch's results per view; the package's chunks in view v
  * start at job->first[v] there. A chunk is judged by the distance
  * opt->rule makes of its nearest groups (see judged_distance()); scores in
@@ -897,6 +1123,7 @@ static int write_package(const scan_view *views, const options *opt, const packa
     if (opt->out_dir != NULL) {
         size_t blen;
         const char *base = last_component(pkg, &blen);
+        blen -= job->ending;
         size_t len = strlen(opt->out_dir) + blen + 7;
         out_path = malloc(len);
         if (out_path == NULL)
@@ -974,7 +1201,8 @@ static int write_package(const scan_view *views, const options *opt, const packa
             } else if (scores[s].ncd < best_raw) {
                 best_raw = scores[s].ncd;
             }
-            fprintf(stderr, "packguard:   %s @%zu: ncd %.4f\n", file, c->offset, scores[s].ncd);
+            if (!opt->jobs)
+                fprintf(stderr, "packguard:   %s @%zu: ncd %.4f\n", file, c->offset, scores[s].ncd);
         }
     }
 
@@ -1016,7 +1244,7 @@ static int write_package(const scan_view *views, const options *opt, const packa
         flagged = 1;
 
     char name[512], version[512];
-    package_id(pkg, name, version, sizeof name);
+    package_id(pkg, job->ending, name, version, sizeof name);
     size_t used_count = 0;
     for (size_t i = 0; i < count; i++)
         if (!rows[i].ignored)
@@ -1075,7 +1303,12 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .ast_count = ast->count,
     };
     const char *dest = out_path ? out_path : opt->out_file;
-    if (dest != NULL) {
+    if (opt->jobs) {
+        if (job_report(pkg, &report) != 0) {
+            fprintf(stderr, "packguard: writing the report failed\n");
+            goto done;
+        }
+    } else if (dest != NULL) {
         if (write_report_file(dest, &report) != 0) {
             fprintf(stderr, "packguard: %s: %s\n", dest, strerror(errno));
             goto done;
@@ -1210,21 +1443,47 @@ static void free_scores(view_scores *s)
     free(s->chunks);
 }
 
+/* is_scanned_name() that also counts in bundled_files what is_bundled_name() finds. Main thread only. */
+static int scan_or_count(const char *name)
+{
+    bundled_files += is_bundled_name(name);
+    return is_scanned_name(name);
+}
+
 /*
- * Reads job->path in every view that is in use.
+ * Reads job->path, a folder, a file or an npm package file, in every view
+ * that is in use, and counts in job->bundled the files of packages bundled
+ * inside a package file, which are not read. On failure job->problem
+ * receives a copy of the message.
  * Returns 0 on success, -1 on failure; the files read so far stay in job.
  */
 static int load_package(package_job *job, const scan_view *views)
 {
-    for (size_t v = 0; v < VIEWS; v++) {
+    archive files = {0};
+    int rc = 0;
+    forget_complaint();
+    job->ending = path_type(job->path) == PATH_FILE ? package_file_ending(job->path) : 0;
+    bundled_files = 0;
+    if (job->ending > 0)
+        rc = archive_open_tgz(&files, job->path, scan_or_count);
+    job->bundled = bundled_files;
+    for (size_t v = 0; v < VIEWS && rc == 0; v++) {
         if (views[v].refs == NULL)
             continue;
-        if (collect_files_ex(&job->targets[v], job->path, &views[v].options) != 0)
-            return -1;
+        rc = job->ending > 0 ? collect_archive(&job->targets[v], &files, job->path, &views[v].options)
+                             : collect_files_ex(&job->targets[v], job->path, &views[v].options);
         for (size_t i = 0; i < job->targets[v].count; i++)
             job->count[v] += job->targets[v].items[i].chunks.count;
     }
-    return 0;
+    archive_free(&files);
+    if (rc != 0) {
+        const char *text = last_complaint();
+        size_t len = strlen(text) + 1;
+        job->problem = len > 1 ? malloc(len) : NULL;
+        if (job->problem != NULL)
+            memcpy(job->problem, text, len);
+    }
+    return rc;
 }
 
 /*
@@ -1232,7 +1491,8 @@ static int load_package(package_job *job, const scan_view *views)
  * chunks together with score_chunks() (so with enough chunks each thread
  * takes whole chunks and no thread waits on another), then writes each
  * package's report in order. A package's seconds are its load time plus the
- * scoring time of its chunks in every view in use.
+ * scoring time of its chunks in every view in use. With opt->jobs a package
+ * that fails gets a line on stdout that says why.
  * Returns the number of packages that failed.
  */
 static int scan_batch(const scan_view *views, const options *opt, char **packages, size_t n)
@@ -1283,7 +1543,10 @@ static int scan_batch(const scan_view *views, const options *opt, char **package
 report:
     for (size_t j = 0; j < n; j++) {
         if (jobs == NULL || !jobs[j].loaded || !ok) {
+            const char *problem = jobs != NULL ? jobs[j].problem : NULL;
             fprintf(stderr, "packguard: %s: scan failed\n", packages[j]);
+            if (opt->jobs)
+                job_failed(packages[j], problem != NULL ? problem : "the scan ran out of memory");
             failures++;
             continue;
         }
@@ -1293,14 +1556,24 @@ report:
                 jobs[j].seconds += scored[v].seconds[at]
                                    + (views[v].ben_refs != NULL ? scored[v].ben_seconds[at] : 0.0);
             }
+        if (jobs[j].bundled > 0) {
+            fprintf(stderr, "packguard: warning: %s: %zu files of packages bundled inside it were not judged\n",
+                    packages[j], jobs[j].bundled);
+            if (opt->jobs)
+                job_unscanned(packages[j], jobs[j].bundled);
+        }
         if (write_package(views, opt, &jobs[j], scored) != 0) {
             fprintf(stderr, "packguard: %s: scan failed\n", packages[j]);
+            if (opt->jobs)
+                job_failed(packages[j], "the report could not be made or written");
             failures++;
         }
     }
-    for (size_t j = 0; jobs != NULL && j < n; j++)
+    for (size_t j = 0; jobs != NULL && j < n; j++) {
+        free(jobs[j].problem);
         for (size_t v = 0; v < VIEWS; v++)
             free_files(&jobs[j].targets[v]);
+    }
     for (size_t v = 0; v < VIEWS; v++)
         free_scores(&scored[v]);
     free(jobs);
@@ -1330,11 +1603,19 @@ static size_t benign_candidates(const options *opt)
 static int run_calibrate(int argc, char **argv)
 {
     calibrate_options cal;
-    int rc = parse_calibrate_args(argc, argv, &cal);
+    zip_options zips = {.password = DEFAULT_PASSWORD};
+    int rc = parse_calibrate_args(argc, argv, &cal, &zips);
     if (rc != 0) {
+        close_zips(&zips);
         usage();
         return rc > 0 ? 0 : 2;
     }
+    if (open_zips(&zips) != 0) {
+        close_zips(&zips);
+        return 1;
+    }
+    cal.ref_files = zips.malware.count > 0 ? &zips.malware_files : NULL;
+    cal.benign_files = zips.benign.count > 0 ? &zips.benign_files : NULL;
     options opt = default_options();
     set_known_mode(&opt);
     opt.clean = cal.clean;
@@ -1349,7 +1630,9 @@ static int run_calibrate(int argc, char **argv)
         .drop_boilerplate = opt.drop_boilerplate,
         .limits = option_limits(&opt),
     };
-    return calibrate(&cal, &settings) == 0 ? 0 : 1;
+    rc = calibrate(&cal, &settings);
+    close_zips(&zips);
+    return rc == 0 ? 0 : 1;
 }
 
 /*
@@ -1427,20 +1710,40 @@ static void check_calibration(const options *opt, const scan_view *views)
     if (views[VIEW_RAW].ben_refs != NULL)
         benign = fingerprint_references(views[VIEW_RAW].ben_refs, opt->benign_dir);
     if (!same_references(opt->calibrated.malware, fingerprint_references(views[VIEW_RAW].refs, opt->ref_dir)))
-        fprintf(stderr, "packguard: warning: the malware references changed since %s was made; "
-                "run packguard calibrate again\n", opt->calibration_file);
+        warn(opt, "the malware references changed since %s was made; run packguard calibrate again",
+             opt->calibration_file);
     if (!same_references(opt->calibrated.benign, benign))
-        fprintf(stderr, "packguard: warning: the benign references changed since %s was made; "
-                "run packguard calibrate again\n", opt->calibration_file);
+        warn(opt, "the benign references changed since %s was made; run packguard calibrate again",
+             opt->calibration_file);
     if (!opt->known_mode)
-        fprintf(stderr, "packguard: warning: %s was made for --mode known\n", opt->calibration_file);
+        warn(opt, "%s was made for --mode known", opt->calibration_file);
     else if (!same_limits(&opt->calibrated, &limits, opt->candidates, benign_candidates(opt)))
-        fprintf(stderr, "packguard: warning: %s was made with other thresholds, margins, minimum lengths or "
-                "prefilter sizes than this scan uses\n", opt->calibration_file);
+        warn(opt, "%s was made with other thresholds, margins, minimum lengths or prefilter sizes than this scan "
+             "uses", opt->calibration_file);
     if (opt->calibrated.clean != opt->clean)
-        fprintf(stderr, "packguard: warning: %s was made with --clean %s, this scan uses --clean %s\n",
-                opt->calibration_file, clean_names[opt->calibrated.clean], clean_names[opt->clean]);
+        warn(opt, "%s was made with --clean %s, this scan uses --clean %s", opt->calibration_file,
+             clean_names[opt->calibrated.clean], clean_names[opt->clean]);
     fprintf(stderr, "packguard: judging chunks by rule %s from %s\n", opt->rule->name, opt->calibration_file);
+}
+
+/* Returns where the malware references of opt come from. */
+static reference_source malware_source(const options *opt)
+{
+    return (reference_source){opt->ref_dir, opt->zips.malware.count > 0 ? &opt->zips.malware_files : NULL};
+}
+
+/* Returns where the benign references of opt come from. */
+static reference_source benign_source(const options *opt)
+{
+    return (reference_source){opt->benign_dir, opt->zips.benign.count > 0 ? &opt->zips.benign_files : NULL};
+}
+
+/* With opt->jobs, starts the progress lines of loading one view of one reference set. */
+static void announce_loading(const options *opt, const char *set, size_t view)
+{
+    static const char *const names[VIEWS] = {"raw", "normalised", "ast"};
+    if (opt->jobs)
+        job_loading(set, names[view]);
 }
 
 /*
@@ -1453,7 +1756,9 @@ static int load_token_references(reference_set *set, const options *opt, const v
                                  view_kind kind)
 {
     double t0 = now_seconds();
-    if (load_references_ex(set, opt->ref_dir, opt->nthreads, opt->candidates, 0, view, 1) != 0) {
+    reference_source source = malware_source(opt);
+    announce_loading(opt, "malware", kind);
+    if (load_references_from(set, &source, opt->nthreads, opt->candidates, 0, view, 1) != 0) {
         fprintf(stderr, "packguard: loading %s references failed\n", kind == VIEW_AST ? "AST" : "normalised");
         return -1;
     }
@@ -1473,6 +1778,7 @@ static int load_benign(scan_view *views, reference_set *sets, const options *opt
     static const char *const labels[VIEWS] = {"", "normalised ", "AST "};
     double t0 = now_seconds();
     size_t candidates = benign_candidates(opt);
+    reference_source source = benign_source(opt);
     for (size_t v = 0; v < VIEWS; v++) {
         if (v == VIEW_AST)
             fprintf(stderr, "packguard: benign references: %zu files, %zu distinct chunks, %zu normalised, "
@@ -1483,7 +1789,8 @@ static int load_benign(scan_view *views, reference_set *sets, const options *opt
         if (views[v].refs == NULL)
             continue;
         double t1 = now_seconds();
-        if (load_references_ex(&sets[v], opt->benign_dir, opt->nthreads, candidates, 0, &views[v].options, 1) != 0) {
+        announce_loading(opt, "benign", v);
+        if (load_references_from(&sets[v], &source, opt->nthreads, candidates, 0, &views[v].options, 1) != 0) {
             fprintf(stderr, "packguard: loading %sbenign references failed\n", labels[v]);
             return -1;
         }
@@ -1496,12 +1803,44 @@ static int load_benign(scan_view *views, reference_set *sets, const options *opt
 }
 
 /*
+ * Scans the packages whose paths come in on stdin, one per line, until it
+ * ends. The lines that are there when a batch starts, at most JOB_BATCH, are
+ * scanned together, so a single one starts at once.
+ * Returns the number of packages that failed, or -1 when stdin cannot be
+ * read or nobody reads stdout any more.
+ */
+static int run_jobs(const scan_view *views, const options *opt)
+{
+    line_reader *reader = line_reader_start(stdin);
+    if (reader == NULL) {
+        job_fatal("standard input cannot be read");
+        return -1;
+    }
+    char *lines[JOB_BATCH];
+    size_t n;
+    int failures = 0;
+    while ((n = line_reader_take(reader, lines, JOB_BATCH)) > 0) {
+        failures += scan_batch(views, opt, lines, n);
+        for (size_t i = 0; i < n; i++)
+            free(lines[i]);
+        if (ferror(stdout))
+            return -1;
+    }
+    if (line_reader_free(reader) != 0) {
+        job_fatal("out of memory while reading standard input");
+        return -1;
+    }
+    return failures;
+}
+
+/*
  * Stage 1 of PackGuard. Loads the known-malware references once, caching
  * C(x) for each distinct chunk on a pool of threads that stays up for the
  * whole run, then scans the packages BATCH_PACKAGES at a time: every chunk
  * is scored by its lowest NCD to any reference and the package score is the
  * lowest chunk score. Reports are written by write_report() in the order the
- * packages were given. A package that fails is skipped and the exit status
+ * packages were given; with --jobs the packages come from run_jobs() instead.
+ * A package that fails is skipped and the exit status
  * is 1; a usage error exits with 2. "calibrate" as the first argument runs
  * run_calibrate() instead, "clean" runs run_clean(), and "scan" is accepted
  * and skipped. Stage 2 (the
@@ -1520,19 +1859,26 @@ int main(int argc, char **argv)
     options opt;
     int rc = parse_args(argc, argv, &opt);
     if (rc != 0) {
+        close_zips(&opt.zips);
         usage();
         return rc > 0 ? 0 : 2;
     }
+    if (opt.jobs)
+        stdout_binary();
     if (opt.calibration_file != NULL) {
-        if (read_calibration(opt.calibration_file, &opt.calibrated) != 0)
+        if (read_calibration(opt.calibration_file, &opt.calibrated) != 0) {
+            if (opt.jobs)
+                job_fatal("the calibration file cannot be used");
+            close_zips(&opt.zips);
             return 1;
+        }
         opt.rule = opt.calibrated.rule;
         if (!opt.ast_overrides && opt.calibrated.ast_threshold >= 0.0)
             opt.ast_threshold = opt.calibrated.ast_threshold;
     }
     if (opt.ast_threshold >= 0.0 && !opt.normalised) {
-        fprintf(stderr, "packguard: warning: %s has an AST threshold, but the AST view needs a normalised view "
-                "(--mode known or -n 1), so it stays off\n", opt.calibration_file);
+        warn(&opt, "%s has an AST threshold, but the AST view needs a normalised view (--mode known or -n 1), so it "
+             "stays off", opt.calibration_file);
         opt.ast_threshold = -1.0;
     }
     stdout_binary();
@@ -1544,10 +1890,14 @@ int main(int argc, char **argv)
                               {.options = norm_view_options(&opt)},
                               {.options = ast_view_options(&opt)}};
     int failures = 0;
-    if (load_references_ex(&refs[VIEW_RAW], opt.ref_dir, opt.nthreads, opt.candidates, opt.drop_boilerplate,
-                           &views[VIEW_RAW].options, 0) != 0) {
+    reference_source source = malware_source(&opt);
+    announce_loading(&opt, "malware", VIEW_RAW);
+    if (open_zips(&opt.zips) != 0
+        || load_references_from(&refs[VIEW_RAW], &source, opt.nthreads, opt.candidates, opt.drop_boilerplate,
+                                &views[VIEW_RAW].options, 0) != 0) {
         fprintf(stderr, "packguard: loading references failed\n");
-        return 1;
+        failures = -1;
+        goto done;
     }
     views[VIEW_RAW].refs = &refs[VIEW_RAW];
     const reference_set *raw = &refs[VIEW_RAW];
@@ -1571,8 +1921,7 @@ int main(int argc, char **argv)
         views[v].refs = &refs[v];
     }
     if (opt.known_mode && opt.benign_dir == NULL)
-        fprintf(stderr, "packguard: warning: --mode known without -B runs without the benign veto, "
-                "so expect many more false alarms\n");
+        warn(&opt, "--mode known without -B runs without the benign veto, so expect many more false alarms");
     if (opt.benign_dir != NULL && load_benign(views, ben_refs, &opt) != 0) {
         failures = -1;
         goto done;
@@ -1580,13 +1929,24 @@ int main(int argc, char **argv)
 
     if (opt.calibration_file != NULL)
         check_calibration(&opt, views);
+    close_zips(&opt.zips);
 
+    if (opt.jobs) {
+        const reference_set *benign = views[VIEW_RAW].ben_refs;
+        job_ready(now_seconds() - t0, raw->nthreads, raw->package_count, benign != NULL ? benign->package_count : 0);
+        failures = run_jobs(views, &opt);
+        goto free_all;
+    }
     for (size_t i = 0; i < opt.package_count; i += BATCH_PACKAGES) {
         size_t n = opt.package_count - i < BATCH_PACKAGES ? opt.package_count - i : BATCH_PACKAGES;
         failures += scan_batch(views, &opt, opt.packages + i, n);
     }
 
 done:
+    if (opt.jobs)
+        job_fatal(last_complaint()[0] != '\0' ? last_complaint() : "the references could not be loaded: not enough memory");
+free_all:
+    close_zips(&opt.zips);
     for (size_t v = VIEWS; v-- > 0;)
         if (views[v].ben_refs != NULL)
             free_references(views[v].ben_refs);

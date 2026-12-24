@@ -282,6 +282,17 @@ Built by `test-sets/scripts/export_encrypted.py`. The combined, known and new ar
 
 On 2026-11-07 the instance copies under `~/pg-test-sets` and `~/packguard-data` were deleted after this export was verified, so the encrypted archives in `data/from-instance/` are now the only copy. The generators and the scan harness remain in `test-sets/scripts/`; rebuilding needs the v1/v2 zips in `data/` and a fresh benign reference download.
 
+### The app's reference sets: full (p100) and half (p050)
+
+| | |
+|---|---|
+| Location | Not stored as files of their own. `python scripts/build_reference_zips.py` makes them in `build/references/{full,half}/{malware,benign}/` from the committed zips above, in seconds |
+| How | The entries of the chosen packages are copied as they are, still compressed and encrypted. Nothing is decrypted or written unpacked, so it also works on Windows |
+| Full | All 8,440 packages of `combined/` and the 1,949 of `benign/` listed in `data/reference-sets/full-benign.txt` |
+| Half | The 4,240 malware and 974 benign packages listed in `data/reference-sets/half-malware.txt` and `half-benign.txt` (learning-curve point p050, seed 20261114) |
+| Checked | 2026-12-24 against `~/pg-curve/seed20261114/p100` and `p050` on the VPS: the same packages, file names and sizes, and 60 of 60 scan reports identical with the full set. The other 600 packages of `benign/` are the benign test packages and must stay out of the references |
+| Cost | 3-core VPS: half 48 s and 548 MiB, full 102 s and 1,394 MiB. The owner's PC (i3-1315U): half 28 to 34 s and 556 MiB, full 71 s and 1,403 MiB |
+
 ## v13 packages rewritten by real tools
 
 | | |
