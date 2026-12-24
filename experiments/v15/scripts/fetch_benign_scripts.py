@@ -14,6 +14,7 @@ from build_dataset import install_scripts, trivial_scripts
 
 CUTOFF = "2026-06-24"
 MIN_DOWNLOADS = 50
+GAP = 0.02
 EXTRA_KEYWORDS = """postinstall preinstall install-script node-gyp gyp native addon bindings napi prebuild
 prebuild-install node-pre-gyp binary download-binary husky git-hooks patch-package electron puppeteer
 driver ffmpeg sqlite wasm rust cmake usb serialport bluetooth cli-binary""".split()
@@ -53,7 +54,7 @@ def banned_keys(args):
 def latest_manifest(name):
     """Returns the package.json of the latest version of name, or None when it cannot be fetched."""
     try:
-        return json.loads(registry.get("https://registry.npmjs.org/%s/latest" % urllib.parse.quote(name, safe="@"), gap=0.05))
+        return json.loads(registry.get("https://registry.npmjs.org/%s/latest" % urllib.parse.quote(name, safe="@"), gap=GAP))
     except Exception:
         return None
 

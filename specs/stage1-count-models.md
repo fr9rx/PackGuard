@@ -44,8 +44,8 @@ the program may link the existing sources (`ast_js()`, `collapse_repeats()`, `co
 - **Benign install scripts:** the benign test sets hold none, so without new data the script
   model has nothing to count and its false alarms would look like zero. First count how many the
   p100 benign references hold. Then fetch what is missing from the public npm registry:
-  **metadata only** (the `scripts` field), no package code, at most 10 connections, obeying `429`
-  and `Retry-After`. Use the benign rules of [`light-mode-data.md`](light-mode-data.md): version
+  **metadata only** (the `scripts` field), no package code, at most 20 connections (raised from 10
+  by the owner on 2026-12-24), obeying `429` and `Retry-After`. Use the benign rules of [`light-mode-data.md`](light-mode-data.md): version
   at least 6 months old, not deprecated, recorded downloads, name on no malware list. Extract
   the hooks with `install_scripts()` from `experiments/v2/scripts/build_dataset.py`.
 
