@@ -1,0 +1,25 @@
+built without warnings
+PASS an empty alphabet is refused
+PASS a model starts
+PASS an empty model gives every symbol the same probability
+PASS counting works
+PASS order 0 is the value counted by hand
+PASS order 1 is the value counted by hand
+PASS orders beyond the start repeat the last one
+PASS a context never seen passes the shorter one on
+PASS a large model counts
+PASS probabilities add up to 1 in seen and unseen contexts
+0 failure(s)
+PASS files are chosen
+PASS a repeated file counts once
+PASS a file both sides hold counts on neither
+PASS the smaller side is counted whole
+PASS both sides count the same within a symbol per package
+PASS every package gives all it has or the cap, short ones too
+0 failure(s)
+sanitizers and threads, on the repository's own harmless test files:
+160 files, 6004 symbols, 123 words
+160 files, 6004 symbols, 123 words
+m available 2766 counted 1756 cap 126 contexts 4859 followers 6319 MiB 2
+b available 1759 counted 1759 cap 18446744073709551615 contexts 5070 followers 6577 MiB 2
+no sanitizer finding; same symbols and scores with 1 and 3 threads

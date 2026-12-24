@@ -1,0 +1,2219 @@
+{
+ "caught": {
+  "js": [
+   {
+    "score": 0.1636,
+    "threshold": 0.1557,
+    "file": 37,
+    "at": 16746,
+    "window": 1024,
+    "package": "@0xobelisk@sui-cli@1.2.0-pre.96",
+    "number": 25
+   },
+   {
+    "score": 0.233089,
+    "threshold": 0.1555,
+    "file": 333,
+    "at": 20,
+    "window": 1024,
+    "package": "@cheqplease@structured-logger@9.1.15",
+    "number": 202
+   },
+   {
+    "score": 1.54723,
+    "threshold": 0.1874,
+    "file": 4309,
+    "at": 10165,
+    "window": 1024,
+    "package": "aesdecryptor@1.0.0",
+    "number": 1302
+   },
+   {
+    "score": 0.271902,
+    "threshold": 0.2493,
+    "file": 5971,
+    "at": 0,
+    "window": 1024,
+    "package": "canvas_webgl_minimal@11.11.13",
+    "number": 2017
+   },
+   {
+    "score": 2.229311,
+    "threshold": 0.1555,
+    "file": 7591,
+    "at": 5404,
+    "window": 1024,
+    "package": "dreame-claude@1.2.14",
+    "number": 2805
+   },
+   {
+    "score": 1.512228,
+    "threshold": 0.1555,
+    "file": 8953,
+    "at": 988,
+    "window": 1024,
+    "package": "excluder-mcp-package@1.0.5",
+    "number": 3507
+   },
+   {
+    "score": 2.434365,
+    "threshold": 0.1874,
+    "file": 9132,
+    "at": 5801,
+    "window": 1024,
+    "package": "fink-claude-code-installer@1.0.0",
+    "number": 3622
+   },
+   {
+    "score": 0.223688,
+    "threshold": 0.1874,
+    "file": 9494,
+    "at": 1443,
+    "window": 1024,
+    "package": "free-anthropic-claude@4.7.7",
+    "number": 3714
+   },
+   {
+    "score": 0.349562,
+    "threshold": 0.1874,
+    "file": 9497,
+    "at": 2299,
+    "window": 1024,
+    "package": "free-anthropic-claude@5.2.0",
+    "number": 3716
+   },
+   {
+    "score": 1.810742,
+    "threshold": 0.1557,
+    "file": 9933,
+    "at": 14,
+    "window": 1024,
+    "package": "graphlib-js@1.3.3",
+    "number": 3922
+   },
+   {
+    "score": 2.021144,
+    "threshold": 0.2493,
+    "file": 10351,
+    "at": 1040,
+    "window": 1024,
+    "package": "healcode-client@1.0.2",
+    "number": 4013
+   },
+   {
+    "score": 2.147572,
+    "threshold": 0.2493,
+    "file": 10353,
+    "at": 914,
+    "window": 1024,
+    "package": "healcode-client@1.0.6",
+    "number": 4014
+   },
+   {
+    "score": 1.709123,
+    "threshold": 0.1557,
+    "file": 11122,
+    "at": 54100,
+    "window": 1024,
+    "package": "keccak256-helper@1.3.3",
+    "number": 4470
+   },
+   {
+    "score": 0.22023,
+    "threshold": 0.1555,
+    "file": 11375,
+    "at": 0,
+    "window": 1024,
+    "package": "libxmljs2qwerty@0.30.9",
+    "number": 4613
+   },
+   {
+    "score": 0.174666,
+    "threshold": 0.1678,
+    "file": 11449,
+    "at": 278,
+    "window": 1024,
+    "package": "llmstash@1.0.7",
+    "number": 4663
+   },
+   {
+    "score": 1.872526,
+    "threshold": 0.2493,
+    "file": 11735,
+    "at": 15,
+    "window": 1024,
+    "package": "lodash-twist@1.0.1",
+    "number": 4682
+   },
+   {
+    "score": 2.388614,
+    "threshold": 0.1678,
+    "file": 11873,
+    "at": 23233,
+    "window": 1024,
+    "package": "loliloli@1.0.107",
+    "number": 4707
+   },
+   {
+    "score": 0.263245,
+    "threshold": 0.2493,
+    "file": 12160,
+    "at": 16,
+    "window": 1024,
+    "package": "mcp-secure-server@0.0.20-security",
+    "number": 4876
+   },
+   {
+    "score": 3.472644,
+    "threshold": 0.2493,
+    "file": 12371,
+    "at": 2525,
+    "window": 1024,
+    "package": "mimelib2@1.0.0",
+    "number": 4958
+   },
+   {
+    "score": 2.739165,
+    "threshold": 0.1874,
+    "file": 12813,
+    "at": 38244,
+    "window": 1024,
+    "package": "monitor-package@1.0.6",
+    "number": 5035
+   },
+   {
+    "score": 4.828396,
+    "threshold": 0.2493,
+    "file": 13039,
+    "at": 7599,
+    "window": 1024,
+    "package": "mooduliop@98.2.12",
+    "number": 5051
+   },
+   {
+    "score": 0.194643,
+    "threshold": 0.1874,
+    "file": 13318,
+    "at": 391,
+    "window": 1024,
+    "package": "mysteryxyz228@0.30.2",
+    "number": 5175
+   },
+   {
+    "score": 0.191142,
+    "threshold": 0.1555,
+    "file": 15262,
+    "at": 203,
+    "window": 1024,
+    "package": "pb-node-modules@99.3.2",
+    "number": 5905
+   },
+   {
+    "score": 2.012657,
+    "threshold": 0.1874,
+    "file": 17750,
+    "at": 5257,
+    "window": 1024,
+    "package": "start-log-plugin@1.0.1",
+    "number": 7100
+   },
+   {
+    "score": 2.486406,
+    "threshold": 0.2493,
+    "file": 19445,
+    "at": 4588,
+    "window": 1024,
+    "package": "test1sharp@0.34.5",
+    "number": 7436
+   },
+   {
+    "score": 2.425553,
+    "threshold": 0.2493,
+    "file": 19460,
+    "at": 4615,
+    "window": 1024,
+    "package": "test1sharp@0.36.8",
+    "number": 7437
+   },
+   {
+    "score": 2.810682,
+    "threshold": 0.2493,
+    "file": 19464,
+    "at": 5030,
+    "window": 1024,
+    "package": "test1sharp@0.38.8",
+    "number": 7441
+   },
+   {
+    "score": 1.591717,
+    "threshold": 0.1557,
+    "file": 19706,
+    "at": 841,
+    "window": 1024,
+    "package": "trial-guard@1.0.0",
+    "number": 7624
+   },
+   {
+    "score": 1.725134,
+    "threshold": 0.1557,
+    "file": 19707,
+    "at": 41,
+    "window": 1024,
+    "package": "trial-guard@1.0.1",
+    "number": 7625
+   },
+   {
+    "score": 1.675983,
+    "threshold": 0.1557,
+    "file": 21098,
+    "at": 11650,
+    "window": 1024,
+    "package": "web-live-sdk@400.10.1",
+    "number": 8131
+   },
+   {
+    "score": 1.202848,
+    "threshold": 0.1678,
+    "file": 21503,
+    "at": 1185,
+    "window": 1024,
+    "package": "yellowdiscordlookup@2.0.4",
+    "number": 8341
+   }
+  ],
+  "scripts": [
+   {
+    "score": 5.026846,
+    "threshold": 3.6432,
+    "file": 15,
+    "at": 31,
+    "window": 16,
+    "package": "@azet@api@1.0.0",
+    "number": 124
+   },
+   {
+    "score": 5.204144,
+    "threshold": 3.6432,
+    "file": 39,
+    "at": 19,
+    "window": 16,
+    "package": "@dz-lib@dz-cli@1.2.3",
+    "number": 324
+   },
+   {
+    "score": 4.711234,
+    "threshold": 3.5705,
+    "file": 40,
+    "at": 16,
+    "window": 16,
+    "package": "@easytipsportal@node-helper@1.0.1",
+    "number": 325
+   },
+   {
+    "score": 6.204825,
+    "threshold": 3.5705,
+    "file": 41,
+    "at": 185,
+    "window": 16,
+    "package": "@endurosat@stellar-ui@12.5.6",
+    "number": 337
+   },
+   {
+    "score": 1.291899,
+    "threshold": 0.3568,
+    "file": 47,
+    "at": 0,
+    "window": 256,
+    "package": "@evt-cdk@core@7.0.0",
+    "number": 368
+   },
+   {
+    "score": 7.024393,
+    "threshold": 3.4086,
+    "file": 52,
+    "at": 66,
+    "window": 16,
+    "package": "@fraudprevention@device-intelligence@9.8.4",
+    "number": 383
+   },
+   {
+    "score": 7.299204,
+    "threshold": 3.4086,
+    "file": 64,
+    "at": 74,
+    "window": 16,
+    "package": "@grafanacloud@test-utils@1.0.0",
+    "number": 429
+   },
+   {
+    "score": 6.27962,
+    "threshold": 3.6432,
+    "file": 72,
+    "at": 206,
+    "window": 16,
+    "package": "@hoyowave@jsapi@19.9.0",
+    "number": 467
+   },
+   {
+    "score": 6.834674,
+    "threshold": 3.5705,
+    "file": 73,
+    "at": 23,
+    "window": 16,
+    "package": "@hunterpl4nk@ds-test@1.0.0",
+    "number": 471
+   },
+   {
+    "score": 3.243274,
+    "threshold": 0.3568,
+    "file": 75,
+    "at": 0,
+    "window": 256,
+    "package": "@ikarem@telemetry@100.1.11",
+    "number": 495
+   },
+   {
+    "score": 7.278657,
+    "threshold": 3.4086,
+    "file": 77,
+    "at": 76,
+    "window": 16,
+    "package": "@isfront@locale@1.0.0",
+    "number": 517
+   },
+   {
+    "score": 5.888749,
+    "threshold": 3.4086,
+    "file": 80,
+    "at": 181,
+    "window": 16,
+    "package": "@izumiswap@sdk@3.0.5",
+    "number": 521
+   },
+   {
+    "score": 7.408529,
+    "threshold": 3.6432,
+    "file": 108,
+    "at": 36,
+    "window": 16,
+    "package": "@nosinovacao@nosid-mfe-common@99992.11.9",
+    "number": 694
+   },
+   {
+    "score": 6.792228,
+    "threshold": 3.6432,
+    "file": 112,
+    "at": 56,
+    "window": 16,
+    "package": "@open-banking@cabinet-providers@999.9.5",
+    "number": 721
+   },
+   {
+    "score": 4.211055,
+    "threshold": 0.2164,
+    "file": 116,
+    "at": 392,
+    "window": 256,
+    "package": "@partner-tech@pax-illustrations@99.99.105",
+    "number": 729
+   },
+   {
+    "score": 5.46842,
+    "threshold": 3.5705,
+    "file": 122,
+    "at": 5,
+    "window": 16,
+    "package": "@peterwiener@l@1.0.2",
+    "number": 745
+   },
+   {
+    "score": 0.5373,
+    "threshold": 0.3568,
+    "file": 138,
+    "at": 0,
+    "window": 256,
+    "package": "@s21games@game-engine@1.15.9",
+    "number": 831
+   },
+   {
+    "score": 0.76223,
+    "threshold": 0.2164,
+    "file": 156,
+    "at": 0,
+    "window": 256,
+    "package": "@toptal@picasso-calendar@4.2.5",
+    "number": 995
+   },
+   {
+    "score": 1.694875,
+    "threshold": 0.3568,
+    "file": 157,
+    "at": 0,
+    "window": 256,
+    "package": "@tr61@test-pkg@1.0.0",
+    "number": 1052
+   },
+   {
+    "score": 6.699216,
+    "threshold": 3.6432,
+    "file": 181,
+    "at": 55,
+    "window": 16,
+    "package": "aauto-assign-team-action@0.1.0",
+    "number": 1217
+   },
+   {
+    "score": 6.460984,
+    "threshold": 3.6432,
+    "file": 182,
+    "at": 45,
+    "window": 16,
+    "package": "aauto-assign-team-action@0.1.1",
+    "number": 1218
+   },
+   {
+    "score": 6.004196,
+    "threshold": 3.6432,
+    "file": 183,
+    "at": 16,
+    "window": 16,
+    "package": "aauto-assign-team-action@0.1.2",
+    "number": 1219
+   },
+   {
+    "score": 8.268138,
+    "threshold": 3.5705,
+    "file": 184,
+    "at": 65,
+    "window": 16,
+    "package": "ably-realtime@1.0.0",
+    "number": 1223
+   },
+   {
+    "score": 7.55281,
+    "threshold": 3.5705,
+    "file": 187,
+    "at": 53,
+    "window": 16,
+    "package": "abuse-ui-internal@3.1.1",
+    "number": 1227
+   },
+   {
+    "score": 6.003873,
+    "threshold": 3.5705,
+    "file": 188,
+    "at": 159,
+    "window": 16,
+    "package": "abuse-ui-internal@4.1.1",
+    "number": 1228
+   },
+   {
+    "score": 3.118939,
+    "threshold": 0.3568,
+    "file": 189,
+    "at": 0,
+    "window": 256,
+    "package": "ac-sasskit-internal@100.0.12",
+    "number": 1231
+   },
+   {
+    "score": 2.394169,
+    "threshold": 0.3568,
+    "file": 190,
+    "at": 0,
+    "window": 256,
+    "package": "ac-sasskit-internal@1000.0.1",
+    "number": 1232
+   },
+   {
+    "score": 7.408529,
+    "threshold": 3.6432,
+    "file": 196,
+    "at": 69,
+    "window": 16,
+    "package": "actions-set-env-vars@2.4.5",
+    "number": 1260
+   },
+   {
+    "score": 2.528334,
+    "threshold": 0.2164,
+    "file": 198,
+    "at": 0,
+    "window": 256,
+    "package": "adl-commons-lib-node-pp-parameter-store@1.0.0",
+    "number": 1270
+   },
+   {
+    "score": 7.819156,
+    "threshold": 3.6432,
+    "file": 201,
+    "at": 191,
+    "window": 16,
+    "package": "admin10001@1.0.375",
+    "number": 1279
+   },
+   {
+    "score": 6.129071,
+    "threshold": 3.4086,
+    "file": 205,
+    "at": 9,
+    "window": 16,
+    "package": "adp-workforce-now@9.9.9",
+    "number": 1285
+   },
+   {
+    "score": 6.129071,
+    "threshold": 3.4086,
+    "file": 206,
+    "at": 9,
+    "window": 16,
+    "package": "adp-workforce-now@9.9.91",
+    "number": 1286
+   },
+   {
+    "score": 9.940884,
+    "threshold": 3.4086,
+    "file": 207,
+    "at": 122,
+    "window": 16,
+    "package": "agoda-dep-confusion@1.0.0",
+    "number": 1304
+   },
+   {
+    "score": 8.297851,
+    "threshold": 3.5705,
+    "file": 223,
+    "at": 85,
+    "window": 16,
+    "package": "airflow-www@3.0.0",
+    "number": 1368
+   },
+   {
+    "score": 1.334925,
+    "threshold": 0.3568,
+    "file": 227,
+    "at": 0,
+    "window": 256,
+    "package": "all.en.js@3.6.7",
+    "number": 1390
+   },
+   {
+    "score": 1.485933,
+    "threshold": 0.3568,
+    "file": 229,
+    "at": 0,
+    "window": 256,
+    "package": "all.en.js@6.0.11",
+    "number": 1392
+   },
+   {
+    "score": 8.16996,
+    "threshold": 3.5705,
+    "file": 241,
+    "at": 102,
+    "window": 16,
+    "package": "angular2-tesla-common@999999999.9999999999.9999999999",
+    "number": 1428
+   },
+   {
+    "score": 4.208352,
+    "threshold": 3.4086,
+    "file": 246,
+    "at": 40,
+    "window": 16,
+    "package": "api-nodejs-template@1.0.1",
+    "number": 1470
+   },
+   {
+    "score": 9.276927,
+    "threshold": 3.5705,
+    "file": 252,
+    "at": 48,
+    "window": 16,
+    "package": "api-react12@99.9.9",
+    "number": 1476
+   },
+   {
+    "score": 5.710068,
+    "threshold": 3.5705,
+    "file": 260,
+    "at": 6,
+    "window": 16,
+    "package": "apple-cktool-internal-api-v9@99.9.9",
+    "number": 1501
+   },
+   {
+    "score": 6.229429,
+    "threshold": 3.6432,
+    "file": 286,
+    "at": 82,
+    "window": 16,
+    "package": "arkoselabs@99.9.11",
+    "number": 1566
+   },
+   {
+    "score": 6.229429,
+    "threshold": 3.6432,
+    "file": 287,
+    "at": 81,
+    "window": 16,
+    "package": "arkoselabs@99.9.12",
+    "number": 1567
+   },
+   {
+    "score": 3.842312,
+    "threshold": 3.5705,
+    "file": 289,
+    "at": 23,
+    "window": 16,
+    "package": "arno-baidu2-test@1.0.0",
+    "number": 1569
+   },
+   {
+    "score": 6.629496,
+    "threshold": 3.6432,
+    "file": 300,
+    "at": 89,
+    "window": 16,
+    "package": "ati-requisites-form@9.9.9",
+    "number": 1605
+   },
+   {
+    "score": 1.349392,
+    "threshold": 0.3568,
+    "file": 306,
+    "at": 0,
+    "window": 256,
+    "package": "auto-assign-team-actionn@0.1.0",
+    "number": 1643
+   },
+   {
+    "score": 4.248478,
+    "threshold": 0.3568,
+    "file": 318,
+    "at": 10,
+    "window": 256,
+    "package": "axr-smart-contracts@11.11.11",
+    "number": 1684
+   },
+   {
+    "score": 7.453703,
+    "threshold": 3.4086,
+    "file": 321,
+    "at": 34,
+    "window": 16,
+    "package": "azure-arm-parameterflattening@5.2.6",
+    "number": 1690
+   },
+   {
+    "score": 0.649143,
+    "threshold": 0.3568,
+    "file": 336,
+    "at": 0,
+    "window": 256,
+    "package": "batchw-test-common-config@1.1.0",
+    "number": 1779
+   },
+   {
+    "score": 1.159212,
+    "threshold": 0.3568,
+    "file": 348,
+    "at": 0,
+    "window": 256,
+    "package": "bitcore-message-zen@99.99.1",
+    "number": 1867
+   },
+   {
+    "score": 0.938198,
+    "threshold": 0.3568,
+    "file": 381,
+    "at": 0,
+    "window": 256,
+    "package": "budoux-extension@99.0.0",
+    "number": 1958
+   },
+   {
+    "score": 1.130964,
+    "threshold": 0.3568,
+    "file": 383,
+    "at": 0,
+    "window": 256,
+    "package": "bugsnag-plugin-react@99.99.99",
+    "number": 1968
+   },
+   {
+    "score": 4.049927,
+    "threshold": 0.3568,
+    "file": 404,
+    "at": 1,
+    "window": 256,
+    "package": "calientepe-theme@100.0.1",
+    "number": 2007
+   },
+   {
+    "score": 7.110658,
+    "threshold": 3.6432,
+    "file": 409,
+    "at": 70,
+    "window": 16,
+    "package": "capes-template-angular@1.0.5",
+    "number": 2021
+   },
+   {
+    "score": 1.182048,
+    "threshold": 0.2164,
+    "file": 411,
+    "at": 0,
+    "window": 256,
+    "package": "captcha-paypal@2.0.0",
+    "number": 2023
+   },
+   {
+    "score": 3.845225,
+    "threshold": 0.2164,
+    "file": 429,
+    "at": 0,
+    "window": 256,
+    "package": "chandan-module-test@1.0.0",
+    "number": 2122
+   },
+   {
+    "score": 1.35905,
+    "threshold": 0.2164,
+    "file": 432,
+    "at": 0,
+    "window": 256,
+    "package": "chia-dev-guides@1.1.2",
+    "number": 2132
+   },
+   {
+    "score": 2.583888,
+    "threshold": 0.3568,
+    "file": 470,
+    "at": 80,
+    "window": 256,
+    "package": "com.microsoft.mrtk.graphicstools.unity@0.4.0",
+    "number": 2256
+   },
+   {
+    "score": 6.000134,
+    "threshold": 3.6432,
+    "file": 483,
+    "at": 10,
+    "window": 16,
+    "package": "company-secret-lib@1.0.0",
+    "number": 2312
+   },
+   {
+    "score": 3.803069,
+    "threshold": 0.2164,
+    "file": 500,
+    "at": 77,
+    "window": 256,
+    "package": "cooo@12.2.3",
+    "number": 2370
+   },
+   {
+    "score": 6.14785,
+    "threshold": 3.6432,
+    "file": 514,
+    "at": 17,
+    "window": 16,
+    "package": "cryptomus-aurora-kit@9.0.5",
+    "number": 2473
+   },
+   {
+    "score": 1.163999,
+    "threshold": 0.3568,
+    "file": 536,
+    "at": 0,
+    "window": 256,
+    "package": "data-catalog-api-schema@1.0.2",
+    "number": 2551
+   },
+   {
+    "score": 6.368083,
+    "threshold": 3.5705,
+    "file": 540,
+    "at": 124,
+    "window": 16,
+    "package": "datanerd@1.0.19",
+    "number": 2568
+   },
+   {
+    "score": 4.936032,
+    "threshold": 3.5705,
+    "file": 542,
+    "at": 123,
+    "window": 16,
+    "package": "datlowe-font@99.100.100",
+    "number": 2575
+   },
+   {
+    "score": 1.85844,
+    "threshold": 0.3568,
+    "file": 551,
+    "at": 0,
+    "window": 256,
+    "package": "debugger-local@8.8.8",
+    "number": 2624
+   },
+   {
+    "score": 6.792228,
+    "threshold": 3.6432,
+    "file": 556,
+    "at": 27,
+    "window": 16,
+    "package": "dependency-conftest@1.0.0",
+    "number": 2650
+   },
+   {
+    "score": 6.342484,
+    "threshold": 3.4086,
+    "file": 558,
+    "at": 41,
+    "window": 16,
+    "package": "deriv-app-id-action@0.0.1",
+    "number": 2659
+   },
+   {
+    "score": 2.96312,
+    "threshold": 0.3568,
+    "file": 560,
+    "at": 0,
+    "window": 256,
+    "package": "device-intelligence@9.9.9",
+    "number": 2679
+   },
+   {
+    "score": 6.453841,
+    "threshold": 3.5705,
+    "file": 564,
+    "at": 142,
+    "window": 16,
+    "package": "dex-creator@2.0.0",
+    "number": 2688
+   },
+   {
+    "score": 1.581808,
+    "threshold": 0.3568,
+    "file": 570,
+    "at": 0,
+    "window": 256,
+    "package": "diffuse-the-rest@1.1.1",
+    "number": 2717
+   },
+   {
+    "score": 7.269354,
+    "threshold": 3.4086,
+    "file": 607,
+    "at": 31,
+    "window": 16,
+    "package": "ear-gui-portal@3.4.9",
+    "number": 2846
+   },
+   {
+    "score": 8.614936,
+    "threshold": 3.5705,
+    "file": 608,
+    "at": 29,
+    "window": 16,
+    "package": "earthengine-api@9.0.1",
+    "number": 2847
+   },
+   {
+    "score": 0.549875,
+    "threshold": 0.3568,
+    "file": 614,
+    "at": 0,
+    "window": 256,
+    "package": "editions-dev-2k-variants@0.0.1",
+    "number": 2900
+   },
+   {
+    "score": 6.516972,
+    "threshold": 3.6432,
+    "file": 636,
+    "at": 105,
+    "window": 16,
+    "package": "elf-stats-evergreen-nightcap-747@1.2.1",
+    "number": 2992
+   },
+   {
+    "score": 5.568816,
+    "threshold": 3.6432,
+    "file": 638,
+    "at": 3,
+    "window": 16,
+    "package": "elf-stats-evergreen-nightcap-747@2.0.0",
+    "number": 2994
+   },
+   {
+    "score": 0.986906,
+    "threshold": 0.2164,
+    "file": 639,
+    "at": 0,
+    "window": 256,
+    "package": "elf-stats-festive-hollyberry-572@9.9.8",
+    "number": 3000
+   },
+   {
+    "score": 6.120207,
+    "threshold": 3.5705,
+    "file": 652,
+    "at": 38,
+    "window": 16,
+    "package": "elf-stats-jubilant-ornament-641@999.0.1",
+    "number": 3061
+   },
+   {
+    "score": 1.900744,
+    "threshold": 0.3568,
+    "file": 656,
+    "at": 0,
+    "window": 256,
+    "package": "elf-stats-merry-cookiejar-442@1.0.1",
+    "number": 3085
+   },
+   {
+    "score": 5.065089,
+    "threshold": 3.5705,
+    "file": 666,
+    "at": 16,
+    "window": 16,
+    "package": "elf-stats-shimmering-toolkit-483@1.0.1",
+    "number": 3153
+   },
+   {
+    "score": 4.840829,
+    "threshold": 3.6432,
+    "file": 682,
+    "at": 15,
+    "window": 16,
+    "package": "elf-stats-snowdusted-stocking-130@2.5.2",
+    "number": 3187
+   },
+   {
+    "score": 2.341703,
+    "threshold": 0.3568,
+    "file": 690,
+    "at": 0,
+    "window": 256,
+    "package": "elf-stats-sparkly-icicle-845@1.0.0",
+    "number": 3207
+   },
+   {
+    "score": 5.133981,
+    "threshold": 3.6432,
+    "file": 692,
+    "at": 37,
+    "window": 16,
+    "package": "elf-stats-sprucey-train-471@1.0.1",
+    "number": 3220
+   },
+   {
+    "score": 7.514457,
+    "threshold": 3.5705,
+    "file": 693,
+    "at": 12,
+    "window": 16,
+    "package": "elf-stats-storybook-fireplace-370@2.0.0",
+    "number": 3234
+   },
+   {
+    "score": 6.141158,
+    "threshold": 3.4086,
+    "file": 703,
+    "at": 19,
+    "window": 16,
+    "package": "elf-stats-wintry-satchel-723@2.0.2",
+    "number": 3285
+   },
+   {
+    "score": 7.353558,
+    "threshold": 3.6432,
+    "file": 709,
+    "at": 33,
+    "window": 16,
+    "package": "engineering-blog@1.0.8",
+    "number": 3316
+   },
+   {
+    "score": 1.185534,
+    "threshold": 0.2164,
+    "file": 711,
+    "at": 0,
+    "window": 256,
+    "package": "epam-cdisc-electron@9.9.9",
+    "number": 3341
+   },
+   {
+    "score": 6.048641,
+    "threshold": 3.5705,
+    "file": 728,
+    "at": 170,
+    "window": 16,
+    "package": "eslint-plugin-skyscanner-dates@99.0.4",
+    "number": 3418
+   },
+   {
+    "score": 4.020809,
+    "threshold": 0.3568,
+    "file": 731,
+    "at": 0,
+    "window": 256,
+    "package": "etherjs-utils@1.0.39",
+    "number": 3451
+   },
+   {
+    "score": 2.183919,
+    "threshold": 0.3568,
+    "file": 732,
+    "at": 197,
+    "window": 256,
+    "package": "ethers-logger@1.0.0",
+    "number": 3452
+   },
+   {
+    "score": 1.010975,
+    "threshold": 0.3568,
+    "file": 734,
+    "at": 0,
+    "window": 256,
+    "package": "events-web1@0.0.1",
+    "number": 3485
+   },
+   {
+    "score": 3.641279,
+    "threshold": 3.5705,
+    "file": 772,
+    "at": 40,
+    "window": 16,
+    "package": "flueneceenergy@0.0.1",
+    "number": 3655
+   },
+   {
+    "score": 3.984712,
+    "threshold": 0.3568,
+    "file": 785,
+    "at": 173,
+    "window": 256,
+    "package": "frontegg-nuxt-example@99.0.0",
+    "number": 3727
+   },
+   {
+    "score": 5.852142,
+    "threshold": 3.4086,
+    "file": 807,
+    "at": 65,
+    "window": 16,
+    "package": "ggtech@10.0.5",
+    "number": 3821
+   },
+   {
+    "score": 3.591289,
+    "threshold": 0.3568,
+    "file": 814,
+    "at": 0,
+    "window": 256,
+    "package": "google-internal@16.0.0",
+    "number": 3866
+   },
+   {
+    "score": 5.847106,
+    "threshold": 3.5705,
+    "file": 816,
+    "at": 87,
+    "window": 16,
+    "package": "google-logging-utils-internal@1.1.4",
+    "number": 3868
+   },
+   {
+    "score": 5.536303,
+    "threshold": 3.5705,
+    "file": 822,
+    "at": 41,
+    "window": 16,
+    "package": "gouraud-lighting@1.0.0",
+    "number": 3875
+   },
+   {
+    "score": 5.287539,
+    "threshold": 3.6432,
+    "file": 848,
+    "at": 51,
+    "window": 16,
+    "package": "hello244a@1.0.3",
+    "number": 4026
+   },
+   {
+    "score": 0.827068,
+    "threshold": 0.3568,
+    "file": 854,
+    "at": 0,
+    "window": 256,
+    "package": "hoodle-plugins-manager@0.5.0",
+    "number": 4058
+   },
+   {
+    "score": 0.561543,
+    "threshold": 0.2164,
+    "file": 859,
+    "at": 0,
+    "window": 256,
+    "package": "hrp987@1.0.0",
+    "number": 4075
+   },
+   {
+    "score": 6.881343,
+    "threshold": 3.5705,
+    "file": 874,
+    "at": 342,
+    "window": 16,
+    "package": "i-just-f-hate-bananas-plz-dont-mind@1.0.0",
+    "number": 4124
+   },
+   {
+    "score": 1.448352,
+    "threshold": 0.2164,
+    "file": 875,
+    "at": 0,
+    "window": 256,
+    "package": "i-just-love-bananas-dont-mind@1.0.0",
+    "number": 4125
+   },
+   {
+    "score": 1.097721,
+    "threshold": 0.3568,
+    "file": 878,
+    "at": 0,
+    "window": 256,
+    "package": "ideals-utils@1.0.0",
+    "number": 4135
+   },
+   {
+    "score": 3.678134,
+    "threshold": 0.2164,
+    "file": 894,
+    "at": 0,
+    "window": 256,
+    "package": "int_pinterest_sfra@99.99.10",
+    "number": 4198
+   },
+   {
+    "score": 1.516907,
+    "threshold": 0.2164,
+    "file": 924,
+    "at": 0,
+    "window": 256,
+    "package": "jenkins-trigger-action@2.0.1",
+    "number": 4315
+   },
+   {
+    "score": 6.452159,
+    "threshold": 3.5705,
+    "file": 939,
+    "at": 80,
+    "window": 16,
+    "package": "k8s-deploy-action@1.1.0",
+    "number": 4446
+   },
+   {
+    "score": 0.293729,
+    "threshold": 0.2164,
+    "file": 948,
+    "at": 0,
+    "window": 256,
+    "package": "kiwi-module-search@1.0.0",
+    "number": 4494
+   },
+   {
+    "score": 7.122836,
+    "threshold": 3.5705,
+    "file": 952,
+    "at": 11,
+    "window": 16,
+    "package": "koa-v3@9.7.0",
+    "number": 4505
+   },
+   {
+    "score": 0.31302,
+    "threshold": 0.2164,
+    "file": 954,
+    "at": 0,
+    "window": 256,
+    "package": "kong-manager@7.7.7",
+    "number": 4507
+   },
+   {
+    "score": 0.865021,
+    "threshold": 0.2164,
+    "file": 965,
+    "at": 0,
+    "window": 256,
+    "package": "layouts-lib@1.0.1",
+    "number": 4552
+   },
+   {
+    "score": 7.535617,
+    "threshold": 3.6432,
+    "file": 974,
+    "at": 837,
+    "window": 16,
+    "package": "let1x4@8.0.6",
+    "number": 4571
+   },
+   {
+    "score": 1.090198,
+    "threshold": 0.2164,
+    "file": 1002,
+    "at": 0,
+    "window": 256,
+    "package": "makerjs-dev@1.1.1",
+    "number": 4806
+   },
+   {
+    "score": 7.20083,
+    "threshold": 3.4086,
+    "file": 1003,
+    "at": 60,
+    "window": 16,
+    "package": "mamadoos-test@11.0.0",
+    "number": 4817
+   },
+   {
+    "score": 6.2306,
+    "threshold": 3.6432,
+    "file": 1015,
+    "at": 75,
+    "window": 16,
+    "package": "mcp-dashboards-shared@1.0.0",
+    "number": 4872
+   },
+   {
+    "score": 6.81444,
+    "threshold": 3.5705,
+    "file": 1016,
+    "at": 27,
+    "window": 16,
+    "package": "mcp-server-everything@2.0.0",
+    "number": 4880
+   },
+   {
+    "score": 5.068912,
+    "threshold": 3.6432,
+    "file": 1022,
+    "at": 95,
+    "window": 16,
+    "package": "mender-binary-delta@2.1.3",
+    "number": 4912
+   },
+   {
+    "score": 6.427778,
+    "threshold": 3.6432,
+    "file": 1027,
+    "at": 56,
+    "window": 16,
+    "package": "messaging-components@1.1.0",
+    "number": 4922
+   },
+   {
+    "score": 6.792228,
+    "threshold": 3.6432,
+    "file": 1032,
+    "at": 28,
+    "window": 16,
+    "package": "mindbody-payments@1.0.0",
+    "number": 4960
+   },
+   {
+    "score": 3.088402,
+    "threshold": 0.2164,
+    "file": 1059,
+    "at": 0,
+    "window": 256,
+    "package": "mv-hosp@1.0.2",
+    "number": 5117
+   },
+   {
+    "score": 2.687636,
+    "threshold": 0.2164,
+    "file": 1060,
+    "at": 144,
+    "window": 256,
+    "package": "mv-hosp@1.0.3",
+    "number": 5118
+   },
+   {
+    "score": 6.521084,
+    "threshold": 3.4086,
+    "file": 1067,
+    "at": 342,
+    "window": 16,
+    "package": "my-rei-browser-shim@1.0.6",
+    "number": 5150
+   },
+   {
+    "score": 6.134163,
+    "threshold": 3.6432,
+    "file": 1088,
+    "at": 371,
+    "window": 16,
+    "package": "natel-plotly-panel@10.2.3",
+    "number": 5264
+   },
+   {
+    "score": 1.402063,
+    "threshold": 0.2164,
+    "file": 1108,
+    "at": 0,
+    "window": 256,
+    "package": "newrelic.log@13.0.4",
+    "number": 5324
+   },
+   {
+    "score": 7.269354,
+    "threshold": 3.4086,
+    "file": 1112,
+    "at": 27,
+    "window": 16,
+    "package": "nextcloud2@9.9.9",
+    "number": 5334
+   },
+   {
+    "score": 4.388356,
+    "threshold": 3.4086,
+    "file": 1113,
+    "at": 42,
+    "window": 16,
+    "package": "nf-referral-backend@1.0.2",
+    "number": 5338
+   },
+   {
+    "score": 4.388356,
+    "threshold": 3.4086,
+    "file": 1114,
+    "at": 57,
+    "window": 16,
+    "package": "nf-referral-backend@1.0.6",
+    "number": 5339
+   },
+   {
+    "score": 4.557468,
+    "threshold": 3.6432,
+    "file": 1121,
+    "at": 12,
+    "window": 16,
+    "package": "nileninjapkg@1.0.0",
+    "number": 5357
+   },
+   {
+    "score": 2.985415,
+    "threshold": 0.2164,
+    "file": 1122,
+    "at": 0,
+    "window": 256,
+    "package": "nileninjapocpkg3@1.0.0",
+    "number": 5358
+   },
+   {
+    "score": 9.940884,
+    "threshold": 3.4086,
+    "file": 1130,
+    "at": 242,
+    "window": 16,
+    "package": "nintendoamerica-ncom@99.0.21",
+    "number": 5368
+   },
+   {
+    "score": 2.98572,
+    "threshold": 0.2164,
+    "file": 1138,
+    "at": 0,
+    "window": 256,
+    "package": "node-calculator-0f50@10.9.9",
+    "number": 5394
+   },
+   {
+    "score": 7.408529,
+    "threshold": 3.6432,
+    "file": 1153,
+    "at": 71,
+    "window": 16,
+    "package": "nolimitcity@1.0.0",
+    "number": 5527
+   },
+   {
+    "score": 4.364489,
+    "threshold": 0.2164,
+    "file": 1168,
+    "at": 0,
+    "window": 256,
+    "package": "npm-test-lowerx@8.8.8",
+    "number": 5581
+   },
+   {
+    "score": 1.103013,
+    "threshold": 0.2164,
+    "file": 1186,
+    "at": 0,
+    "window": 256,
+    "package": "odin-security@1.0.1",
+    "number": 5644
+   },
+   {
+    "score": 7.928695,
+    "threshold": 3.5705,
+    "file": 1224,
+    "at": 68,
+    "window": 16,
+    "package": "osc-datagrid-validator@1.0.0",
+    "number": 5743
+   },
+   {
+    "score": 1.312661,
+    "threshold": 0.3568,
+    "file": 1227,
+    "at": 0,
+    "window": 256,
+    "package": "overstock-jenkins@1.8.1",
+    "number": 5765
+   },
+   {
+    "score": 5.430065,
+    "threshold": 0.3568,
+    "file": 1229,
+    "at": 5,
+    "window": 256,
+    "package": "overstock-login-layer@3.4.1",
+    "number": 5770
+   },
+   {
+    "score": 10.873011,
+    "threshold": 3.6432,
+    "file": 1240,
+    "at": 340,
+    "window": 16,
+    "package": "pa-marked@99.1.8",
+    "number": 5802
+   },
+   {
+    "score": 0.430843,
+    "threshold": 0.2164,
+    "file": 1265,
+    "at": 0,
+    "window": 256,
+    "package": "pd-vault-client-api@2.3.0",
+    "number": 5912
+   },
+   {
+    "score": 5.131045,
+    "threshold": 3.6432,
+    "file": 1280,
+    "at": 55,
+    "window": 16,
+    "package": "playgod@1.1.2",
+    "number": 5970
+   },
+   {
+    "score": 0.934933,
+    "threshold": 0.2164,
+    "file": 1294,
+    "at": 0,
+    "window": 256,
+    "package": "polkadot-apps@2.20.0",
+    "number": 6020
+   },
+   {
+    "score": 7.651963,
+    "threshold": 3.5705,
+    "file": 1295,
+    "at": 27,
+    "window": 16,
+    "package": "popper.html@1.0.0",
+    "number": 6034
+   },
+   {
+    "score": 6.103989,
+    "threshold": 3.5705,
+    "file": 1298,
+    "at": 67,
+    "window": 16,
+    "package": "post-purchase-frontend@2.0.0",
+    "number": 6050
+   },
+   {
+    "score": 0.346094,
+    "threshold": 0.2164,
+    "file": 1301,
+    "at": 0,
+    "window": 256,
+    "package": "potdf@9.0.0",
+    "number": 6073
+   },
+   {
+    "score": 7.525008,
+    "threshold": 3.6432,
+    "file": 1303,
+    "at": 203,
+    "window": 16,
+    "package": "pp-react-utils@1.0.2",
+    "number": 6082
+   },
+   {
+    "score": 6.699216,
+    "threshold": 3.6432,
+    "file": 1305,
+    "at": 28,
+    "window": 16,
+    "package": "pp-react-utils@1.0.6",
+    "number": 6084
+   },
+   {
+    "score": 7.408529,
+    "threshold": 3.6432,
+    "file": 1306,
+    "at": 70,
+    "window": 16,
+    "package": "pr0f0x01@1.0.0",
+    "number": 6086
+   },
+   {
+    "score": 1.294253,
+    "threshold": 0.3568,
+    "file": 1324,
+    "at": 0,
+    "window": 256,
+    "package": "promisified-resource-pool123@1.0.3",
+    "number": 6177
+   },
+   {
+    "score": 3.727809,
+    "threshold": 3.4086,
+    "file": 1331,
+    "at": 115,
+    "window": 16,
+    "package": "python-env-auditor@1.0.0",
+    "number": 6276
+   },
+   {
+    "score": 3.548218,
+    "threshold": 0.2164,
+    "file": 1338,
+    "at": 103,
+    "window": 256,
+    "package": "r1dfg6789@1.0.1",
+    "number": 6299
+   },
+   {
+    "score": 5.594802,
+    "threshold": 3.4086,
+    "file": 1344,
+    "at": 31,
+    "window": 16,
+    "package": "raise-http-server@2.0.2",
+    "number": 6312
+   },
+   {
+    "score": 10.575975,
+    "threshold": 3.6432,
+    "file": 1353,
+    "at": 451,
+    "window": 16,
+    "package": "ranko887@1.0.1",
+    "number": 6338
+   },
+   {
+    "score": 8.47411,
+    "threshold": 3.6432,
+    "file": 1375,
+    "at": 122,
+    "window": 16,
+    "package": "react-dropzone-truffle@100.12.0",
+    "number": 6391
+   },
+   {
+    "score": 6.280661,
+    "threshold": 3.4086,
+    "file": 1380,
+    "at": 70,
+    "window": 16,
+    "package": "react-native-at-internet-example@3.0.0",
+    "number": 6440
+   },
+   {
+    "score": 7.269354,
+    "threshold": 3.4086,
+    "file": 1403,
+    "at": 27,
+    "window": 16,
+    "package": "rncalendareventsexample@0.0.10",
+    "number": 6587
+   },
+   {
+    "score": 2.385166,
+    "threshold": 0.3568,
+    "file": 1410,
+    "at": 0,
+    "window": 256,
+    "package": "rosetta-primitives@3.0.0",
+    "number": 6610
+   },
+   {
+    "score": 6.107692,
+    "threshold": 3.5705,
+    "file": 1411,
+    "at": 27,
+    "window": 16,
+    "package": "ruby-lsp@0.8.14",
+    "number": 6620
+   },
+   {
+    "score": 0.96037,
+    "threshold": 0.2164,
+    "file": 1426,
+    "at": 0,
+    "window": 256,
+    "package": "sapling-output-plugin@2.0.0",
+    "number": 6661
+   },
+   {
+    "score": 6.132358,
+    "threshold": 3.5705,
+    "file": 1428,
+    "at": 65,
+    "window": 16,
+    "package": "savant-listing@999.9.10",
+    "number": 6670
+   },
+   {
+    "score": 0.309457,
+    "threshold": 0.2164,
+    "file": 1473,
+    "at": 0,
+    "window": 256,
+    "package": "shopmacher-mollie-application@7.7.7",
+    "number": 6877
+   },
+   {
+    "score": 7.417443,
+    "threshold": 3.4086,
+    "file": 1478,
+    "at": 36,
+    "window": 16,
+    "package": "simple-app-theme@1.0.2",
+    "number": 6908
+   },
+   {
+    "score": 7.928695,
+    "threshold": 3.5705,
+    "file": 1485,
+    "at": 86,
+    "window": 16,
+    "package": "sip.js-v2@10.0.0",
+    "number": 6930
+   },
+   {
+    "score": 9.446757,
+    "threshold": 3.6432,
+    "file": 1502,
+    "at": 27,
+    "window": 16,
+    "package": "skulldentist@1.0.1",
+    "number": 6947
+   },
+   {
+    "score": 0.818305,
+    "threshold": 0.2164,
+    "file": 1511,
+    "at": 0,
+    "window": 256,
+    "package": "snapshot-vks@3.0.0",
+    "number": 6972
+   },
+   {
+    "score": 7.043201,
+    "threshold": 3.6432,
+    "file": 1516,
+    "at": 103,
+    "window": 16,
+    "package": "snort-security-tool@1.0.3",
+    "number": 6984
+   },
+   {
+    "score": 9.76588,
+    "threshold": 3.4086,
+    "file": 1526,
+    "at": 25,
+    "window": 16,
+    "package": "spr-i18n-labels@1.0.4",
+    "number": 7062
+   },
+   {
+    "score": 9.76588,
+    "threshold": 3.4086,
+    "file": 1528,
+    "at": 25,
+    "window": 16,
+    "package": "spr-i18n-labels@1.0.7",
+    "number": 7064
+   },
+   {
+    "score": 7.459388,
+    "threshold": 3.4086,
+    "file": 1533,
+    "at": 208,
+    "window": 16,
+    "package": "srcsrctest@1.0.1",
+    "number": 7074
+   },
+   {
+    "score": 4.378753,
+    "threshold": 3.6432,
+    "file": 1537,
+    "at": 35,
+    "window": 16,
+    "package": "ssf-desktop-api-specification@99.99.1",
+    "number": 7081
+   },
+   {
+    "score": 7.07764,
+    "threshold": 3.6432,
+    "file": 1543,
+    "at": 64,
+    "window": 16,
+    "package": "stopme@18.0.0",
+    "number": 7114
+   },
+   {
+    "score": 3.145719,
+    "threshold": 0.2164,
+    "file": 1561,
+    "at": 0,
+    "window": 256,
+    "package": "sy-editor-v3@8.0.0",
+    "number": 7240
+   },
+   {
+    "score": 6.357583,
+    "threshold": 3.5705,
+    "file": 1564,
+    "at": 131,
+    "window": 16,
+    "package": "syf-api-legacy@1.0.0",
+    "number": 7243
+   },
+   {
+    "score": 2.909833,
+    "threshold": 0.2164,
+    "file": 1567,
+    "at": 7,
+    "window": 256,
+    "package": "symphony-data-map@99.9.9",
+    "number": 7247
+   },
+   {
+    "score": 7.278657,
+    "threshold": 3.4086,
+    "file": 1586,
+    "at": 71,
+    "window": 16,
+    "package": "test-all2@1.0.0",
+    "number": 7398
+   },
+   {
+    "score": 9.762274,
+    "threshold": 3.6432,
+    "file": 1594,
+    "at": 353,
+    "window": 16,
+    "package": "testapi1232@1.0.2",
+    "number": 7448
+   },
+   {
+    "score": 3.23986,
+    "threshold": 0.2164,
+    "file": 1608,
+    "at": 78,
+    "window": 256,
+    "package": "theice@6.0.4",
+    "number": 7495
+   },
+   {
+    "score": 15.199157,
+    "threshold": 3.4086,
+    "file": 1618,
+    "at": 76,
+    "window": 16,
+    "package": "tnactgfds@0.30.7",
+    "number": 7551
+   },
+   {
+    "score": 8.61753,
+    "threshold": 3.4086,
+    "file": 1619,
+    "at": 272,
+    "window": 16,
+    "package": "tnactgfds@0.30.8",
+    "number": 7552
+   },
+   {
+    "score": 2.878399,
+    "threshold": 0.2164,
+    "file": 1642,
+    "at": 0,
+    "window": 256,
+    "package": "twilio-realtime@1.0.1",
+    "number": 7687
+   },
+   {
+    "score": 6.808328,
+    "threshold": 3.5705,
+    "file": 1644,
+    "at": 120,
+    "window": 16,
+    "package": "typedoc-plugin-fuel-variants@1.0.1",
+    "number": 7702
+   },
+   {
+    "score": 1.102388,
+    "threshold": 0.3568,
+    "file": 1652,
+    "at": 0,
+    "window": 256,
+    "package": "ui-common-components-angular@3.3.1",
+    "number": 7729
+   },
+   {
+    "score": 2.507459,
+    "threshold": 0.3568,
+    "file": 1654,
+    "at": 0,
+    "window": 256,
+    "package": "uidai_reusable_components@0.4.5",
+    "number": 7734
+   },
+   {
+    "score": 5.263372,
+    "threshold": 0.3568,
+    "file": 1659,
+    "at": 119,
+    "window": 256,
+    "package": "un112@1.0.38",
+    "number": 7752
+   },
+   {
+    "score": 6.302793,
+    "threshold": 3.4086,
+    "file": 1714,
+    "at": 60,
+    "window": 16,
+    "package": "victory-native-xl-monorepo@10.0.4",
+    "number": 7919
+   },
+   {
+    "score": 1.740042,
+    "threshold": 0.2164,
+    "file": 1715,
+    "at": 0,
+    "window": 256,
+    "package": "virtru-design-params@1.0.2",
+    "number": 7944
+   },
+   {
+    "score": 1.902454,
+    "threshold": 0.2164,
+    "file": 1716,
+    "at": 0,
+    "window": 256,
+    "package": "virtru-design-params@1.0.9",
+    "number": 7945
+   },
+   {
+    "score": 6.226005,
+    "threshold": 3.5705,
+    "file": 1720,
+    "at": 6,
+    "window": 16,
+    "package": "vite-plugin-esm-federation@99.0.0",
+    "number": 7995
+   },
+   {
+    "score": 6.81444,
+    "threshold": 3.5705,
+    "file": 1731,
+    "at": 18,
+    "window": 16,
+    "package": "vscode-ps1@9.9.9",
+    "number": 8055
+   },
+   {
+    "score": 7.315972,
+    "threshold": 3.4086,
+    "file": 1740,
+    "at": 66,
+    "window": 16,
+    "package": "vulnerable-dependency@10.0.0",
+    "number": 8080
+   },
+   {
+    "score": 5.432937,
+    "threshold": 3.6432,
+    "file": 1742,
+    "at": 80,
+    "window": 16,
+    "package": "vvvv4234@1.0.3",
+    "number": 8082
+   },
+   {
+    "score": 6.62148,
+    "threshold": 3.4086,
+    "file": 1751,
+    "at": 130,
+    "window": 16,
+    "package": "wds-icons@1.0.0",
+    "number": 8122
+   },
+   {
+    "score": 8.267824,
+    "threshold": 3.5705,
+    "file": 1755,
+    "at": 11,
+    "window": 16,
+    "package": "web-live-sdk@400.10.1",
+    "number": 8131
+   },
+   {
+    "score": 1.180795,
+    "threshold": 0.2164,
+    "file": 1782,
+    "at": 0,
+    "window": 256,
+    "package": "xp-anti-fraud-js-lib@2.0.0",
+    "number": 8302
+   },
+   {
+    "score": 8.842389,
+    "threshold": 3.6432,
+    "file": 1783,
+    "at": 161,
+    "window": 16,
+    "package": "xpna-context@1.0.1",
+    "number": 8313
+   },
+   {
+    "score": 6.651191,
+    "threshold": 3.4086,
+    "file": 1805,
+    "at": 71,
+    "window": 16,
+    "package": "zer0one-dnslog@1.0.0",
+    "number": 8391
+   },
+   {
+    "score": 1.613186,
+    "threshold": 0.3568,
+    "file": 1810,
+    "at": 0,
+    "window": 256,
+    "package": "zohodeskportalsdksampleappsreactnative@5.2.0",
+    "number": 8405
+   }
+  ]
+ },
+ "alarms": {
+  "js": [
+   {
+    "score": 0.302012,
+    "threshold": 0.2493,
+    "file": 22865,
+    "at": 260,
+    "window": 1024,
+    "package": "@bytecodealliance_preview2-shim@0.31.0",
+    "number": 8513
+   },
+   {
+    "score": 0.207327,
+    "threshold": 0.1555,
+    "file": 24343,
+    "at": 4839,
+    "window": 1024,
+    "package": "@fingerprintjs_fingerprintjs@5.3.0",
+    "number": 8568
+   },
+   {
+    "score": 0.186116,
+    "threshold": 0.1678,
+    "file": 24507,
+    "at": 394,
+    "window": 1024,
+    "package": "@google-cloud_speech@8.2.1",
+    "number": 8576
+   },
+   {
+    "score": 0.213881,
+    "threshold": 0.1555,
+    "file": 25391,
+    "at": 838,
+    "window": 1024,
+    "package": "@napi-rs_wasm-tools@1.1.2",
+    "number": 8645
+   },
+   {
+    "score": 1.398901,
+    "threshold": 0.1557,
+    "file": 30703,
+    "at": 2384,
+    "window": 1024,
+    "package": "barbiche@3.0.11",
+    "number": 8953
+   },
+   {
+    "score": 0.449798,
+    "threshold": 0.2493,
+    "file": 30711,
+    "at": 5,
+    "window": 1024,
+    "package": "basictemplate@0.1.8",
+    "number": 8955
+   },
+   {
+    "score": 0.78111,
+    "threshold": 0.2493,
+    "file": 31535,
+    "at": 1278,
+    "window": 1024,
+    "package": "cli-table2@0.2.0",
+    "number": 9018
+   },
+   {
+    "score": 0.232607,
+    "threshold": 0.1874,
+    "file": 34244,
+    "at": 34,
+    "window": 1024,
+    "package": "epic-geo@2.0.8",
+    "number": 9230
+   },
+   {
+    "score": 0.195108,
+    "threshold": 0.1557,
+    "file": 36756,
+    "at": 29,
+    "window": 1024,
+    "package": "js-calendar-converter@0.0.7",
+    "number": 9496
+   },
+   {
+    "score": 0.955594,
+    "threshold": 0.1555,
+    "file": 36772,
+    "at": 2685,
+    "window": 1024,
+    "package": "js-md5@0.9.2",
+    "number": 9498
+   },
+   {
+    "score": 0.451053,
+    "threshold": 0.1678,
+    "file": 36780,
+    "at": 1639,
+    "window": 1024,
+    "package": "js-sha256@1.0.0",
+    "number": 9500
+   },
+   {
+    "score": 0.590216,
+    "threshold": 0.2493,
+    "file": 37206,
+    "at": 0,
+    "window": 1024,
+    "package": "lint-fn@2.45.0",
+    "number": 9566
+   },
+   {
+    "score": 0.175306,
+    "threshold": 0.1678,
+    "file": 41881,
+    "at": 2144,
+    "window": 1024,
+    "package": "streamx@2.28.1",
+    "number": 10116
+   }
+  ],
+  "scripts": [
+   {
+    "score": 4.990936,
+    "threshold": 3.6432,
+    "file": 2287,
+    "at": 138,
+    "window": 16,
+    "package": "@poccomaxa_request-queue@4.1.0",
+    "number": 11002
+   },
+   {
+    "score": 3.896954,
+    "threshold": 3.4086,
+    "file": 2325,
+    "at": 73,
+    "window": 16,
+    "package": "@saji_git-hooks@1.2.3",
+    "number": 11068
+   },
+   {
+    "score": 0.795194,
+    "threshold": 0.3568,
+    "file": 2478,
+    "at": 0,
+    "window": 256,
+    "package": "cli-time-warp@0.2.8",
+    "number": 11332
+   },
+   {
+    "score": 0.795194,
+    "threshold": 0.3568,
+    "file": 2479,
+    "at": 0,
+    "window": 256,
+    "package": "cli-time-warp-app@0.3.0",
+    "number": 11333
+   },
+   {
+    "score": 4.015467,
+    "threshold": 3.5705,
+    "file": 2909,
+    "at": 59,
+    "window": 16,
+    "package": "projkit@0.3.0",
+    "number": 11978
+   },
+   {
+    "score": 0.442931,
+    "threshold": 0.3568,
+    "file": 2910,
+    "at": 0,
+    "window": 256,
+    "package": "prompt-architect-mcp@2.1.11",
+    "number": 11979
+   },
+   {
+    "score": 0.355652,
+    "threshold": 0.2164,
+    "file": 3034,
+    "at": 0,
+    "window": 256,
+    "package": "test-preinstall-echo@1.0.3",
+    "number": 12167
+   },
+   {
+    "score": 6.914486,
+    "threshold": 3.4086,
+    "file": 3132,
+    "at": 28,
+    "window": 16,
+    "package": "yuval-fake-demo-package@1.0.1",
+    "number": 12301
+   }
+  ]
+ }
+}

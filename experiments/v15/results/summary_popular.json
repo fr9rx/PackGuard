@@ -1,0 +1,20 @@
+{
+ "banned": {
+  "malware_index": 17624,
+  "malware_references": 5038,
+  "benign_references": 1949,
+  "test_sets": 2253
+ },
+ "candidates": 17338,
+ "looked_up": 16109,
+ "outcomes": {
+  "no_metadata": 214,
+  "no_install_script": 15737,
+  "too_recent_or_no_date": 76,
+  "kept": 70,
+  "deprecated": 12
+ },
+ "kept": 70,
+ "not_trivial": 44,
+ "distinct_not_trivial": 31
+}

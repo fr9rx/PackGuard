@@ -63,6 +63,7 @@ typedef struct {
 - Orchestartor (Opus 5.6): Plan a Feature, Auth and Payments, Secuirty Audit, FrontEnd & UI, Nasty bug, Code Review
 - Sonnet 5.6: Building a Feature, Write Tests
 - Haiku 5.5: Searching The Codebase, Renames and Boilerplate
+- Use subagents in moderation, at a middle level: not so little that they are never used, not so much that everything is handed off. Hand off independent reviews, wide searches and separate pieces that can run in parallel; do small and closely connected work directly.
 
 ## Running Tests
 

@@ -308,6 +308,20 @@ The malware has its originals in the references, so this measures known malware 
 
 The 200 benign originals were also obfuscated with four versions (5.12.2, 4.1.1, 2.19.1, 2.18.1) and four settings each, to count how many strings come back. `experiments/v14/scripts/quality.js` makes and removes those copies; they are not kept.
 
+## v15 benign install scripts
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-count/data/benign_scripts/<package>@<version>/install_scripts.txt`. Names, versions, dates and parts are committed in `experiments/v15/results/primary/benign_scripts.csv` |
+| Source | npm registry metadata of the latest version, 2026-12-24: the npm-high-impact 1.13.0 list (16,109 names looked up) and keyword search (90,371 names). No package code was downloaded |
+| Filter | Has a preinstall, install or postinstall command; published by 2026-06-24, not deprecated, at least 50 downloads a month (search only); name not in v9's malware index, the p100 references or the test sets. The OpenSSF malware list was not checked |
+| Cleaned | `node-gyp rebuild` removed where npm added it itself (683 packages; 670 had nothing else and were dropped) |
+| Size | 1,922 packages: 1,302 with a command of their own (693 different texts, 55 KB) and 620 that only start a local `.js` file, which are not used |
+| Built | `experiments/v15/scripts/fetch_benign_scripts.py`, then `prepare.py` |
+| Results | [`experiments/v15/`](experiments/v15/README.md) |
+
+This is the first large set of benign install scripts in the project. v2's `ben_scripts` has 64; the p100 benign references hold none.
+
 ## Not yet collected
 
 - DataDog `compromised_lib` samples: real libraries with injected code, need a diff against the clean version.
