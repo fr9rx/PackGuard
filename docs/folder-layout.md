@@ -106,7 +106,8 @@ Requirements and conventions:
 - **Files.** `.js`, `.cjs`, `.mjs`, and `install_scripts.txt`. Reference sets deliberately
   keep no `package.json`; the scanner reads the scripts text directly from
   `install_scripts.txt`.
-- **No archives.** `.zip` files are not opened; they are ignored by the walk.
+- **No archives inside the folder.** The walk ignores `.zip` files. To read references from zips
+  without unpacking them, use `--ref-zip` (see below).
 - Flattening nested paths with `__` is the convention of the shipped sets, not a scanner
   requirement: files may be in real subfolders below the package folder, because the package
   key is still the second component. Flattening keeps paths short and is what the builders
@@ -142,6 +143,29 @@ For v2 use `data/v2/malware_js_*.zip` and a separate directory such as
 find ~/packguard-data/v2/malware_js -mindepth 2 -maxdepth 2 -type d | wc -l   # 6,500 packages
 find ~/packguard-data/v2/malware_js -mindepth 1 -maxdepth 1 -type d | wc -l   # 6,500 groups
 ```
+
+### Or read the zips directly, without unpacking
+
+`--ref-zip <file or folder>` takes the place of `<reference_dir>`, and `--benign-zip` that of `-B`.
+Both are repeatable, and a folder stands for every `.zip` in it. The zips together count as one
+folder into which all of them were unpacked, in that order, so the layout rules on this page apply
+to the names inside them and the reports are the same as from that folder.
+
+```bash
+build/packguard --mode known --ref-zip data/from-instance/combined \
+    --benign-zip data/from-instance/benign scan/pkg-a@1.0.0
+```
+
+- Nothing is written to disk: each file is unpacked in memory while the references load. This is the
+  way to use malware references on Windows, where antivirus removes unpacked samples.
+- Supported: stored and deflated files, plain or with the classic zip encryption
+  (`--zip-password`, default `infected`). AES, zip64, zips in parts and other methods stop the
+  scan with a message.
+- Names that are absolute or contain `..` are refused. Limits: 256 zips of up to 2 GiB,
+  2,000,000 files, 256 MiB per file and 8 GiB in total.
+- `scripts/build_reference_zips.py` makes the full set (8,440 malware and 1,949 benign packages,
+  "p100") and the half set (4,240 and 974, "p050") from `data/from-instance/` into
+  `build/references/`. It copies the encrypted entries as they are.
 
 ### Create a minimal custom reference set
 
@@ -217,7 +241,11 @@ replaced by `__`.
 ## Packages to scan (`<package_path>...`)
 
 Each positional path after the reference directory is one package. It can be a package
-directory in its normal npm form; it does not need the reference layout.
+directory in its normal npm form; it does not need the reference layout. It can also be an npm
+package file (`.tgz` or `.tar.gz`), which is read in memory and never unpacked to disk. As npm does,
+the scanner takes the first folder (`package/`) off every name and leaves out links; the report's
+package and version come from the file name without its ending. A package file that is damaged, cut
+off or leads outside its folder is reported as failed, never judged on a part.
 
 ```
 scan/
@@ -231,7 +259,8 @@ scan/
 
 How it is read:
 
-- All `.js`, `.cjs`, `.mjs` files below the path, except under `node_modules`.
+- All `.js`, `.cjs`, `.mjs` files below the path, except under `node_modules`. When a `.tgz` holds such
+  files of bundled packages, the scanner warns with their number (`--jobs` has an `unscanned` line for it).
 - The `package.json` at the package root (and one level inside it): only its `preinstall`,
   `install` and `postinstall` commands, reported as the `package.json` install-script chunk.
 - `install_scripts.txt` anywhere below the path, reported as install-script text.

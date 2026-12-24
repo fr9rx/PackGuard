@@ -1,0 +1,24 @@
+[package]
+name = "packguard-core"
+description = "The parts of the PackGuard app that know nothing about any UI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "packguard_core"
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+semver = "1"
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha1 = "0.10"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }

@@ -1,7 +1,28 @@
-[package]
-name = "packguard-cli"
-version = "0.1.0"
-edition = "2021"
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/glass", "crates/setup", "crates/window"]
+exclude = ["vendor"]
 
-[dependencies]
-cursive = "0.21"
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+packguard-core = { path = "crates/core" }
+packguard-glass = { path = "crates/glass" }
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+gpui_renderer_d3d11 = "=0.3.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+
+[profile.release]
+strip = "debuginfo"

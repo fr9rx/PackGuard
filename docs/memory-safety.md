@@ -125,7 +125,25 @@ New here: `clean_js()` with its scopes, constants, string tables and writer, exa
 
 **Valgrind was not rerun** for this version.
 
+### Rerun after zips, `.tgz` packages and `--jobs` (2026-12-24)
+
+New here: readers for zip, deflate, gzip and tar, archives as a source of files, a thread that reads lines from standard input, and one-line reports. An archive is a flat list of files, so nothing recurses over its folders. It owns every name and, for a package file, the bytes; `archive_read()` always returns a copy, so no reference borrows from an archive that is closed after loading.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: 194 good, odd and hostile archives (all answered as expected), 10,200 damaged copies of them, a `--jobs` scan with zip references and the AST view (12 packages, one good and one damaged `.tgz`), and `--jobs` with an over-long line, a zero byte and Ctrl+Z in its input |
+| ThreadSanitizer, 3 threads | 0 data races in the same kind of `--jobs` scan (12 packages) |
+| UBSan with traps, Windows (zig) | 4,500 damaged archives without a trap |
+| Hostile input | limits in `src/archive.h`: a package file unpacks to at most 4 GiB, of which 512 MiB of JavaScript with their names are kept, in at most 500,000 entries with names of at most 4,096 bytes; a zip file entry has at most 256 MiB. Announced sizes are checked against what really comes out |
+| Strict warnings `-Wall -Wextra -Wpedantic` (GCC and zig) | 0 warnings |
+| Output identity, Linux, p100 references | 60 of 60 packages (45 from malware sets, 15 benign; 45 flagged) byte-identical apart from `seconds`: folder, zips, zips with `.tgz` packages, and the scanner from before the change. `--jobs` gives the same reports |
+| Output identity, Windows, harmless references | 64 of 64, the same five ways |
+
+**Valgrind was not rerun** for this version.
+
 ### Bugs the tools found and that were fixed
+
+- The first `.tgz` reader followed the tar format but not every habit of npm's own reader, so 29 crafted archives could hide a file from the scanner. It also kept names of up to 1 MiB outside the memory limit, and `--jobs` stopped without a word at a line of more than 1 MiB (found in an independent review). Such archives and lines are now refused, each with its own answer.
 
 - `clean_js()` returned `NULL` for a file whose names collide in the hash table on purpose, which failed the scan of its package. Such a file now counts as unsolved and is scanned as it is (found in a review of the de-obfuscator).
 
