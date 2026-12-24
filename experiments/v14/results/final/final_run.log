@@ -1,0 +1,13 @@
+2026-12-24T00:07:46+01:00 benign start
+2026-12-24T00:30:57+01:00 benign finished 1391s
+2026-12-24T00:30:57+01:00 known_mal_newname start
+2026-12-24T00:35:38+01:00 known_mal_newname finished 280s
+2026-12-24T00:35:38+01:00 new_mal_encoded start
+2026-12-24T00:41:26+01:00 new_mal_encoded finished 347s
+2026-12-24T00:41:26+01:00 new_mal_scripts start
+2026-12-24T00:43:57+01:00 new_mal_scripts finished 151s
+2026-12-24T00:43:57+01:00 new_mal_shape start
+2026-12-24T00:47:02+01:00 new_mal_shape finished 185s
+2026-12-24T00:47:02+01:00 new_mal_stream start
+2026-12-24T00:49:57+01:00 new_mal_stream finished 175s
+ALL DONE 2026-12-24T00:49:57+01:00 failed=0

@@ -1,0 +1,19 @@
+{
+ "what": "Reports of the Linux build (GCC 14.2, x86-64) and the Windows build (zig cc) on the same harmless files, without the line of seconds. Scan options: --mode known -a 0.45 -k 3",
+ "references": "131 packages in place of malware (own test programs after the obfuscator, and benign npm packages) and 105 benign ones",
+ "targets": "210 packages: own test programs after 5.12.2 with an RC4 table and after 4.1.1 with control flow flattening, benign npm packages, and tests/clean_mode_test/targets",
+ "only": {
+  "packages": 210,
+  "identical": 210,
+  "flagged": 56,
+  "files_changed": 253,
+  "files_solved": 97
+ },
+ "both": {
+  "packages": 210,
+  "identical": 210,
+  "flagged": 70,
+  "files_changed": 253,
+  "files_solved": 97
+ }
+}

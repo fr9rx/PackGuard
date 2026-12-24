@@ -63,6 +63,8 @@ Papers:
 The normalised view is lexical (identifiers to `I`, strings to `S`, numbers to `N`). Stronger obfuscation changes structure, not only names.
 
 - Add a de-obfuscation pre-pass: string-array unpacking, hidden operators and calls put back, constant folding of strings. This extends the base64 and hex decoding already in place. The AST view of v13 gains nothing on obfuscated code without it. Plan, confirmed by the owner on 2026-12-23: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md). Of the 8,440 malware references, 707 hold `javascript-obfuscator` output: 634 with a rotated string table, 307 with operators or calls hidden in a lookup object, 50 with shuffled blocks (`experiments/v14/scripts/count_tricks.py`).
+  - Done 2026-12-24, off by default (`--clean off|only|both`): 99.5% of the strings of obfuscated benign code come back and 609 of the 634 malware packages with a rotated table are solved. On the test sets `only` catches 1,799 instead of 1,802 of 1,846 and flags the same 33 of 600 benign packages. ([`experiments/v14/`](../experiments/v14/README.md)).
+  - Open: with `only`, an obfuscated file that cannot be cleaned no longer matches its cleaned copies in the references. `both` should avoid that and is not measured. Cleaning the references once and storing them would save the 26 s that loading takes longer.
 - Put obfuscated copies of benign packages into the benign references, so that the benign check can cancel the code `javascript-obfuscator` itself adds. Suggested by v13, not tried; queued last (see "Queue").
 - Score slices around sensitive calls: only the code that flows into `child_process`, network or file APIs.
 
@@ -204,7 +206,7 @@ Paper:
 
 Order set by the repository owner on 2026-12-23, after the AST view (v13):
 
-1. De-obfuscation pre-pass (section 4), as v14: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md).
+1. De-obfuscation pre-pass (section 4), as v14: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md). **Done 2026-12-24.**
 2. Grammar layer (section 4).
 3. Count-model layer, then light and full mode (section 4).
 4. Obfuscated benign references. **Starts only when the owner says so**, and is decided again after steps 1 to 3.
@@ -213,7 +215,7 @@ Why step 4 can wait: the 162 of 200 flagged benign packages in v13 were obfuscat
 
 Left out of step 1 by the owner on 2026-12-23, each a possible task of its own:
 
-- **Calculator for unknown decoders:** a small interpreter in C that can only compute with text and numbers. Step 1 counts the files its patterns cannot solve; that number decides.
+- **Calculator for unknown decoders:** a small interpreter in C that can only compute with text and numbers. Step 1 counts the files its patterns cannot solve; that number decides. Counted 2026-12-24: at most 10 of the 8,440 malware references, from 4 package names, could need it, so it is not worth a task on this data.
 - **Real decryption (AES):** 141 malware references contain decryption code, but most of it decrypts something that is not in the package. 25 run code they made from text, and 22 have a literal key in the file.
 - **Shuffled code blocks** and fake branches: 50 malware references.
 

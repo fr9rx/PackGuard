@@ -295,6 +295,19 @@ On 2026-11-07 the instance copies under `~/pg-test-sets` and `~/packguard-data` 
 
 The malware has its originals in the references, so this measures known malware that was rewritten, not new families.
 
+## v14 packages rewritten by javascript-obfuscator
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-deobf/realtools/targets/{malware,benign}-{original,v5.12.2-default,v2.19.1-default,v5.12.2-base64-flat,v5.12.2-high}/<package>@<version>/`. Not committed (live malware) |
+| Source | 200 malware packages from the p100 references and 200 of the 600 benign test packages, drawn with seed 1 from those that v13 had neither used nor skipped (5,188 malware and 247 benign packages left) |
+| Filter | As in v13: 512 bytes to 64 KiB of JavaScript, and every tool handles every file (4 malware and 9 benign packages were skipped for that). The high preset only for the first 100 packages of each side |
+| Tools | javascript-obfuscator 5.12.2 (default; base64 string table with control flow flattening; `high-obfuscation` preset) and 2.19.1 (default) |
+| Built | 2026-12-23 by `experiments/v14/scripts/rewrite_tools.js`; the package names are in `experiments/v14/results/realtools/manifest.json` |
+| Results | [`experiments/v14/`](experiments/v14/README.md) |
+
+The 200 benign originals were also obfuscated with four versions (5.12.2, 4.1.1, 2.19.1, 2.18.1) and four settings each, to count how many strings come back. `experiments/v14/scripts/quality.js` makes and removes those copies; they are not kept.
+
 ## Not yet collected
 
 - DataDog `compromised_lib` samples: real libraries with injected code, need a diff against the clean version.

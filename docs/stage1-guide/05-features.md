@@ -605,6 +605,26 @@ match less than before. `--clean both` keeps the original chunks as well and add
 
 `packguard clean <file>` prints the cleaned code, which is the quickest way to see what it does.
 
+### What it changed
+
+Calibrate caught 1,492 of 2,000 malware packages with `only` (1,502 without), so `only` was the mode of the
+experiment (`experiments/v14/README.md`):
+
+| | Cleaning off | `only` |
+|---|---|---|
+| Strings of obfuscated benign code in their place | 22% | 99.5% |
+| Malware references with a string table, solved | | 609 of 634 |
+| Six test sets, malware caught | 1,802 of 1,846 | 1,799 of 1,846 |
+| Benign test packages flagged | 33 of 600 | 33 of 600 |
+| Scanning 200 packages, half of them obfuscated | 117 s | 77 s |
+| Loading the references | 88 s | 113 s |
+
+**A lesson about cleaning both sides.** The three packages lost on the test sets carry an obfuscated file with
+a syntax error. The cleaner cannot read it, so it stays obfuscated, while its near-copies in the references
+were cleaned. Its distance to them went from 0.01 to 0.72. In hardware terms: if one end of the link
+descrambles and the other does not, the frames no longer match, although the data is the same. `both` keeps
+the scrambled captures too, at the price of comparing more.
+
 ## Exercises
 
 All from the repository root.

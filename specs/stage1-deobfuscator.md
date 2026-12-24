@@ -1,7 +1,7 @@
 # Spec: de-obfuscator (Stage 1, plan section 4), experiment v14
 
-Status: **confirmed by the owner on 2026-12-23, not started.** Branch: `stage1/deobfuscator`. The
-build session continues on this branch, so one pull request brings the spec and the code.
+Status: **done 2026-12-24** (confirmed by the owner on 2026-12-23), branch `stage1/deobfuscator`. The
+mode is `only`. Result: [`experiments/v14/`](../experiments/v14/README.md).
 
 ## Purpose
 
