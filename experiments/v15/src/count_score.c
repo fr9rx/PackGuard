@@ -321,15 +321,17 @@ static int write_scores(const corpus *c, const package_score *scores, const char
 }
 
 /*
- * count_score <corpus-prefix> <roles> <out.csv> <threads> <w1> <w2> <w3>:
- * counts the packages with role m and b, balances the two sides and scores
- * those with role s, with every order of orders and the three windows.
+ * count_score <corpus-prefix> <roles> <out.csv> <threads> <w1> <w2> <w3> [whole]:
+ * counts the packages with role m and b, balances the two sides unless whole
+ * is given, and scores those with role s, with every order of orders and the
+ * three windows.
  */
 int main(int argc, char **argv)
 {
     corpus c = {0};
-    if (argc != 8) {
-        fprintf(stderr, "usage: count_score <corpus-prefix> <roles> <out.csv> <threads> <w1> <w2> <w3>\n");
+    int whole = argc == 9 && strcmp(argv[8], "whole") == 0;
+    if (argc != 8 && !whole) {
+        fprintf(stderr, "usage: count_score <corpus-prefix> <roles> <out.csv> <threads> <w1> <w2> <w3> [whole]\n");
         return 2;
     }
     for (int v = 0; v < WINDOW_CHOICES; v++)
@@ -348,6 +350,8 @@ int main(int argc, char **argv)
     if (choose_files(&c, &sides[0], &sides[1]) != 0)
         return 1;
     balance(&sides[0], &sides[1]);
+    if (whole)
+        sides[0].cap = sides[1].cap = SIZE_MAX;
     pthread_t counter;
     int threaded = pthread_create(&counter, NULL, count_side, &sides[0]) == 0;
     if (!threaded)

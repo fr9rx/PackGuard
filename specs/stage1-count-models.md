@@ -91,6 +91,12 @@ the program may link the existing sources (`ast_js()`, `collapse_repeats()`, `co
    - The check by time sets its thresholds with the malware from 64% to 80% by date and reports
      the newest 20%: all of it, and the part Stage 1 is known to miss. A package is only scored when
      nothing of its group was counted.
+   **Added after the counting log of the first run, before any score was opened or judged:** the
+   benign install scripts hold so little text (about 22 KB in four parts) that balancing cuts every
+   malware script to its first 19 to 21 bytes. That is what the settings above say, so it stays the
+   version that decides pass or fail. A second script model that counts both sides whole, without
+   balancing, is run next to it with the same rules for thresholds. It is reported as **secondary**
+   and cannot turn a fail into a pass. JavaScript is not affected (cap 6,496 to 8,549 tokens).
 4. **Second check, by time:** count the older packages, score the newest. Reported, not part of
    the pass rule. The benign references have no publish dates (found 2026-12-24), so only the
    malware is split by date (oldest 80% counted, newest 20% scored); the benign packages scored are

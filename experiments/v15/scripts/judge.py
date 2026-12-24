@@ -6,6 +6,7 @@ import os
 
 ORDERS = (3, 4, 6)
 WINDOWS = {"js": (64, 256, 1024), "scripts": (16, 64, 256)}
+RUNS = {"js": "js", "scripts": "scripts"}
 BUDGET = 0.006
 PASS = {"caught": 50, "benign": 19, "script_share": 0.01}
 
@@ -21,7 +22,7 @@ def wilson(k, n):
 
 def read_scores(data, corpus, run):
     """Returns {package number: row} of one count_score run."""
-    with open(os.path.join(data, "runs", "%s_%s.csv" % (corpus, run)), newline="") as f:
+    with open(os.path.join(data, "runs", "%s_%s.csv" % (RUNS[corpus], run)), newline="") as f:
         return {int(r["package"]): r for r in csv.DictReader(f)}
 
 
@@ -88,7 +89,10 @@ def main():
     ap.add_argument("--data", required=True)
     ap.add_argument("--calibrated", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--whole", action="store_true")
     args = ap.parse_args()
+    if args.whole:
+        RUNS["scripts"] = "scripts_whole"
     packages = json.load(open(os.path.join(args.data, "packages.json")))
     verdict = {}
     with open(args.calibrated, newline="") as f:

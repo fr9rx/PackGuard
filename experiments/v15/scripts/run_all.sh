@@ -21,7 +21,8 @@ time)
     time python3 "$scripts/run_folds.py" --data "$data" --bin "$base/bin" --calibrated "$calibrated" --time
     ;;
 judge)
-    python3 -I "$scripts/judge.py" --data "$data" --calibrated "$calibrated" --out "$base/results"
+    python3 -I "$scripts/judge.py" --data "$data" --calibrated "$calibrated" --out "$base/results/primary"
+    python3 -I "$scripts/judge.py" --data "$data" --calibrated "$calibrated" --out "$base/results/secondary" --whole
     ;;
 esac
 echo "STEP $1 DONE"

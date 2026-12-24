@@ -8,6 +8,7 @@ import subprocess
 import time
 
 WINDOWS = {"js": ("64", "256", "1024"), "scripts": ("16", "64", "256")}
+MODELS = {"js": ("js", []), "scripts": ("scripts", []), "scripts_whole": ("scripts", ["whole"])}
 
 
 def sampled(calibrated):
@@ -71,20 +72,21 @@ def main():
 
     def run(job):
         """Runs count_score for one (corpus, run) and returns its log."""
-        corpus, (name, role) = job
-        base = os.path.join(runs_dir, "%s_%s" % (corpus, name))
+        model, (name, role) = job
+        corpus, extra = MODELS[model]
+        base = os.path.join(runs_dir, "%s_%s" % (model, name))
         letters = [side_letter(p, corpus) for p in packages]
         with open(base + ".roles", "w") as f:
             f.write("".join(role(p, letter) if letter else "-" for p, letter in zip(packages, letters)) + "\n")
         start = time.time()
         done = subprocess.run([os.path.join(args.bin, "count_score"), os.path.join(args.data, corpus), base + ".roles",
-                               base + ".csv", "2", *WINDOWS[corpus]], capture_output=True, text=True)
+                               base + ".csv", "2", *WINDOWS[corpus], *extra], capture_output=True, text=True)
         if done.returncode != 0:
             raise SystemExit("%s failed: %s" % (base, done.stderr))
-        return "%s %s %.0f s\n%s" % (corpus, name, time.time() - start, done.stdout)
+        return "%s %s %.0f s\n%s" % (model, name, time.time() - start, done.stdout)
 
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
-        for log in ex.map(run, [(c, r) for c in WINDOWS for r in runs]):
+        for log in ex.map(run, [(m, r) for m in MODELS for r in runs]):
             print(log, end="", flush=True)
     print("DONE", flush=True)
 
