@@ -67,6 +67,81 @@ same probability whatever else is scanned.
 report at a time. A package within about 0.06 of the model's threshold could get another verdict than in a
 folder run. None of the 125 did.
 
+## Measured on the owner's PC
+
+Windows 10 Pro, i3-1315U, Intel UHD Graphics, 1920x1080 at 60 Hz, 8 GB of which 1.6 to 1.7 GB was free.
+
+| What | Result |
+|---|---|
+| 5,000 made-up packages through the gates, 20 s | 59.9 fps, 2 of 1,199 frames later than 25 ms (longest 37 ms), no grouping needed |
+| Window opens | 0.24 to 0.25 s, 0.55 s the first time |
+| Memory of the window alone | 58 to 59 MB |
+| Idle for 10 s | no frame drawn, 1 to 2.5% of one processor core. gitnewton measures the same; it is GPUI's own loop, in `vendor/`, which is not edited |
+| Loading the half set | 28 to 34 s, scanner peaks at 556 MiB |
+| Loading the full set | 71 s, scanner peaks at 1,403 MiB |
+| Stage 2 | ready after 4.5 s, peaks at 904 MiB, about 3 s per package |
+| `left-pad` by npm name, references loaded | answer after 0.4 to 0.5 s, download included |
+| The 144 packages that npm itself installs, half set | 344 s with loading, 272 s the second time |
+
+**Nothing is unpacked to disk.** A file watcher over the whole C: drive ran during the scans with the half and
+the full set. The app made only a marker file in its download folder, and the `.tgz` of the npm name, which
+was gone after the scan. No event was lost.
+
+**Windows Defender** did not react to the app, the reference zips or the downloads. It did react three times to
+an older test file of the scanner, `tests/write_package_test/targets_rule/script_only@1.0.0/package.json`, a
+made-up install script.
+
+**Installer.** 22 MB. Installing, starting, installing over it, and removing with and without data were run on
+this PC. Removal is refused while the app is open, and files that are not the app's stay.
+
+**Second scan.** Nothing is loaded again, so it starts at once. The first *answer* takes as long as the first
+packages need: 0.4 s for a small one, 14 s for npm's own package with several hundred files.
+
+## A false alarm to know about
+
+Scanning npm's own packages gave 133 not flagged, 10 cleared by Stage 2 and one **malicious: `debug@4.4.3`**.
+That is a false alarm of the detection, not of the app. The malware set holds `debug-glitz`, a copy of the real
+`debug` with a harmful addition, and the real `debug` is not among the benign references. So the untouched files
+match at a distance of 0.0, the benign check does not help, and Stage 2 says 92.5%. `debug` is in most projects,
+so this will be seen often. Adding the originals of copied packages to the benign references would address it.
+That changes detection data and is left to the owner.
+
+## Independent reviews
+
+| Review | Found | Now |
+|---|---|---|
+| C core, after step 1 | 29 crafted archives that could hide a file, names outside the memory limit, an over-long line that ended `--jobs` silently | All fixed, each with a test |
+| Whole app against the spec, at the end | 15 problems. The worst: code bundled inside a package was never judged and never mentioned, Stage 2 ran after a failed self-test, packages got lost when the scanner died, a package chose the name it was shown under | All fixed, most with a test |
+
+## Where the owner would normally have been asked
+
+The owner was away and had said to continue. These were decided without them:
+
+1. **The logo.** The spec lets the owner choose. Logo 1 is in use; the others are in `frontend/mockups/logos/`.
+2. **Starting at all.** The spec says the owner says when. Their message was taken as that.
+3. **`.github/workflows/release.yml`** is outside the folders the spec names. It built `packguard-cli`, which no
+   longer exists, so releases would have failed. It now builds the installer. It has not run yet.
+4. **The old terminal interface is gone,** as the spec says. It is in the git history.
+5. **"Same probability" for Stage 2** cannot hold for a whole folder, see above. The verdicts are the same.
+6. **Malware reports were made and compared on the Linux server** only, as the spec asks.
+7. **Stricter `.tgz` reading than asked for:** what npm would read in another way is refused.
+8. **627 package files were downloaded from npm** to a temporary folder to test the reader. None was unpacked.
+
+Not done, because it needs the owner: publishing a release or the reference sets, any security setting, and any
+change to detection.
+
+## Limits
+
+- The app needs the reference zips on the PC, and there is no download for them. Without a checkout of the
+  repository, the user has to supply their own.
+- The programs are not signed, so Windows SmartScreen may warn when the installer starts.
+- Packages bundled inside a `.tgz` or an npm download are not scanned; such a package is "not judged".
+- Scripts without a known extension, and code in other languages, are not read by the scanner.
+- After Stop, a new scan first waits for the at most 8 packages the scanner already has. How long that takes
+  with very large packages was not measured.
+- The side-by-side look with gitnewton was done with measurements only. Setting up Stage 2 was tested through the
+  core with the real download, not by pressing the button in the window.
+
 ## Decisions that the spec left open
 
 | Decision | Reason |

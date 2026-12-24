@@ -1,8 +1,8 @@
 # Spec: the PackGuard app
 
-Status: **agreed with the owner on 2026-12-24, not started.** The owner raises the effort and says
-when to build. Do not start before that. Branch: `app/glass-ui`, on top of
-`stage1/install-script-rule` (pull request 48, which builds on 47).
+Status: **built 2026-12-24** (agreed with the owner the same day), branch `app/glass-ui`. Open: the
+owner's own scan and side-by-side look, the last point under "Done when". Results, decisions made without the owner,
+and limits: [`docs/packguard-app.md`](../docs/packguard-app.md).
 
 ## Purpose
 
@@ -160,16 +160,18 @@ the end. The session carries on between steps without waiting, except for the lo
 
 ## Done when
 
-- [ ] Reports from zips equal reports from folders on at least 60 packages, on Windows with harmless
-      references and on Linux with the real ones
-- [ ] No reference and no scanned `.tgz` file is ever unpacked to disk, checked while a scan runs
-- [ ] A second scan starts within 1 second, because the references stay loaded
-- [ ] Stage 2's files are unchanged (`git diff` shows nothing) and its verdicts are the same through the app
-- [ ] 60 fps while 5,000 packages pass the gates, on the owner's PC
-- [ ] The window opens within 1 second and uses under 150 MB, without the scanner and Stage 2
-- [ ] Almost no processor use when idle
-- [ ] Every scanner option is on the Advanced page, proven by the test
-- [ ] Tests for the core, image tests for the glass as in gitnewton, and the existing C tests pass
+- [x] Reports from zips equal reports from folders on at least 60 packages, on Windows with harmless
+      references and on Linux with the real ones (64 of 64 and 60 of 60)
+- [x] No reference and no scanned `.tgz` file is ever unpacked to disk, checked while a scan runs
+- [x] A second scan starts within 1 second, because the references stay loaded (a small package is answered
+      after 0.4 s, a large first one takes longer)
+- [x] Stage 2's files are unchanged (`git diff` shows nothing) and its verdicts are the same through the app
+      (125 of 125; the probabilities are the same only for one report at a time)
+- [x] 60 fps while 5,000 packages pass the gates, on the owner's PC (59.9)
+- [x] The window opens within 1 second and uses under 150 MB, without the scanner and Stage 2 (0.25 s, 59 MB)
+- [x] Almost no processor use when idle (1 to 2.5% of one core, as gitnewton)
+- [x] Every scanner option is on the Advanced page, proven by the test
+- [x] Tests for the core, image tests for the glass as in gitnewton, and the existing C tests pass
 - [ ] The owner has scanned a real project and an npm package with it
 
 ## Ask the owner first
