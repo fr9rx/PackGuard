@@ -165,6 +165,13 @@ int collect_archive(file_list *list, const archive *from, const char *root, cons
  */
 int is_scanned_name(const char *name);
 
+/*
+ * Returns 1 when the file called name is JavaScript, a package.json or
+ * install scripts that no view reads because it lies in a node_modules
+ * folder, so it belongs to a package bundled inside. Otherwise returns 0.
+ */
+int is_bundled_name(const char *name);
+
 /* Frees every file in list and resets it to empty. */
 void free_files(file_list *list);
 

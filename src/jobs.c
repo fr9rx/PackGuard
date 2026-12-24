@@ -64,6 +64,13 @@ int job_ready(double seconds, size_t threads, size_t malware_packages, size_t be
     return end_line();
 }
 
+int job_unscanned(const char *path, size_t files)
+{
+    start_line("unscanned", "path", path);
+    printf(",\"files\":%zu", files);
+    return end_line();
+}
+
 int job_report(const char *path, const package_report *report)
 {
     start_line("report", "path", path);

@@ -582,6 +582,12 @@ int is_scanned_name(const char *name)
     return is_js(name) || has_name(name, SCRIPTS_FILE);
 }
 
+int is_bundled_name(const char *name)
+{
+    return walk_depth(name) == 0
+           && (is_js(name) || has_name(name, "package.json") || has_name(name, SCRIPTS_FILE));
+}
+
 int collect_archive(file_list *list, const archive *from, const char *root, const view_options *view)
 {
     size_t root_len = strlen(root);

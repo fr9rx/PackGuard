@@ -35,6 +35,7 @@
 #define VIEWS              3u
 
 static const char *const clean_names[] = {"off", "only", "both"};
+static size_t bundled_files;
 
 typedef enum {
     VIEW_RAW,
@@ -888,6 +889,7 @@ typedef struct {
 typedef struct {
     const char *path;
     size_t ending;
+    size_t bundled;
     char *problem;
     file_list targets[VIEWS];
     size_t first[VIEWS];
@@ -1441,9 +1443,18 @@ static void free_scores(view_scores *s)
     free(s->chunks);
 }
 
+/* is_scanned_name() that also counts in bundled_files what is_bundled_name() finds. Main thread only. */
+static int scan_or_count(const char *name)
+{
+    bundled_files += is_bundled_name(name);
+    return is_scanned_name(name);
+}
+
 /*
  * Reads job->path, a folder, a file or an npm package file, in every view
- * that is in use. On failure job->problem receives a copy of the message.
+ * that is in use, and counts in job->bundled the files of packages bundled
+ * inside a package file, which are not read. On failure job->problem
+ * receives a copy of the message.
  * Returns 0 on success, -1 on failure; the files read so far stay in job.
  */
 static int load_package(package_job *job, const scan_view *views)
@@ -1452,8 +1463,10 @@ static int load_package(package_job *job, const scan_view *views)
     int rc = 0;
     forget_complaint();
     job->ending = path_type(job->path) == PATH_FILE ? package_file_ending(job->path) : 0;
+    bundled_files = 0;
     if (job->ending > 0)
-        rc = archive_open_tgz(&files, job->path, is_scanned_name);
+        rc = archive_open_tgz(&files, job->path, scan_or_count);
+    job->bundled = bundled_files;
     for (size_t v = 0; v < VIEWS && rc == 0; v++) {
         if (views[v].refs == NULL)
             continue;
@@ -1543,6 +1556,12 @@ report:
                 jobs[j].seconds += scored[v].seconds[at]
                                    + (views[v].ben_refs != NULL ? scored[v].ben_seconds[at] : 0.0);
             }
+        if (jobs[j].bundled > 0) {
+            fprintf(stderr, "packguard: warning: %s: %zu files of packages bundled inside it were not judged\n",
+                    packages[j], jobs[j].bundled);
+            if (opt->jobs)
+                job_unscanned(packages[j], jobs[j].bundled);
+        }
         if (write_package(views, opt, &jobs[j], scored) != 0) {
             fprintf(stderr, "packguard: %s: scan failed\n", packages[j]);
             if (opt->jobs)
