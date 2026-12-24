@@ -1,6 +1,11 @@
 # Spec: count-model trial (Stage 1, plan section 4), experiment v15
 
-Status: **confirmed by the owner on 2026-12-24, in progress.** Branch: `stage1/count-models`.
+Status: **done 2026-12-24, passed** (confirmed by the owner the same day). Branch:
+`stage1/count-models`. 219 of 498 missed malware packages caught, 13 of 1,949 more benign ones
+flagged, 0.6% of benign install scripts flagged. 189 of the 219 come from install scripts, where
+the scanner's own rule, off in known mode, already catches 173. Results:
+[`experiments/v15/`](../experiments/v15/README.md). Proposed next step:
+[`stage1-install-scripts.md`](stage1-install-scripts.md).
 
 ## Purpose
 
@@ -92,7 +97,7 @@ the program may link the existing sources (`ast_js()`, `collapse_repeats()`, `co
      the newest 20%: all of it, and the part Stage 1 is known to miss. A package is only scored when
      nothing of its group was counted.
    **Added after the counting log of the first run, before any score was opened or judged:** the
-   benign install scripts hold so little text (about 22 KB in four parts) that balancing cuts every
+   benign install scripts hold so little text (28 to 31 KB in four parts) that balancing cuts every
    malware script to its first 19 to 21 bytes. That is what the settings above say, so it stays the
    version that decides pass or fail. A second script model that counts both sides whole, without
    balancing, is run next to it with the same rules for thresholds. It is reported as **secondary**

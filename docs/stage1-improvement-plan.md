@@ -84,6 +84,7 @@ Every step only transforms; only the last one decides.
   - Done 2026-12-23 with an own parser, off by default (`-a`): no gain on the test sets (97.6% recall, benign flagged 33 → 35 of 600), 2 more of 200 malware packages caught after `terser` and after `esbuild`, none after `javascript-obfuscator`, about a quarter more scan time ([`experiments/v13/`](../experiments/v13/README.md)). The next layers can build on its tree.
 - **Grammar layer.** Run Re-Pair or BPE on the serialised AST: the most frequent pair of symbols repeatedly becomes a new rule, so repeated code becomes named building blocks. The rules are the vocabulary for the next layer. A rule matches wherever the code sits in the file, so moved or split code still matches. Rules shared with a reference explain a hit; they do not vote on it.
 - **Count-model layer.** One context model of malware and one of benign code (PPM or CTW, counts in hashed tables, no learned weights), read over the rule sequence. Score = bits under the benign model − bits under the malware model, per token: positive looks like malware. The per-position difference is a surprise map that shows where in a file the code looks malicious, which counters dilution and tells Stage 2 where to look. Scan cost does not grow with the number of references, and a new sample is added by adding its counts.
+  - Trial done 2026-12-24, without the grammar layer ([`experiments/v15/`](../experiments/v15/README.md)): the models catch 219 of the 498 malware packages that Stage 1 missed in v13's calibrate run and flag 13 more of 1,949 benign ones, which passes the rule fixed in advance. 189 of the 219 come from a model of install scripts. The scanner's own install-script rule, which only `--mode new` uses, catches 173 of the same packages and flags 1.4% of benign scripts instead of 0.6%. The JavaScript model catches 31, of which 18 are `javascript-obfuscator` output, and would not have passed alone. Not in the scanner yet.
 - **Combining.** The grammar feeds the count model instead of judging separately, so the same evidence is not counted twice. Final rule: flag if NCD gives a known hit **or** the count-model score is above τ, with τ chosen on the validation split for a target false-alarm rate; report which channel fired.
 
 ### Light and full mode
@@ -208,8 +209,8 @@ Paper:
 Order set by the repository owner on 2026-12-23, after the AST view (v13):
 
 1. De-obfuscation pre-pass (section 4), as v14: [`specs/stage1-deobfuscator.md`](../specs/stage1-deobfuscator.md). **Done 2026-12-24.**
-2. Grammar layer (section 4).
-3. Count-model layer, then light and full mode (section 4).
+2. Count models (section 4), moved ahead of the grammar layer by the owner on 2026-12-24, because they work without it and give the baseline it has to beat. **Trial done 2026-12-24 and passed** ([`experiments/v15/`](../experiments/v15/README.md)). Proposed next step, not confirmed: [`specs/stage1-install-scripts.md`](../specs/stage1-install-scripts.md). Light and full mode follow later.
+3. Grammar layer (section 4), kept only if it beats the count models alone.
 4. Obfuscated benign references. **Starts only when the owner says so**, and is decided again after steps 1 to 3.
 
 Why step 4 can wait: the 162 of 200 flagged benign packages in v13 were obfuscated on purpose. None of the 600 benign test packages and none of the 1,949 benign references holds `javascript-obfuscator` output (names such as `_0x1a2b` 20 times or more in one file), so the case looks rare in practice. Step 1 shrinks the problem as well: v13's real-tools test, repeated in v14 on packages that were not used there, flags 10 of 200 benign packages after the tool's default instead of 151. What is left for step 4 is mainly the high preset (41 of 100).
