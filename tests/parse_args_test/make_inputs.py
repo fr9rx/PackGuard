@@ -150,6 +150,37 @@ for name, args, tail in (("word", ["--clean", "on"], unused), ("word_equals", ["
                          ("empty_equals", ["--clean="], unused), ("no_value", ["--clean"], [])):
     results["calibrate_clean_" + name] = run_clean(["calibrate"] + args, tail)
 
+def run_rule(args, tail):
+    """Runs packguard with args before tail and returns the exit code, the error and whether the script rule ran."""
+    p = subprocess.run([EXE] + args + tail, capture_output=True, text=True, timeout=60)
+    report = json.loads(p.stdout) if p.returncode == 0 and p.stdout.startswith("{") else {}
+    first = p.stderr.splitlines()[0] if p.returncode != 0 and p.stderr else ""
+    return {"code": p.returncode, "error": first.replace(HERE, "."), "on": "primitive_flagged" in report}
+
+
+rule_cases = {
+    "on": known + ["--script-rule", "1"],
+    "off": known + ["--script-rule", "0"],
+    "on_equals": known + ["--script-rule=1"],
+    "off_equals": known + ["--script-rule=0"],
+    "known_default": known,
+    "before_mode": ["--script-rule", "1"] + known,
+    "off_before_mode": ["--script-rule", "0"] + known,
+    "t_default": ["-t", "0.5"],
+    "last_off": known + ["--script-rule", "1", "--script-rule", "0"],
+    "with_t": ["-t", "0.5", "--script-rule", "1"],
+    "off_without_t": ["--script-rule", "0"],
+    "without_t": ["--script-rule", "1"],
+    "two": known + ["--script-rule", "2"],
+    "word": known + ["--script-rule", "yes"],
+    "empty": known + ["--script-rule", ""],
+    "empty_equals": known + ["--script-rule="],
+    "trailing": known + ["--script-rule=1x"],
+    "joined": known + ["--script-rule1"],
+}
+results.update({"rule_" + name: run_rule(args, scanned) for name, args in rule_cases.items()})
+results["rule_no_value"] = run_rule(["--script-rule"], [])
+
 with open(os.path.join(HERE, "results.json"), "w", newline="\n") as f:
     json.dump(results, f, indent=1, sort_keys=True)
 print(json.dumps({k: v["code"] for k, v in results.items()}))

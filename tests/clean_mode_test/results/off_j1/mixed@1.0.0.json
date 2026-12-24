@@ -14,8 +14,11 @@
   "flagged": true,
   "ast_threshold": 0.4500,
   "ast_flagged": true,
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
   "benign_vetoed": 0,
-  "seconds": 0.0156,
+  "seconds": 0.0233,
   "matched_packages": [
     { "package": "cutter@1.0.0", "group": "groupC", "ncd": 0.0514, "chunks": 4 }
   ],

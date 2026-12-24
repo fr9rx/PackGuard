@@ -4,7 +4,7 @@
   "score": 1.0000,
   "threshold": 0.1900,
   "flagged": false,
-  "seconds": 0.0136,
+  "seconds": 0.0006,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "groupA", "ncd": 1.0000, "chunks": 2 }
   ],

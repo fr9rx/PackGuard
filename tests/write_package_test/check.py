@@ -98,6 +98,32 @@ def main():
           "-B -M 0: the short chunk is vetoed and counted")
     check(babove["benign_vetoed"] == 0, "-B: an ignored normalised chunk is not counted as vetoed")
 
+    names = ("script_only", "host_js", "host_js_native", "download")
+    off, on, new, new_on = ({n: load(folder, n + "@1.0.0") for n in names} for folder in
+                            ("reports_rule_off", "reports_rule_on", "reports_rule_new", "reports_rule_new_on"))
+    check(not any(r["flagged"] for r in off.values()), "known mode without the script rule flags none of the four")
+    check(not any(k.startswith("primitive") for r in off.values() for k in r),
+          "without the script rule the report has no primitive fields")
+    hit = on["script_only"]
+    check(hit["flagged"] is True and hit["primitive_flagged"] is True and hit["primitive_hits"] == "net exec",
+          "--script-rule 1 flags a package whose install script runs what it downloads")
+    check(not any(c["flagged"] for c in hit["chunks"]), "that package is flagged by the rule alone")
+    for n in ("host_js", "host_js_native"):
+        check(on[n]["flagged"] is False and on[n]["primitive_flagged"] is False and on[n]["primitive_score"] == 0
+              and on[n]["primitive_hits"] == "", "--script-rule 1 does not read the JavaScript of %s" % n)
+        check(new[n]["primitive_flagged"] is True, "--mode new does flag the JavaScript of %s" % n)
+    check(on["download"]["flagged"] is False and on["download"]["primitive_hits"] == "net",
+          "an install script that only names an address is not flagged")
+
+    def plain(report):
+        return {k: v for k, v in report.items() if k != "seconds"}
+
+    check(all(plain(new[n]) == plain(new_on[n]) for n in names), "--script-rule 1 changes nothing in --mode new")
+    extra = {"primitive_score", "primitive_flagged", "primitive_hits", "flagged"}
+    check(all({k: v for k, v in plain(on[n]).items() if k not in extra} ==
+              {k: v for k, v in plain(off[n]).items() if k != "flagged"} for n in names),
+          "apart from the rule's own fields and the verdict, the report stays the same")
+
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

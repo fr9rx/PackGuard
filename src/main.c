@@ -48,6 +48,7 @@ typedef struct {
     int decode;
     int collapse;
     int primitives;
+    int script_rule;
     int known_mode;
     int clean;
     double threshold;
@@ -77,7 +78,8 @@ static void usage(void)
             "                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n"
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
             "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
-            "                 [--clean off|only|both] [-o report.json | -d report_dir]\n"
+            "                 [--clean off|only|both] [--script-rule 0|1]\n"
+            "                 [-o report.json | -d report_dir]\n"
             "                 <reference_dir> <package_path>...\n"
             "       packguard calibrate [-B benign_dir] [--sample n] [--seed s]\n"
             "                 [--recall-tolerance points] [--ast 0|1] [--alarm-tolerance points]\n"
@@ -133,6 +135,11 @@ static void usage(void)
             "                off (default) reads files as they are, only judges the\n"
             "                cleaned code, both judges the original and the cleaned\n"
             "                code. -C never turns it on or off.\n"
+            "  --script-rule 1 also flags a package whose install scripts combine network\n"
+            "                use with reading the host or environment, running a command,\n"
+            "                encoding or a sensitive path (default 0, 1 in --mode known);\n"
+            "                needs --mode known or -t. --mode new always does this, and\n"
+            "                for JavaScript too.\n"
             "  -o  write the report of a single package to this file (default: stdout)\n"
             "  -d  write one report per package to report_dir/<package dir name>.json\n"
             "\n"
@@ -151,7 +158,7 @@ static void usage(void)
             DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
 }
 
-/* Sets opt to what --mode known stands for (v6, with the short-chunk minimum of v11). */
+/* Sets opt to what --mode known stands for (v6, with the short-chunk minimum of v11 and the script rule of v16). */
 static void set_known_mode(options *opt)
 {
     opt->use_cdc = 2;
@@ -167,6 +174,7 @@ static void set_known_mode(options *opt)
     opt->norm_margin = 0.07;
     opt->benign_candidates = 64;
     opt->min_norm_bytes = 256;
+    opt->script_rule = 1;
     opt->known_mode = 1;
 }
 
@@ -201,6 +209,29 @@ static int parse_clean(int argc, char **argv, int *i, int *out)
             return 0;
         }
     fprintf(stderr, "packguard: --clean needs off, only or both\n");
+    return -1;
+}
+
+/* Returns 1 when arg is --script-rule or starts with --script-rule=, otherwise 0. */
+static int is_script_rule_option(const char *arg)
+{
+    return strcmp(arg, "--script-rule") == 0 || strncmp(arg, "--script-rule=", 14) == 0;
+}
+
+/*
+ * Reads the value of the --script-rule option at argv[*i], after its '=' or
+ * in the next argument, which *i then moves to, into *out.
+ * Returns 0 on success, -1 (with a message) otherwise.
+ */
+static int parse_script_rule(int argc, char **argv, int *i, int *out)
+{
+    const char *a = argv[*i];
+    const char *value = a[13] == '=' ? a + 14 : (*i + 1 < argc ? argv[++*i] : NULL);
+    if (value != NULL && (strcmp(value, "0") == 0 || strcmp(value, "1") == 0)) {
+        *out = value[0] == '1';
+        return 0;
+    }
+    fprintf(stderr, "packguard: --script-rule needs 0 or 1\n");
     return -1;
 }
 
@@ -246,6 +277,11 @@ static int parse_args(int argc, char **argv, options *opt)
         }
         if (is_clean_option(a)) {
             if (parse_clean(argc, argv, &i, &opt->clean) != 0)
+                return -1;
+            continue;
+        }
+        if (is_script_rule_option(a)) {
+            if (parse_script_rule(argc, argv, &i, &opt->script_rule) != 0)
                 return -1;
             continue;
         }
@@ -384,6 +420,10 @@ static int parse_args(int argc, char **argv, options *opt)
     }
     if (opt->calibration_file != NULL && opt->threshold < 0.0) {
         fprintf(stderr, "packguard: -C needs --mode known or -t\n");
+        return -1;
+    }
+    if (opt->script_rule && opt->threshold < 0.0) {
+        fprintf(stderr, "packguard: --script-rule 1 needs --mode known or -t\n");
         return -1;
     }
     return 0;
@@ -698,15 +738,16 @@ static const char *kind_report_name(file_kind kind)
 
 /*
  * Scans the package's raw chunks and returns the union of its JavaScript
- * primitives, storing the install-script union in script_hits.
+ * primitives, storing the install-script union in script_hits. With with_js 0
+ * only install scripts are read and the result is empty.
  */
-static primitive_hits package_primitive_hits(const file_list *targets, primitive_hits *script_hits)
+static primitive_hits package_primitive_hits(const file_list *targets, int with_js, primitive_hits *script_hits)
 {
     primitive_hits js = {0};
     *script_hits = (primitive_hits){0};
     for (size_t i = 0; i < targets->count; i++) {
         const loaded_file *file = &targets->items[i];
-        if (file->kind == FILE_OTHER)
+        if (file->kind == FILE_OTHER || (file->kind == FILE_JS && !with_js))
             continue;
         for (size_t j = 0; j < file->chunks.count; j++) {
             const file_chunk *chunk = &file->chunks.chunks[j];
@@ -817,7 +858,10 @@ static void judge_view(const options *opt, const scan_view *view, const view_sco
  * largest JavaScript chunk sets the score and the report is marked
  * low_confidence. Token-view chunks are judged by judge_view(). The package is
  * flagged when any view flags it, while the score, its view and the veto
- * count come from the raw and normalised views only. Progress goes to stderr.
+ * count come from the raw and normalised views only. With opt->primitives the
+ * primitive rule can flag the package too; with opt->script_rule alone it reads
+ * only the install scripts, and so do the primitive fields of the report.
+ * Progress goes to stderr.
  * Returns 0 on success, -1 on failure.
  */
 static int write_package(const scan_view *views, const options *opt, const package_job *job,
@@ -867,8 +911,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
     char primitive_hits_text[128] = "";
     unsigned primitive_score = 0;
     int primitive_flagged = 0;
-    if (opt->primitives) {
-        js_hits = package_primitive_hits(targets, &script_hits);
+    int has_primitive = opt->primitives || opt->script_rule;
+    if (has_primitive) {
+        js_hits = package_primitive_hits(targets, opt->primitives, &script_hits);
         all_hits = primitives_union(js_hits, script_hits);
         primitive_score = primitives_score(all_hits);
         primitive_flagged = primitives_flagged(js_hits, 0) || primitives_flagged(script_hits, 1);
@@ -1003,9 +1048,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .clean_solved = targets->solved,
         .clean_unsolved = targets->unsolved,
         .primitive_score = primitive_score,
-        .has_primitive = opt->primitives,
+        .has_primitive = has_primitive,
         .primitive_flagged = primitive_flagged,
-        .primitive_hits = opt->primitives ? primitive_hits_text : NULL,
+        .primitive_hits = has_primitive ? primitive_hits_text : NULL,
         .has_benign = ben != NULL,
         .benign_vetoed = vetoed,
         .seconds = job->seconds,
@@ -1050,7 +1095,7 @@ static int write_package(const scan_view *views, const options *opt, const packa
     else
         fprintf(stderr, "packguard: %s: no JavaScript or install scripts, score null, %.1f s\n", pkg,
                 job->seconds);
-    if (opt->primitives)
+    if (has_primitive)
         fprintf(stderr, "packguard: %s: primitive score %u%s%s%s\n", pkg, primitive_score,
                 primitive_flagged ? " (flagged)" : "",
                 primitive_hits_text[0] != '\0' ? ", hits " : "", primitive_hits_text);

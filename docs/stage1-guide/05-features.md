@@ -390,6 +390,13 @@ fired on every one of the 58 base64-wrapped benign controls in T4, and ordinary 
 `child_process` plus network can trigger it (`docs/stage1-improvement-plan.md`). Exercise 1.2 shows
 a harmless status checker flagged by "network plus host name". New mode also has no benign veto.
 
+### For install scripts in known mode: `--script-rule`
+
+Known mode uses the install-script half of this rule too (v16, on by default; `--script-rule 0` turns it off). It does not read
+JavaScript with it, which is where most of the false alarms above come from. On the test sets it catches
+1,821 instead of 1,802 of 1,846 malware packages, and it flags 18 of 1,922 benign packages that have
+an install script (`experiments/v16/README.md`).
+
 ## 5.10 The two modes
 
 ```

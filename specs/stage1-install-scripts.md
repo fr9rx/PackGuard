@@ -1,7 +1,8 @@
 # Spec: judge install scripts in known mode
 
-Status: **proposal, not confirmed by the owner.** Nothing is built. It follows from
-[`experiments/v15/`](../experiments/v15/README.md).
+Status: **step 1 chosen by the owner and done on 2026-12-24** ([`experiments/v16/`](../experiments/v16/README.md)):
+`--script-rule`, on by default in known mode by the owner's decision of the same day. **Step 2 is a proposal, not confirmed.** It
+follows from [`experiments/v15/`](../experiments/v15/README.md).
 
 ## Purpose
 
@@ -30,7 +31,8 @@ first, and that is a trial of its own.
 
 ## Decisions for the owner
 
-1. Step 1 alone, both steps, or step 2 in place of step 1?
+1. ~~Step 1 alone, both steps, or step 2 in place of step 1?~~ Step 1 first, the count model later
+   (2026-12-24).
 2. In step 2, does a package count as flagged when either the rule or the model fires, or only the
    model? Together they catch 191 of 207 and flag 22 of 1,302 benign scripts (1.7%).
 3. How many benign scripts may be flagged at most: 1%, as in v15, or another limit?

@@ -75,6 +75,24 @@ def check_clean(r):
     check(r["calibrate_clean_no_value"]["code"] == 2, "calibrate --clean without a value is a usage error")
 
 
+def check_rule(r):
+    """Checks how a scan parses --script-rule."""
+    for name in ("known_default", "on", "on_equals", "before_mode", "off_before_mode", "with_t"):
+        check(r["rule_" + name]["code"] == 0 and r["rule_" + name]["on"],
+              "--script-rule %s: rule on" % name.replace("_", " "))
+    for name in ("off", "off_equals", "last_off", "off_without_t", "t_default"):
+        check(r["rule_" + name]["code"] == 0 and not r["rule_" + name]["on"],
+              "--script-rule %s: rule off" % name.replace("_", " "))
+    for name in ("two", "word", "empty", "empty_equals", "trailing", "no_value"):
+        got = r["rule_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: --script-rule needs 0 or 1",
+              "--script-rule rejects %s" % name.replace("_", " "))
+    check(r["rule_joined"]["code"] == 2, "--script-rule1 is a bad option")
+    got = r["rule_without_t"]
+    check(got["code"] == 2 and got["error"] == "packguard: --script-rule 1 needs --mode known or -t",
+          "--script-rule 1 without a threshold is a usage error")
+
+
 def main():
     """Checks how packguard parses -M and how --mode known sets it."""
     with open(os.path.join(HERE, "results.json"), encoding="utf-8") as f:
@@ -105,6 +123,7 @@ def main():
 
     check_ast(r)
     check_clean(r)
+    check_rule(r)
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

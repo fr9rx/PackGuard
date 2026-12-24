@@ -12,8 +12,11 @@
   "ast_threshold": 0.4500,
   "ast_flagged": false,
   "clean": {"mode": "both", "changed": 0, "solved": 0, "unsolved": 0},
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
   "benign_vetoed": 0,
-  "seconds": 0.0045,
+  "seconds": 0.0049,
   "matched_packages": [
     { "package": "cutter@1.0.0", "group": "groupC", "ncd": 0.8476, "chunks": 1 }
   ],

@@ -12,6 +12,9 @@
   "ast_threshold": 0.4500,
   "ast_flagged": false,
   "clean": {"mode": "only", "changed": 0, "solved": 0, "unsolved": 0},
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
   "benign_vetoed": 0,
   "seconds": 0.0034,
   "matched_packages": [
