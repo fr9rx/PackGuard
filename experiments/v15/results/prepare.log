@@ -1,0 +1,12 @@
+Running as unit: run-p1577693-i1577993.scope; invocation ID: 0cbba99afa414815a47bb3abaf115b66
+node-gyp line added by npm removed from 683 packages, 670 of them have no other script
+malware 8440 dated 8416 with js 6996 scripts 1836 trivial scripts 0 script only 1444
+benign 1949 dated 0 with js 1949 scripts 0 trivial scripts 0 script only 0
+benign_scripts 1922 dated 1922 with js 0 scripts 1302 trivial scripts 620 script only 1302
+3138 files, 479375 symbols, 256 words
+45704 files, 40685437 symbols, 141 words
+groups 8766 largest [34, 24, 19, 13, 12, 10, 10, 10] parts {'malware': [1688, 1688, 1688, 1688, 1688], 'benign': [390, 390, 390, 390, 389], 'benign_scripts': [385, 385, 384, 384, 384]}
+groups holding both sides 12
+packages 12311 names 8909 files 44199
+names in two parts 0 [] files in two parts 0
+STEP prepare DONE

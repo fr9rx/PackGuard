@@ -1,0 +1,75 @@
+== how the files are written
+malware 1836 | ends with newline 1836 of 1836 (100.0%) | carriage return 1 of 1836 (0.1%) | not ASCII 28 of 1836 (1.5%) | length median 140 p90 423
+   first words [('curl', 783), ('node', 306), ('wget', 154), ('/usr/bin/cur', 132), ('sh', 95), ('echo', 66), ('bash', 37), ('nslookup', 19), ('npm', 16), ('ls', 15)]
+missed malware 207 | ends with newline 207 of 207 (100.0%) | carriage return 0 of 207 (0.0%) | not ASCII 3 of 207 (1.4%) | length median 130 p90 396
+   first words [('curl', 62), ('node', 35), ('wget', 21), ('/usr/bin/cur', 20), ('sh', 16), ('nslookup', 7), ('echo', 5), ('bash', 4), ('env', 4), ('npm', 3)]
+benign 1302 | ends with newline 1302 of 1302 (100.0%) | carriage return 0 of 1302 (0.0%) | not ASCII 15 of 1302 (1.2%) | length median 31 p90 81
+   first words [('node', 207), ('npm', 142), ('node-gyp', 108), ('npx', 94), ('prebuild-ins', 84), ('node-gyp-bui', 83), ('node-pre-gyp', 73), ('echo', 52), ('chmod', 37), ('cmake-js', 37)]
+== nearest counted malware script, by shared 4-byte pieces
+similarity 0.8 to 1.0: caught 0 of 0 (0.0%)
+similarity 0.5 to 0.8: caught 6 of 6 (100.0%)
+similarity 0.3 to 0.5: caught 83 of 85 (97.6%)
+similarity 0.0 to 0.3: caught 100 of 116 (86.2%)
+== simple rules on the same scripts
+count model: caught 189 of 207 (91.3%) benign 8 of 1302 (0.6%)
+longer than T: caught 36 of 207 (17.4%) benign 8 of 1302 (0.6%)
+network word: caught 183 of 207 (88.4%) benign 31 of 1302 (2.4%)
+caught without a network word 9 | network word but not caught 3
+the scanner's own rule (--mode new): caught 173 of 207 (83.6%) benign 18 of 1302 (1.4%)
+caught by both 171 | only the model 18 | only the rule 2 | benign flagged by both 4 | by either 22
+all counted malware scripts: rule 1615 of 1836 (88.0%)
+== benign scripts flagged
+   @poccomaxa_request-queue@4.1.0 0.06 (T 0.03) &t=event&tid=UA-99986235-3&cid=0&ec=request-queue&ea=postinstall
+   cli-time-warp@0.2.8 0.52 (T 0.00) ps[.]io/design-drop/preview/db961897-ccd5-4a21-8763-13e2ca067440\n
+   cli-time-warp-app@0.3.0 0.52 (T 0.00) ps[.]io/design-drop/preview/db961897-ccd5-4a21-8763-13e2ca067440\n
+   only-allow2@1.0.5 0.10 (T 0.00) node bin[.]js npm@8[.]0[.]0 | 
+   test-install-script@1.0.1 0.73 (T 0.20) -e "throw new Error('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   test-preinstall-echo@1.0.3 0.71 (T 0.11) wg-et hxxp://ipinfo[.]io/json && id > id[.]txt | 
+   tld-list@1.0.1 0.12 (T 0.11) npm test | 
+   yuval-fake-demo-package@1.0.1 1.28 (T 0.09) ZGVkIGluc3RhbGwgc2NyaXB0IQ=='; console[.]log(Buffer[.]from(p,'base-64
+== JavaScript alarms | best window in javascript-obfuscator output: 0 of 13 (0.0%)
+   @bytecodealliance_preview2-shim@0.31.0 0.30 (T 0.25) file 9388 bytes, 1323 tokens, obfuscated 0: I ) { return ( . ?: ( . I I I ) I [ I ] I function ( o( :
+   @fingerprintjs_fingerprintjs@5.3.0 0.21 (T 0.16) file 37284 bytes, 11621 tokens, obfuscated 0: ( I ? S ) ( I # S ) ] : I [ S S S S S ] : I
+   @google-cloud_speech@8.2.1 0.19 (T 0.17) file 49852 bytes, 1503 tokens, obfuscated 0: I I T S . I I S . I I S ) ) } = . this I ( . .
+   @napi-rs_wasm-tools@1.1.2 0.21 (T 0.16) file 39079 bytes, 1862 tokens, obfuscated 0: } catch I { = I I = I true } if I { ( . I I I ) ( .
+   barbiche@3.0.11 1.40 (T 0.16) file 29319 bytes, 10502 tokens, obfuscated 0: N ] N N I [ N N ] N I [ N N ] N N I [ N N ]
+   basictemplate@0.1.8 0.45 (T 0.25) file 20340 bytes, 1101 tokens, obfuscated 0: if && != I S != I S { throw new( I + + S I S ) } = [. I
+   cli-table2@0.2.0 0.78 (T 0.25) file 13087 bytes, 2767 tokens, obfuscated 0: ) ( I N N N ) ] [ ( I N N N ) ( I N N N ) (
+   epic-geo@2.0.8 0.23 (T 0.19) file 51923 bytes, 4013 tokens, obfuscated 0: S S S S S S S S S S S S S S S S S S S S S S
+   js-calendar-converter@0.0.7 0.20 (T 0.16) file 38991 bytes, 1144 tokens, obfuscated 0: S S S S S S S S S S S S S S S S S S S S S S
+   js-md5@0.9.2 0.96 (T 0.16) file 9943 bytes, 4726 tokens, obfuscated 0: N >>> I N I N I [. I N N N >>> I N I N = I | + |
+   js-sha256@1.0.0 0.45 (T 0.17) file 8156 bytes, 3638 tokens, obfuscated 0: N = [. I N N } = [. I N | << . this I N >>> . this I N
+   lint-fn@2.45.0 0.59 (T 0.25) file 5566 bytes, 806 tokens, obfuscated 0: I true ) var = I o( : I N : I N ) var = I o( : I true :
+   streamx@2.28.1 0.18 (T 0.17) file 34248 bytes, 5748 tokens, obfuscated 0: I I I { = . I I & | . I I I I ( . I I ( . I
+== JavaScript caught | best window in javascript-obfuscator output: 18 of 31 (58.1%)
+   @0xobelisk@sui-cli@1.2.0-pre.96 0.16 (T 0.16) file 75479 bytes, 18604 tokens, obfuscated 0: T S ( . I I S ) S . I I S ) ) var = I ( . I I
+   @cheqplease@structured-logger@9.1.15 0.23 (T 0.16) file 16285 bytes, 1962 tokens, obfuscated 0: ( . I I ) : I ( . process I ) : I . process I ) : I o( :
+   aesdecryptor@1.0.0 1.55 (T 0.19) file 151725 bytes, 11195 tokens, obfuscated 1: S S S S S S S S S S S S S S S S S S S S S S
+   canvas_webgl_minimal@11.11.13 0.27 (T 0.25) file 5837 bytes, 858 tokens, obfuscated 0: ) } function I ( ) { return o( : I || || . . process I I . . process I
+   dreame-claude@1.2.14 2.23 (T 0.16) file 36796 bytes, 7086 tokens, obfuscated 1: = I I var = I ( [. ( require S ) ( I N ) ) var = I ( [.
+   excluder-mcp-package@1.0.5 1.51 (T 0.16) file 26789 bytes, 5255 tokens, obfuscated 1: I ( I u- . I I u- . I I u- . I I u- . I I ) ?: instanceof
+   fink-claude-code-installer@1.0.0 2.43 (T 0.19) file 48316 bytes, 6835 tokens, obfuscated 1: I N S ) o( : I I : I [. I ( I N S ) ) ) ( [. I
+   free-anthropic-claude@4.7.7 0.22 (T 0.19) file 10480 bytes, 2495 tokens, obfuscated 0: . this I ( . I I I ) I I I I I ) } catch { } } ) }
+   free-anthropic-claude@5.2.0 0.35 (T 0.19) file 15860 bytes, 3378 tokens, obfuscated 0: var = I ( [. I ( . [ S S S ] I S ) I [ S S ] o(
+   graphlib-js@1.3.3 1.81 (T 0.16) file 10993 bytes, 2353 tokens, obfuscated 1: I N ) ) N / ( I ( I N ) ) N / u- ( I ( I N )
+   healcode-client@1.0.2 2.02 (T 0.25) file 16003 bytes, 3082 tokens, obfuscated 1: ( I N ) I : I [. I ( I N ) ) if && . [. this ( I N
+   healcode-client@1.0.6 2.15 (T 0.25) file 15717 bytes, 3075 tokens, obfuscated 1: I || . I I I : I [. I ( I N ) ) if && [. [. this ( I
+   keccak256-helper@1.3.3 1.71 (T 0.16) file 137248 bytes, 59731 tokens, obfuscated 0: . I I ) ( I u- N ) ] ?: I new( I I ) I ) = I ,( =
+   libxmljs2qwerty@0.30.9 0.22 (T 0.16) file 6876 bytes, 1050 tokens, obfuscated 0: catch I { ( . console I T S I S . I I S ) ) } } ( . console
+   llmstash@1.0.7 0.17 (T 0.17) file 13075 bytes, 1932 tokens, obfuscated 0: = I ( . I I ) if == I S { return S } if == I S { return S
+   lodash-twist@1.0.1 1.87 (T 0.25) file 11499 bytes, 2492 tokens, obfuscated 1: * / u- ( I ( I N ) ) N / u- ( I ( I N ) ) N if
+   loliloli@1.0.107 2.39 (T 0.17) file 534501 bytes, 105226 tokens, obfuscated 1: ) null == I void N == = I [. I N null == I void N == = I [. I
+   mcp-secure-server@0.0.20-security 0.26 (T 0.25) file 15488 bytes, 1557 tokens, obfuscated 0: S ) o( : I R : I S : I S ) o( : I R : I S : I
+   mimelib2@1.0.0 3.47 (T 0.25) file 78252 bytes, 9851 tokens, obfuscated 1: N N N N S ) : I : I [. I ( I N N N N S ) : I
+   monitor-package@1.0.6 2.74 (T 0.19) file 679086 bytes, 193038 tokens, obfuscated 0: S ) S [. I + ( I N ) S [. I + ( I N S ) S [. I
+   mooduliop@98.2.12 4.83 (T 0.25) file 99753 bytes, 21130 tokens, obfuscated 1: N u- N ) ( [. I ( I N ) u- + + N N * u- N N + +
+   mysteryxyz228@0.30.2 0.19 (T 0.19) file 6721 bytes, 1415 tokens, obfuscated 0: . I I S ) I I var = I [ ] var = I false var = I ( . I
+   pb-node-modules@99.3.2 0.19 (T 0.16) file 7382 bytes, 1228 tokens, obfuscated 0: I I o( : I S : I S : I S ) function ( I ) { var = I S
+   start-log-plugin@1.0.1 2.01 (T 0.19) file 37537 bytes, 12277 tokens, obfuscated 1: ) ) } else { var = I || ?[ . I I ( I N N N ) [. I (
+   test1sharp@0.34.5 2.49 (T 0.25) file 37762 bytes, 5744 tokens, obfuscated 1: I I I I ) } : I ( I N ) : I S : I ( I N ) :
+   test1sharp@0.36.8 2.43 (T 0.25) file 38247 bytes, 5797 tokens, obfuscated 1: ( I N ) : I ( I N ) : I : I : I : I S : I (
+   test1sharp@0.38.8 2.81 (T 0.25) file 39877 bytes, 6185 tokens, obfuscated 1: I I ) var = I ( [. I ( I N ) I ) ( [. console ( I N )
+   trial-guard@1.0.0 1.59 (T 0.16) file 20223 bytes, 6455 tokens, obfuscated 1: I ( I u- N N u- N u- N ) ( I N N N N ) ) { var =
+   trial-guard@1.0.1 1.73 (T 0.16) file 24779 bytes, 7212 tokens, obfuscated 1: ( I N u- N N u- N ) ) N / u- ( I ( I N u- N N u-
+   web-live-sdk@400.10.1 1.68 (T 0.16) file 79305 bytes, 14476 tokens, obfuscated 1: ( I N ) ) throw new( I [. [. I ( I N ) ( I N ) ) } )
+   yellowdiscordlookup@2.0.4 1.20 (T 0.17) file 45217 bytes, 3557 tokens, obfuscated 0: . I I N ) S ( . I I N ) S [. I ( . I I N ) S

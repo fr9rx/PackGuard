@@ -1,0 +1,180 @@
+{
+ "missed": 498,
+ "missed_script_only": 175,
+ "missed_with_script": 207,
+ "caught": 223,
+ "caught_share": [
+  0.4478,
+  0.4047,
+  0.4917
+ ],
+ "caught_js": 31,
+ "caught_scripts": 193,
+ "caught_script_only": 165,
+ "benign_added": 13,
+ "benign_added_share": [
+  0.0067,
+  0.0039,
+  0.0114
+ ],
+ "script_benign": 1302,
+ "script_benign_flagged": 8,
+ "script_benign_share": [
+  0.0061,
+  0.0031,
+  0.0121
+ ],
+ "chosen": [
+  {
+   "part": 0,
+   "model": "js",
+   "order": 3,
+   "window": 1024,
+   "threshold": 0.1555,
+   "caught_inside": 36
+  },
+  {
+   "part": 0,
+   "model": "scripts",
+   "order": 3,
+   "window": 16,
+   "threshold": 3.4086,
+   "caught_inside": 159
+  },
+  {
+   "part": 1,
+   "model": "js",
+   "order": 3,
+   "window": 1024,
+   "threshold": 0.1678,
+   "caught_inside": 32
+  },
+  {
+   "part": 1,
+   "model": "scripts",
+   "order": 4,
+   "window": 256,
+   "threshold": 0.3568,
+   "caught_inside": 153
+  },
+  {
+   "part": 2,
+   "model": "js",
+   "order": 3,
+   "window": 1024,
+   "threshold": 0.1557,
+   "caught_inside": 28
+  },
+  {
+   "part": 2,
+   "model": "scripts",
+   "order": 3,
+   "window": 16,
+   "threshold": 3.5705,
+   "caught_inside": 153
+  },
+  {
+   "part": 3,
+   "model": "js",
+   "order": 4,
+   "window": 1024,
+   "threshold": 0.2493,
+   "caught_inside": 22
+  },
+  {
+   "part": 3,
+   "model": "scripts",
+   "order": 3,
+   "window": 16,
+   "threshold": 3.6432,
+   "caught_inside": 144
+  },
+  {
+   "part": 4,
+   "model": "js",
+   "order": 3,
+   "window": 1024,
+   "threshold": 0.1874,
+   "caught_inside": 26
+  },
+  {
+   "part": 4,
+   "model": "scripts",
+   "order": 3,
+   "window": 256,
+   "threshold": 0.2164,
+   "caught_inside": 155
+  }
+ ],
+ "pass": true,
+ "stage1_alone": {
+  "caught": [
+   0.751,
+   0.7316,
+   0.7695
+  ],
+  "benign": [
+   0.0621,
+   0.0522,
+   0.0737
+  ]
+ },
+ "with_models": {
+  "caught": [
+   0.8625,
+   0.8467,
+   0.8769
+  ],
+  "benign": [
+   0.0688,
+   0.0583,
+   0.0809
+  ]
+ },
+ "caught_js_of_benign_size": 22,
+ "script_texts": 693,
+ "script_texts_flagged": 7,
+ "script_unseen_benign": 640,
+ "script_unseen_flagged": 8,
+ "time": {
+  "js": {
+   "order": 6,
+   "window": 1024,
+   "threshold": 0.3344,
+   "malware": 1395,
+   "caught": 277,
+   "benign": 364,
+   "benign_flagged": 2,
+   "benign_share": [
+    0.0055,
+    0.0015,
+    0.0198
+   ]
+  },
+  "scripts": {
+   "order": 6,
+   "window": 256,
+   "threshold": 0.4933,
+   "malware": 235,
+   "caught": 205,
+   "benign": 249,
+   "benign_flagged": 1,
+   "benign_share": [
+    0.004,
+    0.0007,
+    0.0224
+   ]
+  },
+  "both": {
+   "malware": 1578,
+   "caught": 482,
+   "share": [
+    0.3054,
+    0.2832,
+    0.3286
+   ],
+   "missed_by_stage1": 111,
+   "missed_caught": 35
+  }
+ }
+}

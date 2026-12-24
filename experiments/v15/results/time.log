@@ -1,0 +1,26 @@
+Running as unit: run-p1578173-i1578473.scope; invocation ID: 535e0a2d81d2460199978c7c8a1c04e4
+malware cuts ('2025-12-09', '2026-03-18', '9999')
+js time_threshold 18 s
+m available 11884019 counted 4849760 cap 14200 contexts 374553 followers 724193 MiB 24
+b available 4849843 counted 4849843 cap 18446744073709551615 contexts 533548 followers 1047653 MiB 48
+js time_final 18 s
+m available 21027944 counted 6256053 cap 9655 contexts 402321 followers 788043 MiB 48
+b available 6256095 counted 6256095 cap 18446744073709551615 contexts 610981 followers 1214249 MiB 48
+scripts time_threshold 0 s
+m available 289322 counted 22094 cap 16 contexts 8779 followers 12593 MiB 2
+b available 23037 counted 23037 cap 18446744073709551615 contexts 30420 followers 41590 MiB 2
+scripts time_final 0 s
+m available 339063 counted 30108 cap 19 contexts 14118 followers 20027 MiB 2
+b available 30900 counted 30900 cap 18446744073709551615 contexts 38437 followers 52983 MiB 3
+scripts_whole time_threshold 1 s
+m available 289322 counted 289322 cap 18446744073709551615 contexts 221248 followers 299380 MiB 18
+b available 23037 counted 23037 cap 18446744073709551615 contexts 30420 followers 41590 MiB 2
+scripts_whole time_final 0 s
+m available 339063 counted 339063 cap 18446744073709551615 contexts 251422 followers 341424 MiB 18
+b available 30900 counted 30900 cap 18446744073709551615 contexts 38437 followers 52983 MiB 3
+DONE
+
+real	0m18.943s
+user	0m27.871s
+sys	0m0.820s
+STEP time DONE
