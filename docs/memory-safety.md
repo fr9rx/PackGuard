@@ -22,6 +22,10 @@ The scanner is C, but it follows Rust's ownership and borrowing rules by convent
 | `clean_pass` in `clean.c` | one pass over one file: a `js_names`, a `const_pool`, five arrays with one entry per node, and the tables, decoders (each with its array of decoded entries), lookup objects and drop groups | the source and the nodes; `run_pass()` owns the tree and frees it after the pass | `close_pass()`, also when `open_pass()` failed half-way |
 | `clean_js()` | the text between two passes | the input, for the duration of the call | each pass's input is freed when the next text is there; the last one moves to the caller, who frees it. Never `NULL` unless memory ran out |
 | `add_cleaned_file()` in `scanner.c` | the file as read and its cleaned text | both to `add_text()`, which copies what it keeps, and to `find_clean_payloads()` | at the end of the call; the payload list by `free_payloads()` |
+| `grammar` | how many tokens each symbol stands for and the table that finds a pair's rule | the rules themselves are borrowed from the program's constant data | `grammar_free()` |
+| `grammar_join()` | the neighbours of every symbol and the heap of places, sized once for the whole file | the caller's symbols, changed in place only after both exist | at the end of the call |
+| `count_model` | the hash table of runs and, in a model with rules, its `grammar` | the packed table and the word list, constant data | `count_model_free()` |
+| `write_package()` | the texts of up to 5 code shapes from `count_model_shape_text()` | the report borrows them until it is written | its `done` label, on every path |
 | `scan_batch()` | the batch's target files and, in one `view_scores` per view, the chunk pointers, scores, timings and near lists (group rows live only inside `score_malware()`) | `write_package()` builds report rows and the matched-package list that borrow target text, paths, near lists, group and package names | rows freed in `write_package()`, the rest at the end of `scan_batch()`; nothing reads a borrow after its owner is freed |
 | `calibrate()` | both `reference_side`s (one `reference_set` per measured view each, plus the package map), the samples, the group rows, one verdict row per sampled package and the open CSV | the sampled packages are not read again: `view_batch.chunks` borrows chunks from the reference sets themselves, and verdict rows borrow package names | `free_batch()` when a sample is done, then `free_side()` |
 | `package_report` | nothing | everything, for the duration of `write_report()` | |
@@ -138,6 +142,22 @@ New here: readers for zip, deflate, gzip and tar, archives as a source of files,
 | Strict warnings `-Wall -Wextra -Wpedantic` (GCC and zig) | 0 warnings |
 | Output identity, Linux, p100 references | 60 of 60 packages (45 from malware sets, 15 benign; 45 flagged) byte-identical apart from `seconds`: folder, zips, zips with `.tgz` packages, and the scanner from before the change. `--jobs` gives the same reports |
 | Output identity, Windows, harmless references | 64 of 64, the same five ways |
+
+**Valgrind was not rerun** for this version.
+
+### Rerun after the grammar layer (2026-12-25)
+
+New here: `grammar_join()` and `grammar_expand()`, a second packed table in `count_model_open()` with two bytes per symbol, the code shapes of the best window, and `shape_text()`, which writes into a fixed buffer. All of it runs on the main thread. The rules and tables are constant data of the program; what a scanned package decides is only which tokens they meet. Malware was only read as text.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: the four C check programs of the count models, the grammar and the shapes, among them 2,000 damaged tables and 200,000 random token sequences written as shapes; scans with `--grammar 1` in each of the three `--clean` modes (28 package folders: 8 harmless test packages, 20 from the obfuscated real-tools sets) |
+| ThreadSanitizer, 3 threads | 0 data races in the same scan with cleaning off |
+| Hostile input, 1 MiB each | 9 files, among them one token a million times, pairs that join at every level and tokens that no rule joins: the model with rules takes at most 215 ms on top of the syntax tree. Joining costs time by the number of tokens, not by the number of rules |
+| C stack | `shape_text()` stops at 48 nested parts; `grammar_expand()` nests as deep as the shipped rules, whose longest shape has 16 tokens |
+| Strict warnings `-Wall -Wextra -Wpedantic -Werror` (GCC and zig), and the Makefile and `scripts/build-windows.ps1` builds | 0 warnings |
+| Output identity, `--grammar 0` | 60 of 60 packages identical to the scanner from before, on p100, apart from `seconds` |
+| Output identity, `--grammar 1` | 60 of 60 packages with 1 against 3 threads on p010, and 729 of 729 reports on harmless files on Linux against Windows, apart from `seconds` |
 
 **Valgrind was not rerun** for this version.
 

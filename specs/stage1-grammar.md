@@ -1,8 +1,9 @@
 # Spec: the grammar layer (Stage 1, plan section 4), v18
 
-Status: **confirmed by the owner on 2026-12-25, not started.** Branch: `stage1/grammar`, made from `main` after
-[pull request 50](https://github.com/fr9rx/PackGuard/pull/50) (the count model, v17) was merged. It holds this spec;
-the build continues on it.
+Status: **done 2026-12-25** ([`experiments/v18/`](../experiments/v18/README.md)). Gain not proven: 37 against 16 of 278
+deciding packages, 95% interval of the difference −8 to +39. The default in known mode is `--grammar 0`. Branch:
+`stage1/grammar`, made from `main` after [pull request 50](https://github.com/fr9rx/PackGuard/pull/50) (the count model, v17)
+was merged. The owner asked the building session to open the pull request itself.
 
 ## Purpose
 
