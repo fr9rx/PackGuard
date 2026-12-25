@@ -5,7 +5,10 @@ so that you can answer any question about it at the fair. It is written for you,
 owner, not for visitors. It assumes you know C, threads, memory and hardware well, and
 that compression theory and malware are newer ground.
 
-Stage 2 (the ModernBERT filter) is out of scope. It is mentioned only where Stage 1
+**State:** 2026-12-25, version v18. Every feature planned for Stage 1 is built and measured. What
+comes next (one mode, a light mode, one shipped file) is in chapter 10 and is not built yet.
+
+Stage 2 (the filter of small language models) is out of scope. It is mentioned only where Stage 1
 hands work to it.
 
 ## How the guide is written
@@ -26,39 +29,37 @@ hands work to it.
 | File | What it covers | Time |
 |---|---|---|
 | [01-problem.md](01-problem.md) | npm supply-chain malware: what it is, how it gets in, why it is hard to catch | 35 min |
-| [02-core-idea.md](02-core-idea.md) | Compression as similarity: NCD and the theory behind it | 50 min |
-| [03-architecture.md](03-architecture.md) | One scan from the command line to the JSON report | 45 min |
-| [04-code-walkthrough.md](04-code-walkthrough.md) | File by file through `src/`, with data structures, threads and memory | 100 min |
-| [05-features.md](05-features.md) | Views, chunking, payload decoding, repeat collapsing, install scripts, the benign check, primitives, modes, `-M 256`, the AST view, de-obfuscation | 75 min |
-| [06-measuring.md](06-measuring.md) | Recall, false alarms, 95% intervals, time split, leakage | 40 min |
-| [07-dataset.md](07-dataset.md) | Where the data comes from, how it was filtered, what is missing | 35 min |
-| [08-history.md](08-history.md) | v1 to v11: the experiment behind each feature | 50 min |
-| [09-results.md](09-results.md) | Results today and their limits | 30 min |
-| [10-future.md](10-future.md) | k-nearest with a calibrate mode, deeper code views, compressor stages | 40 min |
+| [02-core-idea.md](02-core-idea.md) | Compression as similarity: NCD and the theory behind it; compression as prediction | 60 min |
+| [03-architecture.md](03-architecture.md) | One scan from the command line to the JSON report | 60 min |
+| [04-code-walkthrough.md](04-code-walkthrough.md) | File by file through `src/`, with data structures, threads and memory | 130 min |
+| [05-features.md](05-features.md) | Every option: why it exists, how it works, what it changed. From the two views to the count model and the grammar | 120 min |
+| [06-measuring.md](06-measuring.md) | Recall, false alarms, 95% intervals, time split, leakage | 50 min |
+| [07-dataset.md](07-dataset.md) | Where the data comes from, how it was filtered, what is missing | 40 min |
+| [08-history.md](08-history.md) | v1 to v18: the experiment behind each feature | 60 min |
+| [09-results.md](09-results.md) | Results today, their limits, and the questions you will be asked | 45 min |
+| [10-future.md](10-future.md) | One mode, light mode, one big file, and everything else that is open | 35 min |
 | [11-glossary.md](11-glossary.md) | Every technical term in one or two lines | reference |
 
-The times are reading times plus the exercises, about 8 hours in total.
+The times are estimates for reading plus the exercises, between 10 and 11 hours in total.
 
-## A reading plan for one day
+## A reading plan for six days
 
-| Block | Time | Read | Goal at the end of the block |
-|---|---|---|---|
-| 1 | 08:30–09:30 | 01, then 02 up to "Why NCD is not a perfect metric" | Explain why a byte-level similarity can find malware |
-| Break | 09:30–09:45 | | |
-| 2 | 09:45–11:00 | Rest of 02, all of 03 | Draw the whole scan on one sheet of paper |
-| Break | 11:00–11:15 | | |
-| 3 | 11:15–13:00 | 04, one source file at a time, with the file open next to the guide | Name the function that does each step |
-| Lunch | 13:00–14:00 | | |
-| 4 | 14:00–15:15 | 05, doing each exercise | Say why each option exists and what it costs |
-| Break | 15:15–15:30 | | |
-| 5 | 15:30–16:45 | 06 and 07 | Defend every number against "how do you know?" |
-| Break | 16:45–17:00 | | |
-| 6 | 17:00–18:15 | 08 and 09 | Tell the story from v1 to v11 in five minutes |
-| 7 | 18:15–19:00 | 10, then skim 11 | Answer "what next?" and "why not a neural network?" |
+About two hours a day, which leaves time to build and leaves a night between two hard chapters.
 
-If you have less time, read 02, 03, 05 and 09: they hold the ideas and the results.
-Chapter 04 is the deepest; it is there for questions such as "how is it parallel?" or
-"how do you make it fast?".
+| Day | Read | Goal at the end of the day |
+|---|---|---|
+| 1 | 01 and 02 | Explain why compression can find malware, and the difference between a distance and a predictor |
+| 2 | 03, then 04 up to section 4.6 | Draw the whole scan on one sheet of paper |
+| 3 | Rest of 04, one source file at a time, with the file open next to the guide | Name the function that does each step |
+| 4 | 05, doing each exercise | Say why each option exists, what it costs, and why four of them are off |
+| 5 | 06, 07 and 08 | Defend every number against "how do you know?", and tell the story from v1 to v18 in five minutes |
+| 6 | 09 and 10, then skim 11 | Say the two-minute script of section 9.11 aloud, without notes |
+
+## If you only have one day
+
+Read 02, 03, 05 and 09: they hold the ideas and the results, about five hours. Chapter 04 is the deepest; it is
+there for questions such as "how is it parallel?" or "how do you make it fast?". On the day before the fair, read only
+chapter 9 again and do exercise 9.3.
 
 ## The exercises
 
@@ -104,8 +105,8 @@ lab/
 ```
 
 Git on Windows may check these files out with CRLF line endings. That can move the raw
-scores in the exercises by a few thousandths; the normalised scores do not change,
-because the normalised view drops whitespace.
+scores in the exercises by a few thousandths, and in one case by much more (exercise 5.3 explains why). The
+normalised scores do not change, because the normalised view drops whitespace.
 
 ## Where the sources are
 
@@ -113,10 +114,13 @@ because the normalised view drops whitespace.
 |---|---|
 | Code | `src/*.c`, `src/*.h` |
 | Options and report format | `README.md`, `docs/running-guide.md` |
-| Each version's experiment | `experiments/v1/` to `experiments/v14/` (v8 and v9 keep only `results/`) |
+| Each version's experiment | `experiments/v1/` to `experiments/v18/` (v8 and v9 have no README, only scripts and results) |
 | Datasets | `dataset_index.md` |
 | False-alarm causes | `docs/stage1-false-alarms.md`, `experiments/v10/` |
-| Plans | `docs/stage1-improvement-plan.md`, `specs/stage1-k-nearest.md`, `specs/stage1-ast-view.md`, `specs/stage1-deobfuscator.md` |
+| How each feature since v12 was planned | `specs/stage1-k-nearest.md`, `specs/stage1-ast-view.md`, `specs/stage1-deobfuscator.md`, `specs/stage1-count-models.md`, `specs/stage1-install-scripts.md`, `specs/stage1-js-count-model.md`, `specs/stage1-grammar.md` |
+| Plans | `docs/stage1-improvement-plan.md`, `specs/light-mode-data.md` |
+| Checks of the C code | `docs/memory-safety.md` |
+| The Windows app | `docs/packguard-app.md`, `frontend/README.md` |
 
 ## The headline in one paragraph
 
@@ -124,8 +128,11 @@ Stage 1 compares each piece of a package with a library of known malware by aski
 much better the two compress together than apart (the normalised compression distance,
 NCD). It does this on the raw bytes and on a normalised copy in which names, strings and
 numbers are replaced by placeholders, and it vetoes a match when the same code is just as
-close to known benign code. In its current form (v11, known mode, all 8,440 malware
-reference folders), it flags **97.6% of 1,846 malicious test packages (1,802)** and
-**5.5% of 600 held-out benign packages (33)** (`experiments/v11/README.md`). Chapter 9
-explains exactly what those test packages are, and why the first number is not a
-measure of catching brand-new malware families.
+close to known benign code. Two more checks need no similar sample: a short rule for install
+scripts, and a pair of count tables that say whether code is built more like malware or like
+harmless code. In its current form (known mode, all 8,440 malware reference folders), it flags
+**98.6% of 1,846 malicious test packages (1,821)**, **97.0% of the 662 among them that share no name
+and no file with the references (642)**, and **5.7% of 600 ordinary npm packages that are not among its references (34)**
+(`experiments/v16/README.md`, `experiments/v17/README.md`). Chapter 9 explains exactly what those test
+packages are, and why neither of the first two numbers is a measure of catching brand-new malware
+families.

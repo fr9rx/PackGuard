@@ -4,11 +4,12 @@ This chapter opens every source file of Stage 1. Keep the file open next to the 
 each file: what it is for, its data structures, its key functions, how it uses threads and
 memory, and a short excerpt. The order goes from the bottom of the stack (platform, chunks,
 compression) to the top (scanner, report, `main`), so each file only uses things you have
-already seen.
+already seen. Sections 4.1 to 4.13 cover the core scanner. Sections 4.14 to 4.22 cover the parts
+added on top of it, in the order they can be read on their own.
 
-| File | Lines of purpose |
+| File | Purpose |
 |---|---|
-| `platform.c` | Threads, the thread pool, the clock, directory listing; one version for Win32, one for POSIX |
+| `platform.c` | Threads, the thread pool, the clock, directory listing, the line reader; one version for Win32, one for POSIX |
 | `chunker.c` | Read a file into one buffer; describe it as fixed or content-defined chunks |
 | `compresser.c` | Raw LZMA2 compressed sizes through liblzma: `C(x)` and `C(y|x)` |
 | `normalise.c` | The normalised JavaScript view, payload decoding, repeat collapsing |
@@ -18,9 +19,16 @@ already seen.
 | `manifest.c` | Extract install scripts from `package.json` with a small JSON parser |
 | `prefilter.c` | LZJD digests, similarity and the inverted index |
 | `scanner.c` | Reference sets, file collection, parallel NCD scoring |
-| `primitives.c` | Keyword rules for behavioural primitives (new mode) |
+| `primitives.c` | Keyword rules for behavioural primitives (new mode and the install-script rule) |
 | `report.c` | The JSON report |
 | `main.c` | Command line, batching, the per-package decision |
+| `decide.c` | The arithmetic of a verdict, shared by scan and calibrate (section 4.16) |
+| `calibrate.c` | Choose the decision rule from the references alone (section 4.17) |
+| `count_model.c`, `count_model_data.c` | The count model and its built-in tables (section 4.18) |
+| `grammar.c`, `grammar_model_data.c` | Code shapes: the built-in rules and a second set of tables (section 4.19) |
+| `shape_text.c` | Writes a code shape as text a person can read (section 4.20) |
+| `archive.c`, `zip.c`, `tgz.c`, `inflate.c` | Read zips and `.tgz` packages in memory (section 4.21) |
+| `jobs.c`, `message.c` | The `--jobs` protocol, error messages and progress (section 4.22) |
 
 ## 4.0 Conventions used everywhere
 
@@ -45,6 +53,9 @@ Knowing these makes every file easier to read.
 - **Determinism.** Directory entries are sorted, ties are broken by the lower index, and the
   output stream is binary on Windows. The result: byte-identical reports on Windows and Linux,
   for any thread count (`docs/memory-safety.md`, "Checks run").
+- **One main thread and a few helpers.** Everything is done by the main thread except two things:
+  the pool threads compress and compare (sections 4.1 and 4.8), and with `--jobs` one extra thread
+  reads lines from standard input (section 4.22).
 
 ## 4.1 `platform.c`: threads, clock, directories
 
@@ -136,10 +147,19 @@ returns, so the caller can read the results without further synchronisation. Win
 
 `pool_free()` sets `stop`, wakes everyone and joins each thread.
 
-Note that **each `reference_set` has its own pool** (`load_references_ex()` calls
+Note that **each `reference_set` has its own pool** (`load_references_from()` calls
 `pool_create()`). In known mode with benign references there are four sets, so four pools of
-`-j` threads each. Only one pool works at a time; the others sleep on their condition
-variable and cost no CPU.
+`-j` threads each, and six with the AST view. Only one pool works at a time; the others sleep on
+their condition variable and cost no CPU.
+
+### The line reader
+
+`line_reader_start()`, `line_reader_take()` and `line_reader_free()` are for `--jobs`. A thread of
+their own reads standard input line by line into a queue, so that paths can arrive while the scanner
+is busy. `line_reader_take()` blocks until at least one line is there and then hands out what is
+waiting, up to the number asked for. A mutex and a condition variable guard the queue. A line longer
+than 65,536 bytes (`LONGEST_LINE`) is cut, and a zero byte in it is turned into a line break, so that
+a broken line never names another file by accident.
 
 ## 4.2 `chunker.c`: files into chunks
 
@@ -347,6 +367,7 @@ typedef struct {
 } out_buffer;
 ```
 
+This struct lives in `src/outbuf.h`, because the AST view and the archive reader use it too.
 `reserve()` doubles the capacity (starting at 256 bytes) and sets `failed` if memory runs out.
 Once `failed` is set, every later `push_*` call does nothing. The tokenizer can then push
 freely without checking each call, and `normalise_js()` checks `failed` once at the end.
@@ -368,9 +389,10 @@ sequence instead of after every instruction.
 | `;` | nothing |
 | other printable ASCII punctuation | the character itself |
 
-The kept words are in `is_keyword()`: the JavaScript keywords (`function`, `return`, `if`,
-`new`, `typeof` and so on) plus a few names that matter for behaviour: `require`, `module`,
-`exports`, `process`, `console`, `Buffer`, `global`, `window`, `document`. Keeping
+The kept words are in `is_kept_name()`: the JavaScript keywords (`function`, `return`, `if`,
+`new`, `typeof`, `async`, `this` and so on, with `true`, `false`, `null` and `undefined`) plus a few
+names that matter for behaviour: `require`, `module`, `exports`, `process`, `console`, `Buffer`,
+`global`, `window`, `document`. The AST view uses the same function. Keeping
 `require` and `process` means `require("child_process")` still says "require" even after the
 string becomes `S`.
 
@@ -400,7 +422,7 @@ are dropped, since only bytes 32 to 126 are pushed.
 
 ### Payload decoding
 
-`decode_encoded()` tries base64 first, then hex, and accepts the result only when it is
+`decode_payload()` tries base64 first, then hex, and accepts the result only when it is
 mostly printable text:
 
 - `looks_base64()`: at least 16 characters, only the base64 alphabet, at most two `=` at the
@@ -427,8 +449,8 @@ links: shift 6 bits in, and whenever 8 or more are waiting, shift a byte out.
 
 Where decoding happens:
 
-- **Inline**, in the token stream (`-e 1` and `-e 2`): if the whole file, stripped of
-  whitespace, is one payload, it is decoded and normalised instead of the file; and every
+- **Inline**, in the token stream (`-e 1` and `-e 2`): if the whole file, with leading and
+  trailing whitespace taken off, is one payload, it is decoded and normalised instead of the file; and every
   string literal of 16 bytes or more that decodes is normalised and its tokens are written just
   before its `S`.
 - **As separate files** (`-e 2` only): `find_payloads()` collects payloads into a
@@ -474,7 +496,7 @@ How:
    other statement is not boilerplate.
 
 The function is deliberately strict: a single real statement makes the answer "no". It runs
-only on raw malware references (`load_references_ex()` with `drop_boilerplate`), and v3
+only on raw malware references (`load_references_from()` with `drop_boilerplate`), and v3
 measured that it dropped 322 of 51,351 distinct chunks (`experiments/v3/README.md`).
 
 ## 4.6 `manifest.c`: install scripts from `package.json`
@@ -501,7 +523,7 @@ The parser is recursive descent: `parse_object()`, `skip_value()`, `parse_string
 `parse_number()`, all moving a `cursor` (`p`, `end`, and an `oom` flag). Values that do not
 matter are skipped with `skip_value()`, which still validates them.
 
-Only the root `package.json` is read: `collect()` in `scanner.c` skips any deeper one, since
+Only the root `package.json` is read: `collect_one()` in `scanner.c` skips any deeper one, since
 npm runs no scripts from them.
 
 ## 4.7 `prefilter.c`: LZJD and the inverted index
@@ -631,27 +653,33 @@ detailed test").
 This is the heart of Stage 1. It has three parts: reading files, building a reference set, and
 scoring.
 
-### Reading files: `collect()`
+### Reading files: `collect()` and `collect_archive()`
 
 ```c
 static int collect(file_list *list, const char *path, int depth, const view_options *view)
 ```
 
-- A **file**:
-  - `package.json`: only at depth 0 or 1, through `add_manifest()`, and never in the
-    normalised view.
-  - In the normalised view: only JavaScript, through `add_normalised_file()`.
-  - Otherwise: a file deeper than the given path is added only if it is JavaScript or
-    `install_scripts.txt`; the path itself (depth 0) is added whatever its name, as
-    `FILE_OTHER`.
-- A **directory**: `list_dir()`, skip `node_modules`, and recurse into each entry with
-  `depth + 1`. Child paths are joined with `/` on every platform.
+`collect()` walks the file system, and `collect_archive()` walks the list of an archive (section
+4.21) in the same order. Both hand each file to `collect_one()`:
 
-The helpers:
+- `package.json`: only at depth 0 or 1, through `add_manifest()`, and only in the raw view.
+- With cleaning on (`--clean`), JavaScript goes through `add_cleaned_file()`.
+- In the normalised and AST views: only JavaScript, through `add_normalised_file()`.
+- Otherwise: a file deeper than the given path is added only if it is JavaScript or
+  `install_scripts.txt`; the path itself (depth 0) is added whatever its name, as
+  `FILE_OTHER`.
+
+For a **directory**, `collect()` calls `list_dir()`, skips `node_modules`, and recurses into each
+entry with `depth + 1`. Child paths are joined with `/` on every platform.
+`is_scanned_name()` answers the same question for a name inside an archive, so that a package file
+only keeps the bytes of files some view will read. `is_bundled_name()` picks out the JavaScript
+inside bundled `node_modules` folders, which is counted and announced, not judged.
+
+The helpers that add to the list:
 
 - `add_file()`: split a file (fixed or CDC) and add it; with `-e 2` also add its payloads.
-- `add_normalised_file()`: read, normalise (and collapse), split, add; with `-e 2` also add
-  the normalised payloads.
+- `add_normalised_file()`: read, turn into the view's token stream (and collapse), split, add; with
+  `-e 2` also add the payloads' token streams.
 - `add_manifest()`: read `package.json`, keep `install_scripts()`, add as
   `FILE_INSTALL_SCRIPT`.
 - `add_payloads()`: one entry per payload, named `<path>#payload<n>`.
@@ -663,13 +691,17 @@ typedef struct {
     char *path;
     chunk_list chunks;
     file_kind kind;
+    size_t disk_size;
+    size_t origin;
 } loaded_file;
 ```
 
 `kind` is `FILE_JS`, `FILE_INSTALL_SCRIPT` or `FILE_OTHER`; the report writes it as `js`,
-`install_script` or `other`.
+`install_script` or `other`. `disk_size` is the size before any cleaning, and `origin` is the index
+of the file an extra file (cleaned text, payload of cleaned text) was made from. Calibrate's
+fingerprint of the references uses both.
 
-### Building a reference set: `load_references_ex()`
+### Building a reference set: `load_references_from()`
 
 Chapter 3 listed the steps. Three of them deserve a closer look.
 
@@ -679,18 +711,20 @@ Chapter 3 listed the steps. Three of them deserve a closer look.
 typedef struct {
     const file_chunk *chunk;
     size_t file;
-    size_t group;
+    ref_holder holder;
     size_t extra_first;
     size_t extra_count;
     size_t csize;
 } ref_chunk;
 ```
 
-`drop_repeats()` computes a 64-bit FNV-1a hash of each chunk, sorts keys by (hash, length,
-bytes, original index) with `qsort`, and walks runs of identical chunks. The first of each run
-is kept. Every other group that held a copy is recorded in a shared `extra_groups` array, and
-the kept chunk points at its slice with `extra_first` and `extra_count`. That keeps per-group
-results exact (`-k`) even though each chunk is compressed once.
+A `ref_holder` is a pair: a group number and a package-name number. `drop_repeats()` computes a
+64-bit FNV-1a hash of each chunk, sorts keys by (hash, length, bytes, original index) with `qsort`,
+and walks runs of identical chunks. The first of each run is kept. Every other holder of a copy is
+recorded in a shared `extra_holders` array, and the kept chunk points at its slice with
+`extra_first` and `extra_count`. That keeps per-group results exact (`-k`), and lets calibrate hide a
+package without losing a chunk that another package also holds, even though each chunk is
+compressed once.
 
 **C(x) on all threads.** `run_pass()` posts a pass to the pool. The pass body for caching is:
 
@@ -703,6 +737,8 @@ static void *cache_worker(void *arg)
         size_t begin = atomic_fetch_add(&p->next, WORK_BLOCK);
         if (begin >= p->count || atomic_load(&p->failed))
             break;
+        if (w == p->reporter)
+            report_progress(p->step, begin, p->count);
         size_t end = begin + WORK_BLOCK < p->count ? begin + WORK_BLOCK : p->count;
         for (size_t i = begin; i < end; i++) {
             const file_chunk *c = p->refs[i].chunk;
@@ -724,13 +760,14 @@ another ticket. Fast workers take more tickets.
 **dynamic scheduling**: chunks have different sizes, so a static split would leave some
 threads idle at the end. Each thread writes only the `csize` of the references it claimed, so
 no two threads write the same memory. The `failed` flag lets every thread stop early if one
-fails. The same pattern drives `digest_worker` and `slot_worker`.
+fails. The same pattern drives `digest_worker` and `slot_worker`. One worker, the `reporter`, also
+passes the progress on for `--jobs`.
 
 **The exact hash table.** `exact_hash_build()` makes an open-addressing table with a
 power-of-two capacity at least twice the number of references, keyed by each chunk's 64-bit
 FNV-1a hash; `exact_hash_find()` probes linearly and confirms with length and `memcmp`. It is
-built for the normalised and the benign sets. In v4 it matched 211 of the 480 malware variants
-exactly in the normalised view (`experiments/v4/README.md`).
+built for the token views (normalised and AST) and the benign sets. In v4 it matched 211 of the 480
+malware variants exactly in the normalised view (`experiments/v4/README.md`).
 
 ### Scoring one chunk against one reference set
 
@@ -756,40 +793,44 @@ The innermost loop is `score_range()`:
 ```c
 for (size_t pos = begin; pos < end; pos++) {
     size_t i = p->subset ? p->subset[pos] : pos;
-    const file_chunk *r = p->refs[i].chunk;
+    const ref_chunk *ref = &p->refs[i];
+    const file_chunk *r = ref->chunk;
     size_t given;
+    if (!is_visible(ref, p->extra_holders, p->hidden))
+        continue;
     if (compressed_size_given(comp, r->data, r->length, p->target->data, p->target->length, &given) != 0)
         return -1;
-    double d = ncd(p->refs[i].csize, p->target_csize, given);
+    double d = ncd(ref->csize, p->target_csize, given);
     if (d < best->ncd || (d == best->ncd && i < best->ref))
         *best = (chunk_score){d, i};
-    ...
-}
 ```
 
 Note the tie rule: on equal NCD the lower reference index wins. That makes the result
-independent of which thread saw which candidate first.
+independent of which thread saw which candidate first. `is_visible()` is for calibrate, which hides
+the package it is testing (section 4.17); a normal scan hides nothing.
 
 ### Two ways to use the threads
 
-`score_chunks()` chooses between two strategies:
+`score_chunks()` is `score_chunks_without()` with nothing hidden, and that function chooses between
+two strategies:
 
 ```c
 if (count < set->nthreads) {
-    for (size_t i = 0; i < count; i++)
-        ... score_chunk(set, chunks[i], &out[i], row) ...
-    return 0;
-}
-chunk_batch b = {...};
-pool_run(set->pool, batch_worker, &b);
+    for (size_t i = 0; i < count; i++) {
+        double t0 = now_seconds();
+        double *row = group_best ? group_best + i * set->group_count : NULL;
+        if (score_split(set, chunks[i], hidden ? hidden[i] : hide_nothing, &out[i], row) != 0)
+            return -1;
 ```
+
+and otherwise `pool_run(set->pool, batch_worker, &b)`.
 
 - **Many chunks (at least one per thread):** `batch_worker` lets each thread claim whole
   chunks with `atomic_fetch_add(&b->next, 1)` and score each one alone with `score_alone()`:
   exact-hash check, `C(y)`, LZJD candidates, then `score_range()` over all 256. Threads never
   wait for each other inside a chunk.
 - **Few chunks (a small package):** each chunk is split across all threads by
-  `score_chunk()`. Worker 0 picks the candidates; then `run_pass(set, &p, score_worker)` lets
+  `score_split()`. Worker 0 picks the candidates; then `run_pass(set, &p, score_worker)` lets
   every thread claim 16 candidates at a time (`SCORE_BLOCK`) and keep its own best; finally the
   bests are merged with the same tie rule.
 
@@ -841,7 +882,9 @@ of needles per category:
 
 `main.c` takes the union of the hits over all JavaScript chunks and, separately, over all
 install-script chunks of a package (`package_primitive_hits()`), then applies the rule to
-each. `primitives_score()` counts the categories present; it is reported, not used to decide.
+each. In `--mode new` both are read. In known mode (`--script-rule 1`, on by default, chapter 5,
+section 5.15) only the install scripts are read, and the report's primitive fields cover only them.
+`primitives_score()` counts the categories present; it is reported, not used to decide.
 
 `contains_ci()` is a plain double loop, O(text × needle), run for each of the 68 needles.
 That is fine: it runs once per chunk, and a compression call costs far more.
@@ -856,10 +899,14 @@ library. Three details:
   `json_escape()` writes each well-formed UTF-8 sequence as is (checked by
   `utf8_sequence()`), escapes `"`, `\`, control characters and DEL, and writes any other byte
   as `\ufffd`, the Unicode replacement character.
-- **Numbers.** `json_number()` prints four decimals, or `null` for a non-finite value (an
+- **Numbers.** `put_number()` prints four decimals, or `null` for a non-finite value (an
   infinity would make the JSON invalid).
 - **Files.** `write_report_file()` opens the file in binary mode, writes, and reports an error
   from `fclose()` too, since buffered write errors often appear only then.
+- **One line or many.** `write_report_line()` writes the same report without line breaks, for
+  `--jobs`. A small `report_out` struct carries the file and a `one_line` flag, and `put()` drops
+  the newlines and indentation from the fixed layout text. Package text is never passed through
+  `put()`, so a line break inside a file name or a chunk stays escaped as `\n`.
 
 The report struct borrows everything: it holds pointers into the scanner's memory and is only
 valid during the call.
@@ -873,47 +920,62 @@ valid during the call.
   package root).
 - `package_id()` splits the folder name at its last `@` (not a leading one, so scoped names
   like `@scope__name@1.0.0` work) into package and version.
-- `closest_groups()` picks the `k` groups with the lowest NCD for `-k`. It scans all groups
-  once per pick, which is O(k × groups); with k at most 256 (`MAX_NEAR`) that is fast enough
-  and needs no sort.
+- `closest_groups()` picks the `k` groups with the lowest NCD for `-k` or for a rule that reads
+  several, using `nearest_groups()` from `decide.c`. It scans all groups once per pick, which is
+  O(k × groups); with k at most 256 (`MAX_NEAR`) that is fast enough and needs no sort.
+- `judged_distance()` returns the number a chunk is judged by: its closest NCD for rule R1,
+  otherwise what `rule_distance()` makes of the nearest groups.
 - `matched_packages()` builds the `matched_packages` list with a linear search per chunk and
   sorts it with `compare_matches()` (lowest NCD, then most chunks, then name).
 
-### `chunk_flagged()`: the rule in one place
+### The rule for one chunk
+
+`chunk_flagged()` sits in `decide.c` (section 4.16), so that `scan` and `calibrate` use the very same
+test:
 
 ```c
-static int chunk_flagged(double ncd, double limit, int has_benign, double benign, double margin)
+int chunk_flagged(double distance, double limit, int has_benign, double benign, double margin)
 {
-    if (limit < 0.0 || ncd > limit)
+    if (limit < 0.0 || distance > limit)
         return 0;
-    return !has_benign || ncd + margin < benign;
+    return !has_benign || distance + margin < benign;
 }
 ```
 
 A negative limit means "no threshold given", so nothing is flagged. With benign references,
 the chunk must also beat the closest benign chunk by the margin.
 
-### `write_package()` and `scan_batch()`
+### `load_package()`, `scan_batch()` and `write_package()`
 
-Chapter 3 described their logic. Two coding details:
+Chapter 3 described their logic. Coding details:
 
-- All arrays a batch needs are allocated up front, with `n ? n : 1` so that `malloc(0)` never
-  happens, and checked in one combined `if`. On any failure the function jumps to the report
-  loop, which then marks every package of the batch as failed: a batch either works or fails
-  cleanly.
+- Three small structs keep a batch in order. A `scan_view` is one view with its reading options and
+  its malware and benign sets. A `package_job` is one package: its files per view, where its chunks
+  start in the batch, its time, and any problem. A `view_scores` is one view's flat arrays for the
+  whole batch.
+- A package that cannot be read only fails itself (`loaded` stays 0, and `problem` keeps the message
+  for `--jobs`). If scoring itself fails, every package of the batch is marked as failed. The
+  function has one `report:` label that does this and one place that frees.
 - Scores are kept in flat arrays for the whole batch; each package gets pointer offsets
-  (`scores + jobs[j].first`). No copying per package.
+  (`scored[v].scores + job->first[v]`). No copying per package.
+- `judge_view()` applies the same test to the chunks of a token view (normalised or AST).
 
 ### `main()`
 
 ```c
 for (size_t i = 0; i < opt.package_count; i += BATCH_PACKAGES) {
     size_t n = opt.package_count - i < BATCH_PACKAGES ? opt.package_count - i : BATCH_PACKAGES;
-    failures += scan_batch(&views, &opt, opt.packages + i, n);
+    failures += scan_batch(views, &opt, opt.packages + i, n);
 }
 ```
 
-Load, loop over batches, free in reverse order, return 1 if anything failed.
+Before the loop: read the calibration file, open the count model, load every view's references, check
+the calibration against them (`check_calibration()` warns when the references or limits differ), close
+the zips. With `--jobs`, `run_jobs()` replaces the loop. After it: free in reverse order, and return 1
+if anything failed.
+
+**The design decision to defend:** one decision function per view and one test per chunk, so that
+every report can show exactly why each chunk did or did not count.
 
 ## 4.12 How it was made fast, step by step
 
@@ -953,6 +1015,13 @@ ThreadSanitizer (0 data races at 4 and 8 threads), Valgrind memcheck (0 errors, 
 leaked), Helgrind and DRD, GCC `-fanalyzer`, cppcheck, extra warnings, and a byte-for-byte
 comparison of reports between Linux at 1 and 4 threads and Windows at 8 threads.
 
+The sanitizers were run again after each large addition: the thread pool and index, calibrate, the
+AST view, the de-obfuscator, the archive readers with `--jobs`, and the grammar. Hostile inputs were
+part of those runs: tens of thousands of mutated JavaScript files, damaged archives and damaged count
+tables. **Say this honestly if asked:** Valgrind was last run in October 2026, after the v3 changes.
+It has not seen calibrate, the parser, the de-obfuscator, the archive readers or the count models
+(`docs/memory-safety.md`).
+
 Unit-test inputs live in `tests/<function>_test/`, one folder per C function, for example
 `tests/split_buffer_cdc_test/` and `tests/lzjd_top_test/` (the project's `CLAUDE.md` sets this
 rule).
@@ -987,8 +1056,11 @@ micro-operations, so two encodings of the same instruction look the same afterwa
   standard form is applied while writing, for example `push_if()` for everything that ends up as an
   `if`.
 
-`outbuf.h` holds the growable buffer with the sticky error of section 4.4, now shared by both token
-views.
+`outbuf.h` holds the growable buffer with the sticky error of section 4.4, shared by both token
+views and the archive reader.
+
+The count model (section 4.18) reads the same stream that `ast_js()` writes, even when the AST view
+itself is off.
 
 **A lesson from the review.** The first version of `push_if()` checked again after every `!` it
 removed whether the branches were empty. On normal code that is free; on a crafted 400 KB file it took
@@ -1051,6 +1123,425 @@ board, do not ask what it might do, check that every marking on it is the manufa
 `function f(p) { arguments[0] = 1; }` changes although nobody assigns it; and a name can be used inside
 the text of an `eval`. Each of these was found by obfuscating small programs, cleaning them, running both
 versions and comparing what they print, not by reading the code.
+
+## 4.16 `decide.c`: the arithmetic of a verdict
+
+### The problem it solves
+
+`scan` judges chunks. `calibrate` predicts how a scan would judge them. If each had its own copy of
+the arithmetic, one could be changed without the other, and the prediction would quietly stop meaning
+anything. `decide.c` holds that arithmetic once.
+
+### What is in it
+
+All of it is **pure functions**: numbers in, a number out. No memory is allocated, no file is read, no
+thread is involved.
+
+| Name | Does |
+|---|---|
+| `decision_rules` | the seven rules: R1, R2, R3, R5, M2, M3, M5 |
+| `find_rule()` | looks a rule up by name |
+| `rule_distance()` | the number a rule judges a chunk by |
+| `chunk_flagged()` | threshold and benign margin (section 4.11) |
+| `nearest_groups()` | the k groups with the lowest distance, closest first |
+| `choose_rule()`, `choose_ast_threshold()` | what calibrate picks from its counts |
+| `ast_candidate()` | the AST thresholds calibrate tries: 0.10 to 0.65 in steps of 0.05 |
+| `wilson_interval()` | the 95% interval of a rate |
+
+A rule is three fields: its name, how many groups it reads (`k`), and whether it averages them
+(`mean`). The whole of `rule_distance()`:
+
+```c
+if (near_count < rule->k)
+    return DBL_MAX;
+if (!rule->mean)
+    return near[rule->k - 1];
+double sum = 0.0;
+for (size_t i = 0; i < rule->k; i++)
+    sum += near[i];
+return sum / (double)rule->k;
+```
+
+R3 returns the third-closest distance, M3 the average of the closest three. With fewer than `k`
+groups there is no evidence, and `DBL_MAX` is above every threshold.
+
+The callers own the arrays. `rule_counts`, `ast_counts` and `verdict_limits` are small structs passed
+in and out.
+
+**The decision worth defending:** the verdict arithmetic is separated from the reading of files, so the
+tool that measures and the tool that scans cannot drift apart, and each function can be tested with
+made-up numbers.
+
+## 4.17 `calibrate.c`: choosing the rule from the references
+
+### The problem it solves
+
+How many close reference groups should a chunk need before it counts? Picking the answer by looking
+at test results would be cheating. `calibrate.c` picks it from the references alone (chapter 5,
+section 5.18).
+
+### Leave-one-out, without reloading
+
+The idea: take a reference package, pretend it was never loaded, scan it, and see what the scanner
+says. Loading the references again for each of thousands of packages would take far too long. So the
+scanner **hides** instead: `score_chunks_without()` takes, for every chunk, a `ref_holder` saying
+which package name or group must not be seen. A reference chunk that another, visible package also
+holds stays visible.
+
+**Hardware picture:** testing a redundant system by masking one unit. You do not rebuild the board
+without the unit; you set its disable bit and watch what the rest reports.
+
+**Software reality.** The disable bit is the `hidden` value, checked by `is_visible()` for every
+candidate. The prefilter also picks its 256 candidates among the visible references only.
+
+### The steps
+
+1. `load_side()` loads the malware and the benign references in every view measured, and `map_packages()`
+   notes which files belong to which package.
+2. `draw_sample()` draws 2,000 packages from each side with a partial Fisher-Yates shuffle. The random
+   numbers come from `next_random()`, a splitmix64 generator with a fixed seed (1), so a second run
+   draws the same packages.
+3. `scan_sample()` takes 64 packages at a time and scores their chunks in slices of 256. For each chunk
+   it keeps the distances to the 5 nearest groups (`judged_chunk`).
+4. `judge_package()` applies all seven rules to those same five numbers. One scan answers for every
+   rule.
+5. `choose_rule()` takes, among the rules that lose at most 1 point of recall against R1, the one with
+   the fewest false alarms.
+6. `write_calibration()` writes `calibration.json`, with each rate, its interval and a **fingerprint**
+   of each reference set.
+
+The fingerprint (`fingerprint_references()`) is the number of files and a 64-bit FNV-1a hash over their
+paths and sizes. A later `scan -C` compares it, and warns when the references changed. It does not
+read the contents, so an edit that keeps a file's size goes unnoticed.
+
+`read_calibration()` reads the file back. It is not a general JSON parser: it looks up the keys in the
+order `calibrate()` writes them, and refuses a file it cannot understand.
+
+### Memory and threads
+
+`calibrate()` owns everything: two `reference_side`s (one `reference_set` per view each), the samples,
+the per-group rows, one `package_row` per sampled package and the optional CSV (`--packages`). A
+`view_batch` only borrows chunks from the sets. It is freed when a sample is done (`free_batch()`), the
+sides at the end (`free_side()`). The work runs on the main thread and, for the scoring, on the pools of
+the reference sets.
+
+**The decision worth defending:** the choice is made by a rule written down before the numbers exist,
+on data that is not the test set, and "change nothing" (R1) is always a possible answer.
+
+## 4.18 `count_model.c` and `count_model_data.c`: the count model
+
+### The problem it solves
+
+NCD only recognises code that is close to some reference. The count model asks a different question:
+does this code follow the **habits** of malware or of harmless code? It keeps statistics, not samples.
+Chapter 5, section 5.16, explains the idea and what it measured; here is how the code does it.
+
+### The tables are part of the program
+
+`count_model_data.c` is generated source: a list of 141 token words and one big array of numbers. A
+`count_model_data` struct ties them to the settings:
+
+| Field | Shipped value |
+|---|---|
+| `word_count` | 141 |
+| `runs` | 119,149 counted runs of 1 to 4 tokens |
+| `table_bytes` | 408,301 |
+| `order` | 3 (tokens of context) |
+| `window` | 1024 |
+| `threshold` | 0.1852 |
+
+A **run** is a short sequence of tokens. Each token is one byte (its number plus 1), so a run of up
+to four is one 64-bit number, the last token in the lowest byte. For every run the table stores how
+often the malware code held it and how often the benign code did.
+
+To save space the runs are sorted by their number, and each entry stores only the **distance** to
+the run before it, then the two counts. All three are written as variable-length numbers: 7 bits per
+byte, with the high bit set when more follows. `read_number()` decodes one:
+
+```c
+for (unsigned shift = 0; shift < 64 && *at < data->table_bytes; shift += 7, (*at)++) {
+    uint64_t byte = data->table[*at / 8] >> (*at % 8 * 8) & 0xff;
+    *out |= (byte & 0x7f) << shift;
+    if (byte < 0x80) {
+        (*at)++;
+        return 0;
+    }
+}
+return -1;
+```
+
+**Hardware picture:** delta encoding on a bus. Instead of sending a full address for every word of a
+burst, send the step from the last one; small steps need few bits.
+
+**Software reality.** The saving costs one thing: the table can only be read from the start, entry by
+entry. That is fine, because it is read exactly once, into a hash table.
+
+### Unpacking once
+
+`count_model_open()` allocates a hash table of `run_node`s with a capacity of the first power of two
+at least twice the number of runs, and `unpack()` fills it. A node holds its two counts and, about
+what followed it: how many times anything followed (`followed`) and how many different tokens
+(`distinct`). Because a run's context (the run without its last token) is shorter, its number is
+smaller and it was already read; if it is missing, the table is damaged and the function fails.
+`find_run()` mixes the bits of the number (the SplitMix64 finaliser) and probes linearly.
+
+### The probability of a token
+
+```c
+for (int side = 0; side < 2; side++) {
+    seen[side] = seen[side] && before->followed[side] > 0;
+    if (!seen[side])
+        continue;
+    double escape = before->distinct[side];
+    p[side] = (whole->count[side] + escape * p[side]) / (before->followed[side] + escape);
+}
+```
+
+This is the loop body of `count_model_probability()`. It starts from a uniform guess, 1 in 141, then
+takes context lengths 0, 1, 2, 3 in turn. Each step mixes the counts at that length with the estimate
+from the shorter one. `escape`, the number of different tokens seen after this context, is the weight
+left for "something else": **PPM with escape method C**. A context that was never seen ends the loop.
+Side 0 is malware and side 1 benign; both run in the same pass.
+
+**Hardware picture:** a cache hierarchy read from the outside in. The widest, least specific level
+always has an answer; each more specific level refines it when it holds the line.
+
+**Software reality.** A real cache returns the value from one level. Here every level that knows the
+context contributes, weighted by how much it has seen.
+
+### The window
+
+`read_symbols()` turns the token stream into numbers, with a binary search of each word
+(`find_word()`). `count_model_score()` then computes for each token its **gain**,
+`log2(p_malware / p_benign)`, and keeps the sum over the last 1,024 tokens:
+
+```c
+sum += gain;
+if (token >= window)
+    sum -= bits[token % window];
+bits[token % window] = gain;
+double score = sum / (double)window;
+```
+
+A ring buffer of 1,024 gains: add the new one, subtract the one that falls out. The work per token is
+constant, whatever the window length. A file shorter than the window is still divided by 1,024, so
+little code needs strong evidence. The best window over all files is kept in a `count_window`.
+
+### Where it sits, memory and threads
+
+`main()` opens the model once, before the references load, and `count_model_free()` releases it at the
+end. `score_habits()` in `main.c` calls it while a package is loaded, so it runs on the **main
+thread**. It reads each JavaScript file as `ast_js()` writes it, with encoded strings decoded in place
+and repeated blocks dropped, which is how the counted code was read. `count_model_score()` allocates
+the symbol array and the ring buffer and frees both before returning.
+
+**The decision worth defending:** there is no training in the machine-learning sense, no weights and
+no floating-point parameters that nobody can check. The tables are plain counts, small enough to be
+compiled into the program, and the same input always gives the same score. Be just as clear about the
+limit: on the test sets it added no catch, and it flags harmless code that went through
+`javascript-obfuscator` (chapter 5, section 5.16; `experiments/v17/README.md`).
+
+## 4.19 `grammar.c` and `grammar_model_data.c`: code shapes
+
+### The problem it solves
+
+Three tokens of context are very little code. `grammar.c` joins tokens that often stand together into
+one **symbol**, so that the model reads larger pieces and can name them (chapter 5, section 5.17). It
+is off by default (`--grammar 0`).
+
+### The data
+
+`grammar_model_data.c` holds a second model, `js_grammar_model`: the same 141 words, 256 rules, 45,845
+runs in 148,164 bytes, 1 symbol of context, windows of 1,024 tokens, threshold 0.1208. A rule is two
+symbols:
+
+```c
+typedef struct {
+    uint16_t left;
+    uint16_t right;
+} grammar_rule;
+```
+
+Rule number `k` creates symbol `141 + k`, and may only join symbols that exist before it, so a rule can
+contain earlier rules. Symbols no longer fit in one byte, so a run in this model uses two bytes per
+symbol.
+
+`grammar_open()` checks the rules (none may use itself or a later one, no pair twice), works out how
+many tokens each stands for, and builds a small hash table from a pair to its rule number (`pair_slot`).
+
+### Joining a file
+
+`grammar_join()` must give the same result as applying rule 0 to the whole file, then rule 1, and so
+on. Doing that literally would cost 256 passes. Instead:
+
+1. Keep the symbols as a doubly linked list (`neighbours`).
+2. For every neighbour pair that some rule joins, put an entry in a **binary heap**, keyed by the rule
+   number first and the position second.
+3. Pop the smallest entry. If the pair is still there, join it, and add the two new pairs around the
+   new symbol.
+
+```c
+symbols[at] = (uint16_t)(g->words + (size_t)(item >> 48));
+near[at].after = near[next].after;
+if (near[next].after != NOWHERE)
+    near[near[next].after].before = at;
+near[next].after = NOWHERE;
+note_place(g, symbols, near, near[at].before, &heap);
+note_place(g, symbols, near, at, &heap);
+```
+
+The key is `rule << 48 | position`, so "lowest rule first, then leftmost" is one integer comparison.
+An entry that went stale because a neighbour was already joined is checked and skipped. The heap needs
+at most 3 entries per symbol, so it is allocated once. The work grows with the length of the file, not
+with the number of rules.
+
+**Hardware picture:** a priority encoder. Many requests are pending; the one with the highest priority
+(here the lowest rule number) is always served first, and serving it can raise new requests.
+
+**Software reality.** A hardware priority encoder answers in one step. The heap needs a number of steps
+that grows with the logarithm of the pending entries, which is still far cheaper than 256 passes.
+
+`grammar_expand()` goes the other way: it unfolds a symbol into its words by following `left` and
+`right`, at most as far as the room allows. `grammar_tokens()` says how many tokens a symbol stands for,
+which the score needs: the bits of a symbol are spread evenly over its tokens, so windows are still
+measured in tokens.
+
+### Shapes, memory and threads
+
+When a window of this model scores above the threshold, `find_shapes()` adds up the bits of each symbol
+in it and keeps the 5 heaviest (`count_shape`, `COUNT_MODEL_SHAPES`). They explain the score and have no
+vote. `grammar_free()` releases the grammar as part of `count_model_free()`; the rules themselves are
+constant data of the program. Everything runs on the main thread.
+
+**The decision worth defending:** the test and its pass rule were written before the first run. Rules
+caught 37 of the 278 deciding packages and tokens 16, but the 95% interval of the difference reached
+from −8 to +39, so the option stayed off (`experiments/v18/README.md`).
+
+## 4.20 `shape_text.c`: a shape as readable code
+
+### The problem it solves
+
+A rule's symbols are token words in the order the AST view writes them: a form where the operator comes
+first. `( . I I )` is hard to read; `I.I()` is not. `shape_text()` writes the tokens back as something
+close to JavaScript.
+
+### How
+
+It is a small recursive **prefix-to-infix** printer. A table, one `word_shape` per word, says how the
+word is spelt, what kind of construct it starts (binary operator, call, `if`, `try`, and so on) and how
+tightly it binds, which decides where brackets go. A `shape_writer` walks the tokens; `operand()`
+writes the next one and whatever belongs to it.
+
+A shape often starts or ends in the middle of a construct, because a rule joins neighbours, not whole
+statements. Missing parts are written as `…`.
+
+### Limits and memory
+
+- The text goes into a **fixed buffer** inside the writer, at most 120 bytes (`TEXT_MAX`) plus the
+  ellipsis, and nesting stops at 48 (`DEPTH_MAX`). The function returns one `malloc`'d copy, which
+  `write_package()` frees at its `done:` label.
+- It runs on the main thread, only for flagged packages of the grammar model.
+
+**The decision worth defending:** the text is built from the model's own words only, never from the
+package's bytes. A report can show what kind of code weighed most without repeating anything the
+attacker wrote.
+
+## 4.21 `archive.c`, `zip.c`, `tgz.c`, `inflate.c`: reading archives in memory
+
+### The problem they solve
+
+The datasets are encrypted zips, and unpacked malware must not lie on the disk, where antivirus
+removes it and a careless double click runs it. npm packages arrive as `.tgz` files. These four files
+read both without unpacking anything to disk, and without a third-party library.
+
+### One list, whatever the source
+
+`archive.c` holds a flat list of `archive_file`s: a name, a size, and either the bytes (from a tar) or
+where the zip holds them. `archive_add()` cleans each name (refusing any part that is `..`), and
+`archive_sort()` sorts the list **in the order a folder walk would meet the files**, keeping the last
+of two equal names. That order is why a report from zips is byte-identical to one from a folder.
+
+| File | Does | Key functions |
+|---|---|---|
+| `archive.c` | the list, its order, freeing | `archive_add()`, `archive_sort()`, `archive_free()` |
+| `zip.c` | the zip list of files, the classic zip encryption, one file at a time | `archive_open_zips()`, `archive_read()` |
+| `tgz.c` | gzip and tar, read as npm reads them | `archive_open_tgz()` |
+| `inflate.c` | DEFLATE decompression and CRC-32 | `inflate_bytes()`, `crc32_bytes()` |
+
+A **zip** is only listed when it is opened; `archive_read()` unpacks one file when it is asked for, and
+checks its size and CRC-32. Only stored and deflated files are supported, plain or with the classic
+encryption (not zip64 or AES).
+
+**Hardware picture:** the decryption is a stream cipher built like a shift-register scrambler: three
+32-bit registers, updated by each plain byte, give the next key byte.
+
+**Software reality.** `decrypt()` is a few lines of C around `update_keys()`. This old zip encryption
+is weak, and it is not used here to keep a secret: it keeps antivirus and accidental clicks away from
+the samples, with the password `infected` written in the repository.
+
+A **`.tgz`** is read whole: `read_gzip()` inflates it and feeds the bytes to `read_tar()`, a small state
+machine over 512-byte blocks. Like npm, it takes the first folder off every name and skips links, and it
+keeps only the bytes of files that `is_scanned_name()` wants.
+
+`inflate.c` decodes Huffman codes with a 10-bit lookup table and keeps a 64 KiB window in the stack
+frame of `inflate_bytes()`. It allocates nothing: it hands the output to a **sink** function in pieces.
+
+### Hostile input
+
+Everything has a limit (`src/archive.h`): a package file unpacks to at most 4 GiB, of which at most
+512 MiB of JavaScript is kept, at most 500,000 entries, names of at most 4,096 bytes; a file in a zip
+has at most 256 MiB.
+
+`tgz.c` is deliberately strict. It refuses anything that npm would skip silently or place differently:
+odd headers, backslashes and drive letters in names, a `package.json` spelt with capitals. The first
+version followed the tar format but not every habit of npm's reader, and an independent review found
+29 crafted archives that could hide a file from the scanner (`docs/memory-safety.md`). A package that
+cannot be read in full is rejected, never judged on a part.
+
+### Memory and threads
+
+The `archive` owns every name and, from a tar, the bytes. `archive_read()` always returns a fresh
+copy, so no reference keeps pointing into an archive that is closed. `archive_free()` closes the zips
+and frees the rest: the reference zips after loading, a package file as soon as its package is read.
+All of it runs on the main thread, including the first filling of the CRC table.
+
+**The decision worth defending:** a scanner's reader must agree with the installer. Where the two could
+disagree, refuse.
+
+## 4.22 `jobs.c` and `message.c`: talking to another program
+
+### The problem they solve
+
+A graphical program wants to load the references once, send packages one after another, show a
+progress bar and show errors. Reading human-oriented text from stderr is fragile. `--jobs` gives it a
+small protocol: one JSON object per line.
+
+### `jobs.c`
+
+One function per event: `job_loading()`, `job_warning()`, `job_ready()`, `job_unscanned()`,
+`job_report()`, `job_failed()`, `job_fatal()`. Each writes a line and flushes it, so the other program
+sees it at once. `write_progress()` limits progress lines to every new step and otherwise one every
+0.1 s. Text goes through `write_json_string()`, so a path cannot break the line.
+
+### `message.c`
+
+`complain()` prints an error to stderr and also keeps its text (1,023 bytes) so that a later
+`job_failed` can repeat it. `last_complaint()` returns it, `forget_complaint()` clears it before each
+package. `listen_to_progress()` registers one function, and `report_progress()` calls it: the loading
+code only says how far it is, and knows nothing about JSON.
+
+These two files keep a few `static` variables. They are only safe because one thread uses them at a
+time: the main thread, or during a pass over the references the one reporting worker while the main
+thread waits in `pool_run()`.
+
+**Hardware picture:** an interrupt line with a single registered handler. The unit doing the work
+raises "I am at step 3"; whoever registered decides what that means.
+
+**Software reality.** It is an ordinary function pointer, called directly. Nothing is interrupted, and
+with no listener registered the call does nothing.
+
+**The decision worth defending:** every path gets exactly one `report` or one `failed`. The caller
+never has to guess from silence whether a package is safe.
 
 ## Exercises
 
@@ -1119,7 +1610,8 @@ foreach ($p in 256, 16) {
 }
 ```
 
-**What you should see:** with 256 of 300 candidates almost no time is saved, while 16
-candidates is about ten times faster. On the real reference sets, with tens of thousands of
+**What you should see:** with 256 of 300 candidates no time is saved (on the machine used to
+write this guide it takes about as long as `-p 0`, some 3 to 5 s), while 16
+candidates takes about 0.4 s, around ten times faster. On the real reference sets, with tens of thousands of
 chunks, 256 candidates is the large saving (160 times in v1). Ask yourself which scores could
 change with `-p 16`, and why the v1 experiment found that only benign scores moved.

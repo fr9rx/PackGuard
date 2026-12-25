@@ -1,10 +1,14 @@
 # 2. The core idea: compression as similarity
 
-Stage 1 never parses JavaScript into a syntax tree, never learns weights and never runs
-code. It asks one question, over and over: **do these two pieces of bytes compress better
-together than apart?** This chapter explains why that question measures similarity, what
-the formula is, where it breaks, and how PackGuard makes it cheap enough to ask millions of
-times.
+Stage 1 never learns weights and never runs code. It asks one question, over and over: **do these
+two pieces of bytes compress better together than apart?** This chapter explains why that
+question measures similarity, what the formula is, where it breaks, and how PackGuard makes it
+cheap enough to ask millions of times.
+
+Since v17 there is a second question, which uses compression in another way: **which of two
+statistics, one of malware and one of harmless code, would compress this file better?** Section 2.12
+explains it. Both questions come from the same idea, that a good description of something
+is a short one.
 
 ## 2.1 The question
 
@@ -12,8 +16,9 @@ Given a chunk of a package (call it `y`) and a chunk of known malware (call it `
 want a number that is small when `y` is a relative of `x`, even if `y` was renamed,
 reformatted or partly changed, and large when they have nothing to do with each other.
 
-We want this without writing a JavaScript parser, without listing features by hand and
-without training a model. A general-purpose compressor gives it to us.
+We want this without listing features by hand and without training a model. A general-purpose
+compressor gives it to us, and it works on any bytes. (PackGuard has had a JavaScript parser of its own since
+v13, but the distances of this chapter do not need it.)
 
 ## 2.2 Compression in one page
 
@@ -186,7 +191,7 @@ properties you can see in the code:
 
 Whether another compressor (zstd, PPMd, brotli) would separate the classes better is an open question.
 The improvement plan's "compressor stages" measure exactly that, on a fixed bench, before anything is
-changed (chapter 10, section 10.4).
+changed (chapter 10, section 10.5).
 
 ## 2.5 What the numbers look like in practice
 
@@ -200,7 +205,7 @@ changed (chapter 10, section 10.4).
   (chapter 5, sections 5.5 and 5.11).
 - **Unrelated code scores high but not 1.** JavaScript shares keywords and punctuation, so
   two unrelated files still help each other a little. The lab's unrelated target scores
-  about 0.87.
+  about 0.86.
 
 ## 2.6 Why NCD is not a perfect metric
 
@@ -213,7 +218,7 @@ NCD with a real compressor only approximates these:
 - The value depends on length: short inputs are noisy.
 - The value depends on the compressor's limits (window, block size). Cebrián et al. (2005)
   describe these pitfalls; the improvement plan lists measuring them as "Stage 1" of the
-  compressor work (chapter 10).
+  compressor work, which has not been done (chapter 10, section 10.5).
 
 None of this breaks the method. It means thresholds must be chosen on data, short inputs
 need care, and the "is this really 0?" questions should be answered by exact hashing, not by
@@ -238,7 +243,8 @@ consequence: **detection depends on coverage.** If no relative of a malware fami
 the references, nothing can be close to it. Growing the references from 10% to 100% of the
 set raised recall from 86.3% to 98.0% on the same test packages
 (`experiments/v8/results/results_seed1.md`), which is what a nearest-neighbour method
-predicts. Chapter 10 discusses using the k nearest instead of the single nearest.
+predicts. v12 tried the k nearest instead of the single nearest, without a gain (chapter 5, section
+5.18).
 
 ## 2.8 Why chunks
 
@@ -258,7 +264,7 @@ cuts by content instead of at fixed offsets.
 ## 2.9 The prefilter: LZJD
 
 The reference set of the current headline run has 8,440 malware package folders
-(`experiments/v11/README.md`); the v1 set alone has 69,249 distinct chunks
+(`dataset_index.md`, "Combined malware reference set"); the v1 set alone has 69,249 distinct chunks
 (`dataset_index.md`). Running LZMA against every reference for every target chunk took
 about 34 s per small package (`README.md`, "Prefilter"), and the median was 33.6 s per
 package in v1's brute-force runs (`experiments/v1/README.md`). That is far too slow.
@@ -322,12 +328,61 @@ veto) to 1.3%, while malware recall moved by at most one package per tier
 ## 2.11 Why this is a good fit for the problem
 
 - **No training.** Adding a new malware sample means adding a file to a folder.
-- **No parser.** It works on any bytes, including code that does not parse.
-- **Explainable.** Every flag points at a specific reference file and two distances.
+- **No parser needed.** The distances work on any bytes, including code that does not parse.
+- **Explainable.** Every flag of a distance points at a specific reference file and two distances.
 - **Robust to small changes.** A few edits cost a few literals; most of the chunk still
   matches.
-- **Weak against unrelated novelty.** By design, it cannot recognise something that is like
+- **Weak against unrelated novelty.** By design, a distance cannot recognise something that is like
   nothing it has seen. That is the honest limit to state at the fair.
+
+## 2.12 The second use of compression: which model predicts it better?
+
+### A compressor is a predictor
+
+Section 2.2 said that LZMA codes likely things in few bits. That is a law, not a detail of LZMA: if a model gives
+the next symbol the probability `p`, the best possible code spends
+
+```
+−log₂ p   bits on it
+```
+
+A symbol with probability 1/2 costs 1 bit, one with 1/8 costs 3 bits, one that is certain costs nothing. So **a compressor
+and a predictor are the same thing seen from two sides**. The compressed size of a file is the model's total surprise.
+
+### Two models, one file
+
+Now take two models. One has counted what usually follows what in malware, the other has counted the same in harmless code. Let both
+predict the same file, and compare the sizes they would reach:
+
+```
+evidence = bits under the benign model − bits under the malware model
+```
+
+If the file is built like malware, the malware model is less surprised, needs fewer bits, and the evidence is positive. If it is built like
+ordinary code, the evidence is negative. Nothing is actually compressed: PackGuard only adds up the bits.
+
+For one symbol the evidence is `log₂(p_malware / p_benign)`. In statistics this is a **log-likelihood ratio**: 10 bits mean that
+the malware model finds the symbol about 1,000 times more likely (2¹⁰ = 1,024) than the benign one does.
+
+**Hardware picture: two matched filters.** A receiver that must decide between two known signal shapes runs the input through two filters, one
+per shape, and compares the outputs. It does not search a library of recordings.
+
+**Software reality.** That is the count model of chapter 5, section 5.16. Its input is not the text but the syntax tree, written as a stream of 141
+different tokens.
+
+### How the two uses differ
+
+| | Distance (NCD) | Count model |
+|---|---|---|
+| Compares the file with | every reference chunk | two tables of counts |
+| Asks | is it a relative of a known sample? | is it built more like malware or like harmless code? |
+| Can name what it matched | yes, the reference file | no, only a place in the file and, with `--grammar 1`, code shapes |
+| Needs the references during a scan | yes | no, the tables are part of the program |
+| Cost with more references | grows | stays the same |
+| Known weakness | nothing similar in the references | recognises a tool (the obfuscator) as malware |
+
+The idea is older than PackGuard: Bratko et al. (2006) filtered spam with statistical compression models. The paper is on the improvement plan's reading list; check it before you
+cite it.
 
 ## Exercises
 
@@ -345,7 +400,7 @@ foreach ($t in "copy@1.0.0", "renamed@1.0.0", "unrelated@1.0.0") {
 ```
 
 **What you should see:** `copy` about 0.036 (close to, but not, 0), `renamed` about 0.77
-and `unrelated` about 0.87. On raw bytes, renaming every identifier, string and number makes
+and `unrelated` about 0.86. On raw bytes, renaming every identifier, string and number makes
 the copy look almost as foreign as unrelated code: the raw view has no idea that `price`
 and `cost` play the same part. Chapter 5's normalised view fixes this.
 
@@ -361,7 +416,7 @@ Four files (two `index.js`, one `install_scripts.txt`, one stub), four chunks (a
 one each), three kept: the re-export stub in `groupC` was dropped as boilerplate. It also
 says `no prefilter`: with fewer references than the `-p` value, there is nothing to filter,
 and the scanner compares everything. Find the condition that decides this in
-`load_references_ex()` in `src/scanner.c` (`candidates > 0 && candidates < set->count`).
+`load_references_from()` in `src/scanner.c` (`candidates > 0 && candidates < set->count`).
 
 ### 2.3 By hand
 
@@ -369,3 +424,9 @@ Using the worked example in section 2.3, compute the NCD for `C(x) = 2,000`, `C(
 and `C(xy) = 2,100`. (Answer: (2,100 − 500) / 2,000 = 0.80.) Then explain in one sentence
 why a small target next to a big reference tends to get a high NCD even when the target is
 fully contained in the reference. (Hint: what is in the denominator?)
+
+### 2.4 Bits, by hand
+
+A file has three symbols. The malware model gives them the probabilities 1/2, 1/4 and 1/2, the benign model 1/4, 1/4 and 1/8.
+How many bits does each model need, and what is the evidence? (Answer: 1 + 2 + 1 = 4 bits against 2 + 2 + 3 = 7 bits, so 3 bits towards
+malware.) Which symbol carried no evidence at all, and why?

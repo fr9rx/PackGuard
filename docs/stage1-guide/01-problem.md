@@ -144,7 +144,8 @@ is a dummy and no command is destructive (`dataset_index.md`, "Mode test sets").
 
 Most payloads share a pattern: **collect** something (host name, user name, environment,
 files), **encode** it (base64, hex), and **send** it (HTTP, DNS, a webhook). This pattern is
-what the behavioural primitives of `--mode new` look for (chapter 5, section 5.9).
+what the behavioural primitives of `--mode new` look for (chapter 5, section 5.9), and since v16
+known mode looks for it in install scripts too (section 5.15).
 
 ### The anatomy of a typical small malicious package
 
@@ -188,7 +189,10 @@ threshold, against 98 of 107 larger ones (`experiments/v1/README.md`, summary).
 
 Attackers rename variables, reformat code, pad files with junk and hide code in base64 or
 hex strings. PackGuard's benchmark uses four such transforms, T1 to T4 (chapter 6 and
-chapter 8): reformatting, renaming, padding with dead code, and base64 wrapping.
+chapter 8): reformatting, renaming, padding with dead code, and base64 wrapping. Many go further and run
+their code through a tool such as `javascript-obfuscator`: 713 of the 8,440 malware reference packages hold its
+output (`experiments/v13/README.md`). That tool is legal and has honest users too, which makes it a trap for any detector: it is easy to
+recognise the tool and call that malware.
 
 ### It copies real code
 
@@ -211,15 +215,16 @@ The README of this repository describes the trade-off PackGuard was built around
 
 - **Rule-based scanners** match known patterns (suspicious API calls, install scripts,
   known bad strings). They are fast and light, but renaming and encoding defeat them.
-  GuardDog, an open-source tool, is the planned baseline (`README.md`, "Evaluation").
+  GuardDog, an open-source tool, is the planned baseline (`README.md`, "Evaluation"); the comparison has
+  not been run yet.
 - **Machine-learning detectors** learn from features or from the code itself. They catch
   more disguised code, but need training hardware, labelled data and retraining as
   malware changes.
 
 **PackGuard's bet:** a compression-based similarity search is as light as a rule scanner
 (it runs on a laptop CPU, in C, with one small library), but it does not depend on exact
-strings, so renaming and reformatting hurt it much less. A second stage, a small language
-model, then reviews only what the first stage flags.
+strings, so renaming and reformatting hurt it much less. A second stage, a few small language
+models, then reviews only what the first stage flags.
 
 ## 1.8 Where Stage 1 fits
 
@@ -231,7 +236,7 @@ Stage 1: compression scanner (C)     ← this guide
     │  not suspicious → clean
     │  flagged
     ▼
-Stage 2: ModernBERT filter (ONNX)
+Stage 2: AI filter (small language models, 8-bit ONNX)
     │  false alarm → clean
     ▼
 malicious
@@ -245,15 +250,18 @@ Stage 1 must be:
   false alarm that Stage 2 also gets wrong annoys a user.
 
 The design choice that matters for the fair: **Stage 1 stays compression-only.** It uses
-no neural network and no learned weights. Every decision is a distance between byte
-strings compared with a fixed threshold. That makes it explainable: for any flag, the
-report names the reference file it matched and shows both distances.
+no neural network and no learned weights. Every decision is one of three simple things: a compression distance
+compared with a fixed threshold, a number of bits from two tables of counts compared with a fixed limit, or a short list of
+words in an install script. That makes it explainable: the report says which of them fired, and names the reference file, the place
+in the code or the words it saw.
 
 ## 1.9 What Stage 1 cannot do, said plainly
 
-- It finds **relatives of known malware**. A family with no member in the reference set
-  is mostly invisible to the known mode (24% in v1's family-left-out test). The new mode
-  adds keyword-based behavioural rules for that case, with more false alarms.
+- It finds mostly **relatives of known malware**. A family with no member in the reference set
+  was mostly invisible in v1 (24% in its family-left-out test). Two checks that need no relative came later, the
+  install-script rule and the count model. The first helps clearly, the second mainly recognises
+  obfuscated code (chapter 9). The new mode adds keyword-based behavioural rules, with more false alarms.
+- It cannot tell **harmless obfuscated code** from malicious obfuscated code with its default settings.
 - It reads code **as text**. It never runs a package, so it cannot see what code does at
   run time, only what the bytes look like.
 - It is only as good as its **reference sets**. Chapter 7 is about them, and chapter 9
