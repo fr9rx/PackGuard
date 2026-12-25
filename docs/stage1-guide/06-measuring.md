@@ -49,13 +49,15 @@ is false. The sensor did not get worse; the event is rare.
 
 **Software reality.** The fair answer to "how many false alarms would you get on npm?" is: the
 false-alarm rate times the number of benign packages scanned, which is large, so Stage 2 and
-further reductions matter. Stage 1's measured 5.5% on 600 held-out benign packages
-(`experiments/v11/README.md`) is the starting point of that estimate, not a final answer.
+further reductions matter. Stage 1's measured 5.7% on 600 benign packages
+(34 of 600, `experiments/v17/README.md`) is the starting point of that estimate, not a final answer. On 87,907 packages drawn from the live
+registry an older Stage 1 flagged 10.69%, and 0.51% were left after Stage 2 (chapter 9, section 9.4).
 
 ## 6.3 Package-level verdicts
 
 PackGuard counts **packages**, not chunks. A package counts as flagged when its report says
-`"flagged": true`, which is true when any counted chunk is flagged (chapter 3, section 3.5).
+`"flagged": true`, which is true when any counted chunk is flagged, or the install-script rule or the
+count model fires (chapter 3, section 3.5).
 The experiment scripts count exactly that field. For example, v10's triage script "exits with an
 error unless it finds 69/600 and 92/600" before doing anything else (`experiments/v10/README.md`),
 and v3 checked that the scanner's flag matched an independent Python recomputation in 964 of 964
@@ -118,15 +120,18 @@ uncertainty and one with ±0.01 V are different statements. The interval is the 
 rate.
 
 **Software reality.** The published intervals match the Wilson formula exactly. For the headline
-numbers (`experiments/v11/README.md`):
+numbers (`experiments/v17/results/measure.json`, `experiments/v11/README.md`):
 
 | Measure | Count | Rate | 95% interval |
 |---|---|---|---|
-| Recall, p100, v11 | 1,802 / 1,846 | 97.6% | 96.8% to 98.2% |
-| Benign flagged, p100, v11 | 33 / 600 | 5.5% | 3.94% to 7.62% |
-| Benign flagged, p100, v6 (before `-M 256`) | 69 / 600 | 11.5% | 9.19% to 14.30% |
+| Recall today (v17) | 1,821 / 1,846 | 98.6% | 98.0% to 99.1% |
+| … of the packages that share nothing with the references | 642 / 662 | 97.0% | 95.4% to 98.0% |
+| Recall, v11 | 1,802 / 1,846 | 97.6% | 96.8% to 98.2% |
+| Benign flagged today (v17) | 34 / 600 | 5.7% | 4.1% to 7.8% |
+| Benign flagged, v11 | 33 / 600 | 5.5% | 3.94% to 7.62% |
+| Benign flagged, v6 (before `-M 256`) | 69 / 600 | 11.5% | 9.19% to 14.30% |
 
-Two lessons:
+Three lessons:
 
 - **Small sets have wide intervals.** v4 and v6 measured false alarms on 58 benign packages per
   tier. One package is 1.7 points. v4 itself warns that its 5.2% false-alarm rate "is 3 packages,
@@ -136,6 +141,28 @@ Two lessons:
   overlap (9.19–14.30 against 3.94–7.62), so the improvement is not noise. The v11 recall drop
   from 98.0% to 97.6% sits inside overlapping intervals (97.31–98.59 against 96.82–98.22); the
   precise statement is "8 fewer detections out of 1,846", which v11 reports.
+- **Overlap does not prove "no difference".** Intervals of single rates are a rough test. When both versions scanned the
+  same packages, the right question is about the difference on those packages, which the next section shows.
+
+### Is a difference real? The interval of a difference
+
+When two variants are measured on the same packages, look only at the packages where they disagree. If one catches 28 that the other
+misses and the other catches 7 that the first misses, the 9 that both catch say nothing about which is better.
+
+v18 asked this about the grammar (`experiments/v18/README.md`), and it is the best example in the project of a careful "no":
+
+- The test asked for **equal false alarms**: each variant's limit was set so that 2 benign packages per part were flagged. Without that, any
+  detector wins by simply flagging more.
+- Rules caught 37 of 278 missed malware packages, tokens 16. The difference is +21.
+- The interval came from the **bootstrap**: draw the packages again with replacement, set the limits again, count again, 10,000 times.
+  Related packages were drawn together as a group, because ten copies of one campaign are not ten independent proofs.
+- The 95% interval of the difference is **−8 to +39**. It contains 0, so the gain is **not proven**.
+
+Why so wide? With 2 false alarms allowed, the limit sits at the third-highest benign score. Draw the packages again, and
+a few of them move the limit and with it many catches.
+
+**"Not proven" is not "no gain".** The test could not tell. The honest sentence is: "it looks better, but our sample is too small to rule out
+chance, so we left it off". The rule was written down before the first run, and that is what makes the sentence believable.
 
 v1 also used **bootstrap** intervals for AUC: resample the test set with replacement many times,
 recompute AUC each time, and take the middle 95% of the values (`experiments/v1/README.md`,
@@ -163,17 +190,34 @@ How the experiments kept to it, and where they did not quite:
   validation false-alarm rate at most 3.5%") and the new parameters again came from the validation
   grid only. v6 states openly that "the test result of the final point is not fully blind", and
   reports both points (`experiments/v6/README.md`, "Method").
+- **v5**: the behaviour rules of new mode "were selected from the v2 data", the same set its 75.0% was measured on
+  (`experiments/v5/README.md`, "Limitations"). So that figure may be optimistic.
 - **v11**: the rule for choosing the minimum length (256 bytes if it costs at most 18 malware
   packages, one recall point) was written in the spec before the sweep was run
   (`experiments/v11/README.md`, "Method"). The sweep, however, ran on the same p100 test reports,
-  so 256 was chosen with the test packages in view, under a fixed rule.
-- **The k-nearest plan** (chapter 10) goes further: a calibrate mode chooses k from the references
-  alone, and the test sets are scored once at the end, whatever the result
-  (`specs/stage1-k-nearest.md`).
+  so 256 was chosen with the test packages in view, under a fixed rule. The false alarms it was made for had been
+  found by reading the same 600 benign packages (v10). So today's 5.7% may be optimistic too.
+- **v12 to v15 and v18** go further. Settings are chosen from the references alone, or a trial is passed or failed, by a rule fixed
+  before the run. Calibrate mode does this for the k-nearest
+  rule and the AST threshold (chapter 5, section 5.18). For the count models the packages were divided into five parts: count on four,
+  set the limit there, score the fifth, and rotate, so that no package is judged by a table that contains it.
+- **v16 and v17 had no pass rule**, and these are the two that are switched on. Nothing was tuned on the test sets: v16's rule is the one of v5,
+  unchanged, and v17's settings come from v15's rule. But **you decided to switch them on after seeing all the results**, the test sets
+  included. The same goes for switching the AST view off in v13.
+- **When a weakness showed up in a final run, nothing was changed.** v14's cleaner lost three malware packages for a reason that was
+  easy to see. It was written down as a limit, not fixed, because fixing it would have meant tuning on the test sets.
 
 Be ready to say this plainly at the fair. "We tuned on a separate validation set; in v6 we changed
-the selection rule after one look at the test set and say so; the k-nearest work removes the human
-from the choice."
+the selection rule after one look at the test set and say so. Since v12, settings are chosen from the references alone. What is on or off
+by default was my decision, after I had seen the results."
+
+### Could this test have shown a gain?
+
+A question worth asking before every run. In v13 the AST view caught nothing new on the six test sets. That was no surprise
+afterwards: of the 44 malware packages still missed, 30 had only an install script and the other 14 at most 702 bytes of JavaScript, too
+little for the view to judge. **A test can only show an improvement where something is left to improve.** That is why v13 added
+real tools (minifiers and an obfuscator), and why v15 built its test from the 498 packages that Stage 1 misses when their own name is
+hidden.
 
 ## 6.7 Testing on the past: the time split
 
@@ -187,15 +231,17 @@ PackGuard has run one, in v2: references from malware published before 2026-04-0
 packages), tests from on or after it (3,035 packages). Only 9 of the 300 `mal_shape` test packages
 shared a code shape with older malware. Recall at 0.19 was 10–12%: "This is the unseen-family gap
 that v1 measured as 24%, now measured on time" (`experiments/v2/README.md`). The same split later
-measured v5's new mode at 75.0% recall with 16.6% benign flagged at 0.50, and v6's known mode at
+measured v5's new mode at 75.0% recall with 16.6% benign flagged at 0.50 (its rules were selected on this data, section 6.6), and v6's known mode at
 50.0% recall (250/500) with 2.4% benign (`experiments/v5/README.md`, `experiments/v6/README.md`).
 
-**Important for chapter 9:** the headline learning-curve test (1,846 malware, 600 benign) is
-**not** a time split. Its test packages are held out **by package name**: the build script drops
-every test package whose name is in the malware references and asserts that no test name, malware
-or benign, appears in any reference set (`build_curve_sets.py` in `experiments/v8/scripts/`). Other
-packages of the same campaign under other names can still be references. That is a leakage
-question, the next section.
+v15 and v18 used a time split for the count model alone: counted from malware published before 2026-03-18, with limits set on the slice
+from 2025-12-09 to that date, then scored on newer malware that shares no name or file with anything counted. The model of single tokens
+caught 277 of 1,395 (19.9%) of the newest malware, by itself and at 2 of 364 benign packages flagged
+(`experiments/v15/README.md`).
+
+**Important for chapter 9:** the headline test (1,846 malware, 600 benign) is
+**not** a time split. It was built to hold test packages out **by package name**, and even that did not fully work. That is a
+leakage question, the next section.
 
 ## 6.8 Leakage
 
@@ -209,9 +255,9 @@ untested inputs.
 
 **Software reality.** PackGuard controls leakage at three levels:
 
-1. **Same package.** The learning-curve build drops test packages whose (normalised) name is in
+1. **Same package.** The learning-curve build drops test packages whose name is in
    the references, and asserts no overlap between test names and malware or benign reference
-   names (`experiments/v8/scripts/build_curve_sets.py`). v9 applied the same filter when adding
+   names (`experiments/v8/scripts/build_curve_sets.py`). This check had a hole, see below. v9 applied the same filter when adding
    references from other providers, and removed three references named `camo` after the fact,
    because a benign test package is called `camo@0.12.5` (`dataset_index.md`, "v9 malware
    reference additions").
@@ -223,6 +269,24 @@ untested inputs.
    That is intended: it measures robustness to disguise of **known** families, and every v4 and v6
    result says so (`experiments/v4/README.md`, "Limitations").
 
+### The leak that was found
+
+On 2026-12-23 a closer check showed that the headline test sets overlap with the references more than the build script claimed: **1,184 of
+the 1,846 malware test packages share a package name or a whole file (64 bytes or more) with them**, 168 of them the name
+(`docs/stage1-improvement-plan.md`, "Where Stage 1 stands"). Two reasons:
+
+- **A spelling.** The same scoped package is written `@scope__name` in one source and `@scope_name` in another. The script compared
+  the spellings, not the names.
+- **Shared files.** Malware campaigns publish the same file under many names. A new name with an old file passes a check by name. In
+  `known_mal_newname` that is even intended: it holds republished copies on purpose.
+
+The repair was not to hide it but to **report a second number**: recall on the 662 packages that share neither a name nor a file with the
+references. It was 94.1% (623) when it was first computed and is **97.0% (642; 95.4–98.0%)** today. Every result since v14 states both. The benign side
+is not affected: the 600 benign test packages are not among the references.
+
+This is a good story for the fair, because it shows what checking looks like. In hardware terms: the self-test passed, somebody asked
+whether its patterns were in the ROM, and some of them were.
+
 So each test answers a different question:
 
 | Test | Question it answers | Recall seen |
@@ -230,7 +294,9 @@ So each test answers a different question:
 | v4/v6 T1–T4 benchmark | Does disguise defeat detection of a known family? | about 94–98% (v6) |
 | v1 family left out | Can it find a family with no reference? | 24% (v1, 0.19) |
 | v2 time split | Can it find malware published after the references? | 10–12% (v2, 0.19); 50% (v6 known); 75% (v5 new) |
-| Learning curve (p100) | Can it find new package names, given all references? | 97.6% (v11) |
+| Calibrate sample | Can it find a package when its own name is hidden from the references? | 75.1% (v12), 83.8% (v16) |
+| Six test sets, all 1,846 | Can it find today's malware collection, given all references? | 98.6% (v17) |
+| … the 662 that share nothing | The same without shared names and files | 97.0% (v17) |
 
 Quote the right row for the right question.
 
@@ -258,6 +324,8 @@ When you quote a number, be able to say:
 5. **Tuned where?** Validation set, fixed rule, or (if so) say it.
 6. **What question does it answer?** Known-family robustness, name hold-out, family hold-out or
    time split.
+7. **What are the false alarms under the same conditions?** "200 of 200 obfuscated malware packages caught" means nothing until you
+   add that 200 of 200 obfuscated harmless ones are flagged too.
 
 ## Exercises
 
@@ -270,14 +338,15 @@ function Get-Wilson([int]$k, [int]$n, [double]$z = 1.96) {
   $half = $z * [math]::Sqrt($p * (1 - $p) / $n + $z2 / (4 * $n * $n)) / (1 + $z2 / $n)
   "{0}/{1} = {2:P2}  95% interval {3:P2} to {4:P2}" -f $k, $n, $p, ($centre - $half), ($centre + $half)
 }
-Get-Wilson 33 600
-Get-Wilson 1802 1846
+Get-Wilson 34 600
+Get-Wilson 1821 1846
+Get-Wilson 642 662
 Get-Wilson 12 50
 Get-Wilson 0 75
 Get-Wilson 3 58
 ```
 
-**What you should see:** 3.94% to 7.62% and 96.82% to 98.22%, as in v11's README; 14.30% to 37.41%
+**What you should see:** today's three headline intervals, 4.08% to 7.81%, 98.01% to 99.08% and 95.38% to 98.04%; 14.30% to 37.41%
 for v1's 12 of 50 (v1 rounds it to 14–37%); 0.00% to 4.87% for v1's 0 false alarms out of 75; and
 about 1.8% to 14.1% for v4's 3 of 58. Notice how much the last two say about small samples.
 
@@ -299,13 +368,16 @@ foreach ($t in 0.05, 0.30, 0.70, 0.90) {
 
 **What you should see:** the five targets built from a reference (`copy`, `renamed`, `padded`,
 `encoded`, `calendar-clone`) score 0 with these known-mode-style views; `withscript` scores about
-0.24 through its install script, a near-copy of the calendar reference's script; the rest (`pinger`,
-`unrelated`, `tiny`) score between about 0.74 and 0.86. So 0.05 flags 5 of 9, every threshold from
-0.30 to 0.70 flags the same 6, and 0.90 flags all 9. The lab has a wide gap between relatives and
-strangers. Real data has no such gap, which is what the ROC curve shows.
+0.25 through its install script, a near-copy of the calendar reference's script. `restructured`, the invoice code
+rewritten as a minifier does it, scores about 0.63. The rest (`pinger`, `unrelated`, `obfuscated`,
+`tiny`) score between about 0.74 and 0.86. So 0.05 flags 5 of 11, 0.30 flags 6, 0.70 flags 7, and 0.90 flags all 11.
+
+Now look at `obfuscated` (0.77) and `unrelated` (0.76). One is a copy of a reference, the other has nothing to do with any, and the
+unrelated one is *closer*. No threshold can separate these two. That is section 6.4 in two rows, and it is why
+de-obfuscation and the count model exist.
 
 ### 6.3 Which row?
 
 For each claim, name the row of the table in section 6.8 it belongs to: (a) "PackGuard catches
-renamed copies of known malware"; (b) "PackGuard detects new malware"; (c) "more references would
-help". Then write the one-sentence caveat you would add to (b).
+renamed copies of known malware"; (b) "PackGuard detects new malware"; (c) "PackGuard catches 98.6% of our malware".
+Then write the one-sentence caveat you would add to (b) and to (c).

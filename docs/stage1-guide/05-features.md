@@ -19,11 +19,18 @@ same story in time order.
 | Behavioural primitives | `--mode new` | off | off | v5 |
 | Tiny normalised chunks left out | `-M` | 0 | 256 | v11 |
 | Closest groups | `-k` | 0 | 0 | v1 |
+| k nearest, chosen by calibrate | `-C` | R1, the closest alone | R1 | v12 |
 | AST view | `-a`, or `-C` | off | off | v13 |
 | De-obfuscation | `--clean` | off | off | v14 |
 | Install-script rule | `--script-rule` | 0 | 1 | v16 |
 | JavaScript count model | `--count-model` | 0 | 1 | v17 |
 | Code shapes for the count model | `--grammar` | 0 | 0 | v18 |
+
+**Four of these are built, tested and off:** the k-nearest rules, the AST view, de-obfuscation and code shapes. None of
+them brought a gain on the six test sets. (De-obfuscation does help clearly on obfuscated code, section 5.14, which those sets
+do not measure.) They stay in the program because Stage 1 is not being optimised for one dataset: a general feature may pay off on
+other references. Be ready to say that at the fair, because "why did you build it and leave it off?" is a
+good question with a good answer.
 
 ## 5.1 Two views: raw and normalised
 
@@ -31,7 +38,7 @@ same story in time order.
 
 Renaming identifiers, changing strings and numbers, and reformatting change most bytes of a
 file without changing what it does. On raw bytes a renamed copy looks almost foreign: in the
-lab, the renamed invoice scores 0.77 against the original, close to the 0.87 of unrelated code
+lab, the renamed invoice scores 0.77 against the original, close to the 0.86 of unrelated code
 (exercise 2.1). In v4's benchmark, the rename transform T2 cut raw-view recall at 0.19 to 0.8%
 (`experiments/v4/README.md`).
 
@@ -55,7 +62,7 @@ the compressor (exercise 5.1).
 ### What the code does
 
 With `-n 1` the scanner loads a second malware reference set from the normalised streams of the
-same files (`load_references_ex()` with `norm_view_options()`), with an exact hash table, and
+same files (`load_references_from()` with `norm_view_options()`), with an exact hash table, and
 scores each JavaScript file's normalised chunks against it. The package score is the lower of
 the two views. Install scripts are not normalised: the normalised view collects JavaScript only.
 
@@ -279,7 +286,7 @@ Remove reference chunks that contain nothing but a stub.
 the same standard cells. Two chips that share only those are not related designs; you compare
 the cores.
 
-**Software reality.** With `-b 1` (default), `load_references_ex()` drops raw malware reference
+**Software reality.** With `-b 1` (default), `load_references_from()` drops raw malware reference
 chunks for which `is_boilerplate()` returns 1 (chapter 4, section 4.5). It applies only to the
 raw malware set: the normalised and benign sets keep every chunk. The load line reports the count,
 `(1 boilerplate dropped)` in the lab.
@@ -386,90 +393,20 @@ primitive rule fires. The report adds `primitive_score` (how many categories are
 
 v5, new-campaign set (500 malware, 464 benign), at the deployed 0.50 threshold: 375/500 (75.0%)
 recall with 77/464 (16.6%) benign flagged. The primitive channel alone flagged 353 of 500 malware
-packages (`experiments/v5/README.md`).
+packages (`experiments/v5/README.md`). The rules were selected from this same v2 data, so the 75.0% may be optimistic.
 
 The cost is false alarms: it is keyword matching. v5 found that the `eval` plus `decode` rule
 fired on every one of the 58 base64-wrapped benign controls in T4, and ordinary code that uses
 `child_process` plus network can trigger it (`docs/stage1-improvement-plan.md`). Exercise 1.2 shows
 a harmless status checker flagged by "network plus host name". New mode also has no benign veto.
 
-### For install scripts in known mode: `--script-rule`
-
-Known mode uses the install-script half of this rule too (v16, on by default; `--script-rule 0` turns it off). It does not read
-JavaScript with it, which is where most of the false alarms above come from. On the test sets it catches
-1,821 instead of 1,802 of 1,846 malware packages, and it flags 18 of 1,922 benign packages that have
-an install script (`experiments/v16/README.md`).
-
-### For JavaScript in known mode: `--count-model`
-
-**Problem.** Every view so far asks "is this close to a known sample?". Code without a relative among
-the references gets no answer.
-
-**Idea.** Count, once, which piece of a syntax tree follows which, in malware and in harmless code, and
-ask which of the two tables predicts the scanned code better.
-
-**Hardware picture: two branch predictors.** One was warmed up on malware, the other on harmless
-programs. Run the new program through both and compare the mispredictions. The predictor that is wrong less
-often was warmed up on the more similar kind of code.
-
-**Software reality.** `count_model_score()` reads the AST stream of each file (section on the AST view) and
-gives every token a probability from the three tokens before it (PPM, order 3, escape method C). A
-probability p costs −log2 p bits. The score of a window of 1,024 tokens is the malware table's saving in bits
-per token, and the package takes its best window. Above 0.1852 it is flagged. The tables hold plain counts:
-nothing is trained.
-
-**What it changed and what it costs** (v17, `experiments/v17/README.md`). On the six test sets nothing
-is gained: 1,821 of 1,846 malware packages with and without it, and 34 instead of 33 of 600 benign ones
-flagged. It recognises above all the output of `javascript-obfuscator`: 200 instead of 169 of 200 known malware
-packages rewritten by the tool are caught, but 200 instead of 162 of 200 harmless ones are flagged too, and
-Stage 2 called all 24 of 24 of those it was asked about malicious. `--count-model 0` turns it off.
-
-### Whole code shapes for the count model: `--grammar`
-
-**Problem.** Three tokens of context are very little code. A call such as `os.hostname()` already takes five
-(`( . I I )`), so the model never sees one call together with the next. And its answer is a number: it cannot say
-*which* code looked like malware.
-
-**Idea.** Join pieces that often stand together into one bigger piece first, and let the count model read the bigger
-pieces. One step back can then cover a whole call, and each piece is something a person can read. (The shipped model
-looks back exactly one piece: that caught as much as two and more than three.)
-
-**Hardware picture: macro-op fusion.** A decoder sees that a compare is nearly always followed by a branch and passes
-the two on as one operation. The program is the same; the units behind the decoder see fewer, larger steps, and the
-same history buffer reaches further back. Here the fused pairs can be fused again, so one step can stand for
-a whole statement.
-
-**Software reality.** The rules were made once, offline, by **Re-Pair** over malware and harmless code together: take
-the pair of neighbours that occurs most often, give it a new number, replace it everywhere, repeat. Rule 200 may join
-rule 7 with rule 31. A pair may only become a rule when it occurs in at least 5 unrelated groups of packages, so that
-one malware campaign cannot write the grammar. The rules are built into the program and never change during
-a scan; `grammar_join()` applies them in the order they were made, which gives the same result on every machine.
-
-Two details keep the score honest:
-
-- **One score, not two.** The model reads rules *in place of* tokens. If both had a vote, the same evidence would
-  count twice.
-- **Still bits per token.** A rule that stands for 8 tokens and costs 4 bits puts half a bit on each of them. So a
-  window of the same number of tokens is judged by the same measure, however many rules it was joined into.
-
-For a flagged package the report lists `count_shapes`, up to 5 shapes that weighed most, for example `I.I(S)` for a
-call with a string ([legend](../running-guide.md#reading-code-shapes)). They explain the score and decide nothing.
-
-**What it changed, and a lesson about small numbers** (v18, `experiments/v18/README.md`). The test was fixed before the
-first run: 278 malware packages that Stage 1 misses, the same number of false alarms for both variants, and a 95% interval of the
-difference that must lie above 0. Rules caught 37, tokens 16. That looks like a clear win, but the interval
-reaches from −8 to +39, so **the gain is not proven and the option is off by default**. The reason is the measuring
-setup: only 2 of about 365 harmless packages per part may be flagged, so the limit hangs on two or three packages. In
-hardware terms, a trip level set by the third-highest noise peak of one capture moves when you take another
-capture, and every count that depends on it moves along.
-
-On the test sets the result stays 1,821 of 1,846 malware packages, and 36 instead of 34 of 600 harmless ones are flagged. The
-model alone catches more than before, 295 instead of 160, but the other checks already had all of those.
+Known mode uses the install-script half of this rule since v16 (section 5.15).
 
 ## 5.10 The two modes
 
 ```
 --mode known  =  -c 2 -n 1 -e 2 -x 1 -b 1 -t 0.70 -u 0.65 -s 0.50 -g 0.10 -G 0.07 -q 64 -M 256
+                 --script-rule 1 --count-model 1
 --mode new    =  -c 0 -n 0 -e 0 -b 1 -t 0.50 -s 0.50, primitives on
 ```
 
@@ -479,16 +416,26 @@ model alone catches more than before, 295 instead of 160, but the other checks a
 | Views | raw and normalised | raw only |
 | References | malware and benign (`-B`; warns without it) | malware only |
 | Thresholds | 0.70 raw, 0.65 normalised, 0.50 scripts | 0.50 raw and scripts |
-| Extra signal | benign veto | behavioural primitives |
+| Extra signals | benign veto, install-script rule, count model | behavioural primitives in scripts and JavaScript |
+| Last measured | v18 (chapter 9) | v5 |
+
+**What can flag a package in known mode today.** Any one of these is enough:
+
+1. a raw or normalised chunk within its threshold that is clearly closer to malware than to benign code;
+2. an install-script chunk within 0.50 of a known malicious one;
+3. an install script with a dangerous combination of behaviours (section 5.15);
+4. a window of JavaScript that the malware counts predict clearly better than the benign ones (section 5.16).
+
+Points 1 and 2 need a relative among the references, points 3 and 4 do not. Only point 1 can be cancelled by the
+benign references.
 
 Options after `--mode` override it (chapter 3, section 3.2). Known mode prints a warning when
 `-B` is missing, because without the veto its high thresholds flag a lot of benign code.
 
 Why two modes instead of one? Because the trade-offs pull in opposite directions: known mode
 wants high thresholds plus a veto, new mode wants keyword rules that would add false alarms to
-known mode. The improvement plan proposes merging them into one pass with a tiered verdict
-(`"known"`, `"new"`, `"clean"`) and a veto on the new channel too (section 2 of the plan); that is
-not built.
+known mode. But the user cannot know in advance which mode a package needs. Merging the two into one pass is therefore
+the first of the next steps (chapter 10, section 10.2); it is not built yet.
 
 ## 5.11 Tiny normalised chunks: `-M 256`
 
@@ -539,10 +486,11 @@ chunks held the malicious code or matched by chance is not known.
   the normalised threshold (default: the `-t` value).
 - `-k <n>` lists, per chunk, the `n` closest reference **groups** with their lowest NCD, in a
   `near` array. A group is the first folder below the reference directory (the code-shape id in
-  the shipped sets). It was used in v1 to compute leave-family-out scores, by reading the best
-  group that is not the package's own (`experiments/v1/README.md`), and it is the starting point
-  for the k-nearest plan in chapter 10. Groups whose chunks were all dropped or not among the
-  candidates do not appear.
+  the shipped sets, or the package name without its version when that folder is
+  `<package>@<version>`). It was used in v1 to compute leave-family-out scores, by reading the best
+  group that is not the package's own (`experiments/v1/README.md`), and the k-nearest rules of
+  section 5.18 are built on it. Groups whose chunks were all dropped or not among the
+  candidates do not appear. Since v12 it covers the normalised view as well.
 
 ## 5.13 The AST view: `-a`
 
@@ -640,7 +588,7 @@ every file the tool touches:
 console[_0x1be196(0x17f)](_0x1be196(0x178) + _0x46f4ef[_0x1be196(0x177)]);
 ```
 
-No view of chapter 5 survives that. The words are gone from the raw view, and the normalised and AST views
+No view of this chapter survives that. The words are gone from the raw view, and the normalised and AST views
 see calls where there were properties and strings. Worse, the tool's own kilobyte is what stays the same,
 so the scanner recognises the tool.
 
@@ -709,6 +657,254 @@ were cleaned. Its distance to them went from 0.01 to 0.72. In hardware terms: if
 descrambles and the other does not, the frames no longer match, although the data is the same. `both` keeps
 the scrambled captures too, at the price of comparing more.
 
+## 5.15 The install-script rule: `--script-rule`
+
+### Problem
+
+v15 looked at 498 malware packages that known mode missed when their own name was taken out of the references. 175 of
+them hold nothing but an install script. Such a script is one short line, and a new campaign writes a new line, so the
+distance to known scripts is no help. Yet the scanner already had a rule for this, the primitives of section
+5.9, and only `--mode new` used it (`experiments/v15/README.md`).
+
+### Idea
+
+Use the rule in known mode too, but for install scripts only.
+
+**Hardware picture: the watchdog, moved to one bus.** The same trip condition is noisy on a bus where everything talks
+to everything, and quiet on a bus where such traffic is rare. Ordinary JavaScript uses the network and reads the host
+name all the time. An install script that does both is rare.
+
+**Software reality.** `primitives_flagged()` judges the package's install scripts: network use **together with** reading the
+host or environment, running a command, encoding or a sensitive path. Nothing was tuned, the rule is the one of v5. The
+report adds `primitive_score`, `primitive_flagged` and `primitive_hits`.
+
+### What it changed
+
+It is the only feature since v11 that raised recall on the six test sets (`experiments/v16/README.md`):
+
+| | Before | With the rule |
+|---|---|---|
+| Six test sets, malware caught | 1,802 of 1,846 (97.6%) | **1,821 of 1,846 (98.6%)** |
+| … the 662 that share nothing with the references | 623 (94.1%) | **642 (97.0%)** |
+| Benign packages that have an install script, flagged by the rule | | 18 of 1,922 (0.9%) |
+
+The benign test packages hold no install scripts, so their unchanged 33 of 600 says nothing about this rule. The last row was
+measured for that reason. Few packages have an install script at all: 2.8% of the 90,371 npm packages that v15 found by search. From the two numbers
+v16 estimates about 3 more false alarms in 10,000 ordinary packages. That is an estimate, not a measurement.
+
+**Its limits.** The rule is a list of words. An attacker who moves the command into a `.js` file or writes it in another
+way avoids it. Of the 25 malware packages that Stage 1 still misses on the test sets, 24 do have an install script, one that
+shows none of these combinations.
+
+## 5.16 The count model for JavaScript: `--count-model`
+
+### Problem
+
+Every view so far asks "is this close to a known sample?". Code without a relative among the references gets no
+answer, and every reference costs time and memory.
+
+### Idea
+
+Do not keep the samples, keep **statistics** of them. Count once which piece of a syntax tree follows which, in malware and in
+harmless code, and ask which of the two tables predicts the scanned code better.
+
+**Hardware picture: two branch predictors.** One was warmed up on malware, the other on harmless
+programs. Run the new program through both and compare the mispredictions. The predictor that is wrong less
+often was warmed up on the more similar kind of code.
+
+### What the code does
+
+**Step 1: probabilities.** `count_model_score()` reads each file's syntax tree as the AST view writes it (section 5.13), a stream
+of tokens from a vocabulary of 141. For every token it asks both tables: how likely was this token after the
+three before it? This is **PPM** (prediction by partial matching) with order 3. Three tokens of context may never have been
+seen in that order, so the answer blends the long context with shorter ones:
+
+```
+p = (count + d · p_shorter) / (total + d)
+```
+
+`count` is how often the token followed this context, `total` how often the context occurred, and `d` how many different
+tokens followed it (escape method C). `p_shorter` is the same calculation with one token less of context. A made-up example: the
+context occurred 10 times, 3 different tokens followed it, ours did 6 times, and the shorter context gives 0.10. Then
+p = (6 + 3 · 0.10) / (10 + 3) ≈ 0.48. A context seen often trusts its own counts; a rare one leans on the shorter one.
+No token ever gets probability 0.
+
+**Step 2: bits.** A token with probability p costs −log₂ p bits (chapter 2, section 2.12). The token's evidence is the
+bits under the benign table minus the bits under the malware table: positive when malware predicts it better.
+
+**Step 3: the best window.** The evidence is summed over windows of 1,024 tokens and divided by 1,024. The package takes its
+highest window, as `count_score`. Above **0.1852** bits per token it is flagged. The window is what fights dilution: a small
+payload in a large file still fills its own window. A file shorter than a window is still divided by 1,024, so little code
+needs strong evidence.
+
+**Is this machine learning?** Expect the question. The two tables hold plain counts of the reference code, 119,149 different runs of
+tokens, packed into 408,301 bytes inside the program. There are no weights, nothing is adjusted step by step, and every number can be
+checked by counting again. Order, window and limit were picked on calibration data by a rule fixed beforehand. It is
+the statistics half of a compressor, without the half that writes the output.
+
+### What it changed and what it costs
+
+On the six test sets nothing is gained: 1,821 of 1,846 malware packages with and without it, and 34 instead of 33 of 600 benign
+ones flagged. By itself the model catches 160 of the 1,846. It recognises above all the output of `javascript-obfuscator`
+(`experiments/v17/README.md`):
+
+| Rewritten by the tool, default settings | Without the model | With it |
+|---|---|---|
+| Known malware caught | 169 of 200 | 200 of 200 |
+| Harmless packages flagged | 162 of 200 | **200 of 200** |
+
+So it says "this went through the obfuscator", not "this is malware", and Stage 2 does not correct it: it called all 24 of the 24
+such harmless packages it was asked about malicious. With `--clean only` the tool's work comes off first, and the model
+flags 18 of the 200. `--count-model 0` turns it off. It costs about 2 ms per package.
+
+**It is on by default by your own decision**, so be ready to explain it. What speaks for it: it is the only check of JavaScript in known
+mode that needs no close copy among the references, it adds 1 false alarm in 600 on ordinary packages, and it is the core of the
+planned light mode (chapter 10). What speaks against it: the table above.
+
+## 5.17 Whole code shapes for the count model: `--grammar`
+
+### Problem
+
+Three tokens of context are very little code. A call such as `os.hostname()` already takes five
+(`( . I I )`), so the model never sees one call together with the next. And its answer is a number: it cannot say
+*which* code looked like malware.
+
+### Idea
+
+Join pieces that often stand together into one bigger piece first, and let the count model read the bigger
+pieces. One step back can then cover a whole call, and each piece is something a person can read. (The shipped model
+looks back exactly one piece: that caught as much as two and more than three.)
+
+**Hardware picture: macro-op fusion.** A decoder sees that a compare is nearly always followed by a branch and passes
+the two on as one operation. The program is the same; the units behind the decoder see fewer, larger steps, and the
+same history buffer reaches further back. Here the fused pairs can be fused again, so one step can stand for
+a whole statement.
+
+**Software reality.** The 256 rules were made once, offline, by **Re-Pair** over malware and harmless code together: take
+the pair of neighbours that occurs most often, give it a new number, replace it everywhere, repeat. Rule 200 may join
+rule 7 with rule 31. A pair may only become a rule when it occurs in at least 5 unrelated groups of packages, so that
+one malware campaign cannot write the grammar. The rules are built into the program and never change during
+a scan; `grammar_join()` applies them in the order they were made, which gives the same result on every machine.
+
+Two details keep the score honest:
+
+- **One score, not two.** The model reads rules *in place of* tokens. If both had a vote, the same evidence would
+  count twice.
+- **Still bits per token.** A rule that stands for 8 tokens and costs 4 bits puts half a bit on each of them. So a
+  window of the same number of tokens is judged by the same measure, however many rules it was joined into.
+
+### What a report shows
+
+For a flagged package the report lists `count_shapes`, up to 5 shapes that weighed most. For a test package that
+collects data about the computer and sends it away they are `process.I.I`, `process.…`, `try { … } …`, `catch …` and `I.I()`
+(`experiments/v18/README.md`). `I` is any name, `S` a string, `N` a number and `…` an open part
+([legend](../running-guide.md#reading-code-shapes)). Shapes explain the score and decide nothing: harmless code is full of
+`I.I()` too. Exercise 5.9 shows it on a lab package.
+
+### What it changed, and a lesson about small numbers
+
+The test was fixed before the
+first run: 278 malware packages that Stage 1 misses, the same number of false alarms for both variants, and a 95% interval of the
+difference that must lie above 0. Rules caught 37, tokens 16. That looks like a clear win, but the interval
+reaches from −8 to +39, so **the gain is not proven and the option is off by default**. The reason is the measuring
+setup: only 2 of about 365 harmless packages per part may be flagged, so the limit hangs on two or three packages. In
+hardware terms, a trip level set by the third-highest noise peak of one capture moves when you take another
+capture, and every count that depends on it moves along.
+
+On the test sets the result stays 1,821 of 1,846 malware packages, and 36 instead of 34 of 600 harmless ones are flagged. The
+model alone catches more than before, 295 instead of 160, but the other checks already had all of those.
+
+## 5.18 k nearest references, and calibrate mode: `-C`
+
+### Problem
+
+A chunk is judged by its **single** closest malware reference (chapter 2, section 2.7). One
+accidental match, a shared config, helper or template, is enough to flag it. The v10 triage counted
+9 accidental matches and 8 shared templates among the 69 benign false alarms
+(`experiments/v10/README.md`). Several close references **from different malware groups** would be
+stronger evidence than one.
+
+### Idea
+
+**Hardware picture: voting between redundant sensors.** A safety system with three sensors does not
+trip on one sensor's spike; it trips when two out of three agree (triple modular redundancy). A single
+noisy sensor cannot cause a trip on its own.
+
+**Software reality.** For each chunk, let `d1 ≤ d2 ≤ …` be the lowest NCD per malware group, and `T`
+the chunk's threshold. The candidate rules (`decision_rules` in `src/decide.c`):
+
+| Rule | Chunk flagged when |
+|---|---|
+| R1 (the default) | `d1 ≤ T` |
+| R2, R3, R5 | `dk ≤ T`: at least k different groups within T |
+| M2, M3, M5 | `mean(d1..dk) ≤ T` |
+
+The benign check uses the same number against the closest benign distance. Every rule except R1 can only flag a subset of
+what R1 flags, so it can lose false alarms and recall, never add them.
+
+A **group** must be an independent source, or two versions of one package would count as two witnesses. With the layout of today's
+references a group is therefore the package name without its version, spelled in one standard way.
+
+### Who chooses the rule? Calibrate mode
+
+Not a person looking at test results. `packguard calibrate` chooses it from the references alone, by **leave-one-out**:
+
+1. Draw 2,000 malware packages and up to 2,000 benign ones with a fixed seed. (There are 1,949 benign references, so it takes them all.)
+2. Hide every version of a malware package's name from the references, scan it with the rest, and note for every rule
+   whether it is caught: the **package recall**.
+3. Hide each benign package in the same way and scan it: the **false-alarm rate**.
+4. Among the rules that lose at most 1 point of recall against R1, take the one with the fewest false alarms. R1 always
+   qualifies, so "no gain" is a possible answer.
+5. Write `calibration.json`: the rule, every rule's rates with 95% intervals, and a fingerprint of the references, so that a scan with
+   `-C` can warn when they changed.
+
+One scan per hidden package answers for all seven rules at once.
+
+**Hardware picture: calibrating an instrument against reference standards.** You calibrate a meter
+against known standards in the lab, not against the device you are about to test. Then you measure the
+device once and report what the meter says.
+
+### What it changed
+
+On the p100 references (`experiments/v12/README.md`):
+
+| Rule | Package recall | False alarms |
+|---|---|---|
+| **R1, chosen** | 75.1% | 6.2% |
+| M2 | 72.5% | 3.2% |
+| R2 | 65.6% | 1.6% |
+| R5 | 52.1% | 0.4% |
+
+M2 halves the false alarms but loses 2.6 points of recall, more than the 1 point allowed. So calibrate chose R1, and
+nothing changed: **no gain on this dataset**. The rules stay for other references. The tolerance also stays at 1 point:
+raising it now, so that M2 passes, would be fitting the rule to a result already seen.
+
+**Do not mix up two recalls.** 75.1% here and 98.6% in chapter 9 measure different things. Calibrate hides a package's whole name
+first, and the references keep only a few packages per code shape, so a hidden package often has no near copy left. Its recall
+is for comparing rules with each other, not a forecast.
+
+## 5.19 How the layers fit together
+
+The features were not collected at random. They form a pipeline in which each layer removes more of what an attacker can
+change for free, and keeps what the attack needs to work:
+
+```
+file → normalise → syntax tree → grammar rules (off) → count model → one score in bits
+  │         │            │
+  └─ NCD    └─ NCD       └─ NCD (AST view, off)
+```
+
+Think of an interpreter: characters, tokens, tree, meaning. Every step only transforms; only the last one decides.
+
+**The trade-off.** Deeper layers are harder to fool by rewriting (invariance), but they make more programs look alike, benign
+ones included (discrimination). `module .exports ={I :S }` already matches malware after the normalised view; that was the short-chunk
+problem of v10. So the raw and normalised views stay, and deeper layers stand next to them, never in their place.
+
+**Two ways to use the same idea.** The distances compare a file with **every sample** and can name the one it copies. The count
+model compares it with a **summary of all samples**: it cannot name a copy, but its cost does not grow with the number
+of references, and it needs none of them at scan time. That difference is what makes a light mode possible (chapter 10, section
+10.3).
+
 ## Exercises
 
 All from the repository root.
@@ -755,8 +951,12 @@ foreach ($e in 1, 2) {
 
 **What you should see:** with `-e 1`, one raw chunk at about 0.98 (the base64 wrapper looks like
 nothing) and one normalised chunk at about 0.158 (the decoded calendar inlined next to the wrapper
-tokens). With `-e 2`, an extra file `index.js#payload1` appears in both views: about 0.04 in the raw
+tokens). With `-e 2`, an extra file `index.js#payload1` appears in both views: about 0.19 in the raw
 view and 0.0000 in the normalised view, both matching `calendar`.
+
+Why 0.19 and not 0.04, like the plain copy in exercise 5.5? Line endings. Git on Windows writes the lab files with CRLF, but
+the code hidden in the base64 string still has the LF it was encoded with. One invisible byte per line is enough to move the raw view.
+With LF files the same exercise gives 0.04. The normalised view drops line breaks and does not notice.
 
 ### 5.4 The tiny-chunk rule and its fallback
 
@@ -791,7 +991,7 @@ is **not** flagged: its benign NCD is 0.0000, and `benign_vetoed` is 2 (one raw 
 normalised chunk). `copy` is flagged: it is close to the invoice "malware" and far from every
 benign file (about 0.87). Why is the benign side exactly 0 while the malware side is 0.04 for the
 same bytes? The benign sets are built with the exact hash table, the raw malware set is not
-(`main()` in `src/main.c`, last argument of `load_references_ex()`).
+(last argument of `load_references_from()` where `src/main.c` calls it).
 
 ### 5.6 Closest groups
 
@@ -839,12 +1039,12 @@ build\packguard.exe clean "docs\stage1-guide\lab\targets\obfuscated@1.0.0\index.
 decoder and the rotation loop gone. The names stay `_0x544f45`; the normalised view hides names anyway. The
 last line says `tables 1, strings 26`.
 
-Now scan it both ways, with all three views:
+Now scan it both ways, with all three views and the count model off, so that only distances decide:
 
 ```powershell
 $lab = "docs\stage1-guide\lab"
 foreach ($m in "off", "only") {
-  $r = build\packguard.exe --mode known -a 0.45 --clean $m "$lab\refs" "$lab\targets\obfuscated@1.0.0" 2>$null | Out-String | ConvertFrom-Json
+  $r = build\packguard.exe --mode known -a 0.45 --count-model 0 --clean $m "$lab\refs" "$lab\targets\obfuscated@1.0.0" 2>$null | Out-String | ConvertFrom-Json
   "{0,-5} raw {1}  normalised {2}  AST {3}  flagged {4}" -f $m, $r.score_raw, $r.score_normalized, $r.score_ast, $r.flagged
 }
 ```
@@ -854,3 +1054,58 @@ foreach ($m in "off", "only") {
 normalised view stay at 0.31? The tool also joined statements with commas and moved `const` declarations
 together, and only the AST view's standard form undoes that. Here the two layers need each other: cleaning
 brings the words back, and the AST view ignores how the statements are written.
+
+### 5.9 The count model, and what it really recognises
+
+```powershell
+$lab = "docs\stage1-guide\lab"
+foreach ($t in "obfuscated@1.0.0", "copy@1.0.0", "pinger@1.0.0") {
+  $r = build\packguard.exe --mode known --grammar 1 -B "$lab\benign" "$lab\refs" "$lab\targets\$t" 2>$null | Out-String | ConvertFrom-Json
+  "{0,-18} count score {1}  limit {2}  flagged by it {3}" -f $t, $r.count_score, $r.count_threshold, $r.count_flagged
+  $r.count_shapes | Format-Table shape, bits, times -AutoSize
+}
+```
+
+**What you should see:** `obfuscated` scores about 0.92, far above the limit of 0.1208, and its shapes are `I(I(N))`, `I[I(N)]`,
+`I[I(N)](…)`, `I(N)` and `N`: the obfuscator's calls into its string table. The other two stay near 0.
+
+But all three files are harmless. `obfuscated` is the invoice calculator. The model is right that this code is built like much of the malware
+it was counted from, and wrong about what that means. This is the open problem of sections 5.16 and 9.7 in one command. Add
+`--clean only` to it and see the score fall below 0. Then leave out `--grammar 1`: the score is about 0.88, the limit 0.1852, and
+no shapes are listed.
+
+### 5.10 Bits, by hand
+
+A token has probability 1/8 under the benign table and 1/2 under the malware table. How many bits of evidence is that? (Answer:
+3 − 1 = 2 bits towards malware.) How many tokens like this does a window of 1,024 need to pass the limit of 0.1852, if all others are neutral?
+(Answer: 0.1852 · 1,024 ≈ 190 bits, so 95 tokens.) Then explain why summing over a whole 200 KB file instead of a window could hide a
+2 KB payload.
+
+### 5.11 What would R2 decide?
+
+Ask the scanner for the two closest groups of three lab targets:
+
+```powershell
+$lab = "docs\stage1-guide\lab"
+foreach ($t in "copy@1.0.0", "calendar-clone@2.0.1", "unrelated@1.0.0") {
+  $r = build\packguard.exe -p 0 -k 2 "$lab\refs" "$lab\targets\$t" 2>$null | Out-String | ConvertFrom-Json
+  "{0,-22} {1}" -f $t, (($r.chunks[0].near | ForEach-Object { "$($_.group) $($_.ncd)" }) -join ", ")
+}
+```
+
+**What you should see:** `copy` with `groupA` about 0.036 and `groupB` about 0.87; `calendar-clone` with `groupB`
+about 0.037 and `groupA` about 0.87; `unrelated` with both above 0.86. Now decide by hand with T = 0.70: R1 flags
+`copy` and `calendar-clone`, R2 flags none of them. In the lab each family has only one member, so R2 cannot fire.
+
+### 5.12 Calibrate on almost nothing
+
+```powershell
+$lab = "docs\stage1-guide\lab"
+build\packguard.exe calibrate -B "$lab\benign" -o "$env:TEMP\lab-calibration.json" "$lab\refs"
+(Get-Content "$env:TEMP\lab-calibration.json" -Raw | ConvertFrom-Json).rules[0].package_recall
+```
+
+**What you should see:** a table of the seven rules, and R2 marked as chosen. The recall is 0 of 3 for every rule, because each
+lab family has one member, and hiding it leaves no relative. The last line shows the 95% interval of that 0%: from 0 to 56%. Calibrate
+followed its rule correctly and the answer is still worthless, because 3 packages cannot support any choice. Look at the interval before you
+believe a percentage.

@@ -129,7 +129,33 @@ the same 0.6193 against the combined set as against v1 or v2 alone, so merging c
 
 **This is the "p100" malware reference set** of the learning curve and of the current headline
 result: "8,440 malware folders" (`experiments/v10/README.md`, `experiments/v11/README.md`). Its
-layout is `<package>@<version>/<file>`, without a code-shape level.
+layout is `<package>@<version>/<file>`, without a code-shape level. The first folder is therefore a package version, not a
+family, which is why calibrate groups by package name (chapter 5, section 5.18): 1,609 of the 5,142 names have several versions
+(`experiments/v12/README.md`).
+
+**What is inside, seen by later versions.** 713 of the 8,440 packages hold output of `javascript-obfuscator`, and none of the 1,949
+benign references does (`experiments/v13/README.md`). This one imbalance explains most of what chapter 9 says about obfuscated code: every
+check that compares the two sides learns that the tool belongs to malware.
+
+### The references as they are shipped: full and half
+
+The combined malware set and the benign references are in the repository as encrypted zips (`data/from-instance/`), and the
+scanner can read such zips directly, without unpacking them (`--ref-zip`, `--benign-zip`). The Windows app uses one of two selections
+(`dataset_index.md`, "The app's reference sets"):
+
+| | Malware | Benign | Loading and memory on the owner's PC |
+|---|---|---|---|
+| Full (p100) | 8,440 packages | 1,949 | 71 s, 1,403 MiB |
+| Half (p050) | 4,240 | 974 | 28 to 34 s, 556 MiB |
+
+These loading times are the best argument for the planned light mode (chapter 10, section 10.3).
+
+### The counts built into the program
+
+Since v17 part of the data is inside `packguard` itself: two tables of counts, one from malware and one from benign code, made once from all p100
+references, 7.95 million tokens per side (`experiments/v17/README.md`). v18 added the 256 grammar rules and a second pair of tables. They hold how often short
+runs of syntax pieces occurred, no names, no strings and no files. Both sides are cut to the same number of tokens, because a model that has seen
+more of one side would lean towards it.
 
 ## 7.7 Benign data
 
@@ -162,6 +188,14 @@ The learning curve (v8, v9) splits the 2,549 v7 packages into **600 benign test 
 of the rest. At 100% the pool gives **1,949 benign references**
 (`experiments/v8/results/results_seed1.md`). The build script asserts that no test name appears in
 the pool or among the malware names (`experiments/v8/scripts/build_curve_sets.py`).
+
+### Benign install scripts (v15)
+
+The benign references and the 600 benign test packages hold no install scripts, and the 64 benign script packages of the v2 set were too few to say how
+often a script rule raises a false alarm. v15 collected 1,922
+benign npm packages that have one, from the metadata of the registry: 1,302 with a command of their own and 620 that only start a local file. It
+is the first large set of its kind in the project. Its limit: nearly all were found by keyword search, partly with words such as `postinstall`,
+so they are not an average of npm (`dataset_index.md`, "v15 benign install scripts").
 
 ### Benign labels
 
@@ -200,7 +234,10 @@ template-heavy samples add references that match normal code.
 | v4 mangling benchmark | 712 targets: 480 malware variants and 232 benign controls, T1–T4 | v1 detailed test (120 malware, 58 benign with JavaScript) | v4, v5, v6 |
 | v6 validation set | 960 targets, same design as v4, different packages, seed 20261030 | v1, DataDog, v6 raw corpus | v6 tuning |
 | Mode test sets | 20,135 packages in many categories, real (downloaded) and invented (authored, inert) | v1/v2, DataDog pool, generators in `test-sets/scripts/` | sampling, source of the curve set |
-| Learning-curve set | 1,846 malware in 5 categories, 600 benign | real categories of the mode test sets, v7 benign | v8, v9, v10, v11 |
+| Learning-curve set, "the six test sets" | 1,846 malware in 5 categories, 600 benign | real categories of the mode test sets, v7 benign | v8 to v14, v16 to v18 |
+| Real tools (v13) | 200 malware and 200 benign packages, each as published and after `terser`, `esbuild` and `javascript-obfuscator` (default and high preset) | p100 malware references, benign test packages | v13, v17, v18 |
+| Real tools (v14) | 200 and 200 other packages, with two versions and three settings of the obfuscator | the same | v14 |
+| Calibrate sample | 2,000 malware and all 1,949 benign references, each scanned with its own name hidden | p100 | v12 to v18 |
 
 The four tiers of the v4 benchmark (`dataset_index.md`, "v4 mangling benchmark"):
 
@@ -211,22 +248,23 @@ The four tiers of the v4 benchmark (`dataset_index.md`, "v4 mangling benchmark")
 | T3 padding | Insert 18 KiB of dead code |
 | T4 base64 | Wrap the whole file in base64 |
 
-The learning-curve set's malware categories and sizes, with v11's detections at p100
-(`experiments/v11/README.md`):
+The learning-curve set's malware categories and sizes, with the detections at p100
+(`experiments/v11/README.md`, `experiments/v17/README.md`):
 
-| Category | Packages | Detected (v11) |
-|---|---:|---:|
-| `known_mal_newname` | 500 | 481 |
-| `new_mal_encoded` | 336 | 335 |
-| `new_mal_scripts` | 285 | 280 |
-| `new_mal_shape` | 225 | 214 |
-| `new_mal_stream` | 500 | 492 |
-| **Total** | **1,846** | **1,802** |
+| Category | Packages | Detected (v11) | Detected today (v17) |
+|---|---:|---:|---:|
+| `known_mal_newname` | 500 | 481 | 498 |
+| `new_mal_encoded` | 336 | 335 | 335 |
+| `new_mal_scripts` | 285 | 280 | 280 |
+| `new_mal_shape` | 225 | 214 | 215 |
+| `new_mal_stream` | 500 | 492 | 493 |
+| **Total** | **1,846** | **1,802** | **1,821** |
 
 The categories come from the "real" (downloaded) part of the mode test sets: `known_mal_newname` from
 the known set, the four `new_*` from the new set (the categories listed in `build_curve_sets.py`). They
-are DataDog packages whose names are not in v1 or v2, held out from the references by name (chapter 6,
-section 6.7). `dataset_index.md` describes the mode test sets but has no entry of its own for the
+are DataDog packages that were meant to have names outside v1 and v2. That is not quite true: 168 share a name with a reference
+under another spelling, and 1,184 share a name or a whole file. The 662 that share nothing are counted separately since v14 (chapter 6,
+section 6.8). `dataset_index.md` describes the mode test sets but has no entry of its own for the
 learning-curve set; its description here comes from the v8 build script and the result files.
 
 ## 7.10 Handling live malware safely
@@ -262,6 +300,11 @@ From `dataset_index.md`, "Not yet collected", and the improvement plan:
 - Bundled output, where many modules end up in one file (webpack, `esbuild --bundle`). Minified and
   obfuscated copies from `terser`, `esbuild` and `javascript-obfuscator` were added in v13
   (`docs/stage1-improvement-plan.md`, section 1); T1–T4 are synthetic transforms from `mangle.py`.
+- Benign packages that were obfuscated by their own authors. None is in the references or the test sets, and how common they are on npm
+  has not been measured.
+- **The data set for light mode.** Its spec is confirmed and not started (`specs/light-mode-data.md`): every different real malware package from the
+  public lists (about 10,000), the same amount of real benign code, labels checked by reading 1,000 packages of each side, and a test part that shares
+  no name and no file with the rest. Chapter 10, section 10.3 says what it is for.
 
 ## Exercises
 

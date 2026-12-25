@@ -12,6 +12,8 @@ change did the work. Example: v6's benign-veto ablation [5, 6].
 **Accidental match.** A false alarm where unrelated code of 256 bytes or more happens to be
 moderately close (NCD 0.40 to 0.64 in v10) to some malware chunk [9].
 
+**acorn.** The JavaScript parser whose trees PackGuard's own parser was compared with in v13 [8].
+
 **`add_chunks()`, `add_file()`, `add_manifest()`, `add_normalised_file()`, `add_payloads()`.**
 Helpers in `src/scanner.c` that read, split and append files, manifests and payloads to a
 `file_list` [4].
@@ -48,19 +50,23 @@ benign reference [5].
 **`benign_vetoed`.** Report field: how many chunks of a package were within their threshold but were
 not closer to malware than to benign code by the margin [3, 5].
 
+**Bits (of evidence).** `−log₂ p` is the number of bits the best code spends on something with probability `p`. The
+count model adds up how many bits fewer the malware counts need than the benign ones [2, 5].
+
 **Boilerplate (compiled module stub).** A chunk that only holds `"use strict"`, TypeScript helpers,
 `__esModule` markers and re-export statements. Dropped from the raw malware references with `-b 1`
 (`is_boilerplate()`) [4, 5].
 
 **Bootstrap interval.** A confidence interval obtained by resampling the test set with replacement
-many times and taking the middle 95% of the recomputed statistic (used for AUC in v1) [6].
+many times and taking the middle 95% of the recomputed statistic (used for AUC in v1, and for the difference
+between rules and tokens in v18) [6].
 
 **Bottom-k min-hash.** A digest of a set made of the k smallest hash values of its elements. Two
 digests that share many values come from sets that share many elements. PackGuard uses k = 1,024
 (`LZJD_K`) [2, 4].
 
-**BPE (byte-pair encoding).** Repeatedly replace the most frequent pair of symbols with a new symbol.
-A planned grammar layer, with Re-Pair [10].
+**BPE (byte-pair encoding).** Repeatedly replace the most frequent pair of symbols with a new symbol: the
+same idea as Re-Pair, which the grammar uses [5].
 
 **Brute force.** Running NCD against every reference chunk, with no prefilter (`-p 0`). Exact but
 slow: a median of 33.6 s per package in v1 [2].
@@ -73,8 +79,8 @@ code of its own. A source of false alarms [9].
 **C(x), C(xy), C(y|x).** The compressed size of `x`, of `x` followed by `y`, and of `y` when `x` is
 already known (compressed with `x` as a preset dictionary). PackGuard uses `C(xy) ≈ C(x) + C(y|x)` [2].
 
-**Calibrate mode.** A planned command (`packguard calibrate`) that chooses the k-nearest rule from the
-references by leave-one-out, so no human tunes it on test results [10].
+**Calibrate mode.** The command `packguard calibrate`, which chooses the k-nearest rule and the AST threshold from
+the references by leave-one-out, so no human tunes them on test results. `-C` applies the file it writes [4, 5].
 
 **CDC (content-defined chunking).** Cutting a file where a rolling hash of the content meets a
 condition, so cuts move with the code. 2/8/16 KiB minimum/average/maximum; `-c 1` both views,
@@ -83,7 +89,7 @@ condition, so cuts move with the code. 2/8/16 KiB minimum/average/maximum; `-c 1
 **Chunk.** A window of a file that is compared as one unit: the whole file up to 16 KiB, otherwise
 8 KiB windows every 4 KiB (or CDC chunks). Struct `file_chunk` [2, 4].
 
-**`chunk_flagged()`.** The per-chunk decision in `src/main.c`: within the threshold, and closer to
+**`chunk_flagged()`.** The per-chunk decision in `src/decide.c`, shared by scan and calibrate: within the threshold, and closer to
 malware than to benign code by the margin when benign references exist [3, 4].
 
 **`chunk_list`.** A struct that owns one file buffer and an array of `file_chunk` views into it [4].
@@ -93,8 +99,9 @@ malware than to benign code by the margin when benign references exist [3, 4].
 **`clean_js()`.** The de-obfuscator: takes JavaScript source and returns it with the work of
 `javascript-obfuscator` taken off, without running anything (`src/clean.c`) [4, 5].
 
-**Code shape.** A fingerprint of a package's code with strings, numbers, comments and obfuscator names
-blanked, used to group near-identical malware. In the shipped sets, the first folder level [7].
+**Code shape.** Two meanings. In the **dataset**: a fingerprint of a package's code with strings, numbers, comments and
+obfuscator names blanked, used to group near-identical malware; in the v1 and v2 sets, the first folder level [7]. In a
+**report** (`count_shapes`, with `--grammar 1`): a piece of syntax such as `I[I(N)]` that a grammar rule stands for [5].
 
 **`collapse_repeats()`.** Removes blocks of 16 bytes or more that occur 3 or more times from a
 normalised stream (`-x 1`) [4, 5].
@@ -125,8 +132,17 @@ experiments. PackGuard's results use the Wilson interval [6].
 
 **Confusion matrix.** The four counts: true positives, false positives, true negatives, false negatives [6].
 
-**CTW (context-tree weighting).** A method of mixing predictions from contexts of different lengths; a
-candidate for the planned count models [10].
+**Context, order.** The tokens just before the one that is predicted, and how many of them the model looks at: 3 in the
+count model, 1 symbol with the grammar [4, 5].
+
+**Count model.** Two tables of how often runs of syntax tokens occurred, one from malware and one from benign code. They
+predict each token of a package, and the difference in bits is the score. `--count-model`, on in known mode [2, 4, 5].
+
+**`count_score`, `count_threshold`, `count_flagged`, `count_match`.** Report fields of the count model: the best window's
+bits per token, the limit, the verdict and the place [3, 5].
+
+**CTW (context-tree weighting).** A method of mixing predictions from contexts of different lengths; an alternative to
+PPM that PackGuard does not use.
 
 **CVE-2024-3094.** The backdoor shipped in xz/liblzma 5.6.0 and 5.6.1. `src/compresser.c` refuses to
 build against those versions [4].
@@ -155,8 +171,8 @@ unrelated. Chunking, payload files and repeat collapsing fight it [2, 5].
 **Distinct chunk.** One copy of each byte-identical reference chunk. v1 has 190,939 chunks and 69,249
 distinct ones [3, 7].
 
-**`drop_repeats()`.** Keeps the first copy of each identical reference chunk and records the other groups
-that held a copy (`extra_groups`) [4].
+**`drop_repeats()`.** Keeps the first copy of each identical reference chunk and records the other holders
+of a copy (`extra_holders`) [4].
 
 **Dynamic scheduling.** Threads claim work in small blocks from a shared counter, so faster threads take
 more. Used for caching C(x), digests and scoring [4].
@@ -168,10 +184,15 @@ can use on average. Random bytes have 8 bits per byte and do not compress [2].
 
 **Exact hash.** An open-addressing table of reference chunks keyed by a 64-bit FNV-1a hash and confirmed
 with `memcmp`, giving a byte-identical target chunk distance 0 without compression. Built for the
-normalised and benign sets (`exact_hash_build()`, `exact_hash_find()`) [4].
+token views and the benign sets (`exact_hash_build()`, `exact_hash_find()`) [4].
 
-**`extra_groups`.** For a kept reference chunk, the other groups that held an identical copy, so
-per-group results stay exact [4].
+**Escape method C.** How PPM leaves room for the unexpected: after a context that was followed by `n` different tokens,
+"something else" gets the weight `n` [4, 5].
+
+**ESTree.** The common naming of JavaScript syntax-tree nodes, used by acorn and by PackGuard's parser [4].
+
+**`extra_holders`.** For a kept reference chunk, the other groups and packages that held an identical copy, so
+per-group results and calibrate stay exact [4].
 
 ## F
 
@@ -189,8 +210,8 @@ per-group results stay exact [4].
 **`find_payloads()`.** Finds and decodes base64 and hex payloads in a file, up to two levels deep and 64
 payloads [4, 5].
 
-**`flagged`.** Report field. Per chunk: its own rule result. Per package: any counted chunk flagged, or the
-primitive rule. Not the same as `score <= threshold` [3].
+**`flagged`.** Report field. Per chunk: its own rule result. Per package: any counted chunk flagged, the
+primitive rule, or the count model. Not the same as `score <= threshold` [3].
 
 **FNV-1a.** A simple, fast hash: for each byte, XOR it into the state and multiply by a prime. Used for
 chunk hashes, block hashes and LZJD phrases [4].
@@ -203,8 +224,11 @@ FNV state in LZJD [4].
 **Gear hash.** A rolling hash of the form `hash = (hash << 1) + table(byte)`. Its low bits depend only on the
 last few bytes, which makes it suitable for content-defined cuts [4].
 
-**Group.** The first folder below the reference directory: the code-shape id in the shipped v1 and v2 sets.
-Reported by `-k` and in `matched_packages` [4, 7].
+**Grammar, grammar rule.** 256 built-in rules, each joining two neighbouring symbols into one, so that the count model
+reads larger pieces of code. `--grammar 1`, off by default because its gain is not proven [4, 5].
+
+**Group.** The first folder below the reference directory: the code-shape id in the v1 and v2 sets, the package name
+without its version in the combined set. Reported by `-k` and in `matched_packages` [4, 7].
 
 **GuardDog.** An open-source rule-based scanner for malicious packages; the planned baseline [1].
 
@@ -228,13 +252,16 @@ references that share a value (`lzjd_index`, `lzjd_top()`) [4].
 
 **Jaccard similarity.** `|A ∩ B| / |A ∪ B|`: the share of elements two sets have in common [2].
 
+**`--jobs`.** Keeps the scanner running: package paths arrive on standard input, one JSON line per event goes out. Used by
+the Windows app [3, 4].
+
 ## K
 
-**k nearest.** Judging a chunk by its k closest reference groups instead of only the closest; planned, with
-rules R1, R2…, M2… [10].
+**k nearest.** Judging a chunk by its k closest reference groups instead of only the closest. Built and measured in v12, no
+gain on this dataset [5].
 
 **Known mode.** `--mode known`: raw and normalised views, CDC on the normalised view, payload files, repeat
-collapsing, benign veto, thresholds 0.70 / 0.65 / 0.50, `-M 256` [5].
+collapsing, benign veto, thresholds 0.70 / 0.65 / 0.50, `-M 256`, the install-script rule and the count model [5].
 
 **Kolmogorov complexity.** The length of the shortest program that prints a string. Not computable; a
 compressor gives an upper bound. The theory behind NCD [2].
@@ -251,12 +278,17 @@ package or its near-copy in the references [6].
 helps (v8, v9) [6, 8].
 
 **Leave-one-out.** Hiding one item (here: a package, its group, or a benign package) from the references and
-scanning it with the rest; the basis of calibrate mode [10].
+scanning it with the rest; the basis of calibrate mode [5].
 
 **liblzma.** The library from the xz project that implements LZMA and LZMA2; PackGuard links it statically [4].
 
-**`load_references()`, `load_references_ex()`.** Build a reference set: read, deduplicate, drop boilerplate,
+**Light mode.** A plan, not built: scan with one model file and no references at all [10].
+
+**`load_references_from()`.** Builds a reference set from a folder or from zips: read, deduplicate, drop boilerplate,
 cache C(x), build the LZJD index [3, 4].
+
+**Log-likelihood ratio.** `log₂(p_malware / p_benign)`: how much more one model expected something than the other, in
+bits [2].
 
 **`low_confidence`.** Report field set when every JavaScript chunk was under `-m` bytes, so the largest one
 was used for the score [5].
@@ -294,8 +326,8 @@ counted raw chunk, with its group, lowest NCD and chunk count [3].
 
 **Mode.** A preset of options: `--mode known` or `--mode new`. Options after it override it [3, 5].
 
-**ModernBERT.** The pretrained code-aware language model behind Stage 2, fine-tuned and run as 8-bit ONNX;
-outside this guide [1].
+**ModernBERT.** A pretrained language model. Stage 2's small models started from its weights and were taught by larger
+ones; outside this guide [1].
 
 **`-M` / `min_norm_bytes`.** Normalised chunks shorter than this are left out of the verdict; 256 in known mode
 since v11 [5].
@@ -317,6 +349,9 @@ detector [2].
 identifiers `I`, regexes `R`, keywords kept (`normalise_js()`, `-n 1`) [4, 5].
 
 **`normalized_chunks`, `score_normalized`, `normalized_match`.** Report fields of the normalised view [5].
+
+**Not proven.** The result of a test whose interval for the difference contains 0: it neither shows a gain nor rules one
+out. Different from "no gain" [6].
 
 **npm.** The JavaScript package manager and its public registry [1].
 
@@ -344,8 +379,9 @@ folders [8].
 
 **Posting list.** In an inverted index, the list of items that hold one value [4].
 
-**PPM (prediction by partial matching).** A context-modelling compressor that predicts the next symbol from
-the longest matching previous context; a candidate for the planned count models [10].
+**PPM (prediction by partial matching).** A context-modelling compressor that predicts the next symbol from how often
+it followed the same context before, and falls back on shorter contexts. The count model predicts this way, with escape
+method C [4, 5].
 
 **Precision.** TP / (TP + FP): of the flagged packages, the share that are malicious. Depends on the test mix [6].
 
@@ -358,9 +394,10 @@ the benign sets [2].
 data can refer to it; how `C(y|x)` is computed [2, 4].
 
 **Primitive (behavioural).** One of ten keyword categories (network, webhook, host, environment, execution,
-encoding, sensitive path, obfuscation, evaluation, decoding) used by new mode [4, 5].
+encoding, sensitive path, obfuscation, evaluation, decoding). New mode reads them in JavaScript and install scripts,
+known mode in install scripts only [4, 5].
 
-**`primitive_score`, `primitive_flagged`, `primitive_hits`.** New-mode report fields [5].
+**`primitive_score`, `primitive_flagged`, `primitive_hits`.** Report fields of that rule [5].
 
 ## Q
 
@@ -369,8 +406,8 @@ rest (`select_best()`) [4].
 
 ## R
 
-**R1, R2, M2 …** Candidate k-nearest rules: R1 is today's single nearest; Rk needs k groups within the
-threshold; Mk uses the mean of the k nearest [10].
+**R1, R2, M2 …** The k-nearest rules: R1 is the single nearest, the default and calibrate's choice; Rk needs k groups
+within the threshold; Mk uses the mean of the k nearest [4, 5].
 
 **Radix sort.** Sorting integers digit by digit with counting; the LZJD index sorts 32-bit values in two
 16-bit passes [4].
@@ -382,15 +419,17 @@ fractions of bits [2].
 
 **Recall (true-positive rate).** TP / (TP + FN): the share of malware that is flagged [6].
 
-**Reference set.** The files a target is compared with: malware (raw and normalised) and benign (raw and
-normalised). Struct `reference_set`, each with its own thread pool [3, 4].
+**Reference set.** The files a target is compared with: malware and benign, each once per view (raw, normalised, and AST
+when it is on). Struct `reference_set`, each with its own thread pool [3, 4].
 
-**`ref_chunk`.** One distinct reference chunk with its file, group, extra groups and cached C(x) [4].
+**`ref_chunk`.** One distinct reference chunk with its file, its holder, the extra holders and cached C(x) [4].
+
+**`--ref-zip`, `--benign-zip`.** Read references from encrypted zips in memory, without unpacking them to disk [3, 4].
 
 **`regex_ok`.** The one bit of state in the tokenizer that says whether `/` may start a regular expression [4].
 
-**Re-Pair.** Recursive pairing: repeatedly replace the most frequent pair of symbols with a new rule; a
-planned grammar layer [10].
+**Re-Pair.** Recursive pairing: repeatedly replace the most frequent pair of symbols with a new rule. It found the 256
+rules of the grammar [5].
 
 **Repeat collapsing.** See `collapse_repeats()`; option `-x 1` [5].
 
@@ -407,10 +446,13 @@ on one thread, and the inner loop over candidates [4].
 
 **`score_view`.** Report field: `raw` or `normalized`, the view that set the score [5].
 
+**`--script-rule`.** The behavioural rule on install scripts in known mode, on by default since v16: network use together
+with host data, environment, a command, encoding or a sensitive path [5].
+
 **Seed.** The starting value of a random number generator, recorded so a random selection can be repeated
 (for example 20261114 for the learning curve) [7].
 
-**Stage 1 / Stage 2.** The compression scanner in C (this guide) and the ModernBERT filter that reviews only
+**Stage 1 / Stage 2.** The compression scanner in C (this guide) and the filter of small language models that reviews only
 what Stage 1 flags [1].
 
 **Sticky error flag.** A flag that, once set, makes later operations do nothing, checked once at the end
@@ -423,8 +465,7 @@ rotation [4, 5].
 **Supply-chain attack.** An attack through something the victim trusts and pulls in automatically, such as a
 dependency [1].
 
-**Surprise map.** In the planned count-model layer, the per-position bit difference that shows where in a file
-code looks malicious [10].
+**Symbol.** What the grammar model counts: a single token, or the piece of code a rule stands for [4, 5].
 
 ## T
 
@@ -439,11 +480,18 @@ scripts [3, 5].
 **Time split.** References from before a date, tests from after it, to measure performance on malware that did
 not exist yet (v2: 2026-04-01) [6].
 
+**`.tgz`.** The compressed file npm delivers a package in. The scanner reads it in memory [3, 4].
+
+**Token.** One piece of the stream a view writes. The count model knows 141 different ones [4, 5].
+
 **Touched list.** The list of counters a query changed, so only those are reset afterwards (`lzjd_query`) [4].
 
 **Typosquatting.** Publishing a package whose name is a typo of a popular one [1].
 
 ## U
+
+**Unsolved.** A file that shows the obfuscator's rotated string table but could not be read; it is scanned
+unchanged and counted in the report's `clean` field [5].
 
 **UTF-8.** The variable-length text encoding. The payload check accepts valid multi-byte sequences; the report
 writes any invalid byte as `\ufffd` [4].
@@ -452,15 +500,15 @@ writes any invalid byte as `\ufffd` [4].
 
 **Validation set.** Data used to choose settings, kept apart from the test set (v6: 960 targets) [6].
 
-**Unsolved.** A file that shows the obfuscator's rotated string table but could not be read; it is scanned
-unchanged and counted in the report's `clean` field [5].
-
 **`view_options`.** The settings that say how a view reads files: `use_cdc`, `normalise`, `decode`,
 `collapse`, `clean` [3].
 
 ## W
 
 **Wilson score interval.** A confidence interval for a proportion that behaves well near 0% and 100% [6].
+
+**Window (count model).** 1,024 tokens in a row. The model scores every such stretch, and the best one is the package's
+`count_score` [4, 5].
 
 **Window (sliding).** The part of recent input a compressor can refer back to; see dictionary [2].
 

@@ -1,4 +1,4 @@
-# 8. History: v1 to v11, the experiment behind each feature
+# 8. History: v1 to v18, the experiment behind each feature
 
 Every feature in Stage 1 exists because an experiment showed a gap. This chapter tells that story
 in order. For each version: the question, what changed, how it was measured, the result and the
@@ -17,6 +17,17 @@ lesson. Learn the one-line summaries in the table first; the sections give the d
 | v9 | 2026-11-15/16 | And beyond 100%? | No: recall flat, false alarms up; additions removed |
 | v10 | 2026-12-08 (plan) | Why are benign packages flagged? | Half come from tiny normalised chunks |
 | v11 | 2026-12-11 | Fix the biggest cause | `-M 256`: benign 11.5% → 5.5%, recall 98.0% → 97.6% |
+| v12 | 2026-12-22/23 | Are k close references better than one? | No gain on this dataset; calibrate mode now chooses such settings from the references alone |
+| v13 | 2026-12-23 | Does comparing syntax trees see through rewritten code? | Best single view on minified code, but nothing left to add; off by default |
+| v14 | 2026-12-24 | Can the obfuscator's work be taken off first? | Yes for its default settings: benign flagged 151 → 10 of 200; off by default |
+| v15 | 2026-12-24 | Can counts find malware that has no close copy? | In a trial yes, 219 of 498 missed packages, but mostly in install scripts |
+| v16 | 2026-12-24 | Use the old install-script rule in known mode? | Yes: recall 97.6% → 98.6%, and 0.9% of 1,922 benign packages with a script flagged |
+| v17 | 2026-12-25 | Put the JavaScript count model into the scanner | Built in and on by your decision; no gain on the test sets |
+| v18 | 2026-12-25 | Does the count model read whole code shapes better? | Looks better, not proven; off by default. The last planned feature of Stage 1 |
+
+**The story in three acts.** v1 to v6 built the detector. v7 to v11 measured it properly and cleaned up its false alarms. v12 to v18 tried
+to go deeper into the code, and only one of them raised recall on the test sets. It was the simplest: switching on a rule that had
+been in the program since v5.
 
 ## 8.1 v1: does it work at all?
 
@@ -170,7 +181,7 @@ the idea that Stage 2 clears the false alarms.
 **The key finding.** AUC of known mode on the benchmark was 0.9176; at a 5% false-alarm rate recall was 82.7%.
 "95% recall at 5% false alarms is not reachable by moving the NCD cutoff. It needs a better score and the benign
 veto." v5 also sketched a two-model compression score (compress a chunk with a malware dictionary and with a
-benign dictionary, compare the two sizes), an idea that returns in chapter 10.
+benign dictionary, compare the two sizes), an idea that returned as the count model of v15 and v17.
 
 **Lesson.** One number cannot carry both jobs. When classes overlap, change the score, not the threshold.
 
@@ -191,7 +202,7 @@ benign dictionary, compare the two sizes), an idea that returns in chapter 10.
 6. **`-q`** for the benign prefilter.
 
 **Method.** Tuned on a separate validation set of 960 targets (same design, different packages, another seed);
-each scan stores every chunk's distances, so `scripts/tune.py` replays any rule without rescanning. The first
+each scan stores every chunk's distances, so `experiments/v6/scripts/tune.py` replays any rule without rescanning. The first
 operating point was frozen before the test scan; after one look at the test, the selection rule was changed and
 the parameters were taken from the validation grid again. v6 says so openly (chapter 6, section 6.6).
 
@@ -331,19 +342,132 @@ difference was not investigated.
 
 **Lesson.** A measured, targeted fix with a pre-set rule: half the false alarms for 8 malware detections.
 
-## 8.12 The pattern across versions
+## 8.12 v12: k nearest references, and calibrate mode
+
+**Question.** One accidental match is enough to flag a chunk. Is it better to ask for several close references from different
+malware groups?
+
+**Change.** Seven decision rules (R1, R2, R3, R5, M2, M3, M5) and `packguard calibrate`, which picks one from the references alone by
+leave-one-out (chapter 5, section 5.18). First the new code repeated all 2,446 reports of v11 with today's rule R1.
+
+**Result.** Calibrate chose R1, so **nothing changed**: 97.6% recall, 5.5% benign flagged. The nearest alternative, M2, halved the false
+alarms in calibrate's own measurement (121 → 62 of 1,949) but lost 2.6 points of recall, and the rule allowed 1
+(`experiments/v12/README.md`).
+
+**Lesson.** "No gain" is a result. What stayed is the method: such settings are chosen by a rule written down before the run, not by a
+person who has seen the test.
+
+## 8.13 v13: the AST view
+
+**Question.** Renaming does not fool the normalised view, but a minifier changes how the code is *written*. Does comparing syntax trees
+help?
+
+**Change.** An own JavaScript parser without any dependency, and a third view that writes the tree in one standard form with 14 rules
+(chapter 5, section 5.13). The parser agreed with acorn, the reference parser, on all 44,571 reference files that acorn accepts (23,786 benign
+and 20,785 malware).
+
+**Results** (`experiments/v13/README.md`).
+
+- Six test sets: the same 1,802 of 1,846, with 35 instead of 33 of 600 benign packages flagged. None of the 44 missed malware packages had enough
+  JavaScript for the view to judge.
+- Real tools, tried here for the first time: after `terser` and `esbuild` the view is the best single one, but the other two together already caught
+  195 and 197 of 200.
+- **The surprise:** after `javascript-obfuscator`, Stage 1 flags 81% of *benign* packages (162 of 200). It did so with the AST view
+  off as well, so the weakness was older than v13. (The raw view alone flags 1 of the 200.) Nobody had measured it.
+
+**Lesson.** Obfuscate the harmless side too. "169 of 200 obfuscated malware packages caught" looked like a success until the same tool on
+harmless code gave 162 of 200.
+
+## 8.14 v14: the de-obfuscator
+
+**Question.** Can the tool's work be taken off before anything is compared?
+
+**Change.** `--clean`: own C code that recognises the tool's string tables, lookup objects and tricks, and does their arithmetic itself. It never runs
+the package's code (chapter 5, section 5.14).
+
+**Results** (`experiments/v14/README.md`). 99.5% of the strings of obfuscated benign code come back, and 609 of 634 malware packages with a string
+table are solved. Of 200 benign packages rewritten by the tool, 10 are flagged instead of 151. Of 200 malware packages, 174 now match *their own
+original* instead of 32. The tool's high preset is not solved (41 of 100 benign packages still flagged), and the test sets lose 3 of 1,802
+catches.
+
+**What reviews are for.** Independent reviews found about 80 faults before the measuring runs, and about 20 ways to hide malicious code in the
+parts the cleaner drops. That led to its strictest rule: nothing readable is dropped.
+
+**Lesson.** Removing what a tool adds is better than learning to recognise it, because then a match names the real malware.
+
+## 8.15 v15: the count-model trial
+
+**Question.** Distances need a relative among the references. Can plain statistics of malware and benign code find what has none?
+
+**Method.** Outside the scanner first, as a trial with a pass rule: at least 50 of the 498 malware packages that Stage 1 misses when their own name is
+hidden, with at most 19 of 1,949 more benign packages flagged. Five parts: count on four, score the fifth.
+
+**Result: passed, with a catch.** 219 of 498 at 13 false alarms. But 189 of the 219 came from the model of **install scripts**, and then a simple question was
+asked: what does the scanner's old script rule do on the same packages? It catches 173 of them, and only `--mode new` used it. The JavaScript model
+caught 31, and 18 of those were obfuscator output (`experiments/v15/README.md`).
+
+**Lesson.** Always compare a new idea with the simplest thing you already have.
+
+## 8.16 v16: the install-script rule in known mode
+
+**Change.** One option, `--script-rule`, on by default in known mode. The rule itself is from v5, unchanged (chapter 5, section 5.15).
+
+**Results** (`experiments/v16/README.md`).
+
+| | Before | After |
+|---|---|---|
+| Six test sets | 97.6% (1,802 of 1,846) | **98.6% (1,821 of 1,846; 98.0–99.1%)** |
+| The 662 that share nothing with the references | 94.1% (623) | **97.0% (642; 95.4–98.0%)** |
+| Calibrate sample, own name hidden | 75.1% | 83.8% |
+| Benign packages with an install script, flagged | | 18 of 1,922 (0.9%) |
+
+The 600 benign test packages hold no install scripts, so they could not show a false alarm of this rule. That is why the last row was measured. The
+switch was your decision after these results; no pass rule had been fixed.
+
+17 of the 19 new catches are in one test set, and most are dependency-confusion packages whose script sends host data away.
+
+**Lesson.** The largest gain of the last seven versions was one switch. It was found only because v15 had measured where the misses were.
+
+## 8.17 v17: the count model in the scanner
+
+**Change.** The JavaScript model of v15 becomes part of `packguard` and of the Windows app: `--count-model`, on by default in known mode. The model of install
+scripts was dropped. Both by your decision (chapter 5, section 5.16).
+
+**Results** (`experiments/v17/README.md`). No gain on the test sets: 1,821 of 1,846 before and after, benign flagged 33 → 34 of 600. It flags 200 of 200
+packages rewritten by `javascript-obfuscator`, malware and harmless alike, and Stage 2 confirmed all 24 of the 24 harmless ones it was asked about.
+The scanner's scores equal those of the trial's code on all 3,949 packages.
+
+**Lesson.** A detector can be right about the pattern and wrong about its meaning.
+
+## 8.18 v18: the grammar layer
+
+**Question.** Does the count model get better when it reads whole code shapes in place of single tokens?
+
+**Change.** 256 rules found by Re-Pair, `--grammar`, and `count_shapes` in the report, which names the shapes that weighed most (chapter 5, section
+5.17).
+
+**Results** (`experiments/v18/README.md`). At equal false alarms 37 of 278 missed malware packages with rules and 16 with tokens, but the 95% interval of the
+difference is −8 to +39. The pass rule asked for an interval above 0, so the gain is **not proven** and the default is off. On the test sets 1,821 of
+1,846 again, benign flagged 36 of 600.
+
+**Lesson.** A number that looks good is not yet evidence. Write down what would convince you before you look.
+
+## 8.19 The pattern across versions
 
 Read the table at the top again and notice the rhythm:
 
-1. **Measure** on a fixed set (v1, v2, v4, v8).
+1. **Measure** on a fixed set (v1, v2, v4, v8, v13).
 2. **Find a gap** by reading what failed (tiny files, stubs, renaming, padding, overlap with benign code, short
-   normalised chunks).
-3. **Add the smallest feature** that targets that gap, behind an option, defaulting to the old behaviour.
-4. **Check that nothing else moved**: regression baselines (v3 kept v1's numbers), identical-output checks after
-   speed work (v2), ablations (v4, v6).
-5. **Record limits** in the README of the version.
+   normalised chunks, obfuscated harmless code, install scripts).
+3. **Write down the rule that decides** before the run (v11 to v15 and v18; v16 and v17 had none).
+4. **Add the smallest feature** that targets that gap, behind an option, defaulting to the old behaviour.
+5. **Check that nothing else moved**: regression baselines (v3 kept v1's numbers), identical-output checks (v2, and every
+   version since v12), ablations (v4, v6).
+6. **Record limits** in the README of the version. Whether a feature is on by default is then your decision. Without a gain it usually
+   stays off; the count model is the exception.
 
-That rhythm is worth describing at the fair as much as any single number.
+That rhythm is worth describing at the fair as much as any single number. If somebody asks "how many of your ideas failed?", you can
+answer precisely: of the seven versions since v11, one raised recall on the test sets, and you can say why each of the others did not.
 
 ## Exercises
 
@@ -389,5 +513,10 @@ of the rule.
 
 ### 8.2 Five-minute story
 
-Without notes, tell the v1 → v11 story aloud in five minutes, one sentence per version, each with one number. Check
-yourself against the table at the top.
+Without notes, tell the v1 → v18 story aloud in five minutes, one sentence per version, each with one number. Check
+yourself against the table at the top. Then tell it in one minute, using only the three acts.
+
+### 8.3 The failed ideas
+
+Pick two of v12, v13, v14 and v18, and explain each in three sentences: why the idea was reasonable, what was measured, and why it is off by default. This
+is harder than explaining a success, and more convincing.

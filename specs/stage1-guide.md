@@ -3,7 +3,12 @@
 Status: **done** 2026-12-20 (confirmed the same day). The fair is about a month away (around
 mid-January 2027).
 
-Result: `docs/stage1-guide/`, twelve files, 38,787 words (`wc -w`). The exercises use benign
+**Refreshed 2026-12-25** to v18, the end of the planned Stage 1 features, as the owner asked: all twelve
+files, about 58,000 words. The owner lifted the word limit below for this: outdated text goes, everything
+useful stays. The k-nearest rules, the AST view, the de-obfuscator, the count model and the grammar moved from
+chapter 10 to chapter 5; chapter 10 now holds the owner's next plans.
+
+First result (2026-12-20): `docs/stage1-guide/`, twelve files, 38,787 words (`wc -w`). The exercises use benign
 inputs in `docs/stage1-guide/lab/` (an addition inside the same folder) plus existing files from
 `tests/`; every exercise command was run on Windows with `build\packguard.exe`.
 
@@ -70,4 +75,4 @@ results, `dataset_index.md`, `specs/stage1-k-nearest.md`.
 ## Later
 
 Before the fair, when the owner says so, refresh `09-results.md` and `10-future.md`
-with any new results (for example k-nearest).
+with any new results (for example the merged mode or the light mode).
