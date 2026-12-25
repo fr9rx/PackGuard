@@ -1,8 +1,10 @@
 # Spec: judge install scripts in known mode
 
 Status: **step 1 chosen by the owner and done on 2026-12-24** ([`experiments/v16/`](../experiments/v16/README.md)):
-`--script-rule`, on by default in known mode by the owner's decision of the same day. **Step 2 is a proposal, not confirmed.** It
-follows from [`experiments/v15/`](../experiments/v15/README.md).
+`--script-rule`, on by default in known mode by the owner's decision of the same day. **Step 2 is dropped by the
+owner on 2026-12-25:** no count model of install scripts. The JavaScript one, left out below, was built instead:
+[`stage1-js-count-model.md`](stage1-js-count-model.md). The rest of this page is kept as it was proposed after
+[`experiments/v15/`](../experiments/v15/README.md).
 
 ## Purpose
 

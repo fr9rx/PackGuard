@@ -4,8 +4,9 @@ Status: **done 2026-12-24, passed** (confirmed by the owner the same day). Branc
 `stage1/count-models`. 219 of 498 missed malware packages caught, 13 of 1,949 more benign ones
 flagged, 0.6% of benign install scripts flagged. 189 of the 219 come from install scripts, where
 the scanner's own rule, off in known mode, already catches 173. Results:
-[`experiments/v15/`](../experiments/v15/README.md). Proposed next step:
-[`stage1-install-scripts.md`](stage1-install-scripts.md).
+[`experiments/v15/`](../experiments/v15/README.md). What followed: the scanner's own rule for install
+scripts ([`stage1-install-scripts.md`](stage1-install-scripts.md)), and the JavaScript model in the
+scanner and the app ([`stage1-js-count-model.md`](stage1-js-count-model.md)).
 
 ## Purpose
 

@@ -16,8 +16,12 @@
   "primitive_score": 0,
   "primitive_flagged": false,
   "primitive_hits": "",
+  "count_score": 0.0041,
+  "count_threshold": 0.1852,
+  "count_flagged": false,
+  "count_match": { "file": "index.js#clean", "token": 0, "tokens": 80 },
   "benign_vetoed": 0,
-  "seconds": 0.0092,
+  "seconds": 0.0088,
   "matched_packages": [
     { "package": "cutter@1.0.0", "group": "groupC", "ncd": 0.0514, "chunks": 2 },
     { "package": "parser@1.0.0", "group": "groupD", "ncd": 0.0613, "chunks": 1 },

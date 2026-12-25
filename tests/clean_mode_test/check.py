@@ -213,6 +213,12 @@ def check_both():
         for f in sorted(x for x in AGAIN[name] if x.endswith("#clean")):
             check(text(report, f) == text(scan(name, "only"), f[:-len("#clean")]),
                   "%s both: the text of %s is that of only" % (name, f))
+        off_score, only, both = (scan(name, mode)["count_score"] for mode in MODES)
+        check(both == max(off_score, only), "%s both: the count score is the higher of off and only (%s, %s, %s)"
+              % (name, off_score, only, both))
+    named = [scan("literal", mode)["count_match"]["file"] for mode in MODES]
+    check(named == ["index.js", "index.js#payload1", "index.js#clean#payload1"],
+          "the count model also reads code that only cleaning finds (got %s)" % named)
     check(text(scan("cut", "both"), "index.js#clean#payload1") == make_inputs.PAYLOAD_CODE,
           "both: the payload cut into pieces appears as index.js#clean#payload1")
 

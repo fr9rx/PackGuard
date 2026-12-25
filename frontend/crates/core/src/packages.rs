@@ -43,7 +43,7 @@ fn split_id(text: &str) -> (&str, &str) {
 
 /// Text fit to be shown: control, bidirectional and zero-width characters,
 /// which could hide or reorder what is read, become U+FFFD.
-pub(crate) fn clean(text: &str) -> String {
+pub fn clean(text: &str) -> String {
     text.chars()
         .map(|c| match c {
             '\u{ad}'

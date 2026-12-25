@@ -169,6 +169,13 @@ pub static OPTIONS: &[OptionInfo] = &[
     ),
     row(
         Command::Scan,
+        "--count-model",
+        "JavaScript count model",
+        "Flags JavaScript built more like malware than like harmless code, even without a known copy.",
+        Kind::Switch,
+    ),
+    row(
+        Command::Scan,
         "-x",
         "Repeat collapsing",
         "Drops blocks repeated three or more times, which pad malware to look different.",
@@ -498,6 +505,7 @@ pub struct ScanOptions {
     pub ast_threshold: Option<f64>,
     pub clean: CleanMode,
     pub script_rule: bool,
+    pub count_model: bool,
 }
 
 impl Default for ScanOptions {
@@ -534,6 +542,7 @@ impl ScanOptions {
             ast_threshold: None,
             clean: CleanMode::Off,
             script_rule: known,
+            count_model: known,
         }
     }
 
@@ -640,6 +649,9 @@ impl ScanOptions {
         if self.mode == Mode::Known && self.script_rule != base.script_rule {
             push("--script-rule", switch(self.script_rule));
         }
+        if self.count_model != base.count_model {
+            push("--count-model", switch(self.count_model));
+        }
         args
     }
 
@@ -668,6 +680,7 @@ impl ScanOptions {
             "-n" => Value::Switch(self.normalised),
             "-a" => Value::Number(self.ast_threshold),
             "--script-rule" => Value::Switch(self.script_rule || self.mode == Mode::New),
+            "--count-model" => Value::Switch(self.count_model),
             "-x" => Value::Switch(self.collapse),
             "-b" => Value::Switch(self.drop_boilerplate),
             "-B" => Value::Switch(self.benign_check),
@@ -733,6 +746,7 @@ impl ScanOptions {
             ("-n", Value::Switch(on)) => self.normalised = on,
             ("-a", Value::Number(n)) => self.ast_threshold = n,
             ("--script-rule", Value::Switch(on)) => self.script_rule = on,
+            ("--count-model", Value::Switch(on)) => self.count_model = on,
             ("-x", Value::Switch(on)) => self.collapse = on,
             ("-b", Value::Switch(on)) => self.drop_boilerplate = on,
             ("-B", Value::Switch(on)) => self.benign_check = on,

@@ -1,0 +1,27 @@
+{
+ "benign-obfuscator": {
+  "only the model flags": 38,
+  "asked": 12,
+  "called malicious": 12
+ },
+ "benign-obfuscator-high": {
+  "only the model flags": 86,
+  "asked": 12,
+  "called malicious": 12
+ },
+ "malware-obfuscator": {
+  "only the model flags": 31,
+  "asked": 12,
+  "called malicious": 12
+ },
+ "malware-obfuscator-high": {
+  "only the model flags": 92,
+  "asked": 12,
+  "called malicious": 12
+ },
+ "benign test set": {
+  "only the model flags": 1,
+  "asked": 1,
+  "called malicious": 0
+ }
+}

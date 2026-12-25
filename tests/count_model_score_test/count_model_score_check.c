@@ -1,0 +1,169 @@
+#define WRITE_MODEL_PARTS_ONLY
+#include "../../experiments/v17/src/write_model.c"
+
+#include "../../src/count_model.h"
+
+#define WORDS 7u
+#define ORDER 3
+#define WINDOW 20u
+#define LENGTH 3000u
+
+static int failures;
+
+/* Prints one PASS or FAIL line and counts a failure. */
+static void check(const char *name, int ok)
+{
+    printf("%s %s\n", ok ? "PASS" : "FAIL", name);
+    if (!ok)
+        failures++;
+}
+
+/* Fills s with n tokens below limit; a higher habit makes a token depend more often on the one before it. */
+static void make_tokens(uint16_t *s, size_t n, unsigned limit, unsigned habit)
+{
+    for (size_t i = 0; i < n; i++)
+        s[i] = (uint16_t)(i > 0 && (unsigned)rand() % 10 < habit ? (s[i - 1] * 3 + habit) % limit
+                                                                 : (unsigned)rand() % limit);
+}
+
+/* Writes the n tokens s as a stream of words; a token without a word becomes "zz". Returns its length. */
+static size_t make_stream(const count_model_data *data, const uint16_t *s, size_t n, char *out)
+{
+    size_t len = 0;
+    for (size_t i = 0; i < n; i++)
+        len += (size_t)sprintf(out + len, "%s ", s[i] < data->word_count ? data->words[s[i]] : "zz");
+    return len;
+}
+
+/* Returns 1 when the probabilities of all words add up to 1 on both sides at 200 places of s, otherwise 0. */
+static int adds_up(const count_model *m, size_t words, uint16_t *s)
+{
+    for (size_t at = 0; at < 200; at++) {
+        double sum[2] = {0, 0}, p[2];
+        uint16_t kept = s[at];
+        for (size_t w = 0; w < words; w++) {
+            s[at] = (uint16_t)w;
+            count_model_probability(m, s, at, p);
+            sum[0] += p[0];
+            sum[1] += p[1];
+        }
+        s[at] = kept;
+        if (fabs(sum[0] - 1) > 1e-9 || fabs(sum[1] - 1) > 1e-9)
+            return 0;
+    }
+    return 1;
+}
+
+/*
+ * Compares count_model_probability() and count_model_score() with v15's
+ * models on made-up tokens, checks that damaged tables are refused, and
+ * checks the shipped model.
+ */
+int main(void)
+{
+    static const char *const words[WORDS] = {"!", "\?\?=", "I", "a", "ab", "b", "}"};
+    static uint16_t side[2][LENGTH], s[LENGTH];
+    static char stream[LENGTH * 32];
+    context_model old[2];
+    run_list runs[2];
+    byte_list packed = {0};
+    size_t distinct = 0;
+    srand(1);
+    longest_run = ORDER + 1;
+    for (int i = 0; i < 2; i++) {
+        make_tokens(side[i], LENGTH, WORDS - 1, 3 + 5 * (unsigned)i);
+        noted = (run_list){0};
+        if (model_init(&old[i], WORDS) != 0 || count_and_note(&old[i], side[i], LENGTH / 2) != 0
+            || count_and_note(&old[i], side[i] + LENGTH / 2, LENGTH / 2) != 0)
+            return 1;
+        runs[i] = noted;
+        qsort(runs[i].runs, runs[i].count, sizeof *runs[i].runs, by_value);
+    }
+    if (pack(&runs[0], &runs[1], &packed, &distinct) != 0)
+        return 1;
+    uint64_t *table = calloc(packed.len / 8 + 2, sizeof *table);
+    if (table == NULL)
+        return 1;
+    for (size_t i = 0; i < packed.len; i++)
+        table[i / 8] |= (uint64_t)packed.data[i] << (i % 8 * 8);
+    count_model_data data = {words, WORDS, table, packed.len, distinct, ORDER, WINDOW, 0.5};
+    count_model *m = count_model_open(&data);
+    check("a packed model opens", m != NULL);
+    if (m == NULL)
+        return 1;
+
+    make_tokens(s, LENGTH, WORDS, 5);
+    int same = 1;
+    double gains[LENGTH];
+    for (size_t at = 0; at < LENGTH; at++) {
+        double p[2], pm[MODEL_MAX_ORDER + 1], pb[MODEL_MAX_ORDER + 1];
+        count_model_probability(m, s, at, p);
+        symbol_probability(&old[0], s, at, pm);
+        symbol_probability(&old[1], s, at, pb);
+        same &= p[0] == pm[ORDER] && p[1] == pb[ORDER];
+        gains[at] = log2(pm[ORDER] / pb[ORDER]);
+    }
+    check("probabilities are those of v15's models", same);
+    check("the probabilities of all words add up to 1", adds_up(m, WORDS, s));
+
+    count_window best = {-INFINITY, 0, 0};
+    double top = -INFINITY;
+    size_t first = 0;
+    for (size_t at = 0; at + WINDOW <= LENGTH; at++) {
+        double sum = 0;
+        for (size_t k = 0; k < WINDOW; k++)
+            sum += gains[at + k];
+        if (sum / WINDOW > top + 1e-9) {
+            top = sum / WINDOW;
+            first = at;
+        }
+    }
+    size_t len = make_stream(&data, s, LENGTH, stream);
+    check("a better window is reported", count_model_score(m, (unsigned char *)stream, len, &best) == 1);
+    check("it is the best one", fabs(best.score - top) < 1e-9 && best.first == first && best.tokens == WINDOW);
+    check("a file that is no better changes nothing",
+          count_model_score(m, (unsigned char *)stream, len / 2, &best) == 0 && fabs(best.score - top) < 1e-9);
+
+    best = (count_window){-INFINITY, 0, 0};
+    len = make_stream(&data, s, 5, stream);
+    double sum = gains[0] + gains[1] + gains[2] + gains[3] + gains[4];
+    check("a short file is divided by the full window",
+          count_model_score(m, (unsigned char *)stream, len, &best) == 1 && fabs(best.score - sum / WINDOW) < 1e-9
+          && best.tokens == 5);
+    best = (count_window){-INFINITY, 0, 0};
+    check("an empty file has no window", count_model_score(m, (unsigned char *)stream, 0, &best) == 0);
+    s[2] = 999;
+    len = make_stream(&data, s, 5, stream);
+    check("a token never counted is scored",
+          count_model_score(m, (unsigned char *)stream, len, &best) == 1 && isfinite(best.score));
+    count_model_free(m);
+
+    count_model_data bad = data;
+    bad.table_bytes--;
+    check("a table that is cut off is refused", count_model_open(&bad) == NULL);
+    bad = data;
+    bad.runs--;
+    check("a table with bytes left over is refused", count_model_open(&bad) == NULL);
+    bad = data;
+    bad.order = COUNT_MODEL_MAX_ORDER + 1;
+    check("an order that is too high is refused", count_model_open(&bad) == NULL);
+
+    m = count_model_open(&js_count_model);
+    check("the shipped model opens", m != NULL);
+    int sorted = 1;
+    for (size_t i = 1; i < js_count_model.word_count; i++)
+        sorted &= strcmp(js_count_model.words[i - 1], js_count_model.words[i]) < 0;
+    check("its words are distinct and in order", sorted);
+    make_tokens(s, 200, (unsigned)js_count_model.word_count, 5);
+    check("its probabilities add up to 1", m != NULL && adds_up(m, js_count_model.word_count, s));
+    count_model_free(m);
+
+    for (int i = 0; i < 2; i++) {
+        model_free(&old[i]);
+        free(runs[i].runs);
+    }
+    free(packed.data);
+    free(table);
+    printf("%d failure(s)\n", failures);
+    return failures ? 1 : 0;
+}

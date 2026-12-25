@@ -51,6 +51,16 @@ pub struct Stage2Answer {
     pub flagged: bool,
 }
 
+/// What the JavaScript count model found: how many bits per token the package's worst stretch of code looks more
+/// like malware than like harmless code, the score above which it flags, and the file of that stretch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CountAnswer {
+    pub score: f64,
+    pub threshold: f64,
+    pub flagged: bool,
+    pub file: String,
+}
+
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FlaggedChunk {
@@ -81,6 +91,8 @@ pub struct PackageResult {
     pub closest: Option<Closest>,
     pub install_rule: bool,
     pub rule_hits: Vec<String>,
+    #[serde(default)]
+    pub count_model: Option<CountAnswer>,
     pub benign_vetoed: u64,
     pub low_confidence: bool,
     pub seconds: f64,
@@ -105,6 +117,7 @@ impl PackageResult {
             closest: None,
             install_rule: false,
             rule_hits: Vec::new(),
+            count_model: None,
             benign_vetoed: 0,
             low_confidence: false,
             seconds: 0.0,
@@ -170,6 +183,13 @@ struct ViewMatch {
     ncd: Option<f64>,
 }
 
+/// The report's `count_match` object.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CountMatch {
+    file: String,
+}
+
 /// The fields of a Stage 1 report that the app reads.
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -180,6 +200,10 @@ pub struct Report {
     score_view: Option<String>,
     primitive_flagged: bool,
     primitive_hits: String,
+    count_score: Option<f64>,
+    count_threshold: f64,
+    count_flagged: bool,
+    count_match: CountMatch,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -307,6 +331,12 @@ impl Report {
             .filter(|w| !w.is_empty())
             .map(String::from)
             .collect();
+        result.count_model = self.count_score.map(|score| CountAnswer {
+            score,
+            threshold: self.count_threshold,
+            flagged: self.count_flagged,
+            file: self.count_match.file.clone(),
+        });
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;

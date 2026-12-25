@@ -65,7 +65,7 @@ def rule_files(name, result):
 
 def scan(refs, benign, package, calibration=None, extra=()):
     """Scans one package folder in known mode and returns its report and stderr."""
-    args = ["scan", "--mode", "known", "--script-rule", "0", "-j", "1", "-B", benign]
+    args = ["scan", "--mode", "known", "--script-rule", "0", "--count-model", "0", "-j", "1", "-B", benign]
     args += ["-C", calibration] if calibration else []
     args += list(extra)
     p = run(args + [refs, package])

@@ -1,0 +1,47 @@
+{
+ "order": 3,
+ "window": 1024,
+ "threshold": 0.1852,
+ "caught": 31,
+ "missed": 498,
+ "benign": 1828,
+ "benign_flagged": 10,
+ "every": {
+  "order 3 window 64": {
+   "threshold": 1.4205,
+   "caught": 22
+  },
+  "order 3 window 256": {
+   "threshold": 0.5418,
+   "caught": 22
+  },
+  "order 3 window 1024": {
+   "threshold": 0.1852,
+   "caught": 31
+  },
+  "order 4 window 64": {
+   "threshold": 1.9141,
+   "caught": 22
+  },
+  "order 4 window 256": {
+   "threshold": 0.7778,
+   "caught": 22
+  },
+  "order 4 window 1024": {
+   "threshold": 0.2509,
+   "caught": 29
+  },
+  "order 6 window 64": {
+   "threshold": 3.2641,
+   "caught": 22
+  },
+  "order 6 window 256": {
+   "threshold": 1.1307,
+   "caught": 21
+  },
+  "order 6 window 1024": {
+   "threshold": 0.432,
+   "caught": 22
+  }
+ }
+}

@@ -150,12 +150,12 @@ for name, args, tail in (("word", ["--clean", "on"], unused), ("word_equals", ["
                          ("empty_equals", ["--clean="], unused), ("no_value", ["--clean"], [])):
     results["calibrate_clean_" + name] = run_clean(["calibrate"] + args, tail)
 
-def run_rule(args, tail):
-    """Runs packguard with args before tail and returns the exit code, the error and whether the script rule ran."""
+def run_rule(args, tail, field="primitive_flagged"):
+    """Runs packguard with args before tail and returns the exit code, the error and whether the report has field."""
     p = subprocess.run([EXE] + args + tail, capture_output=True, text=True, timeout=60)
     report = json.loads(p.stdout) if p.returncode == 0 and p.stdout.startswith("{") else {}
     first = p.stderr.splitlines()[0] if p.returncode != 0 and p.stderr else ""
-    return {"code": p.returncode, "error": first.replace(HERE, "."), "on": "primitive_flagged" in report}
+    return {"code": p.returncode, "error": first.replace(HERE, "."), "on": field in report}
 
 
 rule_cases = {
@@ -180,6 +180,10 @@ rule_cases = {
 }
 results.update({"rule_" + name: run_rule(args, scanned) for name, args in rule_cases.items()})
 results["rule_no_value"] = run_rule(["--script-rule"], [])
+for name, args in rule_cases.items():
+    args = [a.replace("--script-rule", "--count-model") for a in args]
+    results["count_" + name] = run_rule(args, scanned, "count_flagged")
+results["count_no_value"] = run_rule(["--count-model"], [], "count_flagged")
 
 with open(os.path.join(HERE, "results.json"), "w", newline="\n") as f:
     json.dump(results, f, indent=1, sort_keys=True)
