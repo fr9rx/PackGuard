@@ -1,0 +1,20 @@
+{
+ "packages": 60,
+ "identical": 60,
+ "flagged_identical": 43,
+ "problems": [],
+ "exit_status": {
+  "old": 0,
+  "new": 0
+ },
+ "warnings": {
+  "old": [
+   "packguard: warning: the malware references changed since ~/pg-k-nearest/calibrate/calibration.json was made; run packguard calibrate again",
+   "packguard: warning: the benign references changed since ~/pg-k-nearest/calibrate/calibration.json was made; run packguard calibrate again"
+  ],
+  "new": [
+   "packguard: warning: the malware references changed since ~/pg-k-nearest/calibrate/calibration.json was made; run packguard calibrate again",
+   "packguard: warning: the benign references changed since ~/pg-k-nearest/calibrate/calibration.json was made; run packguard calibrate again"
+  ]
+ }
+}

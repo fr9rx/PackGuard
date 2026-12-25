@@ -1,0 +1,19 @@
+unpacking: tokens 27.5 ms, rules 9.4 ms
+work/hostile/every_level.js: 1048572 bytes, 699048 tokens, tree 70 ms, tokens 73 ms, rules 162 ms, scores 0.0220 0.0276
+work/hostile/every_level_calls.js: 1048576 bytes, 720896 tokens, tree 56 ms, tokens 95 ms, rules 196 ms, scores 0.0594 0.2232
+       180.5 bits,    93 times  I(I.I…)
+        76.3 bits,    94 times  I(…)
+        32.4 bits,    93 times  S)
+work/hostile/every_level_lookups.js: 1048555 bytes, 403291 tokens, tree 211 ms, tokens 82 ms, rules 60 ms, scores 1.8580 0.2827
+       272.2 bits,   254 times  … + … + … + … + …
+        17.2 bits,     1 times  I(N); I(N)
+         0.1 bits,     1 times  … + … + …
+work/hostile/mixed.js: 1072278 bytes, 426480 tokens, tree 94 ms, tokens 50 ms, rules 170 ms, scores -0.2401 -0.0527
+work/hostile/names.js: 1048576 bytes, 524288 tokens, tree 81 ms, tokens 58 ms, rules 89 ms, scores 0.1995 0.6816
+       698.0 bits,   256 times  I; I; I; I
+work/hostile/nested_calls.js: 1048575 bytes, 1498 tokens, tree 16 ms, tokens 0 ms, rules 0 ms, scores -0.1765 -0.0783
+work/hostile/no_pair.js: 1039408 bytes, 471754 tokens, tree 61 ms, tokens 112 ms, rules 59 ms, scores 0.6363 0.0479
+work/hostile/one_token.js: 1048576 bytes, 1048576 tokens, tree 69 ms, tokens 139 ms, rules 93 ms, scores 0.5237 2.2132
+      2266.3 bits,  1024 times  ,
+work/hostile/one_token_nested.js: 1048576 bytes, 1048576 tokens, tree 67 ms, tokens 165 ms, rules 215 ms, scores 8.2709 2.3883
+      2445.6 bits,   512 times  !!…

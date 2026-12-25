@@ -1,0 +1,28 @@
+== parts and tokens (run_all.sh prepare)
+45704 files, 40685437 symbols, 141 words
+packages 12311 names 8909 files 44199
+names in two parts 0 [] files in two parts 0
+the scanner still reads the same tokens as v15's corpus
+missed by calibrate 498 of them flagged by the script rule 173 | benign not flagged 1828 of them flagged by the script rule 0
+{'missed': 325, 'tool': 18, 'no_js': 29, 'deciding': 278, 'calm': 1828}
+deciding per part [(0, 54), (1, 57), (2, 53), (3, 59), (4, 55)] groups 223
+calm per part [(0, 364), (1, 375), (2, 365), (3, 363), (4, 361)] groups 1828
+STEP prepare DONE
+
+== tests under AddressSanitizer and UndefinedBehaviorSanitizer, scans with --grammar 1 (build.sh sanitizers, checks.sh sanitizers)
+count_model_score_check: 15 passed, 0 failure(s)
+grammar_model_check: 19 passed, 0 failure(s)
+grammar_join_check: 16 passed, 0 failure(s)
+shape_text_check: 4 passed, 0 failure(s)
+san_off: 28 reports, 21 with shapes, 0 findings
+san_only: 28 reports, 4 with shapes, 0 findings
+san_both: 28 reports, 21 with shapes, 0 findings
+tsan: 28 reports, 21 with shapes, 0 findings
+
+== 729 reports on harmless files, SHA-256 of all their hashes (checks.sh harmless)
+Linux:   7cade0ed731c45b63244790bf84a84a29300b296f7fe278eeb9d78482719b26f
+Windows: 7cade0ed731c45b63244790bf84a84a29300b296f7fe278eeb9d78482719b26f
+
+== 60 packages (checks.sh off, threads)
+scanner from before against --grammar 0, p100: identical 60 of 60, exit status 0 and 0, warnings 0 and 0
+--grammar 1 with 1 against 3 threads, p010: identical 60 of 60, exit status 0 and 0, warnings 2 and 2

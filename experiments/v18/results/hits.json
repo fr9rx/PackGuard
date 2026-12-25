@@ -1,0 +1,329 @@
+{
+ "flagged_malware": 295,
+ "weighs_most_in": [
+  [
+   "I.I()",
+   125
+  ],
+  [
+   "Buffer",
+   35
+  ],
+  [
+   "I[I(N)](…)",
+   18
+  ],
+  [
+   "I[…](…)",
+   14
+  ],
+  [
+   "I(I(N))",
+   11
+  ],
+  [
+   "N)",
+   7
+  ],
+  [
+   "I(N, S)",
+   7
+  ],
+  [
+   "I.I(S…)",
+   7
+  ],
+  [
+   "process.…",
+   7
+  ],
+  [
+   "process.I.I",
+   6
+  ],
+  [
+   "-N; -N",
+   6
+  ],
+  [
+   "try { … } …",
+   5
+  ],
+  [
+   "… >>> …",
+   5
+  ],
+  [
+   "if (I && …) …",
+   4
+  ],
+  [
+   "S + …",
+   4
+  ],
+  [
+   "I)",
+   4
+  ],
+  [
+   "{…: …}",
+   4
+  ],
+  [
+   "I(S)",
+   4
+  ],
+  [
+   "console.I(S)",
+   3
+  ],
+  [
+   "I(N, N, N, N)",
+   3
+  ]
+ ],
+ "named_in": [
+  [
+   "I.I()",
+   152
+  ],
+  [
+   "I: …",
+   143
+  ],
+  [
+   "I.I(S…)",
+   111
+  ],
+  [
+   "I; S",
+   68
+  ],
+  [
+   "console.…(…)",
+   66
+  ],
+  [
+   "I[…](…)",
+   59
+  ],
+  [
+   "Buffer",
+   52
+  ],
+  [
+   "process.…",
+   51
+  ],
+  [
+   "process.I.I",
+   50
+  ],
+  [
+   "….…(…).…(…)",
+   44
+  ],
+  [
+   "I)",
+   42
+  ],
+  [
+   "S)",
+   35
+  ],
+  [
+   "I(N)",
+   31
+  ],
+  [
+   "console.I(S)",
+   28
+  ],
+  [
+   "I(I(N))",
+   28
+  ],
+  [
+   "I[I(N)](…)",
+   27
+  ],
+  [
+   "async function I …",
+   19
+  ],
+  [
+   "catch (I) { … }",
+   18
+  ],
+  [
+   "I(S)",
+   18
+  ],
+  [
+   "try { … } …",
+   17
+  ]
+ ],
+ "packages": {
+  "benign @aws-lite_ssm@0.2.5": {
+   "count_score": 0.1894,
+   "count_match": {
+    "file": "src__incomplete.mjs",
+    "token": 15,
+    "tokens": 1024
+   },
+   "count_shapes": [
+    {
+     "shape": "S); I: …",
+     "bits": 132.8229,
+     "times": 103
+    },
+    {
+     "shape": "{I: I, I: …}",
+     "bits": 61.1361,
+     "times": 102
+    }
+   ]
+  },
+  "benign cool-countdown-timer@0.0.12": {
+   "count_score": 0.25,
+   "count_match": {
+    "file": "dist__cool-countdown-timer.es.js",
+    "token": 4380,
+    "tokens": 1024
+   },
+   "count_shapes": [
+    {
+     "shape": "for (…) …",
+     "bits": 93.5737,
+     "times": 38
+    },
+    {
+     "shape": "I",
+     "bits": 49.5742,
+     "times": 65
+    },
+    {
+     "shape": "S)",
+     "bits": 41.412,
+     "times": 36
+    },
+    {
+     "shape": "N",
+     "bits": 35.6541,
+     "times": 37
+    },
+    {
+     "shape": "I.…(…)",
+     "bits": 31.0137,
+     "times": 36
+    }
+   ]
+  },
+  "benign png-async@0.9.4": {
+   "count_score": 0.5205,
+   "count_match": {
+    "file": "lib__crc.js",
+    "token": 0,
+    "tokens": 572
+   },
+   "count_shapes": [
+    {
+     "shape": "-N",
+     "bits": 317.2998,
+     "times": 67
+    },
+    {
+     "shape": "-N; N",
+     "bits": 276.0881,
+     "times": 63
+    },
+    {
+     "shape": "N",
+     "bits": 28.7126,
+     "times": 65
+    },
+    {
+     "shape": "I[…]",
+     "bits": 5.1111,
+     "times": 2
+    },
+    {
+     "shape": "-N; -N",
+     "bits": 4.953,
+     "times": 1
+    }
+   ]
+  },
+  "benign rrule@2.8.1": {
+   "count_score": 0.1312,
+   "count_match": {
+    "file": "dist__esm__nlp__i18n.js",
+    "token": 0,
+    "tokens": 165
+   },
+   "count_shapes": [
+    {
+     "shape": "S: …",
+     "bits": 62.6953,
+     "times": 8
+    },
+    {
+     "shape": "R",
+     "bits": 44.1097,
+     "times": 42
+    },
+    {
+     "shape": "I: …",
+     "bits": 34.8731,
+     "times": 33
+    },
+    {
+     "shape": "…: …",
+     "bits": 1.3574,
+     "times": 1
+    },
+    {
+     "shape": "var I = {I: …}",
+     "bits": 1.086,
+     "times": 1
+    }
+   ]
+  },
+  "new_mal_shape @capacitor-bmo__biometric@9999.0.1": {
+   "count_score": 0.2305,
+   "count_match": {
+    "file": "test.js",
+    "token": 0,
+    "tokens": 870
+   },
+   "count_shapes": [
+    {
+     "shape": "process.I.I",
+     "bits": 24.6811,
+     "times": 6
+    },
+    {
+     "shape": "process.…",
+     "bits": 15.0102,
+     "times": 4
+    },
+    {
+     "shape": "try { … } …",
+     "bits": 12.8864,
+     "times": 6
+    },
+    {
+     "shape": "catch …",
+     "bits": 12.5609,
+     "times": 7
+    },
+    {
+     "shape": "I.I()",
+     "bits": 11.8378,
+     "times": 6
+    }
+   ]
+  }
+ }
+}

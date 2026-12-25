@@ -305,16 +305,27 @@ static int score_with(rule_scoring *w, context_model models[2], size_t threads, 
     return w->failed || w->different > 0 ? -1 : write_rule_scores(c, w->scores, prefix, suffix);
 }
 
-/* Writes one line "left right count groups" per rule to <prefix>.rules. Returns 0 or -1. */
+/*
+ * Writes one line "left right count groups malware benign" per rule to
+ * <prefix>.rules: the pair, how often and in how many groups it stood together
+ * when the rule was made, and how often each side's code holds the rule once
+ * all rules are applied. Returns 0 or -1.
+ */
 static int write_rules(const repair *g, const char *prefix)
 {
     char path[4096];
     snprintf(path, sizeof path, "%s.rules", prefix);
     FILE *f = fopen(path, "w");
-    if (f == NULL)
+    size_t *held = calloc(g->width * 2, sizeof *held);
+    if (f == NULL || held == NULL)
         return -1;
+    for (size_t i = 0; i < g->piece_count; i++)
+        for (size_t at = 0; at < g->pieces[i].count; at++)
+            held[g->pieces[i].symbols[at] * 2 + g->pieces[i].side]++;
     for (size_t i = 0; i < g->rule_count; i++)
-        fprintf(f, "%u %u %u %u\n", g->rules[i].left, g->rules[i].right, g->rules[i].count, g->rules[i].groups);
+        fprintf(f, "%u %u %u %u %zu %zu\n", g->rules[i].left, g->rules[i].right, g->rules[i].count, g->rules[i].groups,
+                held[(g->words + i) * 2], held[(g->words + i) * 2 + 1]);
+    free(held);
     return fclose(f) == 0 ? 0 : -1;
 }
 
@@ -397,6 +408,7 @@ static int ship_model(const char *prefix, const char *vocab, const repair *g, co
     return 0;
 }
 
+#ifndef GRAMMAR_SCORE_PARTS_ONLY
 /*
  * grammar_score <corpus-prefix> <roles> <groups> <out-prefix> <threads>
  * [<rules> <order> <window> <threshold>]
@@ -491,3 +503,4 @@ int main(int argc, char **argv)
     free(c.roles);
     return 0;
 }
+#endif

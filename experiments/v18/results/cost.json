@@ -1,0 +1,34 @@
+{
+ "packages": 600,
+ "program_bytes": {
+  "before": 864136,
+  "now": 1049688
+ },
+ "no count model": {
+  "seconds": [
+   14.64,
+   13.89,
+   12.62
+  ],
+  "ms_per_package": 23.1,
+  "peak_MiB": 49.5
+ },
+ "tokens": {
+  "seconds": [
+   21.16,
+   14.73,
+   14.04
+  ],
+  "ms_per_package": 24.6,
+  "peak_MiB": 65.8
+ },
+ "rules": {
+  "seconds": [
+   15.15,
+   15.87,
+   14.12
+  ],
+  "ms_per_package": 25.3,
+  "peak_MiB": 63.4
+ }
+}

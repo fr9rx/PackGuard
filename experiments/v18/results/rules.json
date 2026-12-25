@@ -1,0 +1,611 @@
+{
+ "rules": 256,
+ "median_tokens": 4,
+ "longest_tokens": 16,
+ "most_frequent": [
+  {
+   "rule": 0,
+   "shape": "I; I",
+   "tokens": 2,
+   "joined": 1225830,
+   "groups": 4722,
+   "malware": 31163,
+   "benign": 47068,
+   "evidence_bits": -4633
+  },
+  {
+   "rule": 1,
+   "shape": "I.I",
+   "tokens": 3,
+   "joined": 647089,
+   "groups": 4593,
+   "malware": 36079,
+   "benign": 55175,
+   "evidence_bits": -5730
+  },
+  {
+   "rule": 2,
+   "shape": "I = …",
+   "tokens": 2,
+   "joined": 468784,
+   "groups": 4657,
+   "malware": 35161,
+   "benign": 43613,
+   "evidence_bits": -1277
+  },
+  {
+   "rule": 3,
+   "shape": "I(…)",
+   "tokens": 2,
+   "joined": 401524,
+   "groups": 4476,
+   "malware": 47938,
+   "benign": 37698,
+   "evidence_bits": 1813
+  },
+  {
+   "rule": 4,
+   "shape": "var I = …",
+   "tokens": 3,
+   "joined": 364306,
+   "groups": 4637,
+   "malware": 61036,
+   "benign": 66377,
+   "evidence_bits": -302
+  },
+  {
+   "rule": 5,
+   "shape": "I: …",
+   "tokens": 2,
+   "joined": 339940,
+   "groups": 4007,
+   "malware": 53593,
+   "benign": 43271,
+   "evidence_bits": 1632
+  },
+  {
+   "rule": 6,
+   "shape": "I.I(…)",
+   "tokens": 4,
+   "joined": 273481,
+   "groups": 4463,
+   "malware": 49093,
+   "benign": 56727,
+   "evidence_bits": -764
+  },
+  {
+   "rule": 7,
+   "shape": "S)",
+   "tokens": 2,
+   "joined": 264531,
+   "groups": 4676,
+   "malware": 37083,
+   "benign": 30501,
+   "evidence_bits": 953
+  },
+  {
+   "rule": 8,
+   "shape": ") { … }",
+   "tokens": 2,
+   "joined": 258544,
+   "groups": 4629,
+   "malware": 14304,
+   "benign": 11452,
+   "evidence_bits": 468
+  },
+  {
+   "rule": 9,
+   "shape": ") }",
+   "tokens": 2,
+   "joined": 210731,
+   "groups": 4463,
+   "malware": 28118,
+   "benign": 38280,
+   "evidence_bits": -2211
+  },
+  {
+   "rule": 10,
+   "shape": "….…(…)",
+   "tokens": 2,
+   "joined": 189406,
+   "groups": 4371,
+   "malware": 27433,
+   "benign": 33076,
+   "evidence_bits": -737
+  },
+  {
+   "rule": 11,
+   "shape": "N)",
+   "tokens": 2,
+   "joined": 163138,
+   "groups": 2968,
+   "malware": 26156,
+   "benign": 16085,
+   "evidence_bits": 3539
+  },
+  {
+   "rule": 12,
+   "shape": "I(I…)",
+   "tokens": 3,
+   "joined": 148170,
+   "groups": 3913,
+   "malware": 21192,
+   "benign": 31435,
+   "evidence_bits": -2853
+  },
+  {
+   "rule": 13,
+   "shape": "I: I",
+   "tokens": 3,
+   "joined": 137676,
+   "groups": 3716,
+   "malware": 4901,
+   "benign": 7143,
+   "evidence_bits": -597
+  },
+  {
+   "rule": 14,
+   "shape": "I)",
+   "tokens": 2,
+   "joined": 136866,
+   "groups": 4204,
+   "malware": 36653,
+   "benign": 41251,
+   "evidence_bits": -373
+  },
+  {
+   "rule": 15,
+   "shape": "S; S",
+   "tokens": 2,
+   "joined": 133899,
+   "groups": 2918,
+   "malware": 13052,
+   "benign": 9164,
+   "evidence_bits": 1003
+  },
+  {
+   "rule": 16,
+   "shape": "I[…]",
+   "tokens": 2,
+   "joined": 114139,
+   "groups": 2209,
+   "malware": 25194,
+   "benign": 10209,
+   "evidence_bits": 9507
+  },
+  {
+   "rule": 17,
+   "shape": "{I: …}",
+   "tokens": 3,
+   "joined": 108394,
+   "groups": 3894,
+   "malware": 27877,
+   "benign": 33669,
+   "evidence_bits": -764
+  },
+  {
+   "rule": 18,
+   "shape": "this.…",
+   "tokens": 2,
+   "joined": 96790,
+   "groups": 1395,
+   "malware": 6594,
+   "benign": 15921,
+   "evidence_bits": -5708
+  },
+  {
+   "rule": 19,
+   "shape": "I() { … }",
+   "tokens": 4,
+   "joined": 90732,
+   "groups": 4133,
+   "malware": 4010,
+   "benign": 3738,
+   "evidence_bits": 15
+  }
+ ],
+ "towards_malware": [
+  {
+   "rule": 73,
+   "shape": "I(N, S)",
+   "tokens": 5,
+   "joined": 23428,
+   "groups": 71,
+   "malware": 23418,
+   "benign": 10,
+   "evidence_bits": 46699
+  },
+  {
+   "rule": 22,
+   "shape": "I(N)",
+   "tokens": 4,
+   "joined": 79323,
+   "groups": 673,
+   "malware": 26939,
+   "benign": 1919,
+   "evidence_bits": 37461
+  },
+  {
+   "rule": 100,
+   "shape": "I[I(N)](…)",
+   "tokens": 7,
+   "joined": 16321,
+   "groups": 330,
+   "malware": 16321,
+   "benign": 0,
+   "evidence_bits": 32709
+  },
+  {
+   "rule": 52,
+   "shape": "I[…](…)",
+   "tokens": 3,
+   "joined": 34035,
+   "groups": 574,
+   "malware": 17538,
+   "benign": 176,
+   "evidence_bits": 32652
+  },
+  {
+   "rule": 123,
+   "shape": "-N; -N",
+   "tokens": 4,
+   "joined": 12867,
+   "groups": 217,
+   "malware": 12563,
+   "benign": 304,
+   "evidence_bits": 21632
+  },
+  {
+   "rule": 137,
+   "shape": "-N; N",
+   "tokens": 3,
+   "joined": 11713,
+   "groups": 305,
+   "malware": 11398,
+   "benign": 315,
+   "evidence_bits": 19288
+  },
+  {
+   "rule": 33,
+   "shape": "-N",
+   "tokens": 2,
+   "joined": 51185,
+   "groups": 1119,
+   "malware": 21502,
+   "benign": 3949,
+   "evidence_bits": 19282
+  },
+  {
+   "rule": 145,
+   "shape": "…[…](…)",
+   "tokens": 2,
+   "joined": 11048,
+   "groups": 598,
+   "malware": 10818,
+   "benign": 230,
+   "evidence_bits": 18913
+  },
+  {
+   "rule": 166,
+   "shape": "I(N, N, N, N)",
+   "tokens": 7,
+   "joined": 9242,
+   "groups": 35,
+   "malware": 9228,
+   "benign": 14,
+   "evidence_bits": 18219
+  },
+  {
+   "rule": 172,
+   "shape": "I[I(N)]",
+   "tokens": 6,
+   "joined": 8885,
+   "groups": 315,
+   "malware": 8885,
+   "benign": 0,
+   "evidence_bits": 17806
+  },
+  {
+   "rule": 90,
+   "shape": "I(N, N…)",
+   "tokens": 4,
+   "joined": 18944,
+   "groups": 86,
+   "malware": 9570,
+   "benign": 132,
+   "evidence_bits": 17428
+  },
+  {
+   "rule": 29,
+   "shape": "… + … + …",
+   "tokens": 2,
+   "joined": 57991,
+   "groups": 1717,
+   "malware": 19765,
+   "benign": 4591,
+   "evidence_bits": 14758
+  },
+  {
+   "rule": 184,
+   "shape": "… * … + … + …",
+   "tokens": 3,
+   "joined": 8421,
+   "groups": 367,
+   "malware": 8191,
+   "benign": 230,
+   "evidence_bits": 13831
+  },
+  {
+   "rule": 150,
+   "shape": "-N)",
+   "tokens": 3,
+   "joined": 10706,
+   "groups": 578,
+   "malware": 9950,
+   "benign": 756,
+   "evidence_bits": 13565
+  },
+  {
+   "rule": 218,
+   "shape": "I(N); I(N)",
+   "tokens": 8,
+   "joined": 6710,
+   "groups": 274,
+   "malware": 6677,
+   "benign": 33,
+   "evidence_bits": 12846
+  },
+  {
+   "rule": 229,
+   "shape": "I(I(N))",
+   "tokens": 7,
+   "joined": 6299,
+   "groups": 327,
+   "malware": 6293,
+   "benign": 6,
+   "evidence_bits": 12486
+  },
+  {
+   "rule": 126,
+   "shape": "… + … + … + … + …",
+   "tokens": 4,
+   "joined": 12607,
+   "groups": 929,
+   "malware": 10948,
+   "benign": 1659,
+   "evidence_bits": 11087
+  },
+  {
+   "rule": 157,
+   "shape": "S; S; S; S; S; S; S; S; S; S; S; S; S; S; S; S",
+   "tokens": 16,
+   "joined": 9733,
+   "groups": 710,
+   "malware": 8716,
+   "benign": 1017,
+   "evidence_bits": 10094
+  },
+  {
+   "rule": 136,
+   "shape": "I(N))",
+   "tokens": 5,
+   "joined": 11839,
+   "groups": 387,
+   "malware": 5453,
+   "benign": 87,
+   "evidence_bits": 9810
+  },
+  {
+   "rule": 16,
+   "shape": "I[…]",
+   "tokens": 2,
+   "joined": 114139,
+   "groups": 2209,
+   "malware": 25194,
+   "benign": 10209,
+   "evidence_bits": 9507
+  }
+ ],
+ "towards_benign": [
+  {
+   "rule": 195,
+   "shape": "exports.I = I",
+   "tokens": 5,
+   "joined": 7719,
+   "groups": 689,
+   "malware": 1079,
+   "benign": 6640,
+   "evidence_bits": -6405
+  },
+  {
+   "rule": 1,
+   "shape": "I.I",
+   "tokens": 3,
+   "joined": 647089,
+   "groups": 4593,
+   "malware": 36079,
+   "benign": 55175,
+   "evidence_bits": -5730
+  },
+  {
+   "rule": 18,
+   "shape": "this.…",
+   "tokens": 2,
+   "joined": 96790,
+   "groups": 1395,
+   "malware": 6594,
+   "benign": 15921,
+   "evidence_bits": -5708
+  },
+  {
+   "rule": 0,
+   "shape": "I; I",
+   "tokens": 2,
+   "joined": 1225830,
+   "groups": 4722,
+   "malware": 31163,
+   "benign": 47068,
+   "evidence_bits": -4633
+  },
+  {
+   "rule": 65,
+   "shape": "this.…(…)",
+   "tokens": 3,
+   "joined": 27678,
+   "groups": 1141,
+   "malware": 9186,
+   "benign": 18492,
+   "evidence_bits": -4565
+  },
+  {
+   "rule": 111,
+   "shape": "var I = I.I",
+   "tokens": 6,
+   "joined": 14623,
+   "groups": 1545,
+   "malware": 4063,
+   "benign": 10560,
+   "evidence_bits": -4287
+  },
+  {
+   "rule": 49,
+   "shape": "this.I",
+   "tokens": 3,
+   "joined": 35736,
+   "groups": 1268,
+   "malware": 5967,
+   "benign": 13464,
+   "evidence_bits": -4253
+  },
+  {
+   "rule": 101,
+   "shape": "this.I = …",
+   "tokens": 4,
+   "joined": 16305,
+   "groups": 1015,
+   "malware": 4735,
+   "benign": 11570,
+   "evidence_bits": -4236
+  },
+  {
+   "rule": 179,
+   "shape": "I.default",
+   "tokens": 3,
+   "joined": 8752,
+   "groups": 530,
+   "malware": 2103,
+   "benign": 6649,
+   "evidence_bits": -3561
+  },
+  {
+   "rule": 80,
+   "shape": "function I(I) { … }",
+   "tokens": 6,
+   "joined": 22286,
+   "groups": 2510,
+   "malware": 7536,
+   "benign": 14750,
+   "evidence_bits": -3401
+  },
+  {
+   "rule": 68,
+   "shape": "I(I)",
+   "tokens": 4,
+   "joined": 25376,
+   "groups": 2446,
+   "malware": 8845,
+   "benign": 16531,
+   "evidence_bits": -3381
+  },
+  {
+   "rule": 82,
+   "shape": "exports.… = …",
+   "tokens": 3,
+   "joined": 21634,
+   "groups": 984,
+   "malware": 1247,
+   "benign": 4561,
+   "evidence_bits": -2886
+  },
+  {
+   "rule": 116,
+   "shape": "this.I.I",
+   "tokens": 5,
+   "joined": 13503,
+   "groups": 785,
+   "malware": 4184,
+   "benign": 9319,
+   "evidence_bits": -2868
+  },
+  {
+   "rule": 47,
+   "shape": "return I }",
+   "tokens": 3,
+   "joined": 38167,
+   "groups": 2760,
+   "malware": 14725,
+   "benign": 23442,
+   "evidence_bits": -2862
+  },
+  {
+   "rule": 12,
+   "shape": "I(I…)",
+   "tokens": 3,
+   "joined": 148170,
+   "groups": 3913,
+   "malware": 21192,
+   "benign": 31435,
+   "evidence_bits": -2853
+  },
+  {
+   "rule": 138,
+   "shape": "return I.I(…)",
+   "tokens": 5,
+   "joined": 11531,
+   "groups": 1850,
+   "malware": 3468,
+   "benign": 8063,
+   "evidence_bits": -2698
+  },
+  {
+   "rule": 21,
+   "shape": "I { … }",
+   "tokens": 2,
+   "joined": 79510,
+   "groups": 3741,
+   "malware": 7321,
+   "benign": 13458,
+   "evidence_bits": -2629
+  },
+  {
+   "rule": 118,
+   "shape": "I; undefined",
+   "tokens": 2,
+   "joined": 13304,
+   "groups": 1184,
+   "malware": 4249,
+   "benign": 9055,
+   "evidence_bits": -2543
+  },
+  {
+   "rule": 232,
+   "shape": "this.I = I",
+   "tokens": 5,
+   "joined": 6226,
+   "groups": 858,
+   "malware": 1510,
+   "benign": 4716,
+   "evidence_bits": -2487
+  },
+  {
+   "rule": 113,
+   "shape": "I.I.…(…)",
+   "tokens": 5,
+   "joined": 13771,
+   "groups": 1505,
+   "malware": 4470,
+   "benign": 9301,
+   "evidence_bits": -2478
+  }
+ ]
+}

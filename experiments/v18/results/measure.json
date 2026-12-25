@@ -1,0 +1,146 @@
+{
+ "sets": {
+  "benign": {
+   "before": "5.5% (33 of 600; 3.9-7.6%)",
+   "after": "6.0% (36 of 600; 4.4-8.2%)",
+   "model alone": "0.7% (4 of 600; 0.3-1.7%)"
+  },
+  "known_mal_newname": {
+   "before": "99.6% (498 of 500; 98.6-99.9%)",
+   "after": "99.6% (498 of 500; 98.6-99.9%)",
+   "model alone": "1.8% (9 of 500; 0.9-3.4%)"
+  },
+  "new_mal_encoded": {
+   "before": "99.7% (335 of 336; 98.3-99.9%)",
+   "after": "99.7% (335 of 336; 98.3-99.9%)",
+   "model alone": "39.0% (131 of 336; 33.9-44.3%)"
+  },
+  "new_mal_scripts": {
+   "before": "98.2% (280 of 285; 96.0-99.2%)",
+   "after": "98.2% (280 of 285; 96.0-99.2%)",
+   "model alone": "10.2% (29 of 285; 7.2-14.2%)"
+  },
+  "new_mal_shape": {
+   "before": "95.6% (215 of 225; 92.0-97.6%)",
+   "after": "95.6% (215 of 225; 92.0-97.6%)",
+   "model alone": "24.4% (55 of 225; 19.3-30.5%)"
+  },
+  "new_mal_stream": {
+   "before": "98.6% (493 of 500; 97.1-99.3%)",
+   "after": "98.6% (493 of 500; 97.1-99.3%)",
+   "model alone": "14.2% (71 of 500; 11.4-17.5%)"
+  },
+  "all malware": {
+   "before": "98.6% (1821 of 1846; 98.0-99.1%)",
+   "after": "98.6% (1821 of 1846; 98.0-99.1%)",
+   "model alone": "16.0% (295 of 1846; 14.4-17.7%)"
+  },
+  "malware sharing nothing": {
+   "before": "97.0% (642 of 662; 95.4-98.0%)",
+   "after": "97.0% (642 of 662; 95.4-98.0%)",
+   "model alone": "8.5% (56 of 662; 6.6-10.8%)"
+  }
+ },
+ "newly_flagged": [
+  [
+   "benign",
+   "@aws-lite_ssm@0.2.5",
+   0.1894,
+   {
+    "file": "src__incomplete.mjs",
+    "token": 15,
+    "tokens": 1024
+   }
+  ],
+  [
+   "benign",
+   "png-async@0.9.4",
+   0.5205,
+   {
+    "file": "lib__crc.js",
+    "token": 0,
+    "tokens": 572
+   }
+  ],
+  [
+   "benign",
+   "rrule@2.8.1",
+   0.1312,
+   {
+    "file": "dist__esm__nlp__i18n.js",
+    "token": 0,
+    "tokens": 165
+   }
+  ]
+ ],
+ "same_scores": {
+  "packages": 3949,
+  "different": []
+ },
+ "real_tools": {
+  "benign-esbuild": {
+   "packages": 200,
+   "before": 10,
+   "model alone": 1,
+   "after": 11
+  },
+  "benign-obfuscator": {
+   "packages": 200,
+   "before": 162,
+   "model alone": 200,
+   "after": 200
+  },
+  "benign-obfuscator-high": {
+   "packages": 200,
+   "before": 114,
+   "model alone": 200,
+   "after": 200
+  },
+  "benign-original": {
+   "packages": 200,
+   "before": 6,
+   "model alone": 1,
+   "after": 7
+  },
+  "benign-terser": {
+   "packages": 200,
+   "before": 12,
+   "model alone": 1,
+   "after": 13
+  },
+  "malware-esbuild": {
+   "packages": 200,
+   "before": 199,
+   "model alone": 58,
+   "after": 199
+  },
+  "malware-obfuscator": {
+   "packages": 200,
+   "before": 169,
+   "model alone": 200,
+   "after": 200
+  },
+  "malware-obfuscator-high": {
+   "packages": 200,
+   "before": 108,
+   "model alone": 200,
+   "after": 200
+  },
+  "malware-original": {
+   "packages": 200,
+   "before": 200,
+   "model alone": 59,
+   "after": 200
+  },
+  "malware-terser": {
+   "packages": 200,
+   "before": 197,
+   "model alone": 57,
+   "after": 199
+  }
+ },
+ "full_check": {
+  "scanned": 43,
+  "wrong": []
+ }
+}

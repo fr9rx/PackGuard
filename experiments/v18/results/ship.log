@@ -1,0 +1,8 @@
+{'rules': 256, 'order': 1, 'window': 1024, 'threshold': 0.1208, 'caught': 38, 'caught_all_missed': 55, 'benign_flagged': 11}
+m tokens 7949246 cap 7807 pieces 60708
+b tokens 7949447 cap 18446744073709551615 pieces 16526
+rules 256 m symbols 2874196 contexts 332966 followers 1036267 MiB 36
+rules 256 b symbols 3005301 contexts 437922 followers 1458378 MiB 48
+rules 256: 45704 files joined, 0 did not expand back
+45845 distinct runs, 148164 bytes packed
+both runs gave the same grammar, counts and scores
