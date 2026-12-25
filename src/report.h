@@ -62,6 +62,13 @@ typedef struct {
     int has_rule;
 } report_view_chunk;
 
+/* One code shape that weighed towards malware: its text, its bits in the window and how often it occurs there. */
+typedef struct {
+    const char *text;
+    double bits;
+    size_t times;
+} report_shape;
+
 /* Stage 1 result for one package, as written by write_report(). */
 typedef struct {
     const char *package;
@@ -99,6 +106,9 @@ typedef struct {
     const char *count_file;
     size_t count_first;
     size_t count_tokens;
+    int count_grammar;
+    const report_shape *count_shapes;
+    size_t count_shape_count;
     int has_benign;
     size_t benign_vetoed;
     double seconds;
@@ -140,7 +150,11 @@ typedef struct {
  * token by which the package's best window looks more like malware than like
  * benign code, or null when count_file is NULL because there was no
  * JavaScript; and that window as {file, token, tokens}, its file, first
- * syntax-tree token and length, left out without JavaScript),
+ * syntax-tree token and length, left out without JavaScript), count_grammar
+ * (true, only when count_grammar is set, that is when the model read the
+ * rules of a grammar) and count_shapes (only when count_grammar and
+ * count_flagged are set: a list of {shape, bits, times} in the given order,
+ * the code shapes that weighed most towards malware in that window),
  * benign_vetoed (only when has_benign is set: how many chunks were within
  * their threshold but no closer to malware than to benign code by the
  * margin), seconds (scan time, only when has_seconds is set),

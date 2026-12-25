@@ -66,6 +66,12 @@ reason for a flag. Harmless code that went through `javascript-obfuscator` is fl
 false alarm. Its switch is in the
 scan panel and on the Advanced page (`--count-model`), on in known mode.
 
+With **Count model code shapes** (`--grammar`, next to it, off by default) the model reads whole pieces of code instead of
+single tokens. The box of a package it flags then lists the shapes that weighed most, such as `I.I(S)` for a call
+with a string. They explain the score; none of them is a reason on its own. The signs are explained in the
+[running guide](../docs/running-guide.md#reading-code-shapes). The switch needs the count model, so each of
+the two switches the other along when it has to.
+
 ## Keys
 
 | Key | Does |

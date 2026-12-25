@@ -1,5 +1,5 @@
 use packguard_core::engine::{Engine, EngineConfig, EngineEvent, ScanRequest, Target};
-use packguard_core::options::{CalibrateOptions, ScanOptions};
+use packguard_core::options::{CalibrateOptions, ScanOptions, Value};
 use packguard_core::references::ReferenceSet;
 use packguard_core::report::{PackageResult, Verdict};
 use packguard_core::tools::{self, ToolEvent};
@@ -104,6 +104,7 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
         package(&modules.join(format!("p{i}")), &format!("p{i}"), &code);
     }
     let (engine, events, mut request) = setup(&data);
+    request.options.set("--grammar", Value::Switch(false));
     request.targets = vec![Target::Path(project.clone())];
     let scan = engine.scan(request.clone());
     let (found, finished) = results(&events, scan);
@@ -146,6 +147,20 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
         );
         assert_eq!(answer.is_some(), on);
     }
+    for grammar in [true, false] {
+        let mut own = request.clone();
+        own.options.set("--grammar", Value::Switch(grammar));
+        own.targets = vec![Target::Path(tables.clone())];
+        let scan = engine.scan(own);
+        let (found, _) = results(&events, scan);
+        let answer = found[0].count_model.as_ref().unwrap();
+        assert!(answer.shapes.len() <= 5);
+        assert!(grammar && answer.flagged || answer.shapes.is_empty());
+        for shape in &answer.shapes {
+            assert!(!shape.shape.is_empty() && shape.times > 0, "{shape:?}");
+        }
+        assert!(answer.shapes.is_sorted_by(|a, b| a.bits >= b.bits));
+    }
     engine.prepare(request.options.clone(), request.references.clone(), false);
     ready(&events);
 
@@ -183,7 +198,7 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
     );
     assert_eq!(
         packguard_core::history::list(&data).len(),
-        6,
+        8,
         "cancelled scans are not kept"
     );
 }

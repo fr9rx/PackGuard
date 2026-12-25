@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Div, FontWeight, IntoElement, SharedString, Window, div,
     point, prelude::*, px, rgb, rgba, uniform_list,
 };
-use packguard_core::report::{CountAnswer, PackageResult, Verdict, View};
+use packguard_core::report::{CountAnswer, CountShape, PackageResult, Verdict, View};
 use packguard_glass::PanelStyle;
 
 use crate::{
@@ -22,6 +22,9 @@ const ROW: f32 = 40.0;
 const CODE_ROW: f32 = 18.0;
 const CODE_COLUMNS: usize = 72;
 const BOX_WIDTH: f32 = 720.0;
+const SHAPE_LETTERS: usize = 130;
+const SHAPES_TITLE: &str = "What weighed most in the count model's score";
+const SHAPES_NOTE: &str = "Shapes of code and their weight. None of them is a reason on its own.";
 
 /// Returns a verdict in a few words.
 pub fn verdict_text(verdict: &Verdict) -> &'static str {
@@ -80,6 +83,74 @@ fn count_text(answer: &CountAnswer) -> String {
     } else {
         format!("did not flag, {score:.3} (limit {limit:.3})")
     }
+}
+
+/// Returns a code shape as it is shown. It is made from the scanned package, so it is treated like its file's name,
+/// and a long one is cut to what fits two lines.
+fn shape_text(shape: &str) -> String {
+    let text = packguard_core::packages::clean(shape);
+    if text.chars().count() <= SHAPE_LETTERS {
+        return text;
+    }
+    text.chars()
+        .take(SHAPE_LETTERS - 1)
+        .chain(std::iter::once('…'))
+        .collect()
+}
+
+/// Returns how much a code shape weighed and how often it occurs, rounded for people.
+fn weight_text(shape: &CountShape) -> String {
+    let times = match shape.times {
+        1 => "once".into(),
+        times => format!("{times} times"),
+    };
+    format!("{:.1} bits, {times}", shape.bits)
+}
+
+/// Returns the height the list of code shapes takes in the box, about.
+fn shapes_height(shapes: &[CountShape]) -> f32 {
+    if shapes.is_empty() {
+        return 0.0;
+    }
+    let lines = |shape: &CountShape| shape_text(&shape.shape).chars().count() / 64 + 1;
+    let rows = shapes.iter().map(|shape| lines(shape) as f32 * 18.0 + 4.0);
+    52.0 + rows.sum::<f32>()
+}
+
+/// Lists the code shapes that weighed most in the count model's score. They explain the score and decide nothing.
+fn shape_list(shapes: &[CountShape]) -> Div {
+    let rows = shapes.iter().map(|shape| {
+        div()
+            .flex()
+            .items_start()
+            .gap(px(12.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_family(MONO)
+                    .text_size(px(12.5))
+                    .line_height(px(CODE_ROW))
+                    .line_clamp(2)
+                    .child(shape_text(&shape.shape)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(150.0))
+                    .text_size(px(12.5))
+                    .line_height(px(CODE_ROW))
+                    .text_color(soft())
+                    .child(weight_text(shape)),
+            )
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(4.0))
+        .child(div().child(SHAPES_TITLE))
+        .child(note(SHAPES_NOTE).text_size(px(12.5)))
+        .children(rows)
 }
 
 /// Returns what a word of the install-script rule stands for.
@@ -344,8 +415,12 @@ impl PackGuard {
         let left = PANEL_WIDTH + 2.0 * EDGE;
         let wide = BOX_WIDTH.min(width - left - EDGE);
         let top = BAR_HEIGHT + 2.0 * EDGE;
+        let shapes = result
+            .count_model
+            .as_ref()
+            .map_or(&[][..], |answer| &answer.shapes);
         let tall = if result.chunks.is_empty() {
-            356.0
+            356.0 + shapes_height(shapes)
         } else {
             height - top - 2.0 * EDGE
         }
@@ -395,8 +470,12 @@ impl PackGuard {
             )
             .child(div().child(verdict_reason(result)))
             .child(self.facts(result))
+            .when(!shapes.is_empty(), |content| {
+                content.overflow_y_scroll().child(shape_list(shapes))
+            })
             .when(!result.chunks.is_empty(), |content| {
-                content.child(self.code(result, detail.chunk, cx))
+                let code = self.code(result, detail.chunk, cx);
+                content.child(code.when(!shapes.is_empty(), |code| code.min_h(px(220.0))))
             });
         let mut style = PanelStyle::new(26.0, 14.0).opacity((grown * 3.0).min(1.0));
         style.tint[3] = 0.62;
@@ -511,7 +590,7 @@ impl PackGuard {
         result: &PackageResult,
         shown: usize,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Div {
         let count = result.chunks.len();
         let shown = shown.min(count - 1);
         let chunk = &result.chunks[shown];
@@ -629,6 +708,7 @@ mod tests {
             threshold: 0.1852,
             flagged: true,
             file: "lib/a.js".into(),
+            shapes: Vec::new(),
         };
         let text = count_text(&answer);
         assert!(
@@ -639,6 +719,24 @@ mod tests {
         assert!(text.chars().count() < 120 && text.ends_with("\u{fffd}/b.js"));
         answer.flagged = false;
         assert!(count_text(&answer).starts_with("did not flag"));
+    }
+
+    #[test]
+    fn a_code_shape_hides_nothing_fits_the_box_and_claims_nothing() {
+        assert_eq!(shape_text("I.I(S)\u{202e}\n"), "I.I(S)\u{fffd}\u{fffd}");
+        let long = shape_text(&"字".repeat(500));
+        assert!(long.chars().count() == SHAPE_LETTERS && long.ends_with('…'));
+        let mut shape = CountShape {
+            shape: "I".into(),
+            bits: 12.34,
+            times: 4,
+        };
+        assert_eq!(weight_text(&shape), "12.3 bits, 4 times");
+        shape.times = 1;
+        assert_eq!(weight_text(&shape), "12.3 bits, once");
+        assert_eq!(shapes_height(&[]), 0.0);
+        let words = format!("{SHAPES_TITLE} {SHAPES_NOTE}").to_lowercase();
+        assert!(!words.contains("malicious") && !words.contains("verdict"));
     }
 
     #[test]

@@ -34,6 +34,7 @@
 #define MALWARE_ROOT       "malware-zips"
 #define BENIGN_ROOT        "benign-zips"
 #define JOB_BATCH          16
+#define KNOWN_GRAMMAR      0
 #define VIEWS              3u
 
 static const char *const clean_names[] = {"off", "only", "both"};
@@ -79,6 +80,8 @@ typedef struct {
     int primitives;
     int script_rule;
     int count_model;
+    int grammar;
+    int grammar_given;
     count_model *counts;
     int known_mode;
     int clean;
@@ -110,6 +113,7 @@ static void usage(void)
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
             "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
             "                 [--clean off|only|both] [--script-rule 0|1] [--count-model 0|1]\n"
+            "                 [--grammar 0|1]\n"
             "                 [--ref-zip path]... [--benign-zip path]... [--zip-password text]\n"
             "                 [-o report.json | -d report_dir | --jobs]\n"
             "                 <reference_dir> <package_path>...\n"
@@ -178,6 +182,10 @@ static void usage(void)
             "                malware more than those of harmless code, by counts of which\n"
             "                piece of the syntax tree follows which (default 0, 1 in\n"
             "                --mode known); needs --mode known or -t\n"
+            "  --grammar 1   the count model reads whole code shapes, joined by the rules of\n"
+            "                a built-in grammar, in place of single pieces, and the report of\n"
+            "                a package it flags names the shapes that weighed most. It has no\n"
+            "                vote of its own (default 0); needs --count-model 1\n"
             "  --ref-zip     read the malware references from this zip file, or from every\n"
             "                .zip of this folder, in place of reference_dir. Repeatable.\n"
             "                Nothing is unpacked to disk.\n"
@@ -353,7 +361,8 @@ static void close_zips(zip_options *zips)
 
 /*
  * Sets opt to what --mode known stands for: v6, with the short-chunk minimum
- * of v11, the script rule of v16 and the JavaScript count model of v17.
+ * of v11, the script rule of v16, the JavaScript count model of v17 and, when
+ * KNOWN_GRAMMAR is 1, the grammar of v18.
  */
 static void set_known_mode(options *opt)
 {
@@ -372,6 +381,8 @@ static void set_known_mode(options *opt)
     opt->min_norm_bytes = 256;
     opt->script_rule = 1;
     opt->count_model = 1;
+    opt->grammar = KNOWN_GRAMMAR;
+    opt->grammar_given = 0;
     opt->known_mode = 1;
 }
 
@@ -410,15 +421,15 @@ static int parse_clean(int argc, char **argv, int *i, int *out)
 }
 
 /*
- * Reads --script-rule or --count-model at argv[*i], with its value after a
- * '=' or in the next argument, which *i then moves to, into opt.
+ * Reads --script-rule, --count-model or --grammar at argv[*i], with its value
+ * after a '=' or in the next argument, which *i then moves to, into opt.
  * Returns 1 when it was one of them, 0 when it was not, and -1 (with a
  * message) when its value is not 0 or 1.
  */
 static int parse_switch(int argc, char **argv, int *i, options *opt)
 {
-    static const char *const names[] = {"--script-rule", "--count-model"};
-    int *const out[] = {&opt->script_rule, &opt->count_model};
+    static const char *const names[] = {"--script-rule", "--count-model", "--grammar"};
+    int *const out[] = {&opt->script_rule, &opt->count_model, &opt->grammar};
     const char *a = argv[*i];
     for (size_t k = 0; k < sizeof names / sizeof names[0]; k++) {
         size_t len = strlen(names[k]);
@@ -427,6 +438,7 @@ static int parse_switch(int argc, char **argv, int *i, options *opt)
         const char *value = a[len] == '=' ? a + len + 1 : (*i + 1 < argc ? argv[++*i] : NULL);
         if (value != NULL && (strcmp(value, "0") == 0 || strcmp(value, "1") == 0)) {
             *out[k] = value[0] == '1';
+            opt->grammar_given |= out[k] == &opt->grammar;
             return 1;
         }
         fprintf(stderr, "packguard: %s needs 0 or 1\n", names[k]);
@@ -438,7 +450,9 @@ static int parse_switch(int argc, char **argv, int *i, options *opt)
 /*
  * Parses argv into opt. Options may come in any order before the
  * positional arguments; "--" ends them. opt->ast_overrides is left set when
- * -a was given after the last -C, so that it wins over that file.
+ * -a was given after the last -C, so that it wins over that file. A grammar
+ * that --mode known switched on goes off with the count model; one that was
+ * asked for without the count model is a usage error.
  * Returns 0 on success, 1 after -h, -1 on a usage error.
  */
 static int parse_args(int argc, char **argv, options *opt)
@@ -652,6 +666,11 @@ static int parse_args(int argc, char **argv, options *opt)
         fprintf(stderr, "packguard: --count-model 1 needs --mode known or -t\n");
         return -1;
     }
+    if (opt->grammar && !opt->count_model && opt->grammar_given) {
+        fprintf(stderr, "packguard: --grammar 1 needs --count-model 1\n");
+        return -1;
+    }
+    opt->grammar = opt->grammar && opt->count_model;
     return 0;
 }
 
@@ -1109,7 +1128,8 @@ static void judge_view(const options *opt, const scan_view *view, const view_sco
  * primitive rule can flag the package too; with opt->script_rule alone it reads
  * only the install scripts, and so do the primitive fields of the report. With
  * opt->counts it is also flagged when job->habit scores above that model's
- * threshold; the benign references have no say in that.
+ * threshold; the benign references have no say in that. The code shapes of
+ * job->habit only explain that verdict.
  * Progress goes to stderr.
  * Returns 0 on success, -1 on failure.
  */
@@ -1129,6 +1149,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
     size_t count = job->count[VIEW_RAW];
     const char *pkg = job->path;
     char *out_path = NULL;
+    char *shape_texts[COUNT_MODEL_SHAPES] = {NULL};
+    report_shape shapes[COUNT_MODEL_SHAPES];
+    size_t shape_count = 0;
     report_chunk *rows = malloc((count ? count : 1) * sizeof *rows);
     report_match *matched = malloc((count ? count : 1) * sizeof *matched);
     chunk_score *used = malloc((count ? count : 1) * sizeof *used);
@@ -1268,6 +1291,13 @@ static int write_package(const scan_view *views, const options *opt, const packa
     int count_flagged = opt->counts != NULL && job->habit.score > count_model_threshold(opt->counts);
     if (count_flagged)
         flagged = 1;
+    for (; count_flagged && shape_count < job->habit.shape_count; shape_count++) {
+        const count_shape *shape = &job->habit.shapes[shape_count];
+        shape_texts[shape_count] = count_model_shape_text(opt->counts, shape);
+        if (shape_texts[shape_count] == NULL)
+            goto done;
+        shapes[shape_count] = (report_shape){shape_texts[shape_count], shape->bits, shape->times};
+    }
 
     char name[512], version[512];
     package_id(pkg, job->ending, name, version, sizeof name);
@@ -1312,6 +1342,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .count_file = job->habit_file,
         .count_first = job->habit.first,
         .count_tokens = job->habit.tokens,
+        .count_grammar = opt->counts != NULL && count_model_has_grammar(opt->counts),
+        .count_shapes = shapes,
+        .count_shape_count = shape_count,
         .has_benign = ben != NULL,
         .benign_vetoed = vetoed,
         .seconds = job->seconds,
@@ -1373,6 +1406,8 @@ static int write_package(const scan_view *views, const options *opt, const packa
 done:
     for (size_t v = VIEW_NORM; v < VIEWS; v++)
         free(token[v].rows);
+    for (size_t i = 0; i < COUNT_MODEL_SHAPES; i++)
+        free(shape_texts[i]);
     free(used);
     free(out_path);
     free(matched);
@@ -1974,7 +2009,8 @@ int main(int argc, char **argv)
                               {.options = ast_view_options(&opt)}};
     int failures = 0;
     reference_source source = malware_source(&opt);
-    if (opt.count_model && (opt.counts = count_model_open(&js_count_model)) == NULL) {
+    if (opt.count_model
+        && (opt.counts = count_model_open(opt.grammar ? &js_grammar_model : &js_count_model)) == NULL) {
         complain("the count model cannot be unpacked: not enough memory");
         failures = -1;
         goto done;

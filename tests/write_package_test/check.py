@@ -146,6 +146,29 @@ def main():
               {k: v for k, v in plain(off[n]).items() if k != "flagged"} for n in names),
           "apart from the model's own fields and the verdict, the report stays the same")
 
+    goff, gon, gone = ({n: load(folder, n + "@1.0.0") for n in names} for folder in
+                       ("reports_grammar_off", "reports_grammar_on", "reports_grammar_j1"))
+    fields = {"count_grammar", "count_shapes"}
+    check(not any(fields & set(p) for r in (off, goff) for p in r.values()),
+          "without the grammar the report has no fields of it")
+    check(all(p["count_grammar"] is True for p in gon.values()), "with it the report says that it was on")
+    check(all(("count_shapes" in p) == p["count_flagged"] for p in gon.values()),
+          "shapes are named for the packages the count model flags, and only for those")
+    check(any(p["count_flagged"] for p in gon.values()), "one of the packages is flagged with the grammar")
+    for n, p in gon.items():
+        shapes = p.get("count_shapes", [])
+        check(len(shapes) <= 5 and all(set(s) == {"shape", "bits", "times"} and s["shape"] and s["times"] >= 1
+                                       and s["bits"] >= 0 for s in shapes)
+              and [s["bits"] for s in shapes] == sorted((s["bits"] for s in shapes), reverse=True),
+              "%s: at most 5 shapes, the heaviest first" % n)
+    check(gon["no_js"]["count_score"] is None and gon["no_js"]["count_flagged"] is False,
+          "a package without JavaScript has no count score with the grammar either")
+    check(all(plain(gon[n]) == plain(gone[n]) for n in names), "1 and 3 threads give the same reports")
+    extra |= fields
+    check(all({k: v for k, v in plain(gon[n]).items() if k not in extra} ==
+              {k: v for k, v in plain(goff[n]).items() if k not in extra} for n in names),
+          "apart from the count model's fields and the verdict, the grammar changes nothing")
+
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

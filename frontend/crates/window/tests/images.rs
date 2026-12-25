@@ -9,7 +9,7 @@ use image::RgbaImage;
 use packguard_core::{
     engine::EngineEvent,
     history::ScanMeta,
-    report::{FlaggedChunk, Verdict, View as CodeView},
+    report::{CountAnswer, CountShape, FlaggedChunk, Verdict, View as CodeView},
 };
 use packguard_window::{
     app::{Launch, PackGuard, View},
@@ -31,7 +31,7 @@ fn main() {
         packguard_window::init(cx).unwrap();
         cx.spawn(async move |cx| {
             type Test = fn(&mut Stage, &mut App) -> Result<()>;
-            let tests: [(&str, Test); 8] = [
+            let tests: [(&str, Test); 9] = [
                 ("stopped", stopped),
                 ("opening", opening),
                 ("rest", rest),
@@ -39,6 +39,7 @@ fn main() {
                 ("flow", flow),
                 ("reduced_motion", reduced_motion),
                 ("detail", detail),
+                ("code_shapes", code_shapes),
                 ("pages", pages),
             ];
             for (name, test) in tests {
@@ -349,6 +350,61 @@ fn detail(stage: &mut Stage, cx: &mut App) -> Result<()> {
     stage.pass(120, cx);
     let closed = stage.picture("detail_closed", cx)?;
     ensure!(closed.difference(&open) > 1.0, "and shrinks again");
+    Ok(())
+}
+
+/// The box of a package the count model flagged lists its code shapes, with and without flagged code below.
+fn code_shapes(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    stage.scan(20, &[(3, Verdict::Malicious)], cx);
+    stage.pass(300, cx);
+    let shape = |shape: String, bits: f64, times: u64| CountShape { shape, bits, times };
+    let answer = CountAnswer {
+        score: 0.4123,
+        threshold: 0.1852,
+        flagged: true,
+        file: "lib/index.js".into(),
+        shapes: vec![
+            shape("I.I(S)".into(), 41.2741, 120),
+            shape(
+                "var I = require(S); I.I(I.I(), function (I) { I.I(S + I + S, I => I) })".into(),
+                18.5,
+                4,
+            ),
+            shape(
+                format!("I[I({})]…", "0x1a2b,".repeat(16).trim_end()),
+                9.04,
+                2,
+            ),
+            shape("new I(I, S).I(S)".into(), 3.2, 1),
+            shape("process.I[S] || S".into(), 1.0, 1),
+        ],
+    };
+    stage.view.update(cx, |view, cx| {
+        view.add_count_answer(3, answer);
+        view.open_detail(3, point(px(1080.0), px(180.0)), cx);
+    });
+    stage.pass(120, cx);
+    let alone = stage.picture("detail_shapes", cx)?;
+    stage.view.update(cx, |view, _| {
+        let chunk = FlaggedChunk {
+            view: CodeView::Raw,
+            file: "index.js".into(),
+            start: 0,
+            kind: "js".into(),
+            ncd: 0.31,
+            threshold: 0.7,
+            matched: "example-malware@1.0.0/index.js".into(),
+            text_start: 0,
+            text: "const os = require('os');\nconsole.log(os.hostname());\n".repeat(30),
+        };
+        view.add_code(3, chunk);
+    });
+    stage.pass(2, cx);
+    let with_code = stage.picture("detail_shapes_code", cx)?;
+    ensure!(
+        with_code.difference(&alone) > 1.0,
+        "the code is shown below the shapes"
+    );
     Ok(())
 }
 

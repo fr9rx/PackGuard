@@ -255,12 +255,29 @@ static void write_chunks(const report_out *out, const package_report *r)
     put(out, r->count ? "\n  ]" : "]");
 }
 
+/* Writes ', "count_grammar": true' to out and, when the count model flagged r, ', "count_shapes": [...]'. */
+static void write_shapes(const report_out *out, const package_report *r)
+{
+    put(out, ",\n  \"count_grammar\": true");
+    if (!r->count_flagged)
+        return;
+    put(out, ",\n  \"count_shapes\": [");
+    for (size_t i = 0; i < r->count_shape_count; i++) {
+        put(out, i ? ",\n    { \"shape\": " : "\n    { \"shape\": ");
+        put_string(out, r->count_shapes[i].text);
+        put(out, ", \"bits\": ");
+        put_number(out, r->count_shapes[i].bits);
+        putf(out, ", \"times\": %zu }", r->count_shapes[i].times);
+    }
+    put(out, r->count_shape_count ? "\n  ]" : "]");
+}
+
 /* Writes r to out as write_report() describes. Returns 0 on success, -1 on failure. */
 static int write_to(const report_out *out, const package_report *r)
 {
     if (out->file == NULL || r == NULL || (r->chunks == NULL && r->count > 0)
         || (r->matched == NULL && r->matched_count > 0) || (r->norm_chunks == NULL && r->norm_count > 0)
-        || (r->ast_chunks == NULL && r->ast_count > 0))
+        || (r->ast_chunks == NULL && r->ast_count > 0) || (r->count_shapes == NULL && r->count_shape_count > 0))
         return -1;
 
     put(out, "{\n  \"package\": ");
@@ -343,6 +360,8 @@ static int write_to(const report_out *out, const package_report *r)
             put_string(out, r->count_file);
             putf(out, ", \"token\": %zu, \"tokens\": %zu }", r->count_first, r->count_tokens);
         }
+        if (r->count_grammar)
+            write_shapes(out, r);
     }
     if (r->has_benign)
         putf(out, ",\n  \"benign_vetoed\": %zu", r->benign_vetoed);

@@ -21,6 +21,9 @@ same story in time order.
 | Closest groups | `-k` | 0 | 0 | v1 |
 | AST view | `-a`, or `-C` | off | off | v13 |
 | De-obfuscation | `--clean` | off | off | v14 |
+| Install-script rule | `--script-rule` | 0 | 1 | v16 |
+| JavaScript count model | `--count-model` | 0 | 1 | v17 |
+| Code shapes for the count model | `--grammar` | 0 | 0 | v18 |
 
 ## 5.1 Two views: raw and normalised
 
@@ -420,6 +423,48 @@ is gained: 1,821 of 1,846 malware packages with and without it, and 34 instead o
 flagged. It recognises above all the output of `javascript-obfuscator`: 200 instead of 169 of 200 known malware
 packages rewritten by the tool are caught, but 200 instead of 162 of 200 harmless ones are flagged too, and
 Stage 2 called all 24 of 24 of those it was asked about malicious. `--count-model 0` turns it off.
+
+### Whole code shapes for the count model: `--grammar`
+
+**Problem.** Three tokens of context are very little code. A call such as `os.hostname()` already takes five
+(`( . I I )`), so the model never sees one call together with the next. And its answer is a number: it cannot say
+*which* code looked like malware.
+
+**Idea.** Join pieces that often stand together into one bigger piece first, and let the count model read the bigger
+pieces. One step back can then cover a whole call, and each piece is something a person can read. (The shipped model
+looks back exactly one piece: that caught as much as two and more than three.)
+
+**Hardware picture: macro-op fusion.** A decoder sees that a compare is nearly always followed by a branch and passes
+the two on as one operation. The program is the same; the units behind the decoder see fewer, larger steps, and the
+same history buffer reaches further back. Here the fused pairs can be fused again, so one step can stand for
+a whole statement.
+
+**Software reality.** The rules were made once, offline, by **Re-Pair** over malware and harmless code together: take
+the pair of neighbours that occurs most often, give it a new number, replace it everywhere, repeat. Rule 200 may join
+rule 7 with rule 31. A pair may only become a rule when it occurs in at least 5 unrelated groups of packages, so that
+one malware campaign cannot write the grammar. The rules are built into the program and never change during
+a scan; `grammar_join()` applies them in the order they were made, which gives the same result on every machine.
+
+Two details keep the score honest:
+
+- **One score, not two.** The model reads rules *in place of* tokens. If both had a vote, the same evidence would
+  count twice.
+- **Still bits per token.** A rule that stands for 8 tokens and costs 4 bits puts half a bit on each of them. So a
+  window of the same number of tokens is judged by the same measure, however many rules it was joined into.
+
+For a flagged package the report lists `count_shapes`, up to 5 shapes that weighed most, for example `I.I(S)` for a
+call with a string ([legend](../running-guide.md#reading-code-shapes)). They explain the score and decide nothing.
+
+**What it changed, and a lesson about small numbers** (v18, `experiments/v18/README.md`). The test was fixed before the
+first run: 278 malware packages that Stage 1 misses, the same number of false alarms for both variants, and a 95% interval of the
+difference that must lie above 0. Rules caught 37, tokens 16. That looks like a clear win, but the interval
+reaches from −8 to +39, so **the gain is not proven and the option is off by default**. The reason is the measuring
+setup: only 2 of about 365 harmless packages per part may be flagged, so the limit hangs on two or three packages. In
+hardware terms, a trip level set by the third-highest noise peak of one capture moves when you take another
+capture, and every count that depends on it moves along.
+
+On the test sets the result stays 1,821 of 1,846 malware packages, and 36 instead of 34 of 600 harmless ones are flagged. The
+model alone catches more than before, 295 instead of 160, but the other checks already had all of those.
 
 ## 5.10 The two modes
 

@@ -1,12 +1,15 @@
 #ifndef PACKGUARD_COUNT_MODEL_H
 #define PACKGUARD_COUNT_MODEL_H
 
+#include "grammar.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
 #define COUNT_MODEL_MAX_ORDER 6
+#define COUNT_MODEL_SHAPES    5
 
-/* A counted model as it is shipped: its token words in strcmp() order, the packed counts and its settings. */
+/* A counted model as it is shipped: its token words in strcmp() order, the packed counts, its settings and rules. */
 typedef struct {
     const char *const *words;
     size_t word_count;
@@ -16,29 +19,47 @@ typedef struct {
     int order;
     size_t window;
     double threshold;
+    const grammar_rule *rules;
+    size_t rule_count;
 } count_model_data;
 
-/* The shipped JavaScript model, written by experiments/v17/src/write_model.c. */
 extern const count_model_data js_count_model;
+extern const count_model_data js_grammar_model;
 
 /* A model unpacked for scoring. */
 typedef struct count_model count_model;
 
-/* The window of a file that looks most like malware: its score, its first token and how many tokens it has. */
+/* A code shape in a window: its symbol, the bits by which it speaks for malware there, and how often it occurs. */
+typedef struct {
+    uint16_t symbol;
+    double bits;
+    size_t times;
+} count_shape;
+
+/* The window of a file that looks most like malware: its score, first token, length in tokens and heaviest shapes. */
 typedef struct {
     double score;
     size_t first;
     size_t tokens;
+    count_shape shapes[COUNT_MODEL_SHAPES];
+    size_t shape_count;
 } count_window;
 
 /*
- * Unpacks data for scoring. Its table lists every run of 1 to order + 1
- * tokens that was counted, in rising order of the run's number, as three
- * numbers: the distance to the run before it, how often malware held it and
- * how often benign code did. A run's number has one byte per token, the last
- * token lowest, each the place of its word in words plus 1. A number is
- * written in groups of 7 bits, low ones first, with the high bit set on all
- * but the last byte; byte i is byte i % 8, from the low end, of table[i / 8].
+ * Unpacks data for scoring. Two JavaScript models are shipped:
+ * js_count_model reads tokens and was written by
+ * experiments/v17/src/write_model.c, js_grammar_model reads the rules of a
+ * grammar and was written by experiments/v18/src/grammar_score.c.
+ *
+ * The symbols of a model are its words and, after them, the rules of its
+ * grammar if it has one. Its table lists every run of
+ * 1 to order + 1 symbols that was counted, in rising order of the run's
+ * number, as three numbers: the distance to the run before it, how often
+ * malware held it and how often benign code did. A run's number has one byte
+ * per symbol, or two in a model with rules, the last symbol lowest, each the
+ * symbol plus 1. A number is written in groups of 7 bits, low ones first,
+ * with the high bit set on all but the last byte; byte i is byte i % 8, from
+ * the low end, of table[i / 8].
  *
  * Returns the model, to be freed with count_model_free(), or NULL when memory
  * runs out or data is damaged.
@@ -51,13 +72,15 @@ void count_model_free(count_model *model);
 /* Returns the score above which a package is flagged. */
 double count_model_threshold(const count_model *model);
 
+/* Returns 1 when model reads the rules of a grammar, 0 when it reads tokens. */
+int count_model_has_grammar(const count_model *model);
+
 /*
- * Stores in p[0] and p[1] the probability that token s[at] follows the tokens
- * before it, in malware and in benign code. Tokens are places in the model's
- * words, and any other number is a token never counted. This is PPM with
- * escape method C, blended, over contexts of up to order tokens (see
- * experiments/v15): for every context the probabilities of all words add up
- * to 1, and none is 0.
+ * Stores in p[0] and p[1] the probability that symbol s[at] follows the
+ * symbols before it, in malware and in benign code. A number that is no
+ * symbol of the model is one never counted. This is PPM with escape method C,
+ * blended, over contexts of up to order symbols (see experiments/v15): for
+ * every context the probabilities of all symbols add up to 1, and none is 0.
  */
 void count_model_probability(const count_model *model, const uint16_t *s, size_t at, double p[2]);
 
@@ -66,12 +89,25 @@ void count_model_probability(const count_model *model, const uint16_t *s, size_t
  * and then collapse_repeats() write it. A window's score is how many bits
  * per token the malware counts predict it better than the benign ones: the
  * sum over its tokens divided by the full window length, so that a file
- * shorter than the window needs stronger evidence. *best is replaced when a
- * window of this file has a higher score, so one that starts at -INFINITY
- * ends up with the best window of all files given.
+ * shorter than the window needs stronger evidence. In a model with rules the
+ * bits of a symbol are spread evenly over the tokens it stands for. *best is
+ * replaced when a window of this file has a higher score, so one that starts
+ * at -INFINITY ends up with the best window of all files given.
+ *
+ * When a model with rules scores a window above its threshold, best->shapes
+ * holds the symbols that weigh most towards malware in it, heaviest first and
+ * only those above 0 bits. A symbol cut by an end of the window weighs with
+ * its tokens inside. Shapes explain a score and have no part in it.
  *
  * Returns 1 when *best was replaced, 0 when not, -1 when memory runs out.
  */
 int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best);
+
+/*
+ * Returns shape's symbol as text close to code (see shape_text()), malloc'd,
+ * or NULL when memory runs out. It holds words of the model only, never text
+ * of a package.
+ */
+char *count_model_shape_text(const count_model *model, const count_shape *shape);
 
 #endif

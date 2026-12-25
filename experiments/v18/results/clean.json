@@ -1,0 +1,62 @@
+{
+ "tools benign-obfuscator": {
+  "off": "200 of 200",
+  "only": "8 of 200",
+  "both": "200 of 200"
+ },
+ "tools benign-obfuscator-high": {
+  "off": "200 of 200",
+  "only": "200 of 200",
+  "both": "200 of 200"
+ },
+ "tools benign-original": {
+  "off": "1 of 200",
+  "only": "1 of 200",
+  "both": "1 of 200"
+ },
+ "tools malware-obfuscator": {
+  "off": "200 of 200",
+  "only": "55 of 200",
+  "both": "200 of 200"
+ },
+ "tools malware-obfuscator-high": {
+  "off": "200 of 200",
+  "only": "200 of 200",
+  "both": "200 of 200"
+ },
+ "tools malware-original": {
+  "off": "59 of 200",
+  "only": "49 of 200",
+  "both": "59 of 200"
+ },
+ "set benign": {
+  "off": "4 of 600",
+  "only": "4 of 600",
+  "both": "4 of 600"
+ },
+ "set known_mal_newname": {
+  "off": "9 of 500",
+  "only": "8 of 500",
+  "both": "9 of 500"
+ },
+ "set new_mal_encoded": {
+  "off": "131 of 336",
+  "only": "106 of 336",
+  "both": "131 of 336"
+ },
+ "set new_mal_scripts": {
+  "off": "29 of 285",
+  "only": "27 of 285",
+  "both": "29 of 285"
+ },
+ "set new_mal_shape": {
+  "off": "55 of 225",
+  "only": "50 of 225",
+  "both": "55 of 225"
+ },
+ "set new_mal_stream": {
+  "off": "71 of 500",
+  "only": "71 of 500",
+  "both": "71 of 500"
+ }
+}

@@ -3,6 +3,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+KNOWN_GRAMMAR = False
 ok = True
 
 
@@ -91,6 +92,32 @@ def check_switch(r, flag, key):
           "%s 1 without a threshold is a usage error" % flag)
 
 
+def check_grammar(r):
+    """Checks how a scan parses --grammar and that it never runs without the count model."""
+    for name in ("on", "on_equals", "new_with_model", "with_t"):
+        got = r["grammar_" + name]
+        check(got["code"] == 0 and got["on"], "--grammar %s: on" % name.replace("_", " "))
+    for name in ("off", "off_equals", "last_off", "known_model_off", "both_off", "before_mode_model_off"):
+        got = r["grammar_" + name]
+        check(got["code"] == 0 and not got["on"], "--grammar %s: off" % name.replace("_", " "))
+    for name in ("known_default", "before_mode", "off_before_mode"):
+        got = r["grammar_" + name]
+        check(got["code"] == 0 and got["on"] == KNOWN_GRAMMAR, "--grammar %s: the default of known mode"
+              % name.replace("_", " "))
+    for name in ("model_off", "model_off_after", "new_alone", "alone"):
+        got = r["grammar_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: --grammar 1 needs --count-model 1",
+              "--grammar 1 without the count model is a usage error: %s" % name.replace("_", " "))
+    got = r["grammar_without_t"]
+    check(got["code"] == 2 and got["error"] == "packguard: --count-model 1 needs --mode known or -t",
+          "--grammar 1 without a threshold is a usage error")
+    for name in ("two", "word", "empty", "empty_equals", "trailing", "no_value"):
+        got = r["grammar_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: --grammar needs 0 or 1",
+              "--grammar rejects %s" % name.replace("_", " "))
+    check(r["grammar_joined"]["code"] == 2, "--grammar1 is a bad option")
+
+
 def main():
     """Checks how packguard parses -M and how --mode known sets it."""
     with open(os.path.join(HERE, "results.json"), encoding="utf-8") as f:
@@ -123,6 +150,7 @@ def main():
     check_clean(r)
     check_switch(r, "--script-rule", "rule_")
     check_switch(r, "--count-model", "count_")
+    check_grammar(r)
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

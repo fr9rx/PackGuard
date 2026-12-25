@@ -340,6 +340,9 @@ they mean. In a JSON report:
 - `count_flagged` says whether the JavaScript count model fired: `count_score` is above
   `count_threshold`. Higher means more like malware, the other way round than `score`. `count_match`
   names the file. `count_score` is `null` when the package has no JavaScript.
+- `count_grammar` is `true` when the count model read whole code shapes (`--grammar 1`). If it also flagged the
+  package, `count_shapes` lists up to 5 shapes that weighed most in the best window; see
+  [Reading code shapes](#reading-code-shapes).
 - `stage2_prob` is the stage 2 probability that the package is malicious. It is missing when stage 1
   did not flag the package, because then it was not sent to the model.
 - `flagged` is stage 1's verdict, and after stage 2 the final one: stage 1 **and** stage 2.
@@ -363,6 +366,34 @@ The JSON reports keep every chunk:
 Report keys are documented in the main [`README.md`](../README.md#scanner-output-format).
 
 Exit status is 0 on success, 1 if any package failed and 2 for a usage error.
+
+### Reading code shapes
+
+```json
+"count_shapes": [
+  { "shape": "I.I(S)", "bits": 41.27, "times": 120 }
+]
+```
+
+A shape is a piece of code with everything taken out that an author can choose freely. `bits` says how much it
+speaks for malware in that window, all its occurrences together: with 10 bits, the malware table finds them about
+1,000 times more likely than the harmless one. `times` is how often it occurs there. **A shape explains the score
+and decides nothing.** Harmless code has the same shapes; only the score of the whole window is compared with the limit.
+
+| Sign | Stands for |
+|---|---|
+| `I` | any name, `#I` a private one; a few telling names stay, such as `require`, `process` and `Buffer` |
+| `S` | any string |
+| `N` | any number |
+| `R` | any regular expression |
+| `?` | code that could not be read |
+| `…` | a part that the shape leaves open, or the end of one that is too long to show |
+
+So `I.I(S)` is a call such as `child.exec("ls")`, `I.I(…)` a call with any arguments, and `… + …` any sum.
+
+Shapes are written in one standard form, so they can differ from the source: an arrow function appears as `function`,
+`let` and `const` as `var`, `a > b` as `b < a`, `===` as `==`, and `while (x)` as `for (; x;)`. A shape may start in the
+middle of something, and then shows a `)` or `}` that nothing opened.
 
 ### Choosing a mode
 

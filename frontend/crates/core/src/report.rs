@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 const MAX_CHUNKS: usize = 20;
 const MAX_TEXT: usize = 16 * 1024;
+const MAX_SHAPES: usize = 5;
+const MAX_SHAPE_LETTERS: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
@@ -59,6 +61,17 @@ pub struct CountAnswer {
     pub threshold: f64,
     pub flagged: bool,
     pub file: String,
+    #[serde(default)]
+    pub shapes: Vec<CountShape>,
+}
+
+/// A piece of code that counted towards the count model's score: its text, its bits and how often it occurs.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CountShape {
+    pub shape: String,
+    pub bits: f64,
+    pub times: u64,
 }
 
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
@@ -204,6 +217,7 @@ pub struct Report {
     count_threshold: f64,
     count_flagged: bool,
     count_match: CountMatch,
+    count_shapes: Vec<CountShape>,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -317,6 +331,18 @@ impl Report {
         (chunks, total)
     }
 
+    /// The heaviest code shapes of a package the count model flagged, with overlong text cut.
+    fn shapes(&self) -> Vec<CountShape> {
+        let shapes = self.count_shapes.iter().filter(|_| self.count_flagged);
+        shapes
+            .take(MAX_SHAPES)
+            .map(|s| CountShape {
+                shape: s.shape.chars().take(MAX_SHAPE_LETTERS).collect(),
+                ..*s
+            })
+            .collect()
+    }
+
     /// Fills what `result` shows from this report; the verdict is left alone.
     pub fn fill(&self, result: &mut PackageResult) {
         let (chunks, total) = self.flagged_chunks();
@@ -336,11 +362,54 @@ impl Report {
             threshold: self.count_threshold,
             flagged: self.count_flagged,
             file: self.count_match.file.clone(),
+            shapes: self.shapes(),
         });
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;
         result.chunks = chunks;
         result.flagged_chunks = total;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The count model's answer of a report with these fields.
+    fn answer(report: serde_json::Value) -> CountAnswer {
+        let report: Report = serde_json::from_value(report).unwrap();
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        report.fill(&mut result);
+        result.count_model.unwrap()
+    }
+
+    #[test]
+    fn code_shapes_are_read_capped_and_only_of_a_flagged_package() {
+        let shape = json!({ "shape": "I.I(S)", "bits": 12.34, "times": 4 });
+        let long = json!({ "shape": "…".repeat(5000), "bits": 1, "times": 1 });
+        let mut shapes = vec![shape, long];
+        shapes.resize(9, json!({ "shape": "I", "bits": 0.5, "times": 2 }));
+        let mut report = json!({
+            "count_score": 0.4, "count_flagged": true, "count_grammar": true, "count_shapes": shapes
+        });
+        let found = answer(report.clone()).shapes;
+        assert_eq!(found.len(), MAX_SHAPES);
+        assert_eq!(
+            (found[0].shape.as_str(), found[0].bits, found[0].times),
+            ("I.I(S)", 12.34, 4)
+        );
+        assert_eq!(found[1].shape.chars().count(), MAX_SHAPE_LETTERS);
+        report["count_flagged"] = json!(false);
+        assert!(answer(report).shapes.is_empty());
+        assert!(answer(json!({ "count_score": 0.4 })).shapes.is_empty());
+    }
+
+    #[test]
+    fn a_stored_answer_without_code_shapes_still_loads() {
+        let old = r#"{"score": 0.4, "threshold": 0.2, "flagged": true, "file": "a.js"}"#;
+        let answer: CountAnswer = serde_json::from_str(old).unwrap();
+        assert!(answer.shapes.is_empty());
     }
 }

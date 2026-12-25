@@ -86,7 +86,8 @@ int main(void)
         return 1;
     for (size_t i = 0; i < packed.len; i++)
         table[i / 8] |= (uint64_t)packed.data[i] << (i % 8 * 8);
-    count_model_data data = {words, WORDS, table, packed.len, distinct, ORDER, WINDOW, 0.5};
+    count_model_data data = {.words = words, .word_count = WORDS, .table = table, .table_bytes = packed.len,
+                             .runs = distinct, .order = ORDER, .window = WINDOW, .threshold = 0.5};
     count_model *m = count_model_open(&data);
     check("a packed model opens", m != NULL);
     if (m == NULL)
@@ -106,7 +107,7 @@ int main(void)
     check("probabilities are those of v15's models", same);
     check("the probabilities of all words add up to 1", adds_up(m, WORDS, s));
 
-    count_window best = {-INFINITY, 0, 0};
+    count_window best = {.score = -INFINITY};
     double top = -INFINITY;
     size_t first = 0;
     for (size_t at = 0; at + WINDOW <= LENGTH; at++) {
@@ -124,13 +125,13 @@ int main(void)
     check("a file that is no better changes nothing",
           count_model_score(m, (unsigned char *)stream, len / 2, &best) == 0 && fabs(best.score - top) < 1e-9);
 
-    best = (count_window){-INFINITY, 0, 0};
+    best = (count_window){.score = -INFINITY};
     len = make_stream(&data, s, 5, stream);
     double sum = gains[0] + gains[1] + gains[2] + gains[3] + gains[4];
     check("a short file is divided by the full window",
           count_model_score(m, (unsigned char *)stream, len, &best) == 1 && fabs(best.score - sum / WINDOW) < 1e-9
           && best.tokens == 5);
-    best = (count_window){-INFINITY, 0, 0};
+    best = (count_window){.score = -INFINITY};
     check("an empty file has no window", count_model_score(m, (unsigned char *)stream, 0, &best) == 0);
     s[2] = 999;
     len = make_stream(&data, s, 5, stream);

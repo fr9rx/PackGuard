@@ -1,4 +1,6 @@
-use packguard_core::options::{Command, Kind, Mode, OPTIONS, ScanOptions, Value};
+use packguard_core::options::{
+    Command, GRAMMAR_ON_IN_KNOWN_MODE, Kind, Mode, OPTIONS, ScanOptions, Value,
+};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -76,14 +78,23 @@ fn every_option_the_user_sets_can_be_read_and_written() {
     }
 }
 
-/// The arguments as one line of text.
+/// The arguments as one line of text, without the `--grammar 1` that only restates known mode's default.
 fn line(options: &ScanOptions) -> String {
-    options
+    let line = options
         .to_args()
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    if options.mode == Mode::Known && GRAMMAR_ON_IN_KNOWN_MODE {
+        assert_eq!(
+            line.contains(" --grammar 1"),
+            options.grammar && options.count_model,
+            "{line}"
+        );
+        return line.replace(" --grammar 1", "");
+    }
+    line
 }
 
 #[test]
@@ -117,12 +128,80 @@ fn only_changed_values_become_arguments() {
     let mut new = ScanOptions::for_mode(Mode::New);
     new.set("--count-model", Value::Switch(true));
     assert_eq!(line(&new), "--mode new --count-model 1");
+    new.set("--grammar", Value::Switch(true));
+    assert_eq!(line(&new), "--mode new --count-model 1 --grammar 1");
     assert!(options.unavailable("-B", false).is_some());
     assert!(options.unavailable("-g", true).is_none());
     options.set("-B", Value::Switch(false));
     assert!(options.unavailable("-g", true).is_some());
     assert!(!options.set("-t", Value::Number(None)));
     assert!(!options.set("--jobs", Value::Switch(true)));
+}
+
+/// The count model and code shapes arguments of `options`, as the scanner would read them over the mode's defaults:
+/// whether each is on, and whether the arguments are a pair the scanner accepts.
+fn as_the_scanner_reads(options: &ScanOptions) -> (bool, bool) {
+    let base = ScanOptions::for_mode(options.mode);
+    let args = line(options);
+    let words: Vec<&str> = args.split(' ').collect();
+    let after = |flag: &str| {
+        let at = words.iter().position(|word| *word == flag)?;
+        Some(words[at + 1] == "1")
+    };
+    let model = after("--count-model").unwrap_or(base.count_model);
+    let grammar = after("--grammar");
+    assert!(model || grammar != Some(true), "{args}");
+    (model, model && grammar.unwrap_or(base.grammar))
+}
+
+#[test]
+fn every_mode_count_model_and_code_shapes_make_a_valid_command() {
+    assert!(!ScanOptions::for_mode(Mode::New).grammar);
+    assert_eq!(
+        ScanOptions::for_mode(Mode::Known).grammar,
+        GRAMMAR_ON_IN_KNOWN_MODE
+    );
+    for mode in [Mode::Known, Mode::New] {
+        for model in [false, true] {
+            for grammar in [false, true] {
+                let mut options = ScanOptions::for_mode(mode);
+                options.count_model = model;
+                options.grammar = grammar;
+                assert_eq!(
+                    as_the_scanner_reads(&options),
+                    (model, model && grammar),
+                    "{mode:?} {model} {grammar}"
+                );
+                for (flag, on) in [("--count-model", false), ("--count-model", true)]
+                    .into_iter()
+                    .chain([("--grammar", false), ("--grammar", true)])
+                {
+                    let mut pressed = options.clone();
+                    assert!(pressed.set(flag, Value::Switch(on)));
+                    assert_eq!(pressed.value(flag), Some(Value::Switch(on)));
+                    assert!(pressed.count_model || !pressed.grammar);
+                    assert_eq!(
+                        as_the_scanner_reads(&pressed),
+                        (pressed.count_model, pressed.grammar)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn code_shapes_and_the_count_model_move_together() {
+    let mut options = ScanOptions::default();
+    options.set("--count-model", Value::Switch(false));
+    assert_eq!(options.value("--grammar"), Some(Value::Switch(false)));
+    assert_eq!(line(&options), "--mode known --count-model 0");
+    options.set("--grammar", Value::Switch(true));
+    assert_eq!(options.value("--count-model"), Some(Value::Switch(true)));
+    options.set("--mode", Value::Segment(1));
+    assert!(!options.count_model && !options.grammar);
+    options.set("--mode", Value::Segment(0));
+    assert_eq!(options.grammar, GRAMMAR_ON_IN_KNOWN_MODE);
 }
 
 #[test]
@@ -203,6 +282,7 @@ fn stated_defaults_equal_the_scanners_own() {
         add("-G", number(o.norm_margin));
         add("--script-rule", switch(o.script_rule));
         add("--count-model", switch(o.count_model));
+        add("--grammar", switch(o.grammar));
         assert_eq!(
             report(&o.to_args(), "defaults"),
             report(&stated, "defaults"),

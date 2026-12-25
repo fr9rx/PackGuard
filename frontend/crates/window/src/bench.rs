@@ -3,7 +3,7 @@ use std::{fmt::Write as _, path::PathBuf, time::Instant};
 use gpui::Context;
 use packguard_core::{
     engine::EngineEvent,
-    report::{FlaggedChunk, PackageResult, Stage2Answer, Verdict},
+    report::{CountAnswer, FlaggedChunk, PackageResult, Stage2Answer, Verdict},
 };
 
 use crate::app::{PackGuard, Phase, View};
@@ -122,6 +122,13 @@ impl PackGuard {
     pub fn add_code(&mut self, row: usize, chunk: FlaggedChunk) {
         if let Some(result) = self.rows.get_mut(row).and_then(|row| row.result.as_mut()) {
             result.chunks.push(chunk);
+        }
+    }
+
+    /// Gives the result of a made-up package an answer of the count model, for tests.
+    pub fn add_count_answer(&mut self, row: usize, answer: CountAnswer) {
+        if let Some(result) = self.rows.get_mut(row).and_then(|row| row.result.as_mut()) {
+            result.count_model = Some(answer);
         }
     }
 
