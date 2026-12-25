@@ -24,7 +24,15 @@ use crate::{
     soft,
 };
 
-const PANEL_FLAGS: [&str; 6] = ["-n", NEAR_FLAG, "--script-rule", "-x", "-b", "-B"];
+const PANEL_FLAGS: [&str; 7] = [
+    "-n",
+    NEAR_FLAG,
+    "--script-rule",
+    "--count-model",
+    "-x",
+    "-b",
+    "-B",
+];
 const PANEL_SEGMENTS: [&str; 3] = ["--clean", "-c", "-e"];
 
 /// Returns a fate's colour for text, lighter than its point so that it stays readable on glass.

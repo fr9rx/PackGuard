@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Div, FontWeight, IntoElement, SharedString, Window, div,
     point, prelude::*, px, rgb, rgba, uniform_list,
 };
-use packguard_core::report::{PackageResult, Verdict, View};
+use packguard_core::report::{CountAnswer, PackageResult, Verdict, View};
 use packguard_glass::PanelStyle;
 
 use crate::{
@@ -62,6 +62,24 @@ fn verdict_reason(result: &PackageResult) -> String {
 /// Returns a number with three decimals, or a dash.
 fn three(value: Option<f64>) -> String {
     value.map_or_else(|| "–".into(), |value| format!("{value:.3}"))
+}
+
+/// Returns what the JavaScript count model found, in one line; a higher score is worse. The file's name comes from the
+/// scanned package, so signs that hide or reorder text are replaced and only the end of a long name is shown.
+fn count_text(answer: &CountAnswer) -> String {
+    let (score, limit) = (answer.score, answer.threshold);
+    if answer.flagged {
+        let mut file = packguard_core::packages::clean(&answer.file);
+        let letters = file.chars().count();
+        if letters > 48 {
+            file = std::iter::once('…')
+                .chain(file.chars().skip(letters - 47))
+                .collect();
+        }
+        format!("flagged: built like malware, {score:.3} (limit {limit:.3}), in {file}")
+    } else {
+        format!("did not flag, {score:.3} (limit {limit:.3})")
+    }
 }
 
 /// Returns what a word of the install-script rule stands for.
@@ -327,7 +345,7 @@ impl PackGuard {
         let wide = BOX_WIDTH.min(width - left - EDGE);
         let top = BAR_HEIGHT + 2.0 * EDGE;
         let tall = if result.chunks.is_empty() {
-            330.0
+            356.0
         } else {
             height - top - 2.0 * EDGE
         }
@@ -432,6 +450,9 @@ impl PackGuard {
                 format!(": {}", hits.join(", "))
             };
             facts.push(("Install-script rule", format!("{fired}{hits}")));
+        }
+        if let Some(answer) = &result.count_model {
+            facts.push(("JavaScript count model", count_text(answer)));
         }
         if let Some(answer) = &result.stage2 {
             facts.push((
@@ -599,6 +620,25 @@ mod tests {
         let long = "x".repeat(CODE_COLUMNS * 2 + 1);
         assert_eq!(code_rows(&long).len(), 3);
         assert_eq!(code_rows(&"字".repeat(CODE_COLUMNS)).len(), 2);
+    }
+
+    #[test]
+    fn the_count_model_says_whether_and_where_it_flagged() {
+        let mut answer = CountAnswer {
+            score: 0.4,
+            threshold: 0.1852,
+            flagged: true,
+            file: "lib/a.js".into(),
+        };
+        let text = count_text(&answer);
+        assert!(
+            text.starts_with("flagged") && text.contains("0.400") && text.ends_with("lib/a.js")
+        );
+        answer.file = format!("{}\u{202e}/b.js", "a".repeat(500));
+        let text = count_text(&answer);
+        assert!(text.chars().count() < 120 && text.ends_with("\u{fffd}/b.js"));
+        answer.flagged = false;
+        assert!(count_text(&answer).starts_with("did not flag"));
     }
 
     #[test]

@@ -332,6 +332,18 @@ static int write_to(const report_out *out, const package_report *r)
             put_string(out, r->primitive_hits);
         }
     }
+    if (r->has_count) {
+        put(out, ",\n  \"count_score\": ");
+        put_number(out, r->count_file != NULL ? r->count_score : NAN);
+        put(out, ",\n  \"count_threshold\": ");
+        put_number(out, r->count_threshold);
+        putf(out, ",\n  \"count_flagged\": %s", r->count_flagged ? "true" : "false");
+        if (r->count_file != NULL) {
+            put(out, ",\n  \"count_match\": { \"file\": ");
+            put_string(out, r->count_file);
+            putf(out, ", \"token\": %zu, \"tokens\": %zu }", r->count_first, r->count_tokens);
+        }
+    }
     if (r->has_benign)
         putf(out, ",\n  \"benign_vetoed\": %zu", r->benign_vetoed);
     if (r->has_seconds) {

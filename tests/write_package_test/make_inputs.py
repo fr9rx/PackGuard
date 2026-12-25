@@ -122,3 +122,23 @@ for name, args in (("reports_rule_off", ["--mode", "known", "--script-rule", "0"
                    ("reports_rule_new_on", ["--mode", "new", "--script-rule", "1"])):
     run(["-j", "2"] + args + ["-d", rule_outs[name], refs] + rule_packages)
 print("generated", len(rule_packages), "reports with and without the script rule")
+
+count_targets = os.path.join(HERE, "targets_count")
+count_outs = {name: os.path.join(HERE, name) for name in
+              ("reports_count_off", "reports_count_on", "reports_count_new", "reports_count_new_on")}
+for path in [count_targets] + list(count_outs.values()):
+    shutil.rmtree(path, ignore_errors=True)
+for path in count_outs.values():
+    os.makedirs(path)
+lookups = "".join("var a%d = t(%d) + t(%d) + t(%d);\n" % (i, i, i + 1, i + 2) for i in range(400))
+write(os.path.join(count_targets, "lookups@1.0.0", "index.js"), body)
+write(os.path.join(count_targets, "lookups@1.0.0", "lib", "table.js"), lookups)
+write(os.path.join(count_targets, "plain@1.0.0", "index.js"), body)
+write(os.path.join(count_targets, "no_js@1.0.0", "package.json"), '{"scripts": {"install": "node-gyp rebuild"}}\n')
+count_packages = [os.path.join(count_targets, name) for name in sorted(os.listdir(count_targets))]
+for name, args in (("reports_count_off", ["--mode", "known", "--count-model", "0"]),
+                   ("reports_count_on", ["--mode", "known"]),
+                   ("reports_count_new", ["--mode", "new"]),
+                   ("reports_count_new_on", ["--mode", "new", "--count-model", "1"])):
+    run(["-j", "2"] + args + ["-d", count_outs[name], refs] + count_packages)
+print("generated", len(count_packages), "reports with and without the count model")

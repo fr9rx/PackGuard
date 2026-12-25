@@ -28,11 +28,23 @@ impl Default for Settings {
     }
 }
 
+/// Reads settings. A file from before the count model does not name it: it then gets the default of the stored
+/// mode, not the one of known mode.
+fn read(text: &str) -> Option<Settings> {
+    let stored: serde_json::Value = serde_json::from_str(text).ok()?;
+    let named = stored.pointer("/options/count_model").is_some();
+    let mut settings: Settings = serde_json::from_value(stored).ok()?;
+    if !named {
+        settings.options.count_model = ScanOptions::for_mode(settings.options.mode).count_model;
+    }
+    Some(settings)
+}
+
 /// The stored settings; a missing or damaged file gives the defaults.
 pub fn load(data_dir: &Path) -> Settings {
     fs::read_to_string(data_dir.join(FILE))
         .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
+        .and_then(|text| read(&text))
         .unwrap_or_default()
 }
 
@@ -72,5 +84,17 @@ mod tests {
         save(&data, &settings).unwrap();
         assert_eq!(load(&data), settings);
         assert!(are_stored(&data));
+    }
+
+    #[test]
+    fn settings_from_before_the_count_model_get_the_default_of_their_mode() {
+        for (mode, on) in [("known", true), ("new", false)] {
+            let old = format!(r#"{{"options": {{"mode": "{mode}"}}, "stage2": false}}"#);
+            let settings = read(&old).unwrap();
+            assert_eq!(settings.options.count_model, on, "{mode}");
+            assert!(!settings.stage2);
+        }
+        let kept = r#"{"options": {"mode": "new", "count_model": true}}"#;
+        assert!(read(kept).unwrap().options.count_model);
     }
 }

@@ -381,6 +381,101 @@
   "error": "packguard: --clean needs off, only or both",
   "mode": null
  },
+ "count_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "count_empty": {
+  "code": 2,
+  "error": "packguard: --count-model needs 0 or 1",
+  "on": false
+ },
+ "count_empty_equals": {
+  "code": 2,
+  "error": "packguard: --count-model needs 0 or 1",
+  "on": false
+ },
+ "count_joined": {
+  "code": 2,
+  "error": "packguard: bad option --count-model1",
+  "on": false
+ },
+ "count_known_default": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "count_last_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "count_no_value": {
+  "code": 2,
+  "error": "packguard: --count-model needs 0 or 1",
+  "on": false
+ },
+ "count_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "count_off_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "count_off_equals": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "count_off_without_t": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "count_on": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "count_on_equals": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "count_t_default": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "count_trailing": {
+  "code": 2,
+  "error": "packguard: --count-model needs 0 or 1",
+  "on": false
+ },
+ "count_two": {
+  "code": 2,
+  "error": "packguard: --count-model needs 0 or 1",
+  "on": false
+ },
+ "count_with_t": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "count_without_t": {
+  "code": 2,
+  "error": "packguard: --count-model 1 needs --mode known or -t",
+  "on": false
+ },
+ "count_word": {
+  "code": 2,
+  "error": "packguard: --count-model needs 0 or 1",
+  "on": false
+ },
  "known": {
   "args": [
    "--mode",

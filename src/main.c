@@ -1,6 +1,7 @@
 #include "archive.h"
 #include "calibrate.h"
 #include "clean.h"
+#include "count_model.h"
 #include "decide.h"
 #include "jobs.h"
 #include "message.h"
@@ -11,6 +12,7 @@
 
 #include <errno.h>
 #include <float.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -76,6 +78,8 @@ typedef struct {
     int collapse;
     int primitives;
     int script_rule;
+    int count_model;
+    count_model *counts;
     int known_mode;
     int clean;
     double threshold;
@@ -105,7 +109,7 @@ static void usage(void)
             "                 [-t threshold] [-s script_threshold] [-u norm_threshold]\n"
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
             "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
-            "                 [--clean off|only|both] [--script-rule 0|1]\n"
+            "                 [--clean off|only|both] [--script-rule 0|1] [--count-model 0|1]\n"
             "                 [--ref-zip path]... [--benign-zip path]... [--zip-password text]\n"
             "                 [-o report.json | -d report_dir | --jobs]\n"
             "                 <reference_dir> <package_path>...\n"
@@ -170,6 +174,10 @@ static void usage(void)
             "                encoding or a sensitive path (default 0, 1 in --mode known);\n"
             "                needs --mode known or -t. --mode new always does this, and\n"
             "                for JavaScript too.\n"
+            "  --count-model 1 also flags a package whose JavaScript follows the habits of\n"
+            "                malware more than those of harmless code, by counts of which\n"
+            "                piece of the syntax tree follows which (default 0, 1 in\n"
+            "                --mode known); needs --mode known or -t\n"
             "  --ref-zip     read the malware references from this zip file, or from every\n"
             "                .zip of this folder, in place of reference_dir. Repeatable.\n"
             "                Nothing is unpacked to disk.\n"
@@ -343,7 +351,10 @@ static void close_zips(zip_options *zips)
     }
 }
 
-/* Sets opt to what --mode known stands for (v6, with the short-chunk minimum of v11 and the script rule of v16). */
+/*
+ * Sets opt to what --mode known stands for: v6, with the short-chunk minimum
+ * of v11, the script rule of v16 and the JavaScript count model of v17.
+ */
 static void set_known_mode(options *opt)
 {
     opt->use_cdc = 2;
@@ -360,6 +371,7 @@ static void set_known_mode(options *opt)
     opt->benign_candidates = 64;
     opt->min_norm_bytes = 256;
     opt->script_rule = 1;
+    opt->count_model = 1;
     opt->known_mode = 1;
 }
 
@@ -397,27 +409,30 @@ static int parse_clean(int argc, char **argv, int *i, int *out)
     return -1;
 }
 
-/* Returns 1 when arg is --script-rule or starts with --script-rule=, otherwise 0. */
-static int is_script_rule_option(const char *arg)
-{
-    return strcmp(arg, "--script-rule") == 0 || strncmp(arg, "--script-rule=", 14) == 0;
-}
-
 /*
- * Reads the value of the --script-rule option at argv[*i], after its '=' or
- * in the next argument, which *i then moves to, into *out.
- * Returns 0 on success, -1 (with a message) otherwise.
+ * Reads --script-rule or --count-model at argv[*i], with its value after a
+ * '=' or in the next argument, which *i then moves to, into opt.
+ * Returns 1 when it was one of them, 0 when it was not, and -1 (with a
+ * message) when its value is not 0 or 1.
  */
-static int parse_script_rule(int argc, char **argv, int *i, int *out)
+static int parse_switch(int argc, char **argv, int *i, options *opt)
 {
+    static const char *const names[] = {"--script-rule", "--count-model"};
+    int *const out[] = {&opt->script_rule, &opt->count_model};
     const char *a = argv[*i];
-    const char *value = a[13] == '=' ? a + 14 : (*i + 1 < argc ? argv[++*i] : NULL);
-    if (value != NULL && (strcmp(value, "0") == 0 || strcmp(value, "1") == 0)) {
-        *out = value[0] == '1';
-        return 0;
+    for (size_t k = 0; k < sizeof names / sizeof names[0]; k++) {
+        size_t len = strlen(names[k]);
+        if (strncmp(a, names[k], len) != 0 || (a[len] != '\0' && a[len] != '='))
+            continue;
+        const char *value = a[len] == '=' ? a + len + 1 : (*i + 1 < argc ? argv[++*i] : NULL);
+        if (value != NULL && (strcmp(value, "0") == 0 || strcmp(value, "1") == 0)) {
+            *out[k] = value[0] == '1';
+            return 1;
+        }
+        fprintf(stderr, "packguard: %s needs 0 or 1\n", names[k]);
+        return -1;
     }
-    fprintf(stderr, "packguard: --script-rule needs 0 or 1\n");
-    return -1;
+    return 0;
 }
 
 /*
@@ -465,11 +480,11 @@ static int parse_args(int argc, char **argv, options *opt)
                 return -1;
             continue;
         }
-        if (is_script_rule_option(a)) {
-            if (parse_script_rule(argc, argv, &i, &opt->script_rule) != 0)
-                return -1;
+        int is_switch = parse_switch(argc, argv, &i, opt);
+        if (is_switch < 0)
+            return -1;
+        if (is_switch)
             continue;
-        }
         if (strcmp(a, "--jobs") == 0) {
             opt->jobs = 1;
             continue;
@@ -631,6 +646,10 @@ static int parse_args(int argc, char **argv, options *opt)
     }
     if (opt->script_rule && opt->threshold < 0.0) {
         fprintf(stderr, "packguard: --script-rule 1 needs --mode known or -t\n");
+        return -1;
+    }
+    if (opt->count_model && opt->threshold < 0.0) {
+        fprintf(stderr, "packguard: --count-model 1 needs --mode known or -t\n");
         return -1;
     }
     return 0;
@@ -894,6 +913,8 @@ typedef struct {
     file_list targets[VIEWS];
     size_t first[VIEWS];
     size_t count[VIEWS];
+    count_window habit;
+    char *habit_file;
     double seconds;
     int loaded;
 } package_job;
@@ -1086,7 +1107,9 @@ static void judge_view(const options *opt, const scan_view *view, const view_sco
  * flagged when any view flags it, while the score, its view and the veto
  * count come from the raw and normalised views only. With opt->primitives the
  * primitive rule can flag the package too; with opt->script_rule alone it reads
- * only the install scripts, and so do the primitive fields of the report.
+ * only the install scripts, and so do the primitive fields of the report. With
+ * opt->counts it is also flagged when job->habit scores above that model's
+ * threshold; the benign references have no say in that.
  * Progress goes to stderr.
  * Returns 0 on success, -1 on failure.
  */
@@ -1242,6 +1265,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
         flagged = 1;
     if (primitive_flagged)
         flagged = 1;
+    int count_flagged = opt->counts != NULL && job->habit.score > count_model_threshold(opt->counts);
+    if (count_flagged)
+        flagged = 1;
 
     char name[512], version[512];
     package_id(pkg, job->ending, name, version, sizeof name);
@@ -1279,6 +1305,13 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .has_primitive = has_primitive,
         .primitive_flagged = primitive_flagged,
         .primitive_hits = has_primitive ? primitive_hits_text : NULL,
+        .has_count = opt->counts != NULL,
+        .count_score = job->habit.score,
+        .count_threshold = opt->counts != NULL ? count_model_threshold(opt->counts) : 0.0,
+        .count_flagged = count_flagged,
+        .count_file = job->habit_file,
+        .count_first = job->habit.first,
+        .count_tokens = job->habit.tokens,
         .has_benign = ben != NULL,
         .benign_vetoed = vetoed,
         .seconds = job->seconds,
@@ -1332,6 +1365,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
         fprintf(stderr, "packguard: %s: primitive score %u%s%s%s\n", pkg, primitive_score,
                 primitive_flagged ? " (flagged)" : "",
                 primitive_hits_text[0] != '\0' ? ", hits " : "", primitive_hits_text);
+    if (job->habit_file != NULL)
+        fprintf(stderr, "packguard: %s: count model %.4f%s in %s\n", pkg, job->habit.score,
+                count_flagged ? " (flagged)" : "", job->habit_file);
     status = 0;
 
 done:
@@ -1451,13 +1487,56 @@ static int scan_or_count(const char *name)
 }
 
 /*
+ * Scores every JavaScript file of job->path, read from files when it is an
+ * npm package file, with the count model and stores the best window of the
+ * package in job->habit and its file in job->habit_file, which stays NULL
+ * when there is no JavaScript. The files are read as the model's references
+ * were, as whole syntax trees with payloads decoded in place and repeats
+ * dropped. raw holds the options of the raw view: files are cleaned as it
+ * asks, and when they are, the payloads it finds are scored as files too,
+ * because only cleaning brings some of them to light.
+ * Returns 0 on success, -1 (with a message) on failure.
+ */
+static int score_habits(package_job *job, const archive *files, const count_model *model, const view_options *raw)
+{
+    const view_options view = {.normalise = 2, .decode = raw->clean != CLEAN_OFF && raw->decode == 2 ? 2 : 1,
+                               .collapse = 1, .clean = raw->clean};
+    file_list list = {0};
+    const char *path = NULL;
+    int rc = job->ending > 0 ? collect_archive(&list, files, job->path, &view)
+                             : collect_files_ex(&list, job->path, &view);
+    for (size_t i = 0; i < list.count && rc == 0; i++) {
+        const loaded_file *file = &list.items[i];
+        int better = count_model_score(model, file->chunks.buffer, file->chunks.file_size, &job->habit);
+        if (better < 0) {
+            complain("out of memory");
+            rc = -1;
+        } else if (better) {
+            path = relative_to(file->path, job->path);
+        }
+    }
+    if (rc == 0 && path != NULL) {
+        size_t len = strlen(path) + 1;
+        job->habit_file = malloc(len);
+        if (job->habit_file != NULL) {
+            memcpy(job->habit_file, path, len);
+        } else {
+            complain("out of memory");
+            rc = -1;
+        }
+    }
+    free_files(&list);
+    return rc;
+}
+
+/*
  * Reads job->path, a folder, a file or an npm package file, in every view
- * that is in use, and counts in job->bundled the files of packages bundled
- * inside a package file, which are not read. On failure job->problem
- * receives a copy of the message.
+ * that is in use, scores it with the count model unless model is NULL, and
+ * counts in job->bundled the files of packages bundled inside a package file,
+ * which are not read. On failure job->problem receives a copy of the message.
  * Returns 0 on success, -1 on failure; the files read so far stay in job.
  */
-static int load_package(package_job *job, const scan_view *views)
+static int load_package(package_job *job, const scan_view *views, const count_model *model)
 {
     archive files = {0};
     int rc = 0;
@@ -1475,6 +1554,9 @@ static int load_package(package_job *job, const scan_view *views)
         for (size_t i = 0; i < job->targets[v].count; i++)
             job->count[v] += job->targets[v].items[i].chunks.count;
     }
+    job->habit.score = -INFINITY;
+    if (rc == 0 && model != NULL)
+        rc = score_habits(job, &files, model, &views[VIEW_RAW].options);
     archive_free(&files);
     if (rc != 0) {
         const char *text = last_complaint();
@@ -1510,7 +1592,7 @@ static int scan_batch(const scan_view *views, const options *opt, char **package
     for (size_t j = 0; j < n; j++) {
         double t0 = now_seconds();
         jobs[j].path = packages[j];
-        jobs[j].loaded = load_package(&jobs[j], views) == 0;
+        jobs[j].loaded = load_package(&jobs[j], views, opt->counts) == 0;
         for (size_t v = 0; jobs[j].loaded && v < VIEWS; v++) {
             jobs[j].first[v] = scored[v].total;
             scored[v].total += jobs[j].count[v];
@@ -1571,6 +1653,7 @@ report:
     }
     for (size_t j = 0; jobs != NULL && j < n; j++) {
         free(jobs[j].problem);
+        free(jobs[j].habit_file);
         for (size_t v = 0; v < VIEWS; v++)
             free_files(&jobs[j].targets[v]);
     }
@@ -1891,6 +1974,11 @@ int main(int argc, char **argv)
                               {.options = ast_view_options(&opt)}};
     int failures = 0;
     reference_source source = malware_source(&opt);
+    if (opt.count_model && (opt.counts = count_model_open(&js_count_model)) == NULL) {
+        complain("the count model cannot be unpacked: not enough memory");
+        failures = -1;
+        goto done;
+    }
     announce_loading(&opt, "malware", VIEW_RAW);
     if (open_zips(&opt.zips) != 0
         || load_references_from(&refs[VIEW_RAW], &source, opt.nthreads, opt.candidates, opt.drop_boilerplate,
@@ -1947,6 +2035,7 @@ done:
         job_fatal(last_complaint()[0] != '\0' ? last_complaint() : "the references could not be loaded: not enough memory");
 free_all:
     close_zips(&opt.zips);
+    count_model_free(opt.counts);
     for (size_t v = VIEWS; v-- > 0;)
         if (views[v].ben_refs != NULL)
             free_references(views[v].ben_refs);

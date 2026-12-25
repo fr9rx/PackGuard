@@ -117,6 +117,37 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
     );
     assert!(by_name("phones-home").install_rule);
     assert!(!by_name("phones-home").rule_hits.is_empty());
+    let quiet = by_name("plain").count_model.as_ref().unwrap();
+    assert!(!quiet.flagged && quiet.score < quiet.threshold);
+    assert_eq!(by_name("phones-home").count_model, None);
+
+    let tables = data.join("tables");
+    let lookups: String = (0..400)
+        .map(|i| format!("var a{i} = t({i}) + t({}) + t({});\n", i + 1, i + 2))
+        .collect();
+    package(&tables, "tables", &lookups);
+    for (on, verdict) in [
+        (
+            true,
+            Verdict::FlaggedStage2DidNotRun("Stage 2 is switched off".into()),
+        ),
+        (false, Verdict::Safe),
+    ] {
+        let mut own = request.clone();
+        own.options.count_model = on;
+        own.targets = vec![Target::Path(tables.clone())];
+        let scan = engine.scan(own);
+        let (found, _) = results(&events, scan);
+        assert_eq!(found[0].verdict, verdict);
+        let answer = found[0].count_model.as_ref();
+        assert_eq!(
+            answer.is_some_and(|a| a.flagged && a.file == "index.js"),
+            on
+        );
+        assert_eq!(answer.is_some(), on);
+    }
+    engine.prepare(request.options.clone(), request.references.clone(), false);
+    ready(&events);
 
     let start = Instant::now();
     let accented = data.join("prüfung é 包");
@@ -152,7 +183,7 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
     );
     assert_eq!(
         packguard_core::history::list(&data).len(),
-        4,
+        6,
         "cancelled scans are not kept"
     );
 }

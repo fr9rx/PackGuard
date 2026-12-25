@@ -92,6 +92,13 @@ typedef struct {
     int has_primitive;
     int primitive_flagged;
     const char *primitive_hits;
+    int has_count;
+    double count_score;
+    double count_threshold;
+    int count_flagged;
+    const char *count_file;
+    size_t count_first;
+    size_t count_tokens;
     int has_benign;
     size_t benign_vetoed;
     double seconds;
@@ -122,12 +129,18 @@ typedef struct {
  * and ignored_small_norm_chunks (each only when positive: raw and normalised
  * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the
- * per-chunk rules and the primitive rule), rule (only when not NULL: the
+ * per-chunk rules, the primitive rule and the count model), rule (only when not NULL: the
  * decision rule chunks were judged by), clean (only when clean_mode is not
  * NULL, that is when JavaScript was cleaned: {mode, changed, solved,
  * unsolved}, the mode and how many of the package's JavaScript files cleaning
  * changed, solved and could not solve), primitive_score,
  * primitive_flagged and primitive_hits (only when has_primitive is set),
+ * count_score, count_threshold, count_flagged and count_match (only when
+ * has_count is set, that is when the JavaScript count model ran: the bits per
+ * token by which the package's best window looks more like malware than like
+ * benign code, or null when count_file is NULL because there was no
+ * JavaScript; and that window as {file, token, tokens}, its file, first
+ * syntax-tree token and length, left out without JavaScript),
  * benign_vetoed (only when has_benign is set: how many chunks were within
  * their threshold but no closer to malware than to benign code by the
  * margin), seconds (scan time, only when has_seconds is set),

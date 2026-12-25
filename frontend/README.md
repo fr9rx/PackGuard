@@ -54,11 +54,17 @@ The app checks the SHA-256 of every copied file before Stage 2 starts, and refus
 
 | Shown as | Meaning |
 |---|---|
-| Not flagged | Stage 1 found nothing close enough to known malware |
+| Not flagged | Stage 1 found nothing close enough to known malware, and none of its switched-on rules fired |
 | Cleared by Stage 2 | Stage 1 flagged it, Stage 2 judged it a false alarm |
 | Malicious | Stage 1 flagged it and Stage 2 confirmed it |
 | Flagged, not confirmed | Stage 1 flagged it and Stage 2 did not run (off, not installed or failed) |
 | Not judged | It could not be read or scanned, so nothing is known about it. Also a `.tgz` or npm package with other packages bundled inside, whose code the scanner does not read |
+
+The box of a package also has a line for the **JavaScript count model**: whether it flagged the package, its
+score with the limit, and the file. The model looks at how code is built, not for a copy, so it can be the only
+reason for a flag. Harmless code that went through `javascript-obfuscator` is flagged by it as well, and Stage 2 usually confirms that
+false alarm. Its switch is in the
+scan panel and on the Advanced page (`--count-model`), on in known mode.
 
 ## Keys
 

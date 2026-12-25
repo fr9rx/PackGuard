@@ -10,7 +10,7 @@
   "threshold": 0.1900,
   "flagged": false,
   "benign_vetoed": 1,
-  "seconds": 0.0020,
+  "seconds": 0.0018,
   "matched_packages": [
     { "package": "evilcfg@1.0.0", "group": "groupB", "ncd": 1.0000, "chunks": 1 }
   ],

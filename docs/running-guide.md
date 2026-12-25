@@ -337,6 +337,9 @@ they mean. In a JSON report:
   similar; `null` means the package had no JavaScript and no install scripts.
 - `primitive_flagged` says whether the install-script rule (or, in `--mode new`, the behaviour rule)
   fired, and `primitive_hits` what it saw.
+- `count_flagged` says whether the JavaScript count model fired: `count_score` is above
+  `count_threshold`. Higher means more like malware, the other way round than `score`. `count_match`
+  names the file. `count_score` is `null` when the package has no JavaScript.
 - `stage2_prob` is the stage 2 probability that the package is malicious. It is missing when stage 1
   did not flag the package, because then it was not sent to the model.
 - `flagged` is stage 1's verdict, and after stage 2 the final one: stage 1 **and** stage 2.

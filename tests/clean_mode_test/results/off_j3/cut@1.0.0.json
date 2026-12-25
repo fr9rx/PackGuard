@@ -14,6 +14,10 @@
   "primitive_score": 0,
   "primitive_flagged": false,
   "primitive_hits": "",
+  "count_score": 0.0125,
+  "count_threshold": 0.1852,
+  "count_flagged": false,
+  "count_match": { "file": "index.js", "token": 0, "tokens": 40 },
   "benign_vetoed": 0,
   "seconds": 0.0028,
   "matched_packages": [

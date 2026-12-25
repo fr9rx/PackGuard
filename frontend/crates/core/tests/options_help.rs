@@ -111,6 +111,12 @@ fn only_changed_values_become_arguments() {
         line(&options),
         "--mode known -j 3 -x 0 -t 0.6 --clean both --script-rule 0"
     );
+    assert_eq!(options.value("--count-model"), Some(Value::Switch(true)));
+    options.set("--count-model", Value::Switch(false));
+    assert!(line(&options).ends_with(" --script-rule 0 --count-model 0"));
+    let mut new = ScanOptions::for_mode(Mode::New);
+    new.set("--count-model", Value::Switch(true));
+    assert_eq!(line(&new), "--mode new --count-model 1");
     assert!(options.unavailable("-B", false).is_some());
     assert!(options.unavailable("-g", true).is_none());
     options.set("-B", Value::Switch(false));
@@ -196,6 +202,7 @@ fn stated_defaults_equal_the_scanners_own() {
         add("-g", number(o.margin));
         add("-G", number(o.norm_margin));
         add("--script-rule", switch(o.script_rule));
+        add("--count-model", switch(o.count_model));
         assert_eq!(
             report(&o.to_args(), "defaults"),
             report(&stated, "defaults"),

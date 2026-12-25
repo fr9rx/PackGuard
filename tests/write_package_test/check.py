@@ -124,6 +124,28 @@ def main():
               {k: v for k, v in plain(off[n]).items() if k != "flagged"} for n in names),
           "apart from the rule's own fields and the verdict, the report stays the same")
 
+    names = ("lookups", "plain", "no_js")
+    off, on, new, new_on = ({n: load(folder, n + "@1.0.0") for n in names} for folder in
+                            ("reports_count_off", "reports_count_on", "reports_count_new", "reports_count_new_on"))
+    check(not any(k.startswith("count") for r in (off, new) for p in r.values() for k in p),
+          "without the count model, and in --mode new, the report has no fields of it")
+    hit = on["lookups"]
+    check(hit["flagged"] is True and hit["count_flagged"] is True and hit["count_score"] > hit["count_threshold"],
+          "--mode known flags a package the count model scores above its threshold")
+    check(hit["count_match"]["file"] == "lib/table.js" and hit["count_match"]["tokens"] == 1024,
+          "the report names the file and the window")
+    check(off["lookups"]["flagged"] is False, "that package is flagged by the count model alone")
+    check(on["plain"]["flagged"] is False and on["plain"]["count_flagged"] is False
+          and on["plain"]["count_score"] < on["plain"]["count_threshold"], "plain code is not flagged")
+    check(on["no_js"]["count_score"] is None and on["no_js"]["count_flagged"] is False
+          and "count_match" not in on["no_js"], "a package without JavaScript has no count score")
+    check(all(new_on[n].get("count_score") == on[n]["count_score"] for n in names),
+          "--mode new --count-model 1 gives the same scores")
+    extra = {"count_score", "count_threshold", "count_flagged", "count_match", "flagged"}
+    check(all({k: v for k, v in plain(on[n]).items() if k not in extra} ==
+              {k: v for k, v in plain(off[n]).items() if k != "flagged"} for n in names),
+          "apart from the model's own fields and the verdict, the report stays the same")
+
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

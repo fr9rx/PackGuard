@@ -397,6 +397,30 @@ JavaScript with it, which is where most of the false alarms above come from. On 
 1,821 instead of 1,802 of 1,846 malware packages, and it flags 18 of 1,922 benign packages that have
 an install script (`experiments/v16/README.md`).
 
+### For JavaScript in known mode: `--count-model`
+
+**Problem.** Every view so far asks "is this close to a known sample?". Code without a relative among
+the references gets no answer.
+
+**Idea.** Count, once, which piece of a syntax tree follows which, in malware and in harmless code, and
+ask which of the two tables predicts the scanned code better.
+
+**Hardware picture: two branch predictors.** One was warmed up on malware, the other on harmless
+programs. Run the new program through both and compare the mispredictions. The predictor that is wrong less
+often was warmed up on the more similar kind of code.
+
+**Software reality.** `count_model_score()` reads the AST stream of each file (section on the AST view) and
+gives every token a probability from the three tokens before it (PPM, order 3, escape method C). A
+probability p costs −log2 p bits. The score of a window of 1,024 tokens is the malware table's saving in bits
+per token, and the package takes its best window. Above 0.1852 it is flagged. The tables hold plain counts:
+nothing is trained.
+
+**What it changed and what it costs** (v17, `experiments/v17/README.md`). On the six test sets nothing
+is gained: 1,821 of 1,846 malware packages with and without it, and 34 instead of 33 of 600 benign ones
+flagged. It recognises above all the output of `javascript-obfuscator`: 200 instead of 169 of 200 known malware
+packages rewritten by the tool are caught, but 200 instead of 162 of 200 harmless ones are flagged too, and
+Stage 2 called all 24 of 24 of those it was asked about malicious. `--count-model 0` turns it off.
+
 ## 5.10 The two modes
 
 ```
