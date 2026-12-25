@@ -1,12 +1,15 @@
 #include "count_model.h"
 
+#include "shape_text.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define NEVER_COUNTED 255u
+#define NO_WORD    UINT16_MAX
+#define SHAPE_ROOM 256u
 
-/* One run of tokens: its number, how often each side held it, what followed it there and how many different tokens. */
+/* One run of symbols: its number, how often each side held it, what followed it there and how many different ones. */
 typedef struct {
     uint64_t run;
     uint32_t count[2];
@@ -16,10 +19,19 @@ typedef struct {
 
 struct count_model {
     const count_model_data *data;
+    grammar *rules;
+    size_t symbols;
+    unsigned bits;
     run_node *nodes;
     size_t cap;
     run_node start;
 };
+
+/* The symbols of one file and how many there are. */
+typedef struct {
+    uint16_t *items;
+    size_t count;
+} symbol_list;
 
 /* Mixes the bits of x so that near runs land far apart (the finaliser of SplitMix64). */
 static uint64_t mix(uint64_t x)
@@ -57,7 +69,7 @@ static int read_number(const count_model_data *data, size_t *at, uint64_t *out)
 
 /*
  * Fills the empty nodes of m from its packed table. A run's context is the
- * run without its last token, which is shorter and so was read before.
+ * run without its last symbol, which is shorter and so was read before.
  * Returns 0, or -1 when the table is damaged.
  */
 static int unpack(count_model *m)
@@ -73,8 +85,9 @@ static int unpack(count_model *m)
         run += step;
         run_node *node = find_run(m, run);
         node->run = run;
-        run_node *context = run >> 8 == 0 ? &m->start : find_run(m, run >> 8);
-        if (run >> 8 != 0 && context->run == 0)
+        uint64_t before = run >> m->bits;
+        run_node *context = before == 0 ? &m->start : find_run(m, before);
+        if (before != 0 && context->run == 0)
             return -1;
         for (int side = 0; side < 2; side++) {
             node->count[side] = (uint32_t)count[side];
@@ -87,18 +100,23 @@ static int unpack(count_model *m)
 
 count_model *count_model_open(const count_model_data *data)
 {
-    if (data->order < 1 || data->order > COUNT_MODEL_MAX_ORDER || data->window == 0 || data->word_count == 0
-        || data->word_count >= NEVER_COUNTED)
+    unsigned bits = data->rule_count > 0 ? 16 : 8;
+    if (data->order < 1 || data->order > COUNT_MODEL_MAX_ORDER || ((unsigned)data->order + 1) * bits > 64
+        || data->window == 0 || data->word_count == 0 || data->word_count + data->rule_count >= (1u << bits) - 1)
         return NULL;
     count_model *m = calloc(1, sizeof *m);
     if (m == NULL)
         return NULL;
     m->data = data;
+    m->symbols = data->word_count + data->rule_count;
+    m->bits = bits;
     m->cap = 16;
     while (m->cap / 2 < data->runs)
         m->cap *= 2;
     m->nodes = calloc(m->cap, sizeof *m->nodes);
-    if (m->nodes == NULL || unpack(m) != 0) {
+    if (data->rule_count > 0)
+        m->rules = grammar_open(data->rules, data->rule_count, data->word_count);
+    if (m->nodes == NULL || (data->rule_count > 0 && m->rules == NULL) || unpack(m) != 0) {
         count_model_free(m);
         return NULL;
     }
@@ -109,6 +127,7 @@ void count_model_free(count_model *model)
 {
     if (model == NULL)
         return;
+    grammar_free(model->rules);
     free(model->nodes);
     free(model);
 }
@@ -118,23 +137,28 @@ double count_model_threshold(const count_model *model)
     return model->data->threshold;
 }
 
-/* Returns the byte that stands for token in a run's number. */
-static uint64_t run_byte(const count_model *m, uint16_t token)
+int count_model_has_grammar(const count_model *model)
 {
-    return token < m->data->word_count ? (uint64_t)token + 1 : NEVER_COUNTED;
+    return model->rules != NULL;
+}
+
+/* Returns the number that stands for symbol in a run's number. */
+static uint64_t run_part(const count_model *m, uint16_t symbol)
+{
+    return symbol < m->symbols ? (uint64_t)symbol + 1 : ((uint64_t)1 << m->bits) - 1;
 }
 
 void count_model_probability(const count_model *model, const uint16_t *s, size_t at, double p[2])
 {
-    uint64_t last = run_byte(model, s[at]);
+    uint64_t last = run_part(model, s[at]);
     uint64_t context = 0;
-    p[0] = p[1] = 1.0 / (double)model->data->word_count;
+    p[0] = p[1] = 1.0 / (double)model->symbols;
     int seen[2] = {1, 1};
     for (size_t k = 0; k <= (size_t)model->data->order && k <= at && (seen[0] || seen[1]); k++) {
         if (k > 0)
-            context |= run_byte(model, s[at - k]) << (8 * (k - 1));
+            context |= run_part(model, s[at - k]) << (model->bits * (k - 1));
         const run_node *before = k == 0 ? &model->start : find_run(model, context);
-        const run_node *whole = find_run(model, context << 8 | last);
+        const run_node *whole = find_run(model, context << model->bits | last);
         for (int side = 0; side < 2; side++) {
             seen[side] = seen[side] && before->followed[side] > 0;
             if (!seen[side])
@@ -152,7 +176,7 @@ static int compare_word(const unsigned char *s, size_t n, const char *word)
     return c != 0 ? c : (word[n] == '\0' ? 0 : -1);
 }
 
-/* Returns the place of the word of n bytes at s in the model's words, or NEVER_COUNTED. */
+/* Returns the place of the word of n bytes at s in the model's words, or NO_WORD. */
 static uint16_t find_word(const count_model_data *data, const unsigned char *s, size_t n)
 {
     size_t low = 0, high = data->word_count;
@@ -166,45 +190,114 @@ static uint16_t find_word(const count_model_data *data, const unsigned char *s, 
         else
             low = mid + 1;
     }
-    return NEVER_COUNTED;
+    return NO_WORD;
+}
+
+/* Reads the token stream into out, which has room for all of it, and joins its tokens by the rules of m, if any. */
+static int read_symbols(const count_model *m, const unsigned char *stream, size_t len, symbol_list *out)
+{
+    for (size_t i = 0; i < len;) {
+        const unsigned char *space = memchr(stream + i, ' ', len - i);
+        size_t n = space != NULL ? (size_t)(space - stream) - i : len - i;
+        if (n > 0)
+            out->items[out->count++] = find_word(m->data, stream + i, n);
+        i += n + 1;
+    }
+    return m->rules != NULL ? grammar_join(m->rules, out->items, &out->count) : 0;
+}
+
+/* Returns how many tokens symbol stands for in m. */
+static size_t token_count(const count_model *m, uint16_t symbol)
+{
+    return m->rules != NULL ? grammar_tokens(m->rules, symbol) : 1;
+}
+
+/* Returns the bits per token by which symbol s[at] looks more like malware than like benign code. */
+static double token_gain(const count_model *m, const uint16_t *s, size_t at)
+{
+    double p[2];
+    count_model_probability(m, s, at, p);
+    return log2(p[0] / p[1]) / (double)token_count(m, s[at]);
+}
+
+/* Puts shape into the heaviest shapes of best when it is one of them; equal ones stay in the order they came. */
+static void keep_shape(count_window *best, count_shape shape)
+{
+    size_t i = best->shape_count < COUNT_MODEL_SHAPES ? best->shape_count++ : COUNT_MODEL_SHAPES;
+    for (; i > 0 && best->shapes[i - 1].bits < shape.bits; i--)
+        if (i < COUNT_MODEL_SHAPES)
+            best->shapes[i] = best->shapes[i - 1];
+    if (i < COUNT_MODEL_SHAPES)
+        best->shapes[i] = shape;
+}
+
+/* Fills the shapes of best, a window of the file s, as count_model_score() describes. Returns 0 or -1. */
+static int find_shapes(const count_model *m, const symbol_list *s, count_window *best)
+{
+    count_shape *all = calloc(m->symbols, sizeof *all);
+    if (all == NULL)
+        return -1;
+    size_t end = best->first + best->tokens;
+    best->shape_count = 0;
+    for (size_t at = 0, token = 0; at < s->count && token < end; at++) {
+        size_t next = token + token_count(m, s->items[at]);
+        if (next > best->first && s->items[at] < m->symbols) {
+            size_t from = token > best->first ? token : best->first, to = next < end ? next : end;
+            count_shape *shape = &all[s->items[at]];
+            shape->bits += token_gain(m, s->items, at) * (double)(to - from);
+            shape->times++;
+        }
+        token = next;
+    }
+    for (size_t i = 0; i < m->symbols; i++) {
+        all[i].symbol = (uint16_t)i;
+        if (all[i].bits > 0)
+            keep_shape(best, all[i]);
+    }
+    free(all);
+    return 0;
 }
 
 int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best)
 {
     size_t window = model->data->window;
-    uint16_t *tokens = malloc((len / 2 + 1) * sizeof *tokens);
+    symbol_list symbols = {malloc((len / 2 + 1) * sizeof *symbols.items), 0};
     double *bits = malloc(window * sizeof *bits);
-    if (tokens == NULL || bits == NULL) {
-        free(tokens);
-        free(bits);
-        return -1;
-    }
-    size_t count = 0;
-    for (size_t i = 0; i < len;) {
-        const unsigned char *space = memchr(stream + i, ' ', len - i);
-        size_t n = space != NULL ? (size_t)(space - stream) - i : len - i;
-        if (n > 0)
-            tokens[count++] = find_word(model->data, stream + i, n);
-        i += n + 1;
-    }
-    int found = 0;
+    int found = symbols.items == NULL || bits == NULL || read_symbols(model, stream, len, &symbols) != 0 ? -1 : 0;
+    size_t count = 0, token = 0;
+    for (size_t at = 0; found == 0 && at < symbols.count; at++)
+        count += token_count(model, symbols.items[at]);
     double sum = 0;
-    for (size_t at = 0; at < count; at++) {
-        double p[2];
-        count_model_probability(model, tokens, at, p);
-        double gain = log2(p[0] / p[1]);
-        sum += gain;
-        if (at >= window)
-            sum -= bits[at % window];
-        bits[at % window] = gain;
-        double score = sum / (double)window;
-        if ((at + 1 >= window || at + 1 == count) && score > best->score) {
-            size_t first = at + 1 > window ? at + 1 - window : 0;
-            *best = (count_window){score, first, at + 1 - first};
-            found = 1;
+    for (size_t at = 0; found >= 0 && at < symbols.count; at++) {
+        double gain = token_gain(model, symbols.items, at);
+        for (size_t end = token + token_count(model, symbols.items[at]); token < end; token++) {
+            sum += gain;
+            if (token >= window)
+                sum -= bits[token % window];
+            bits[token % window] = gain;
+            double score = sum / (double)window;
+            if ((token + 1 >= window || token + 1 == count) && score > best->score) {
+                size_t first = token + 1 > window ? token + 1 - window : 0;
+                *best = (count_window){.score = score, .first = first, .tokens = token + 1 - first};
+                found = 1;
+            }
         }
     }
-    free(tokens);
+    if (found == 1 && model->rules != NULL && best->score > model->data->threshold
+        && find_shapes(model, &symbols, best) != 0)
+        found = -1;
+    free(symbols.items);
     free(bits);
     return found;
+}
+
+char *count_model_shape_text(const count_model *model, const count_shape *shape)
+{
+    uint16_t tokens[SHAPE_ROOM];
+    size_t whole = token_count(model, shape->symbol), n = 1;
+    if (model->rules != NULL)
+        n = grammar_expand(model->rules, shape->symbol, tokens, SHAPE_ROOM);
+    else
+        tokens[0] = shape->symbol;
+    return shape_text(model->data->words, model->data->word_count, tokens, n, whole > n);
 }

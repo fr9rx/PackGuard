@@ -24,11 +24,12 @@ use crate::{
     soft,
 };
 
-const PANEL_FLAGS: [&str; 7] = [
+const PANEL_FLAGS: [&str; 8] = [
     "-n",
     NEAR_FLAG,
     "--script-rule",
     "--count-model",
+    "--grammar",
     "-x",
     "-b",
     "-B",

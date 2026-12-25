@@ -142,3 +142,13 @@ for name, args in (("reports_count_off", ["--mode", "known", "--count-model", "0
                    ("reports_count_new_on", ["--mode", "new", "--count-model", "1"])):
     run(["-j", "2"] + args + ["-d", count_outs[name], refs] + count_packages)
 print("generated", len(count_packages), "reports with and without the count model")
+
+grammar_outs = {name: os.path.join(HERE, name) for name in ("reports_grammar_off", "reports_grammar_on", "reports_grammar_j1")}
+for path in grammar_outs.values():
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path)
+for name, args in (("reports_grammar_off", ["-j", "3", "--grammar", "0"]),
+                   ("reports_grammar_on", ["-j", "3", "--grammar", "1"]),
+                   ("reports_grammar_j1", ["-j", "1", "--grammar", "1"])):
+    run(["--mode", "known"] + args + ["-d", grammar_outs[name], refs] + count_packages)
+print("generated", len(count_packages), "reports with and without the grammar")

@@ -184,6 +184,36 @@ for name, args in rule_cases.items():
     args = [a.replace("--script-rule", "--count-model") for a in args]
     results["count_" + name] = run_rule(args, scanned, "count_flagged")
 results["count_no_value"] = run_rule(["--count-model"], [], "count_flagged")
+model_off, model_on, grammar_on = ["--count-model", "0"], ["--count-model", "1"], ["--grammar", "1"]
+grammar_cases = {
+    "on": known + grammar_on,
+    "off": known + ["--grammar", "0"],
+    "on_equals": known + ["--grammar=1"],
+    "off_equals": known + ["--grammar=0"],
+    "known_default": known,
+    "before_mode": grammar_on + known,
+    "off_before_mode": ["--grammar", "0"] + known,
+    "last_off": known + grammar_on + ["--grammar", "0"],
+    "known_model_off": known + model_off,
+    "both_off": known + model_off + ["--grammar", "0"],
+    "before_mode_model_off": grammar_on + known + model_off,
+    "new_with_model": ["--mode", "new"] + model_on + grammar_on,
+    "with_t": ["-t", "0.5"] + model_on + grammar_on,
+    "model_off": known + model_off + grammar_on,
+    "model_off_after": known + grammar_on + model_off,
+    "new_alone": ["--mode", "new"] + grammar_on,
+    "alone": grammar_on,
+    "without_t": model_on + grammar_on,
+    "two": known + ["--grammar", "2"],
+    "word": known + ["--grammar", "yes"],
+    "empty": known + ["--grammar", ""],
+    "empty_equals": known + ["--grammar="],
+    "trailing": known + ["--grammar=1x"],
+    "joined": known + ["--grammar1"],
+}
+for name, args in grammar_cases.items():
+    results["grammar_" + name] = run_rule(args, scanned, "count_grammar")
+results["grammar_no_value"] = run_rule(["--grammar"], [], "count_grammar")
 
 with open(os.path.join(HERE, "results.json"), "w", newline="\n") as f:
     json.dump(results, f, indent=1, sort_keys=True)
