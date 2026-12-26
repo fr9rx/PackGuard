@@ -9,7 +9,10 @@ use image::RgbaImage;
 use packguard_core::{
     engine::EngineEvent,
     history::ScanMeta,
-    report::{CountAnswer, CountShape, FlaggedChunk, Verdict, View as CodeView},
+    report::{
+        CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, Started, Verdict,
+        View as CodeView,
+    },
 };
 use packguard_window::{
     app::{Launch, PackGuard, View},
@@ -31,7 +34,7 @@ fn main() {
         packguard_window::init(cx).unwrap();
         cx.spawn(async move |cx| {
             type Test = fn(&mut Stage, &mut App) -> Result<()>;
-            let tests: [(&str, Test); 9] = [
+            let tests: [(&str, Test); 10] = [
                 ("stopped", stopped),
                 ("opening", opening),
                 ("rest", rest),
@@ -40,6 +43,7 @@ fn main() {
                 ("reduced_motion", reduced_motion),
                 ("detail", detail),
                 ("code_shapes", code_shapes),
+                ("install_scripts", install_scripts),
                 ("pages", pages),
             ];
             for (name, test) in tests {
@@ -404,6 +408,73 @@ fn code_shapes(stage: &mut Stage, cx: &mut App) -> Result<()> {
     ensure!(
         with_code.difference(&alone) > 1.0,
         "the code is shown below the shapes"
+    );
+    Ok(())
+}
+
+/// The box lists what the count model says about install commands and what they start, with and without code below.
+fn install_scripts(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    stage.scan(20, &[(3, Verdict::Malicious)], cx);
+    stage.pass(300, cx);
+    let model = CommandAnswer {
+        score: Some(1.234),
+        threshold: 0.5,
+        flagged: true,
+        keywords: true,
+        text: "echo made up ".repeat(20),
+    };
+    let item = |name: &str, kind: &str, hits: &str, reason: &str| Started {
+        name: name.into(),
+        kind: kind.into(),
+        flagged: !hits.is_empty(),
+        hits: hits.into(),
+        reason: reason.into(),
+        ..Default::default()
+    };
+    let items = vec![
+        item("lib/build.dat", "js", "net host", ""),
+        item("scripts/setup.sh", "shell", "", ""),
+        item("prepare-everything", "script", "", ""),
+        item(&"folder/".repeat(20), "js", "", ""),
+        item(
+            "setup.py",
+            "unread",
+            "",
+            "it is not JavaScript or a shell file",
+        ),
+        item("tool.exe", "unread", "", "the package has no such file"),
+    ];
+    let trace = InstallTrace {
+        flagged: true,
+        votes: false,
+        total: items.len() as u64,
+        items,
+    };
+    stage.view.update(cx, |view, cx| {
+        view.add_script_answers(3, model, trace);
+        view.open_detail(3, point(px(1080.0), px(180.0)), cx);
+    });
+    stage.pass(120, cx);
+    let alone = stage.picture("detail_scripts", cx)?;
+    stage.view.update(cx, |view, _| {
+        let chunk = FlaggedChunk {
+            view: CodeView::Raw,
+            file: "index.js".into(),
+            start: 0,
+            kind: "js".into(),
+            ncd: 0.31,
+            threshold: 0.7,
+            matched: "example-malware@1.0.0/index.js".into(),
+            text_start: 0,
+            text: "const os = require('os');\nconsole.log(os.hostname());\n".repeat(30),
+        };
+        view.add_code(3, chunk);
+    });
+    stage.pass(2, cx);
+    let with_code = stage.picture("detail_scripts_code", cx)?;
+    ensure!(
+        with_code.difference(&alone) > 1.0,
+        "the code is shown below the lines on install scripts"
     );
     Ok(())
 }

@@ -6,6 +6,7 @@ const MAX_CHUNKS: usize = 20;
 const MAX_TEXT: usize = 16 * 1024;
 const MAX_SHAPES: usize = 5;
 const MAX_SHAPE_LETTERS: usize = 200;
+const MAX_STARTED: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
@@ -74,6 +75,43 @@ pub struct CountShape {
     pub times: u64,
 }
 
+/// What the count model of install commands found: how many bits per character the worst stretch of the commands looks
+/// more like malware than like harmless ones (`None` without commands), the score above which it flags, whether the
+/// keyword rule would have flagged them, and that stretch.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CommandAnswer {
+    pub score: Option<f64>,
+    pub threshold: f64,
+    pub flagged: bool,
+    pub keywords: bool,
+    pub text: String,
+}
+
+/// One thing install scripts start: its name, kind ("js", "shell", "script" or "unread"), what starts it, the keywords
+/// of a JavaScript file and whether they flag it, and why it is unread.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Started {
+    pub name: String,
+    pub kind: String,
+    pub from: Option<String>,
+    pub hits: String,
+    pub flagged: bool,
+    pub reason: String,
+}
+
+/// What install scripts start: whether the keyword rule flags a started file, whether that counts towards the verdict,
+/// the first of the things started and how many there are in all.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InstallTrace {
+    pub flagged: bool,
+    pub votes: bool,
+    pub items: Vec<Started>,
+    pub total: u64,
+}
+
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FlaggedChunk {
@@ -106,6 +144,10 @@ pub struct PackageResult {
     pub rule_hits: Vec<String>,
     #[serde(default)]
     pub count_model: Option<CountAnswer>,
+    #[serde(default)]
+    pub script_model: Option<CommandAnswer>,
+    #[serde(default)]
+    pub install_trace: Option<InstallTrace>,
     pub benign_vetoed: u64,
     pub low_confidence: bool,
     pub seconds: f64,
@@ -131,6 +173,8 @@ impl PackageResult {
             install_rule: false,
             rule_hits: Vec::new(),
             count_model: None,
+            script_model: None,
+            install_trace: None,
             benign_vetoed: 0,
             low_confidence: false,
             seconds: 0.0,
@@ -218,6 +262,8 @@ pub struct Report {
     count_flagged: bool,
     count_match: CountMatch,
     count_shapes: Vec<CountShape>,
+    script_model: Option<CommandAnswer>,
+    install_trace: Option<InstallTrace>,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -343,6 +389,19 @@ impl Report {
             .collect()
     }
 
+    /// What install scripts start, with the flagged files first and a long list cut.
+    fn trace(&self) -> Option<InstallTrace> {
+        let trace = self.install_trace.as_ref()?;
+        let mut items = trace.items.clone();
+        items.sort_by_key(|item| !item.flagged);
+        items.truncate(MAX_STARTED);
+        Some(InstallTrace {
+            total: trace.items.len() as u64,
+            items,
+            ..*trace
+        })
+    }
+
     /// Fills what `result` shows from this report; the verdict is left alone.
     pub fn fill(&self, result: &mut PackageResult) {
         let (chunks, total) = self.flagged_chunks();
@@ -364,6 +423,11 @@ impl Report {
             file: self.count_match.file.clone(),
             shapes: self.shapes(),
         });
+        result.script_model = self.script_model.clone().map(|answer| CommandAnswer {
+            text: capped(&answer.text),
+            ..answer
+        });
+        result.install_trace = self.trace();
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;
@@ -404,6 +468,27 @@ mod tests {
         report["count_flagged"] = json!(false);
         assert!(answer(report).shapes.is_empty());
         assert!(answer(json!({ "count_score": 0.4 })).shapes.is_empty());
+    }
+
+    #[test]
+    fn what_install_scripts_start_is_read_with_the_flagged_files_first() {
+        let mut items =
+            vec![json!({ "name": "a.js", "kind": "js", "hits": "", "flagged": false }); 30];
+        items.push(json!({ "name": "x", "kind": "unread", "from": "a.js", "reason": "why" }));
+        items.push(json!({ "name": "b.dat", "kind": "js", "hits": "net host", "flagged": true }));
+        let report: Report = serde_json::from_value(json!({
+            "install_trace": { "flagged": true, "votes": true, "items": items },
+            "script_model": { "score": null, "threshold": 1.5, "flagged": false, "keywords": false }
+        }))
+        .unwrap();
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        report.fill(&mut result);
+        let trace = result.install_trace.unwrap();
+        assert!(trace.flagged && trace.votes && trace.total == 32);
+        assert_eq!(trace.items.len(), MAX_STARTED);
+        assert_eq!(trace.items[0].name, "b.dat");
+        let model = result.script_model.unwrap();
+        assert!(model.score.is_none() && model.threshold == 1.5 && model.text.is_empty());
     }
 
     #[test]

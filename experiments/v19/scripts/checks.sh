@@ -34,7 +34,33 @@ compare_off() {
     cp "$base/work/off60/compare.json" "$base/results/off60.json"
 }
 
-case "${1:?usage: checks.sh tests|off|off_tgz|cost}" in
+copied_test() {
+    folder="$work/$1"
+    rm -rf "$folder"
+    cp -r "$1" "$folder"
+    cd "$folder" && python3 -B make_inputs.py "$bin/$2" > /dev/null && python3 -B check.py | grep -v '^PASS'
+}
+
+scan_real() {
+    out="$work/$1"
+    program="$2"
+    shift 2
+    rm -rf "$out"
+    mkdir -p "$out"
+    "$bin/$program" --mode known --trace 1 --script-model 1 -p 1 -d "$out" "$@" "$base/work/started/tiny" \
+        $(ls -S "$base"/benign_tgz/others/*.tgz | awk 'NR > 20 && NR % 3 == 0') \
+        $(ls -d "$base"/work/started/npm_run/* | awk 'NR % 4 == 0') \
+        $(ls -d "$HOME"/pg-curve/test/new_mal_scripts/* | awk 'NR % 8 == 0') 2> "$out.log" || true
+    echo "$(basename "$out"): $(ls "$out" | wc -l) reports, $(grep -l '"kind": "shell"' "$out"/*.json | wc -l) with shell files," \
+        "$(grep -c 'ERROR: \|WARNING: ThreadSanitizer\|runtime error' "$out.log") findings"
+}
+
+case "${1:?usage: checks.sh tests|real|off|off_tgz|cost}" in
+real)
+    scan_real real_san packguard_san -j 1 &
+    scan_real real_tsan packguard_tsan -j 2 &
+    wait
+    ;;
 off)
     compare_off
     ;;
@@ -72,12 +98,14 @@ tests)
     run trace_fast trace_test packguard trace_fast
     wait
     run trace_san trace_test packguard_san trace_san
+    run options copied_test parse_args_test packguard
+    run reports copied_test write_package_test packguard_san
     wait
     for json in install_scripts_test/*.json; do
         "$bin/install_scripts_check" "$json" "$work/scripts.out" && cmp "$work/scripts.out" "${json%.json}.out" || echo "FAIL $json"
     done > "$work/scripts.log" 2>&1
     echo "exit 0" >> "$work/scripts.log"
-    for log in commands loads random1 random2 count_model archives mutated trace_fast trace_san scripts; do
+    for log in commands loads random1 random2 count_model archives mutated trace_fast trace_san options reports scripts; do
         echo "$log: $(tail -n 2 "$work/$log.log" | tr '\n' ' ')"
     done
     echo "findings: $(grep -l 'ERROR: \|runtime error\|FAIL' "$work"/*.log | tr '\n' ' ')"

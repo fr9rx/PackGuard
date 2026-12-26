@@ -1,6 +1,6 @@
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"
-usage="usage: build.sh corpus|scanner|sanitizers <output folder> <folder liblzma is installed in>"
+usage="usage: build.sh corpus|scanner|sanitizers|threads <output folder> <folder liblzma is installed in>"
 what="${1:?$usage}"
 out="${2:?$usage}"
 xz="${3:?$usage}"
@@ -46,6 +46,10 @@ sanitizers)
     gcc $flags $san -o "$out/count_model_score_check" tests/count_model_score_test/count_model_score_check.c \
         experiments/v15/src/context_model.c $rest "$xz/lib/liblzma.a" -lm & pids+=($!)
     for pid in "${pids[@]}"; do wait "$pid"; done
+    ;;
+threads)
+    objects tsan -g -O1 -fsanitize=thread
+    gcc -g -fsanitize=thread -pthread -o "$out/packguard_tsan" "$out"/tsan/*.o "$xz/lib/liblzma.a" -lm
     ;;
 *)
     echo "$usage"

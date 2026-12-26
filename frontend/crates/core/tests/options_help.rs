@@ -1,5 +1,6 @@
 use packguard_core::options::{
-    Command, GRAMMAR_ON_IN_KNOWN_MODE, Kind, Mode, OPTIONS, ScanOptions, Value,
+    Command, GRAMMAR_ON_IN_KNOWN_MODE, Kind, Mode, OPTIONS, SCRIPT_MODEL_ON_IN_KNOWN_MODE,
+    ScanOptions, TRACE_ON_IN_KNOWN_MODE, Value,
 };
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -78,23 +79,55 @@ fn every_option_the_user_sets_can_be_read_and_written() {
     }
 }
 
-/// The arguments as one line of text, without the `--grammar 1` that only restates known mode's default.
+/// The arguments as one line of text, without those that only restate a switch that known mode turns on.
 fn line(options: &ScanOptions) -> String {
-    let line = options
+    let mut line = options
         .to_args()
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect::<Vec<_>>()
         .join(" ");
-    if options.mode == Mode::Known && GRAMMAR_ON_IN_KNOWN_MODE {
-        assert_eq!(
-            line.contains(" --grammar 1"),
-            options.grammar && options.count_model,
-            "{line}"
-        );
-        return line.replace(" --grammar 1", "");
+    let grammar = options.grammar && options.count_model;
+    for (flag, default, on) in [
+        ("--grammar", GRAMMAR_ON_IN_KNOWN_MODE, grammar),
+        ("--trace", TRACE_ON_IN_KNOWN_MODE, options.trace),
+        (
+            "--script-model",
+            SCRIPT_MODEL_ON_IN_KNOWN_MODE,
+            options.script_model,
+        ),
+    ] {
+        if options.mode == Mode::Known && default {
+            let stated = format!(" {flag} 1");
+            assert_eq!(line.contains(&stated), on, "{line}");
+            line = line.replace(&stated, "");
+        }
     }
     line
+}
+
+#[test]
+fn install_tracing_and_the_model_of_install_commands_are_switched_on_their_own() {
+    for mode in [Mode::Known, Mode::New] {
+        for (flag, default) in [
+            ("--trace", TRACE_ON_IN_KNOWN_MODE),
+            ("--script-model", SCRIPT_MODEL_ON_IN_KNOWN_MODE),
+        ] {
+            let base = ScanOptions::for_mode(mode);
+            let default = default && mode == Mode::Known;
+            assert_eq!(base.value(flag), Some(Value::Switch(default)));
+            for on in [false, true] {
+                let mut options = base.clone();
+                assert!(options.set(flag, Value::Switch(on)));
+                assert_eq!(options.value(flag), Some(Value::Switch(on)));
+                let args = options.to_args();
+                let at = args.iter().position(|a| a == flag);
+                let stated = at.map(|at| args[at + 1] == "1");
+                assert_eq!(stated.unwrap_or(default), on, "{mode:?} {flag} {on}");
+                assert!(options.unavailable(flag, false).is_none());
+            }
+        }
+    }
 }
 
 #[test]
@@ -283,6 +316,8 @@ fn stated_defaults_equal_the_scanners_own() {
         add("--script-rule", switch(o.script_rule));
         add("--count-model", switch(o.count_model));
         add("--grammar", switch(o.grammar));
+        add("--trace", switch(o.trace));
+        add("--script-model", switch(o.script_model));
         assert_eq!(
             report(&o.to_args(), "defaults"),
             report(&stated, "defaults"),

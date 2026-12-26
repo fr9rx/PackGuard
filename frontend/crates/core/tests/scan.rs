@@ -105,6 +105,7 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
     }
     let (engine, events, mut request) = setup(&data);
     request.options.set("--grammar", Value::Switch(false));
+    request.options.set("--script-model", Value::Switch(false));
     request.targets = vec![Target::Path(project.clone())];
     let scan = engine.scan(request.clone());
     let (found, finished) = results(&events, scan);
@@ -201,6 +202,42 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
         8,
         "cancelled scans are not kept"
     );
+}
+
+#[test]
+fn both_install_script_switches_reach_the_scanner_and_their_answers_come_back() {
+    let data = scratch("engine_install_scripts");
+    let (engine, events, mut request) = setup(&data);
+    let dir = data.join("starter");
+    std::fs::create_dir_all(dir.join("lib")).unwrap();
+    let manifest = r#"{"name":"starter","version":"1.0.0","scripts":{"preinstall":"echo hello",
+        "install":"python setup.py","postinstall":"node setup.dat"}}"#;
+    std::fs::write(dir.join("package.json"), manifest).unwrap();
+    std::fs::write(dir.join("setup.py"), "print(1)\n").unwrap();
+    std::fs::write(dir.join("setup.dat"), "require('./lib/area');\n").unwrap();
+    let code = "module.exports = function area(w, h) { return w * h; };\n";
+    std::fs::write(dir.join("lib/area.js"), code).unwrap();
+    request.targets = vec![Target::Path(dir)];
+    for (trace, model) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut own = request.clone();
+        own.options.set("--trace", Value::Switch(trace));
+        own.options.set("--script-model", Value::Switch(model));
+        let scan = engine.scan(own);
+        let (found, _) = results(&events, scan);
+        let result = &found[0];
+        assert_eq!(result.verdict, Verdict::Safe, "{trace} {model}");
+        assert_eq!(result.install_trace.is_some(), trace);
+        assert_eq!(result.script_model.is_some(), model);
+        if let Some(found) = &result.install_trace {
+            let names: Vec<&str> = found.items.iter().map(|i| i.name.as_str()).collect();
+            assert_eq!(names, ["setup.py", "setup.dat", "lib/area.js"]);
+            assert!(!found.flagged && !found.items[0].reason.is_empty());
+        }
+        if let Some(answer) = &result.script_model {
+            assert!(!answer.flagged && !answer.keywords);
+            assert!(answer.score.is_some_and(|score| score < answer.threshold));
+        }
+    }
 }
 
 #[test]

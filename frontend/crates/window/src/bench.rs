@@ -3,7 +3,10 @@ use std::{fmt::Write as _, path::PathBuf, time::Instant};
 use gpui::Context;
 use packguard_core::{
     engine::EngineEvent,
-    report::{CountAnswer, FlaggedChunk, PackageResult, Stage2Answer, Verdict},
+    report::{
+        CommandAnswer, CountAnswer, FlaggedChunk, InstallTrace, PackageResult, Stage2Answer,
+        Verdict,
+    },
 };
 
 use crate::app::{PackGuard, Phase, View};
@@ -129,6 +132,14 @@ impl PackGuard {
     pub fn add_count_answer(&mut self, row: usize, answer: CountAnswer) {
         if let Some(result) = self.rows.get_mut(row).and_then(|row| row.result.as_mut()) {
             result.count_model = Some(answer);
+        }
+    }
+
+    /// Gives the result of a made-up package answers on its install scripts, for tests.
+    pub fn add_script_answers(&mut self, row: usize, model: CommandAnswer, trace: InstallTrace) {
+        if let Some(result) = self.rows.get_mut(row).and_then(|row| row.result.as_mut()) {
+            result.script_model = Some(model);
+            result.install_trace = Some(trace);
         }
     }
 

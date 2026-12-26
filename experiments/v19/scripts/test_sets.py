@@ -46,8 +46,8 @@ def full_check(args, old, new, changed):
     wrong = []
     for package, report in reports.items():
         before, fields = old[(picked[package], package)], new[(picked[package], package)]
-        votes = [before["flagged"], report["count_flagged"], report["primitive_flagged"],
-                 report.get("script_model", {}).get("flagged", False),
+        votes = [before["flagged"], report["count_flagged"],
+                 report["script_model"]["flagged"] if "script_model" in report else report["primitive_flagged"],
                  report.get("install_trace", {"flagged": False})["flagged"]
                  and report.get("install_trace", {}).get("votes", False)]
         same = all(before.get(k) == report.get(k) for k in set(before) | set(report) if k not in OWN)
