@@ -1,0 +1,10 @@
+js|a.js||
+other|||
+other|||
+js|b.js||
+other|||
+js|c.js||
+---
+exit 0
+if [ -f x ]
+fi

@@ -1,0 +1,8 @@
+js|c.js||inner 
+js|a.js
+sh -c 'node b.js
+$(node c.js||holds 
+---
+node "a.js
+sh -c 'node b.js
+$(node c.js

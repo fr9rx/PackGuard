@@ -1,0 +1,4 @@
+cd sub
+node a.js
+cd ..
+node b.js

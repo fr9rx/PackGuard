@@ -1,0 +1,3 @@
+sh -c "node a.js; curl x"
+cmd /c "node b.js"
+cmd /c node c.js

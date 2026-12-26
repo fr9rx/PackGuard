@@ -1,0 +1,1 @@
+const a = require('./a'); module.require("../b.js"); require(`./c`); require?.('./d');

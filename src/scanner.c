@@ -471,6 +471,17 @@ static int add_manifest(file_list *list, const input_file *file)
 }
 
 /*
+ * Reads the JavaScript file, whatever its name, and appends it to list as view
+ * asks (see collect_files_ex()). Returns 0 on success, -1 on failure.
+ */
+static int add_js(file_list *list, const input_file *file, const view_options *view)
+{
+    if (view->clean != CLEAN_OFF)
+        return add_cleaned_file(list, file, view);
+    return view->normalise ? add_normalised_file(list, file, view) : add_file(list, file, FILE_JS, view);
+}
+
+/*
  * Adds one file to list; depth is 0 for the path the caller passed, which is
  * added even when its name is not .js, .cjs or .mjs. A file named
  * package.json contributes only its install scripts (see install_scripts()),
@@ -490,14 +501,12 @@ static int collect_one(file_list *list, const input_file *file, int depth, const
     const char *path = file->path;
     if (has_name(path, "package.json"))
         return view->normalise || depth > 1 ? 0 : add_manifest(list, file);
-    if (view->clean != CLEAN_OFF && is_js(path))
-        return add_cleaned_file(list, file, view);
-    if (view->normalise)
-        return is_js(path) ? add_normalised_file(list, file, view) : 0;
-    if (depth != 0 && !is_js(path) && !has_name(path, SCRIPTS_FILE))
+    if (is_js(path))
+        return add_js(list, file, view);
+    int is_scripts = has_name(path, SCRIPTS_FILE);
+    if (view->normalise || (depth != 0 && !is_scripts))
         return 0;
-    return add_file(list, file, has_name(path, SCRIPTS_FILE) ? FILE_INSTALL_SCRIPT
-                           : is_js(path) ? FILE_JS : FILE_OTHER, view);
+    return add_file(list, file, is_scripts ? FILE_INSTALL_SCRIPT : FILE_OTHER, view);
 }
 
 /*
@@ -582,6 +591,11 @@ int is_scanned_name(const char *name)
     return is_js(name) || has_name(name, SCRIPTS_FILE);
 }
 
+int is_scanned_js(const char *name)
+{
+    return is_js(name) && walk_depth(name) > 0;
+}
+
 int is_bundled_name(const char *name)
 {
     return walk_depth(name) == 0
@@ -604,6 +618,26 @@ int collect_archive(file_list *list, const archive *from, const char *root, cons
         }
         snprintf(path, len, "%s/%s", root, name);
         int rc = collect_one(list, &(input_file){path, from, i}, walk_depth(name), view);
+        free(path);
+        if (rc != 0)
+            return -1;
+    }
+    return 0;
+}
+
+int collect_started(file_list *list, const archive *started, const char *root, const view_options *view)
+{
+    size_t root_len = strlen(root);
+    const char *sep = root_len > 0 && is_path_sep(root[root_len - 1]) ? "" : "/";
+    for (size_t i = 0; i < started->count; i++) {
+        size_t len = root_len + strlen(started->files[i].path) + 2;
+        char *path = malloc(len);
+        if (path == NULL) {
+            complain("%s: out of memory", started->files[i].path);
+            return -1;
+        }
+        snprintf(path, len, "%s%s%s", root, sep, started->files[i].path);
+        int rc = add_js(list, &(input_file){path, started, i}, view);
         free(path);
         if (rc != 0)
             return -1;

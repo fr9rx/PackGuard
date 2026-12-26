@@ -1,0 +1,10 @@
+other|||
+other|||
+script|setup||holds 
+script|b||
+other|||
+---
+npm install x
+yarn install
+yarn setup
+npm run

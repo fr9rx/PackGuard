@@ -1,0 +1,7 @@
+other|||
+js|a.js|sub|
+other|||
+js|b.js|sub/..|
+---
+cd sub
+cd ..

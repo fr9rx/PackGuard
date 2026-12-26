@@ -15,19 +15,40 @@ static int walk_rank(const char *p)
     return c == '/' ? 1 : c + 2;
 }
 
-/* qsort() comparator for archive_files: walk order of the names, then the order they were added in. */
-static int compare_files(const void *pa, const void *pb)
+/* Compares two file names by walk order, like strcmp(). */
+static int compare_paths(const char *x, const char *y)
 {
-    const archive_file *a = pa, *b = pb;
-    const char *x = a->path, *y = b->path;
     while (*x != '\0' && *x == *y) {
         x++;
         y++;
     }
-    int rx = walk_rank(x), ry = walk_rank(y);
-    if (rx != ry)
-        return rx < ry ? -1 : 1;
+    return walk_rank(x) - walk_rank(y);
+}
+
+/* qsort() comparator for archive_files: walk order of the names, then the order they were added in. */
+static int compare_files(const void *pa, const void *pb)
+{
+    const archive_file *a = pa, *b = pb;
+    int c = compare_paths(a->path, b->path);
+    if (c != 0)
+        return c;
     return a->order < b->order ? -1 : a->order > b->order;
+}
+
+size_t archive_find(const archive *a, const char *name)
+{
+    size_t low = 0, high = a->count;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        int c = compare_paths(a->files[middle].path, name);
+        if (c == 0)
+            return middle;
+        if (c < 0)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return SIZE_MAX;
 }
 
 int archive_add(archive *a, const char *name, size_t skip, archive_file file)

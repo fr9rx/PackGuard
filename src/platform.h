@@ -99,6 +99,9 @@ int line_reader_free(line_reader *reader);
 /* Returns what path names, following symbolic links. */
 path_kind path_type(const char *path);
 
+/* Returns 1 when path itself is a symbolic link, or on Windows a junction, wherever it leads, otherwise 0. */
+int is_link(const char *path);
+
 /*
  * Lists the entries of the directory at path, without "." and "..", sorted
  * by strcmp() so the order is the same on every platform. Release the

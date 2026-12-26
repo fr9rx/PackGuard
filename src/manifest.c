@@ -4,10 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_DEPTH  512
-#define HOOK_COUNT 3
-
-static const char *const hooks[HOOK_COUNT] = {"preinstall", "install", "postinstall"};
+#define MAX_DEPTH 512
 
 /* A growable byte buffer. */
 typedef struct {
@@ -15,6 +12,16 @@ typedef struct {
     size_t len;
     size_t cap;
 } byte_buf;
+
+/* What manifest_strings() looks for, what it found of it so far, and room for the key at hand. */
+typedef struct {
+    const char *section;
+    const char *const *names;
+    size_t count;
+    byte_buf value[MANIFEST_MAX_NAMES];
+    int set[MANIFEST_MAX_NAMES];
+    byte_buf key;
+} member_search;
 
 /* Read position in the JSON text, and whether memory ran out. */
 typedef struct {
@@ -254,25 +261,31 @@ static int skip_value(cursor *c, int depth)
     return parse_number(c);
 }
 
-/* Returns the index of the hook named by key, or -1 if key names none. */
-static int hook_index(const byte_buf *key)
+/* Returns 1 when the key at hand of s is name, otherwise 0. */
+static int has_key(const member_search *s, const char *name)
 {
-    for (int i = 0; i < HOOK_COUNT; i++)
-        if (key->len == strlen(hooks[i]) && memcmp(key->data, hooks[i], key->len) == 0)
-            return i;
-    return -1;
+    return s->key.len == strlen(name) && (s->key.len == 0 || memcmp(s->key.data, name, s->key.len) == 0);
+}
+
+/* Returns the index of the name that is the key at hand of s, or s->count if it is none of them. */
+static size_t name_index(const member_search *s)
+{
+    size_t i = 0;
+    while (i < s->count && !has_key(s, s->names[i]))
+        i++;
+    return i;
 }
 
 /*
- * Parses the object at c (depth levels deep) member by member. With
- * scripts set it is the "scripts" object: string members named after a
- * hook are decoded into value[hook] and set[hook] says whether the last one
- * was a string. Otherwise it is the top-level object, and each "scripts"
- * member clears the hooks and, if it is an object, is parsed with scripts
- * set. key is scratch space. Returns 0 on success, -1 if invalid or out of
- * memory (then c->oom is set).
+ * Parses the object at c (depth levels deep) member by member. With inside
+ * set it is the object to search: string members with one of the names of s
+ * are decoded into s->value and s->set says whether the last one was a
+ * string. Otherwise it is the top-level object, and each member called
+ * s->section clears what was found and, if it is an object, is parsed with
+ * inside set. Returns 0 on success, -1 if invalid or out of memory (then
+ * c->oom is set).
  */
-static int parse_object(cursor *c, int depth, int scripts, byte_buf *value, int *set, byte_buf *key)
+static int parse_object(cursor *c, int depth, int inside, member_search *s)
 {
     skip_ws(c);
     if (c->p >= c->end || *c->p != '{')
@@ -285,8 +298,8 @@ static int parse_object(cursor *c, int depth, int scripts, byte_buf *value, int 
     }
     for (;;) {
         skip_ws(c);
-        key->len = 0;
-        if (parse_string(c, key) != 0)
+        s->key.len = 0;
+        if (parse_string(c, &s->key) != 0)
             return -1;
         skip_ws(c);
         if (c->p >= c->end || *c->p != ':')
@@ -294,23 +307,22 @@ static int parse_object(cursor *c, int depth, int scripts, byte_buf *value, int 
         c->p++;
         skip_ws(c);
 
-        int hook = scripts ? hook_index(key) : -1;
-        int is_scripts = !scripts && key->len == 7 && memcmp(key->data, "scripts", 7) == 0;
-        if (hook >= 0) {
-            set[hook] = 0;
+        size_t found = inside ? name_index(s) : s->count;
+        if (found < s->count) {
+            s->set[found] = 0;
             if (c->p < c->end && *c->p == '"') {
-                value[hook].len = 0;
-                if (parse_string(c, &value[hook]) != 0)
+                s->value[found].len = 0;
+                if (parse_string(c, &s->value[found]) != 0)
                     return -1;
-                set[hook] = 1;
+                s->set[found] = 1;
             } else if (skip_value(c, depth + 1) != 0) {
                 return -1;
             }
-        } else if (is_scripts) {
-            for (int i = 0; i < HOOK_COUNT; i++)
-                set[i] = 0;
+        } else if (!inside && has_key(s, s->section)) {
+            for (size_t i = 0; i < s->count; i++)
+                s->set[i] = 0;
             if (c->p < c->end && *c->p == '{') {
-                if (depth + 1 > MAX_DEPTH || parse_object(c, depth + 1, 1, value, set, key) != 0)
+                if (depth + 1 > MAX_DEPTH || parse_object(c, depth + 1, 1, s) != 0)
                     return -1;
             } else if (skip_value(c, depth + 1) != 0) {
                 return -1;
@@ -332,9 +344,10 @@ static int parse_object(cursor *c, int depth, int scripts, byte_buf *value, int 
     }
 }
 
-int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len)
+int manifest_strings(const unsigned char *json, size_t len, const char *section, const char *const *names,
+                     size_t count, unsigned char **out, size_t *out_len)
 {
-    if (out == NULL || out_len == NULL || (json == NULL && len > 0))
+    if (out == NULL || out_len == NULL || (json == NULL && len > 0) || count > MANIFEST_MAX_NAMES)
         return -1;
     *out = NULL;
     *out_len = 0;
@@ -342,13 +355,11 @@ int install_scripts(const unsigned char *json, size_t len, unsigned char **out, 
     cursor c = {json, json + len, 0};
     if (len >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF)
         c.p += 3;
-    byte_buf value[HOOK_COUNT] = {{0}};
-    int set[HOOK_COUNT] = {0};
-    byte_buf key = {0};
+    member_search s = {.section = section, .names = names, .count = count};
     byte_buf text = {0};
     int rc = 0;
 
-    int valid = parse_object(&c, 1, 0, value, set, &key) == 0;
+    int valid = parse_object(&c, 1, section == NULL, &s) == 0;
     if (c.oom) {
         rc = -1;
         goto done;
@@ -356,10 +367,10 @@ int install_scripts(const unsigned char *json, size_t len, unsigned char **out, 
     skip_ws(&c);
     if (!valid || c.p != c.end)
         goto done;
-    for (int i = 0; i < HOOK_COUNT; i++) {
-        if (!set[i] || value[i].len == 0)
+    for (size_t i = 0; i < count; i++) {
+        if (!s.set[i] || s.value[i].len == 0)
             continue;
-        if (append(&text, value[i].data, value[i].len) != 0 || append(&text, "\n", 1) != 0) {
+        if (append(&text, s.value[i].data, s.value[i].len) != 0 || append(&text, "\n", 1) != 0) {
             rc = -1;
             goto done;
         }
@@ -370,8 +381,14 @@ int install_scripts(const unsigned char *json, size_t len, unsigned char **out, 
 
 done:
     free(text.data);
-    free(key.data);
-    for (int i = 0; i < HOOK_COUNT; i++)
-        free(value[i].data);
+    free(s.key.data);
+    for (size_t i = 0; i < count; i++)
+        free(s.value[i].data);
     return rc;
+}
+
+int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len)
+{
+    static const char *const hooks[] = {"preinstall", "install", "postinstall"};
+    return manifest_strings(json, len, "scripts", hooks, sizeof hooks / sizeof hooks[0], out, out_len);
 }

@@ -1,0 +1,3 @@
+powershell -ExecutionPolicy Bypass -File x.ps1
+powershell -Command "node y.js"
+pwsh ./z.ps1

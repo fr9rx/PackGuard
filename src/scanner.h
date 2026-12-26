@@ -160,10 +160,23 @@ int collect_files_ex(file_list *list, const char *path, const view_options *view
 int collect_archive(file_list *list, const archive *from, const char *root, const view_options *view);
 
 /*
+ * Adds every file of started to list, in the order they are in, under
+ * root/<name> and as JavaScript of that view, whatever it is called: for files
+ * that a program such as node runs although their name does not say so (see
+ * trace_install()).
+ *
+ * Returns 0 on success, -1 on failure.
+ */
+int collect_started(file_list *list, const archive *started, const char *root, const view_options *view);
+
+/*
  * Returns 1 when collect_archive() would read the file called name in at
- * least one view, otherwise 0. Fits archive_open_tgz().
+ * least one view, otherwise 0.
  */
 int is_scanned_name(const char *name);
+
+/* Returns 1 when the views read the file called name as JavaScript, otherwise 0. */
+int is_scanned_js(const char *name);
 
 /*
  * Returns 1 when the file called name is JavaScript, a package.json or

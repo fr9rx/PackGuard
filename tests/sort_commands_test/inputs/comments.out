@@ -1,0 +1,6 @@
+other|||apart 
+js|b.js||
+other|||apart 
+---
+curl a
+echo "# no comment" x#y

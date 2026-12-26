@@ -69,6 +69,16 @@ typedef struct {
     size_t times;
 } report_shape;
 
+/* One thing install scripts start: its name, kind and starter, why it is unread, and for JavaScript its keywords. */
+typedef struct {
+    const char *name;
+    const char *kind;
+    const char *from;
+    const char *reason;
+    const char *hits;
+    int flagged;
+} report_started;
+
 /* Stage 1 result for one package, as written by write_report(). */
 typedef struct {
     const char *package;
@@ -109,6 +119,11 @@ typedef struct {
     int count_grammar;
     const report_shape *count_shapes;
     size_t count_shape_count;
+    int has_trace;
+    int trace_flagged;
+    int trace_votes;
+    const report_started *started;
+    size_t started_count;
     int has_benign;
     size_t benign_vetoed;
     double seconds;
@@ -155,6 +170,12 @@ typedef struct {
  * rules of a grammar) and count_shapes (only when count_grammar and
  * count_flagged are set: a list of {shape, bits, times} in the given order,
  * the code shapes that weighed most towards malware in that window),
+ * install_trace (only when has_trace is set: {flagged, votes, items}, whether
+ * the primitive rule flags a JavaScript file that an install script starts,
+ * whether that counts towards flagged, and one entry per file or package.json
+ * script started, with name, kind ("js", "shell", "script" or "unread"), from
+ * (what starts it, left out for the install scripts themselves), hits and
+ * flagged (only for "js") and reason (only for "unread")),
  * benign_vetoed (only when has_benign is set: how many chunks were within
  * their threshold but no closer to malware than to benign code by the
  * margin), seconds (scan time, only when has_seconds is set),

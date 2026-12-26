@@ -59,12 +59,16 @@ typedef struct {
  */
 int archive_open_zips(archive *a, char *const *paths, size_t count, const char *password);
 
+/* Says for archive_open_tgz() whether to keep the file called name, of size bytes: 1 to keep it, 0 to leave it out. */
+typedef int (*file_filter)(void *context, const char *name, uint64_t size);
+
 /*
  * Reads the npm package file at path, a tar file with or without gzip, into
  * memory. As npm does when it installs one, it takes the first folder off
  * every name, leaves out links and entries directly at the top, and lets the
- * last entry with a name win. Only files that wanted() accepts by their name
- * keep their bytes and are listed.
+ * last entry with a name win. wanted() is asked with context about every file,
+ * in the order of the archive, and only files it accepts keep their bytes and
+ * are listed.
  *
  * Damage, names that lead outside the package and more data than the
  * ARCHIVE_MAX_TAR limits give an error, so that a package that cannot be read
@@ -76,7 +80,7 @@ int archive_open_zips(archive *a, char *const *paths, size_t count, const char *
  * Returns 0 on success, -1 on failure (with a message on stderr); a is then
  * empty.
  */
-int archive_open_tgz(archive *a, const char *path, int (*wanted)(const char *name));
+int archive_open_tgz(archive *a, const char *path, file_filter wanted, void *context);
 
 /*
  * Returns a malloc'd copy of the bytes of file index and stores their number
@@ -104,5 +108,8 @@ int archive_add(archive *a, const char *name, size_t skip, archive_file file);
  * same content, and keeps the last added one of each name.
  */
 void archive_sort(archive *a);
+
+/* Returns the index of the file called name in a, whose files archive_sort() has sorted, or SIZE_MAX without one. */
+size_t archive_find(const archive *a, const char *name);
 
 #endif

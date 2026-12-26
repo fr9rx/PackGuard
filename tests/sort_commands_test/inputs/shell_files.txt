@@ -1,0 +1,5 @@
+sh setup.sh
+bash -e ./x.sh a
+./y.sh
+. ./z.sh
+sub\run.bat

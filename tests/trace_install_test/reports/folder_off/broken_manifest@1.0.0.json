@@ -1,0 +1,18 @@
+{
+  "package": "broken_manifest",
+  "version": "1.0.0",
+  "score": null,
+  "threshold": 0.7000,
+  "flagged": false,
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": null,
+  "count_threshold": 0.1852,
+  "count_flagged": false,
+  "benign_vetoed": 0,
+  "seconds": 0.0059,
+  "matched_packages": [],
+  "chunks": [],
+  "normalized_chunks": []
+}

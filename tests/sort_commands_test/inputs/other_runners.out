@@ -1,0 +1,8 @@
+js|a.ts||
+js|./b.ts||
+script|build||
+other|||
+script|c||
+js|d.js||
+---
+bun install

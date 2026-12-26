@@ -1,0 +1,1 @@
+require('./b'); require('./a')

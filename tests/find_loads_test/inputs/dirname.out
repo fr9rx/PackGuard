@@ -1,0 +1,5 @@
+file ./a
+file ./lib/b.js
+file ./../c
+file ./d
+file .

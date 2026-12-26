@@ -1,0 +1,3 @@
+node -e "require('./x')"
+node --eval=1 a.js
+node -p 2

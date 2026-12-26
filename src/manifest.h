@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 
+#define MANIFEST_MAX_NAMES 4u
+
 /*
  * Builds the install-script text of a package.json held in json[0..len):
  * the commands of the "preinstall", "install" and "postinstall" members of
@@ -20,5 +22,16 @@
  * runs out.
  */
 int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len);
+
+/*
+ * Reads a package.json as install_scripts() does, but builds the text of the
+ * count string members called names, at most MANIFEST_MAX_NAMES, of its
+ * top-level object section, or of the top-level object itself when section
+ * is NULL.
+ *
+ * Returns what install_scripts() returns, or -1 when count is too large.
+ */
+int manifest_strings(const unsigned char *json, size_t len, const char *section, const char *const *names,
+                     size_t count, unsigned char **out, size_t *out_len);
 
 #endif

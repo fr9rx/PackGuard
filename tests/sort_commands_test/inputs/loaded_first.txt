@@ -1,0 +1,2 @@
+node -r ./hook.js -r dotenv/config main.js
+node --import=./h.mjs m.mjs

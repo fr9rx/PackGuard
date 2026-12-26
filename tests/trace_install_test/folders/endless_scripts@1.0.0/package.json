@@ -1,0 +1,1 @@
+{"name": "x", "version": "1.0.0", "scripts": {"postinstall": "npm run a", "a": "npm run b", "b": "npm run a && npm run postinstall"}}

@@ -7,11 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Accepts every file name, for archive_open_tgz(). */
-static int accept_all(const char *name)
+/* file_filter that keeps every file, or only what a scan would read when context is not NULL. */
+static int accept(void *context, const char *name, uint64_t size)
 {
-    (void)name;
-    return 1;
+    (void)size;
+    return context == NULL || is_scanned_name(name);
 }
 
 /*
@@ -28,7 +28,7 @@ int main(int argc, char **argv)
         return 2;
     int is_zip = strcmp(argv[1] + len - 4, ".zip") == 0;
     int rc = is_zip ? archive_open_zips(&a, &argv[1], 1, "infected")
-                    : archive_open_tgz(&a, argv[1], argc > 2 ? is_scanned_name : accept_all);
+                    : archive_open_tgz(&a, argv[1], accept, argc > 2 ? argv[2] : NULL);
     if (rc != 0)
         return 1;
     for (size_t i = 0; i < a.count && rc == 0; i++) {

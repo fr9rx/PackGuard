@@ -1,0 +1,5 @@
+npm install x
+yarn install
+yarn setup
+pnpm run b
+npm run
