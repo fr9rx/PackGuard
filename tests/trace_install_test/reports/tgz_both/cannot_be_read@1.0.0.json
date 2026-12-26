@@ -1,0 +1,32 @@
+{
+  "package": "cannot_be_read",
+  "version": "1.0.0",
+  "score": 0.9672,
+  "score_raw": 0.9672,
+  "score_view": "raw",
+  "threshold": 0.7000,
+  "flagged": false,
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": null,
+  "count_threshold": 0.1852,
+  "count_flagged": false,
+  "script_model": { "score": -0.6441, "threshold": 0.0000, "flagged": false, "keywords": false, "text": "python setup.py\n" },
+  "install_trace": { "flagged": false, "votes": false, "items": [
+    { "name": "setup.py", "kind": "unread", "reason": "it is not JavaScript or a shell file" },
+    { "name": "$FILE", "kind": "unread", "reason": "only running the command shows which file it is" },
+    { "name": "gone", "kind": "unread", "reason": "the package.json has no such script" },
+    { "name": "gone.js", "kind": "unread", "reason": "the package has no such file" },
+    { "name": "a.node", "kind": "unread", "reason": "it is a compiled program" }
+  ] },
+  "benign_vetoed": 0,
+  "seconds": 0.0006,
+  "matched_packages": [
+    { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9672, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 0.9672, "threshold": 0.5000, "flagged": false, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 0.9753, "benign_match": "fine@1.0.0/index.js", "text": "python setup.py; node gone.js; node $FILE; npm run gone; node a.node\n" }
+  ],
+  "normalized_chunks": []
+}

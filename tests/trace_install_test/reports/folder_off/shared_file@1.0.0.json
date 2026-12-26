@@ -16,7 +16,7 @@
   "count_flagged": false,
   "count_match": { "file": "c.js", "token": 0, "tokens": 22 },
   "benign_vetoed": 0,
-  "seconds": 0.0128,
+  "seconds": 0.0058,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9918, "chunks": 1 }
   ],

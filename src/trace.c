@@ -215,6 +215,19 @@ static void list_folder(name_list *list, const char *root, const char *folder, i
     free(path);
 }
 
+/* Returns 1 when path names node_modules, whatever the case of its letters, otherwise 0. */
+static int names_modules(const char *path)
+{
+    for (; *path != '\0'; path++) {
+        size_t n = 0;
+        while (MODULES_NAME[n] != '\0' && fold(path[n]) == MODULES_NAME[n])
+            n++;
+        if (MODULES_NAME[n] == '\0')
+            return 1;
+    }
+    return 0;
+}
+
 /*
  * Makes the names of the package ready to look up path. Those of a folder are
  * read from disk when they are first needed, and once more with its
@@ -222,7 +235,7 @@ static void list_folder(name_list *list, const char *root, const char *folder, i
  */
 static void need_names(tracer *tr, const char *path)
 {
-    int has_modules = strstr(path, MODULES_NAME) != NULL;
+    int has_modules = names_modules(path);
     if (tr->has_names && (tr->source->files != NULL || tr->has_modules || !has_modules))
         return;
     if (tr->source->files != NULL) {

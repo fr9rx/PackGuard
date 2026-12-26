@@ -20,7 +20,7 @@
     { "name": "b.txt", "kind": "js", "from": "x", "hits": "", "flagged": false }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0044,
+  "seconds": 0.0046,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.8607, "chunks": 3 }
   ],

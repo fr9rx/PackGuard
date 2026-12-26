@@ -21,7 +21,7 @@
     { "name": "code.py", "kind": "unread", "reason": "it is not JavaScript or a shell file" }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0026,
+  "seconds": 0.0021,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.8852, "chunks": 2 }
   ],

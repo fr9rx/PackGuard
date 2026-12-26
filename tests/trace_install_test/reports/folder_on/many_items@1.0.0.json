@@ -2015,7 +2015,7 @@
     { "name": "", "kind": "unread", "reason": "the install scripts start more than a scan follows" }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0735,
+  "seconds": 0.0642,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9019, "chunks": 8 }
   ],

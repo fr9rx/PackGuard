@@ -20,7 +20,7 @@
     { "name": "a.node", "kind": "unread", "reason": "it is a compiled program" }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0016,
+  "seconds": 0.0013,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9672, "chunks": 1 }
   ],

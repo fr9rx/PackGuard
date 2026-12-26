@@ -12,9 +12,11 @@ from cases import CASES, COPIED, PLAIN
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 EXE = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(REPO, "build", "packguard.exe")
-RUNS = {"folder_off": ("folders", ["--trace", "0"]), "folder_on": ("folders", ["--trace", "1"]),
-        "tgz_off": ("tgz", ["--trace", "0"]), "tgz_on": ("tgz", ["--trace", "1"]),
-        "folder_on_j1": ("folders", ["--trace", "1", "-j", "1"])}
+OFF, ON = ["--trace", "0", "--script-model", "0"], ["--trace", "1", "--script-model", "0"]
+MODEL, BOTH = ["--trace", "0", "--script-model", "1"], ["--trace", "1", "--script-model", "1"]
+RUNS = {"folder_off": ("folders", OFF), "folder_on": ("folders", ON), "tgz_off": ("tgz", OFF), "tgz_on": ("tgz", ON),
+        "folder_on_j1": ("folders", ON + ["-j", "1"]), "folder_model": ("folders", MODEL), "tgz_model": ("tgz", MODEL),
+        "folder_both": ("folders", BOTH), "tgz_both": ("tgz", BOTH)}
 
 
 def write(path, text):

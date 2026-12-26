@@ -1,0 +1,38 @@
+{
+  "package": "leaves_the_package",
+  "version": "1.0.0",
+  "score": 0.8607,
+  "score_raw": 0.8607,
+  "score_view": "raw",
+  "ignored_small_chunks": 1,
+  "ignored_small_norm_chunks": 2,
+  "threshold": 0.7000,
+  "flagged": false,
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": 0.0002,
+  "count_threshold": 0.1852,
+  "count_flagged": false,
+  "count_match": { "file": "d.js", "token": 0, "tokens": 4 },
+  "script_model": { "score": -0.1135, "threshold": 0.0000, "flagged": false, "keywords": false, "text": "cd ..\n" },
+  "install_trace": { "flagged": false, "votes": false, "items": [
+    { "name": "../../a.js", "kind": "unread", "reason": "it lies outside the package" },
+    { "name": "..\\b.sh", "kind": "unread", "reason": "it lies outside the package" },
+    { "name": "c.js", "kind": "unread", "reason": "it lies outside the package" }
+  ] },
+  "benign_vetoed": 0,
+  "seconds": 0.0016,
+  "matched_packages": [
+    { "package": "evil@1.0.0", "group": "evil", "ncd": 0.8607, "chunks": 2 }
+  ],
+  "chunks": [
+    { "file": "c.js", "kind": "js", "start": 0, "ncd": 0.8607, "threshold": 0.7000, "flagged": false, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 0.0000, "benign_match": "fine@1.0.0/index.js", "text": "module.exports = function area(width, height) { return width * height; };\nmodule.exports = function area(width, height) { return width * height; };\nmodule.exports = function area(width, height) { return width * height; };\nmodule.exports = function area(width, height) { return width * height; };\nmodule.exports = function area(width, height) { return width * height; };\n" },
+    { "file": "d.js", "kind": "js", "start": 0, "ncd": 1.0000, "threshold": 0.7000, "flagged": false, "ignored": true, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "text": "require('../../e')" },
+    { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 1.0000, "threshold": 0.5000, "flagged": false, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "text": "node ../../a.js; sh ..\\\\b.sh; cd ..; node c.js\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "c.js", "start": 0, "length": 245, "ncd": 0.7867, "match": "evil@1.0.0/index.js", "benign_ncd": 0.0000, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true },
+    { "file": "d.js", "start": 0, "length": 12, "ncd": 0.9733, "match": "evil@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ]
+}

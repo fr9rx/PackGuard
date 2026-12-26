@@ -12,7 +12,7 @@
   "count_flagged": false,
   "install_trace": { "flagged": false, "votes": false, "items": [] },
   "benign_vetoed": 0,
-  "seconds": 0.0156,
+  "seconds": 0.0004,
   "matched_packages": [],
   "chunks": [],
   "normalized_chunks": []

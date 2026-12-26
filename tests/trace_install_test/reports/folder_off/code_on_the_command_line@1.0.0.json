@@ -16,7 +16,7 @@
   "count_flagged": false,
   "count_match": { "file": "hook.js", "token": 0, "tokens": 22 },
   "benign_vetoed": 0,
-  "seconds": 0.0015,
+  "seconds": 0.0071,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 1.0164, "chunks": 1 }
   ],

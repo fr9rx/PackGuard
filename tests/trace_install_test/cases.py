@@ -75,6 +75,8 @@ CASES = {
                     [js("lib/build.dat", hits="exec")]),
     "bundled_package": ({"package.json": manifest("node node_modules/dep/run.js"), "node_modules/dep/run.js": HOST_NAME},
                         [js("node_modules/dep/run.js", hits="net host", flagged=True)]),
+    "bundled_in_capitals": ({"package.json": manifest("node Node_Modules/Dep/run.js"), "node_modules/dep/run.js": PLAIN},
+                            [js("node_modules/dep/run.js")]),
     "called_install_scripts": ({"package.json": manifest("node install_scripts.txt"), "install_scripts.txt": COPIED},
                                [js("install_scripts.txt", hits="exec")]),
     "own_first_line": ({"package.json": manifest("./run && ./go && ./tool && ./code.py"),

@@ -22,7 +22,7 @@
     { "shape": "… + … + …", "bits": 123.8502, "times": 60 },
     { "shape": "I(N)", "bits": 2.8637, "times": 60 }
   ],
-  "seconds": 0.0055,
+  "seconds": 0.0103,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "groupA", "ncd": 0.9522, "chunks": 2 }
   ],

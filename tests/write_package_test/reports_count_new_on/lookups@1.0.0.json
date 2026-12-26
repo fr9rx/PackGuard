@@ -11,7 +11,7 @@
   "count_threshold": 0.1852,
   "count_flagged": true,
   "count_match": { "file": "lib/table.js", "token": 4, "tokens": 1024 },
-  "seconds": 0.0057,
+  "seconds": 0.0088,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "groupA", "ncd": 0.9522, "chunks": 2 }
   ],

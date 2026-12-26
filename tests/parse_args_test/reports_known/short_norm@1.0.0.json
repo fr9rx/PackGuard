@@ -15,7 +15,9 @@
   "count_threshold": 0.1852,
   "count_flagged": false,
   "count_match": { "file": "cfg.js", "token": 0, "tokens": 7 },
-  "seconds": 0.0008,
+  "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "seconds": 0.0005,
   "matched_packages": [
     { "package": "evilcfg@1.0.0", "group": "groupA", "ncd": 0.9949, "chunks": 1 }
   ],
