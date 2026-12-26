@@ -21,13 +21,52 @@ trace_test() {
     cd "$folder" && python3 -B make_inputs.py "$bin/$program" && python3 -B check.py | grep -v '^PASS'
 }
 
-case "${1:?usage: checks.sh tests}" in
+compare_off() {
+    sets="$base/work/both_sets"
+    mkdir -p "$sets"
+    for set in "$HOME"/pg-curve/test/*/ "$HOME"/pg-ast/realtools/targets/*/; do
+        ln -sfn "${set%/}" "$sets/$(basename "$set")"
+    done
+    rm -rf "$base/work/off60"
+    python3 -I "$repo/experiments/v14/scripts/compare_off.py" --old-bin "$HOME/pg-grammar/bin/packguard" \
+        --new-bin "$bin/packguard" --new-args "--trace 0 --script-model 0" --sets "$sets" --out "$base/work/off60" \
+        --calibration "$HOME/pg-k-nearest/calibrate/calibration.json" --references "$HOME/pg-curve/seed20261114/p100"
+    cp "$base/work/off60/compare.json" "$base/results/off60.json"
+}
+
+case "${1:?usage: checks.sh tests|off|off_tgz|cost}" in
+off)
+    compare_off
+    ;;
+off_tgz)
+    for name in before now; do
+        rm -rf "$work/$name"
+        mkdir -p "$work/$name"
+    done
+    tiny="$base/work/started/tiny"
+    files="$(ls -S "$base"/benign_tgz/starters/*.tgz | awk 'NR > 100 && NR % 8 == 0')"
+    "$HOME/pg-grammar/bin/packguard" --mode known -p 1 -j 1 -d "$work/before" "$tiny" $files 2> /dev/null &
+    "$bin/packguard" --mode known --trace 0 --script-model 0 -p 1 -j 1 -d "$work/now" "$tiny" $files 2> /dev/null &
+    wait
+    different=0
+    for report in "$work"/before/*.json; do
+        diff -q <(grep -v '^  "seconds"' "$report") <(grep -v '^  "seconds"' "$work/now/$(basename "$report")") > /dev/null \
+            || { echo "DIFFERENT $(basename "$report")"; different=$((different + 1)); }
+    done
+    echo "$(ls "$work/before" | wc -l) packages with an install script as .tgz, $different reports differ with both switches off"
+    ;;
+cost)
+    python3 "$repo/experiments/v19/scripts/cost.py" --before "$HOME/pg-grammar/bin/packguard" --bin "$bin/packguard" \
+        --tiny "$base/work/started/tiny" --packages "$base/benign_tgz/starters" --work "$base/work" \
+        --out "$base/results/cost.json"
+    ;;
 tests)
     run commands python3 -B sort_commands_test/check.py "$bin/sort_commands_check"
     run loads python3 -B find_loads_test/check.py "$bin/find_loads_check"
     run random1 "$bin/random_packages" 40000 11
     run random2 "$bin/random_packages" 40000 12
     wait
+    run count_model "$bin/count_model_score_check"
     run archives python3 -B archive_open_tgz_test/check.py "$bin/list_archive"
     run mutated "$bin/mutate_archive" 3000 5 "$work/scratch.bin" archive_open_tgz_test/inputs/*.tgz
     run trace_fast trace_test packguard trace_fast
@@ -38,7 +77,7 @@ tests)
         "$bin/install_scripts_check" "$json" "$work/scripts.out" && cmp "$work/scripts.out" "${json%.json}.out" || echo "FAIL $json"
     done > "$work/scripts.log" 2>&1
     echo "exit 0" >> "$work/scripts.log"
-    for log in commands loads random1 random2 archives mutated trace_fast trace_san scripts; do
+    for log in commands loads random1 random2 count_model archives mutated trace_fast trace_san scripts; do
         echo "$log: $(tail -n 2 "$work/$log.log" | tr '\n' ' ')"
     done
     echo "findings: $(grep -l 'ERROR: \|runtime error\|FAIL' "$work"/*.log | tr '\n' ' ')"

@@ -43,6 +43,8 @@ sanitizers)
     for check in $checks; do
         gcc $flags $san -o "$out/$check" tests/*/"$check.c" $rest "$xz/lib/liblzma.a" -lm & pids+=($!)
     done
+    gcc $flags $san -o "$out/count_model_score_check" tests/count_model_score_test/count_model_score_check.c \
+        experiments/v15/src/context_model.c $rest "$xz/lib/liblzma.a" -lm & pids+=($!)
     for pid in "${pids[@]}"; do wait "$pid"; done
     ;;
 *)
