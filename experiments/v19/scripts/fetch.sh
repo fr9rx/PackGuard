@@ -1,5 +1,5 @@
 set -euo pipefail
-usage="usage: fetch.sh start|run random|starters"
+usage="usage: fetch.sh start|run random|starters|others"
 base="${PG_INSTALL_TRACE:-$HOME/pg-install-trace}"
 scripts="$(cd "$(dirname "$0")" && pwd)"
 counted="${PG_COUNT:-$HOME/pg-count}"
@@ -27,6 +27,14 @@ starters)
     limited python3 -I "$scripts/fetch_benign_packages.py" --data "$counted/data" \
         --metadata "$counted/scripts-data/metadata" --out "$base/benign_tgz/starters" \
         --summary "$base/results/fetch_starters.json"
+    ;;
+others)
+    mkdir -p "$base/work/saved"
+    python3 -I "$scripts/saved_kinds.py" --scripts "$counted/scripts-data/benign_scripts_*.jsonl" --bin "$base/bin" \
+        --work "$base/work/saved" --out "$base/results/saved_kinds.json"
+    limited python3 -I "$scripts/fetch_benign_packages.py" --data "$counted/data" \
+        --metadata "$counted/scripts-data/metadata" --folders "$base/work/saved/to_fetch.txt" \
+        --out "$base/benign_tgz/others" --summary "$base/results/fetch_others.json"
     ;;
 *)
     echo "$usage"

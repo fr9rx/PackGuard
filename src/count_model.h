@@ -8,8 +8,9 @@
 
 #define COUNT_MODEL_MAX_ORDER 6
 #define COUNT_MODEL_SHAPES    5
+#define COUNT_MODEL_BYTES     129
 
-/* A counted model as it is shipped: its token words in strcmp() order, the packed counts, its settings and rules. */
+/* A counted model as shipped: its words in strcmp() order (NULL for a model of bytes), packed counts, settings and rules. */
 typedef struct {
     const char *const *words;
     size_t word_count;
@@ -25,6 +26,7 @@ typedef struct {
 
 extern const count_model_data js_count_model;
 extern const count_model_data js_grammar_model;
+extern const count_model_data script_count_model;
 
 /* A model unpacked for scoring. */
 typedef struct count_model count_model;
@@ -49,7 +51,9 @@ typedef struct {
  * Unpacks data for scoring. Two JavaScript models are shipped:
  * js_count_model reads tokens and was written by
  * experiments/v17/src/write_model.c, js_grammar_model reads the rules of a
- * grammar and was written by experiments/v18/src/grammar_score.c.
+ * grammar and was written by experiments/v18/src/grammar_score.c. For install
+ * scripts there is script_count_model, which reads bytes and was written by
+ * experiments/v19/src/write_script_model.c.
  *
  * The symbols of a model are its words and, after them, the rules of its
  * grammar if it has one. Its table lists every run of
@@ -75,6 +79,9 @@ double count_model_threshold(const count_model *model);
 /* Returns 1 when model reads the rules of a grammar, 0 when it reads tokens. */
 int count_model_has_grammar(const count_model *model);
 
+/* Returns the symbol of byte c in a model of bytes: every ASCII character is its own, all other bytes share one. */
+uint16_t count_model_byte(unsigned char c);
+
 /*
  * Stores in p[0] and p[1] the probability that symbol s[at] follows the
  * symbols before it, in malware and in benign code. A number that is no
@@ -86,7 +93,8 @@ void count_model_probability(const count_model *model, const uint16_t *s, size_t
 
 /*
  * Scores the token stream of one JavaScript file, as ast_js() with decode 1
- * and then collapse_repeats() write it. A window's score is how many bits
+ * and then collapse_repeats() write it, or with a model of bytes the text of
+ * install commands, where each byte is a token. A window's score is how many bits
  * per token the malware counts predict it better than the benign ones: the
  * sum over its tokens divided by the full window length, so that a file
  * shorter than the window needs stronger evidence. In a model with rules the

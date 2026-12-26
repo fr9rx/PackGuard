@@ -102,7 +102,8 @@ count_model *count_model_open(const count_model_data *data)
 {
     unsigned bits = data->rule_count > 0 ? 16 : 8;
     if (data->order < 1 || data->order > COUNT_MODEL_MAX_ORDER || ((unsigned)data->order + 1) * bits > 64
-        || data->window == 0 || data->word_count == 0 || data->word_count + data->rule_count >= (1u << bits) - 1)
+        || data->window == 0 || data->word_count == 0 || data->word_count + data->rule_count >= (1u << bits) - 1
+        || (data->words == NULL && (data->word_count != COUNT_MODEL_BYTES || data->rule_count > 0)))
         return NULL;
     count_model *m = calloc(1, sizeof *m);
     if (m == NULL)
@@ -193,9 +194,19 @@ static uint16_t find_word(const count_model_data *data, const unsigned char *s, 
     return NO_WORD;
 }
 
+uint16_t count_model_byte(unsigned char c)
+{
+    return c < COUNT_MODEL_BYTES - 1 ? c : COUNT_MODEL_BYTES - 1;
+}
+
 /* Reads the token stream into out, which has room for all of it, and joins its tokens by the rules of m, if any. */
 static int read_symbols(const count_model *m, const unsigned char *stream, size_t len, symbol_list *out)
 {
+    if (m->data->words == NULL) {
+        for (size_t i = 0; i < len; i++)
+            out->items[out->count++] = count_model_byte(stream[i]);
+        return 0;
+    }
     for (size_t i = 0; i < len;) {
         const unsigned char *space = memchr(stream + i, ' ', len - i);
         size_t n = space != NULL ? (size_t)(space - stream) - i : len - i;
@@ -261,7 +272,8 @@ static int find_shapes(const count_model *m, const symbol_list *s, count_window 
 int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best)
 {
     size_t window = model->data->window;
-    symbol_list symbols = {malloc((len / 2 + 1) * sizeof *symbols.items), 0};
+    size_t room = model->data->words == NULL ? len + 1 : len / 2 + 1;
+    symbol_list symbols = {malloc(room * sizeof *symbols.items), 0};
     double *bits = malloc(window * sizeof *bits);
     int found = symbols.items == NULL || bits == NULL || read_symbols(model, stream, len, &symbols) != 0 ? -1 : 0;
     size_t count = 0, token = 0;
