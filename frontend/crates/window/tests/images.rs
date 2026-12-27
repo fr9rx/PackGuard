@@ -75,10 +75,11 @@ fn main() {
     }
 }
 
-/// A hidden window and what it shows.
+/// A hidden window, what it shows and how large it is, which depends on the screen and its scaling.
 struct Stage {
     window: AnyWindowHandle,
     view: Entity<PackGuard>,
+    size: [f32; 2],
 }
 
 impl Stage {
@@ -111,19 +112,29 @@ impl Stage {
             })
             .await?;
         let view = cx.update(|cx| window.entity(cx))?;
-        Ok(Self {
+        let mut stage = Self {
             window: window.into(),
             view,
-        })
+            size: [WIDTH, HEIGHT],
+        };
+        let picture = cx.update(|cx| stage.picture("size", cx))?;
+        stage.size = picture.size();
+        Ok(stage)
     }
 
     /// Lets some frames pass without waiting for them.
     fn pass(&mut self, frames: usize, cx: &mut App) {
         self.view.update(cx, |view, _| {
             for _ in 0..frames {
-                view.tick(FRAME, [WIDTH, HEIGHT]);
+                view.tick(FRAME, self.size);
             }
         });
+    }
+
+    /// Returns where a gate stands that is a part of the way from the panel to the right edge.
+    fn gate(&self, part: f32) -> f32 {
+        let left = 316.0 + 28.0;
+        left + (self.size[0] - 14.0 - left) * part
     }
 
     /// Draws the window as it is now, which lets one more frame pass, and saves the picture.
@@ -159,6 +170,11 @@ struct Picture {
 }
 
 impl Picture {
+    /// Returns the width and the height in logical pixels.
+    fn size(&self) -> [f32; 2] {
+        [self.image.width(), self.image.height()].map(|length| length as f32 / self.scale)
+    }
+
     /// Returns the colour at a place in logical pixels.
     fn at(&self, x: f32, y: f32) -> [f32; 3] {
         let x = ((x * self.scale) as u32).min(self.image.width() - 1);
@@ -219,7 +235,8 @@ fn is_white(color: [f32; 3]) -> bool {
 /// The opening screen starts dark, shows the logo and the name, and is over after 2.4 seconds.
 fn opening(stage: &mut Stage, cx: &mut App) -> Result<()> {
     let mut passed = 0;
-    let middle = [[200.0, 330.0], [1200.0, 480.0]];
+    let [x, y] = stage.size.map(|length| length / 2.0);
+    let middle = [[(x - 500.0).max(0.0), y - 100.0], [x + 500.0, y + 50.0]];
     for frame in [6, 20, 34, 39, 44, 52, 62, 100, 114, 122] {
         stage.pass(frame - passed, cx);
         let picture = stage.picture(&format!("opening_{frame:03}"), cx)?;
@@ -262,10 +279,10 @@ fn rest(stage: &mut Stage, cx: &mut App) -> Result<()> {
 /// The dots of the ground are sharp beside a gate and blurred behind it.
 fn gate_bends_and_blurs(stage: &mut Stage, cx: &mut App) -> Result<()> {
     let picture = stage.picture("gates", cx)?;
-    let left = 316.0 + 28.0;
-    let gate = left + (WIDTH - 14.0 - left) * 0.74;
-    let behind = picture.sharpness([gate - 12.0, 560.0], [gate + 12.0, 720.0]);
-    let beside = picture.sharpness([gate - 120.0, 560.0], [gate - 60.0, 720.0]);
+    let gate = stage.gate(0.74);
+    let [top, bottom] = [0.65, 0.84].map(|part| stage.size[1] * part);
+    let behind = picture.sharpness([gate - 12.0, top], [gate + 12.0, bottom]);
+    let beside = picture.sharpness([gate - 120.0, top], [gate - 60.0, bottom]);
     ensure!(beside > 25.0, "the ground has sharp dots: {beside}");
     ensure!(
         behind < beside * 0.6,
@@ -276,14 +293,13 @@ fn gate_bends_and_blurs(stage: &mut Stage, cx: &mut App) -> Result<()> {
 
 /// Nothing passes before its result; then safe packages leave in green and malicious ones stay in red.
 fn flow(stage: &mut Stage, cx: &mut App) -> Result<()> {
-    let left = 316.0 + 28.0;
-    let first = left + (WIDTH - 14.0 - left) * 0.36;
-    let second = left + (WIDTH - 14.0 - left) * 0.74;
+    let (first, second) = (stage.gate(0.36), stage.gate(0.74));
     stage.scan(400, &[], cx);
     stage.pass(400, cx);
     let waiting = stage.picture("flow_waiting", cx)?;
-    let low = waiting.image.height() as f32 / waiting.scale - 40.0;
-    let passed = waiting.count([first + 40.0, 160.0], [WIDTH, low], |color| {
+    let [width, height] = stage.size;
+    let low = height - 40.0;
+    let passed = waiting.count([first + 40.0, 160.0], [width, low], |color| {
         is_red(color) || is_green(color)
     });
     ensure!(passed == 0, "nothing passes without a result: {passed}");
@@ -297,13 +313,13 @@ fn flow(stage: &mut Stage, cx: &mut App) -> Result<()> {
     stage.scan(400, &verdicts, cx);
     stage.pass(45, cx);
     let moving = stage.picture("flow_moving", cx)?;
-    let green = moving.count([first + 40.0, 160.0], [WIDTH, low], is_green);
+    let green = moving.count([first + 40.0, 160.0], [width, low], is_green);
     ensure!(green > 100, "safe packages are on their way: {green}");
     stage.pass(400, cx);
     let settled = stage.picture("flow_settled", cx)?;
-    let red = settled.count([second - 80.0, 140.0], [second - 30.0, 830.0], is_red);
+    let red = settled.count([second - 80.0, 140.0], [second - 30.0, height], is_red);
     ensure!(red > 60, "malicious ones wait at the second gate: {red}");
-    let beyond = settled.count([second + 40.0, 160.0], [WIDTH, low], is_red);
+    let beyond = settled.count([second + 40.0, 160.0], [width, low], is_red);
     ensure!(beyond == 0, "and never pass it: {beyond}");
     Ok(())
 }
@@ -314,9 +330,12 @@ fn reduced_motion(stage: &mut Stage, cx: &mut App) -> Result<()> {
     stage.scan(20, &[(3, Verdict::Malicious)], cx);
     stage.pass(20, cx);
     let picture = stage.picture("reduced_motion", cx)?;
-    let left = 316.0 + 28.0;
-    let second = left + (WIDTH - 14.0 - left) * 0.74;
-    let red = picture.count([second - 80.0, 140.0], [second - 30.0, 830.0], is_red);
+    let second = stage.gate(0.74);
+    let red = picture.count(
+        [second - 80.0, 140.0],
+        [second - 30.0, stage.size[1]],
+        is_red,
+    );
     ensure!(red > 30, "the point is there: {red}");
     Ok(())
 }
@@ -532,7 +551,8 @@ fn pages(stage: &mut Stage, cx: &mut App) -> Result<()> {
         stage.view.update(cx, |app, cx| app.show(view, cx));
         stage.pass(60, cx);
         let picture = stage.picture(&format!("page_{name}"), cx)?;
-        let text = picture.count([360.0, 90.0], [1380.0, 840.0], is_white);
+        let end = stage.size.map(|length| length - 20.0);
+        let text = picture.count([360.0, 90.0], end, is_white);
         ensure!(text > 300, "{name} has text: {text}");
     }
     Ok(())
