@@ -1,0 +1,14 @@
+{
+ "packages": 60,
+ "identical": 60,
+ "flagged_identical": 43,
+ "problems": [],
+ "exit_status": {
+  "old": 0,
+  "new": 0
+ },
+ "warnings": {
+  "old": [],
+  "new": []
+ }
+}

@@ -2,45 +2,47 @@
 
 This chapter is the one to know by heart. It states the current numbers, exactly what they
 measure, what they do not, and how to answer the questions they will raise. State of the
-project: v18, 2026-12-25, with every planned feature of Stage 1 built.
+project: v19, 2026-12-27, with every planned feature of Stage 1 built.
 
 ## 9.1 The configuration behind the headline
 
 | | |
 |---|---|
-| Build | v18, known mode with its defaults. The grammar is off, so the verdicts are those of v17 |
+| Build | v19, known mode with its defaults |
 | Command | `packguard --mode known -j 3 -B <benign refs> <malware refs> <test package>...` |
-| Mode settings | `-c 2 -n 1 -e 2 -x 1 -b 1 -t 0.70 -u 0.65 -s 0.50 -g 0.10 -G 0.07 -q 64 -M 256 --script-rule 1 --count-model 1`, `-p 256` |
+| Mode settings | `-c 2 -n 1 -e 2 -x 1 -b 1 -t 0.70 -u 0.65 -s 0.50 -g 0.10 -G 0.07 -q 64 -M 256 --script-rule 1 --count-model 1 --trace 1 --script-model 1`, `-p 256` |
 | Off by default | AST view (`-a`), de-obfuscation (`--clean`), code shapes (`--grammar`), k-nearest rules (`-C`) |
+| Reported without a vote | the keyword rule, on install commands and on the files they start |
 | Malware references | the combined v1 + v2 set, "p100": 8,440 package folders |
 | Benign references | 1,949 packages from the v7 corpus |
 | Test set | 1,846 malware packages in 5 categories, 600 benign packages |
 | Where | the project's server, in a tmux session |
 
 **How the numbers were put together.** The distances come from a full scan of all 2,446 packages (v11, repeated with identical reports by v12 and
-v13). The install-script rule and the count model never look at references, so v16 and v17 ran them separately and combined the verdicts. To
-check the combination, 79 packages in v16 and 41 in v17 were scanned in full, and every report had the combined verdict.
+v13). The install-script rule and the count models never look at references, so v16, v17 and v19 ran them separately and combined the verdicts. To
+check the combination, 79 packages in v16, 41 in v17 and 41 in v19 were scanned in full, and every report had the combined verdict.
 
-Sources: `experiments/v17/README.md`, `experiments/v16/README.md`, `experiments/v11/README.md`.
+Sources: `experiments/v19/README.md`, `experiments/v17/README.md`, `experiments/v16/README.md`, `experiments/v11/README.md`.
 
 ## 9.2 The headline numbers
 
 | Measure | Result | 95% interval |
 |---|---|---|
-| **Malware caught, all test packages** | **98.6%** (1,821 of 1,846) | 98.0% to 99.1% |
-| **… those that share no name and no file with the references** | **97.0%** (642 of 662) | 95.4% to 98.0% |
+| **Malware caught, all test packages** | **98.7%** (1,822 of 1,846) | 98.1% to 99.1% |
+| **… those that share no name and no file with the references** | **97.1%** (643 of 662) | 95.6% to 98.2% |
 | **Benign packages flagged** | **5.7%** (34 of 600) | 4.1% to 7.8% |
 
 Learn all three together. The first alone invites the question the second one answers.
 
-Two things the last row does not show. The 600 benign packages hold **no install scripts**, so they cannot catch a false alarm of the install-script rule;
-that was measured separately, 18 of 1,922 benign packages that have one (0.9%). And they are capped at 128 KiB of JavaScript.
+Two things the last row does not show. The 600 benign packages hold **no install scripts**, so they cannot catch a false alarm on install commands;
+that was measured separately: the model of install commands flags 2 of 333 benign packages that have one and were never counted (0.6%, `experiments/v19/README.md`).
+And they are capped at 128 KiB of JavaScript.
 
-Per category (`experiments/v17/README.md`):
+Per category (`experiments/v19/results/test_sets.json`):
 
 | Category | Detected | Rate |
 |---|---:|---:|
-| `known_mal_newname` | 498 / 500 | 99.6% |
+| `known_mal_newname` | 499 / 500 | 99.8% |
 | `new_mal_encoded` | 335 / 336 | 99.7% |
 | `new_mal_scripts` | 280 / 285 | 98.2% |
 | `new_mal_shape` | 215 / 225 | 95.6% |
@@ -53,7 +55,10 @@ Per category (`experiments/v17/README.md`):
 | v6 (measured in v8) | 1,810 (98.0%) | 69 (11.5%) | benign veto, full references |
 | v11 | 1,802 (97.6%) | 33 (5.5%) | tiny normalised chunks left out |
 | v16 | 1,821 (98.6%) | 33 (5.5%) | install-script rule |
-| **v17, today** | **1,821 (98.6%)** | **34 (5.7%)** | count model |
+| v17 | 1,821 (98.6%) | 34 (5.7%) | count model |
+| **v19, today** | **1,822 (98.7%)** | **34 (5.7%)** | install tracing, count model of install commands |
+
+The last step is a single package. Say "no measurable change on these sets", not "v19 improved recall".
 
 ## 9.3 What the headline measures, exactly
 
@@ -71,10 +76,10 @@ Say this precisely, because it is the most likely point of challenge.
   never used as references. They are not a perfectly fresh sample: v10 read the false alarms among them, and v11 chose `-M 256` by a
   fixed rule on the same reports. The 5.7% may therefore be a little optimistic.
 
-So the honest reading in one breath: **"With its full reference sets, Stage 1 flags 98.6% of 1,846 real malicious packages, 97.0% of
+So the honest reading in one breath: **"With its full reference sets, Stage 1 flags 98.7% of 1,846 real malicious packages, 97.1% of
 the 662 among them that share no name and no file with the references, and 5.7% of 600 ordinary npm packages that are not among its references."**
 
-What it does **not** say: that Stage 1 catches 98.6% of brand-new malware. For a family with no relative among the references, the evidence is
+What it does **not** say: that Stage 1 catches 98.7% of brand-new malware. For a family with no relative among the references, the evidence is
 very different (section 9.5).
 
 ## 9.4 Other current results
@@ -90,7 +95,7 @@ before `-M 256`: T1 99.4%, T2 97.4%, T3 97.4%, T4 98.3%, 98.1% over all tiers (2
 
 ### Code rewritten by real tools
 
-200 known malware packages and 200 benign ones, rewritten and scanned with today's defaults (`experiments/v17/README.md`):
+200 known malware packages and 200 benign ones, rewritten and scanned with the defaults of v17 (`experiments/v17/README.md`):
 
 | Rewritten by | Malware caught | Benign flagged |
 |---|---|---|
@@ -111,7 +116,8 @@ packages, with the AST view on), and the count model alone 18 instead of 200. Th
 ### The package's own name hidden
 
 Calibrate takes 2,000 malware references and scans each with every version of its own name removed. Known mode catches 75.1% of them by distance
-(`experiments/v12/README.md`), and **83.8%** with the install-script rule (`experiments/v16/README.md`). This is a harder test than the headline,
+(`experiments/v12/README.md`), 83.8% with the install-script rule (`experiments/v16/README.md`), 85.3% with the count model of JavaScript as well, and
+**85.9%** as it ships today (1,717 of 2,000, `experiments/v19/README.md`). This is a harder test than the headline,
 because the references keep only a few packages per code shape, so the hidden package was often the only one of its kind.
 
 ### New campaigns
@@ -154,9 +160,9 @@ and the live registry agree well. That is a good sign for today's 5.7%, but not 
 | Regime | Best current evidence | Recall | Benign flagged |
 |---|---|---|---|
 | Known family, disguised | v6 benchmark; v9 at scale | about 94–99% | 2.2% (v6, 232 controls) |
-| Today's malware collection, all references | v17, all 1,846 | 98.6% | 5.7% |
-| The same, nothing shared with the references | v17, 662 packages | 97.0% | 5.7% |
-| Own name hidden from the references | v16, calibrate sample | 83.8% | 6.2% (v12) |
+| Today's malware collection, all references | v19, all 1,846 | 98.7% | 5.7% |
+| The same, nothing shared with the references | v19, 662 packages | 97.1% | 5.7% |
+| Own name hidden from the references | v19, calibrate sample | 85.9% | 6.2% (v12) |
 | New campaign (time split) | v5 new mode (rules selected on this data) / v6 known mode | 75.0% / 50.0% | 16.6% / 2.4% |
 | Family with no reference at all | v1 leave-family-out | 24% at 0.19 | 0% at 0.19 (75 benign) |
 
@@ -175,8 +181,10 @@ Read it from top to bottom: the less the references know, the less Stage 1 finds
 | App, half references | the 144 packages npm itself installs, second run | 272 s, about 1.9 s per package | | laptop, i3-1315U | `docs/packguard-app.md` |
 | Count model alone | 600 benign packages | about 2 ms more per package | | server, 1 thread | `experiments/v17/README.md` |
 
-All of it on CPUs, with one statically linked C program and no GPU. `packguard.exe` has 1,234 KB (`experiments/v18/README.md`), and 556 KB of that
-are the two built-in count tables.
+All of it on CPUs, with one statically linked C program and no GPU. `packguard.exe` has 1,388 KB (`experiments/v19/README.md`), and about 640 KB of that
+are the three built-in count tables.
+
+Install tracing and the model of install commands (v19) cost about 2 ms more on packages that start a file, less than two runs of the same scan differ (`experiments/v19/README.md`).
 
 **Loading is the slow part.** For a single package a user waits over a minute for the full references and a second or two for the scan. The app loads
 them once and keeps the scanner running (`--jobs`). A mode without references would remove the wait (chapter 10, section 10.3).
@@ -220,18 +228,18 @@ rare among ordinary packages, but nobody has counted it on npm.
 Three ways out, in the order of what is known: `--clean only` (built and measured, off by default, leaves 18 of 200 flagged by the count model for the tool's default settings), teaching the cleaner the high preset
 (not built), and putting obfuscated benign code among the references (not tried).
 
-## 9.8 The 25 packages still missed
+## 9.8 The 24 packages still missed
 
-24 of the 25 have an install script in which the rule sees none of its combinations (`experiments/v16/README.md`). They hold no JavaScript or at most 702 bytes of
-it (`experiments/v13/README.md`), so neither the distances nor the count model have much to work with. They have not been looked at one by one. If someone asks "what would you
-improve first for recall?", the answer is: install scripts, not JavaScript.
+Before v19 it was 25, and 24 of those have an install script in which the keyword rule sees none of its combinations (`experiments/v16/README.md`). They hold no JavaScript or at most 702 bytes of
+it (`experiments/v13/README.md`), so neither the distances nor the count model of JavaScript have much to work with. v19 was built for exactly this kind, and it caught **one** of them. The others have not
+been looked at one by one, on purpose: whoever designs a feature from the misses of a test set no longer has a test set.
 
 ## 9.9 Limits, stated plainly
 
-1. **Unseen families.** Most of Stage 1 finds relatives of references. The two checks that need none, the install-script rule and the count model, cover a part.
+1. **Unseen families.** Most of Stage 1 finds relatives of references. The two checks that need none, the count models of JavaScript and of install commands, cover a part.
 2. **The test sets overlap with the references** (section 9.3), and they are not a time split. A time-split measurement of the whole of today's Stage 1
    has not been done.
-3. **The test sets are nearly full.** With 25 misses left, they cannot show much improvement any more. v13, v17 and v18 gained nothing there, partly for this reason.
+3. **The test sets are nearly full.** With 24 misses left, they cannot show much improvement any more. v13, v17 and v18 gained nothing there and v19 one package, partly for this reason.
 4. **One seed, 600 benign packages.** The interval is wide (4.1% to 7.8%). Benign packages are capped at
    128 KiB of JavaScript; larger packages have more chunks and more chances to be flagged. None has an install script.
 5. **Obfuscated harmless code is flagged** (section 9.7).
@@ -243,17 +251,21 @@ improve first for recall?", the answer is: install scripts, not JavaScript.
    diluted in the package.
 9. **Bundles** (many modules in one file, webpack) have not been tested.
 10. **An attacker who knows the design** could pad with varied dead code (repeat collapsing removes only
-    repeats), hide malicious lines inside a copy of a popular library to win the benign veto, move an install command into a `.js` file, or write code in shapes
+    repeats), hide malicious lines inside a copy of a popular library to win the benign veto, or write code in shapes
     the benign counts like. None of these attacks has been tested.
-11. **No comparison with another tool.** GuardDog on the same packages is planned and not done.
+11. **"Download and run" in an install script.** The model of install commands does not recognise `curl … | sh`; the keyword rule does, but only reports it since v19
+    (chapter 5, section 5.21). A known script of that kind is still caught by its distance. This is open and your decision (chapter 10, section 10.6).
+12. **JavaScript that an install script starts** is compared and counted, also under another name. But the keyword rule on it failed its test, so new malware that moves its
+    command into a `.js` file still has to look like known malware to be found.
+13. **No comparison with another tool.** GuardDog on the same packages is planned and not done.
 
 ## 9.10 Questions you will be asked
 
 Short answers you can give, each with where it comes from.
 
-**"Is 98.6% your detection rate for new malware?"**
+**"Is 98.7% your detection rate for new malware?"**
 No. It is the rate on 1,846 real malicious packages, many of which have relatives in our references. For the 662 that share no name and no file with them
-it is 97.0%. If I hide a package's own name from the references, it is 83.8%, and for whole families we have never seen it was 24% in our first
+it is 97.1%. If I hide a package's own name from the references, it is 85.9%, and for whole families we have never seen it was 24% in our first
 experiment. That gap is why there is a second mode and a second stage.
 
 **"So your test data leaked into your references?"**
@@ -300,9 +312,18 @@ On a separate validation set in v6, with the selection rule changed once after a
 v6 README). Since v12, settings are chosen from the references alone. Which features are on by default is my decision, made after seeing the results.
 
 **"Which of your ideas did not work?"**
-Of the seven versions after v11, only one raised recall on the test sets. Asking for several close references lost more than it saved. The syntax-tree view was good on minified code, but the
-other views had already caught it. The grammar looked better, 37 against 16, but the interval contained zero, so it is off. For those three the
+Of the eight versions after v11, only one raised recall on the test sets by more than a single package. The keyword rule on files that an install script starts flagged three times as many
+harmless packages as I had allowed, so it has no vote. Asking for several close references lost more than it saved. The syntax-tree view was good on minified code, but the
+other views had already caught it. The grammar looked better, 37 against 16, but the interval contained zero, so it is off. For those four the
 rule that decides was written down before the run, and I can show it to you.
+
+**"What if the attacker renames the script to `build.dat`, or hides the command in a shell file?"**
+Since v19 the scanner follows what an install script starts, whatever the file is called, and judges shell files and `npm run` scripts as install commands. It only reads text and runs
+nothing. A file that is downloaded during the install is out of reach, and the report says so.
+
+**"Does it catch `curl … | sh`?"**
+As a copy of a known script, yes, by distance. As a new one, no: the keyword rule sees it and says so in the report, but its vote went to a count model that catches more malware with
+fewer false alarms and has this one gap. I found the gap after the test and wrote it down instead of repairing the model until the test looked good.
 
 **"Would more data help?"**
 Up to 100% of the references, yes: recall rose from 86.3% at 10% to 98.0%. Beyond, with the additional open
@@ -334,18 +355,18 @@ A script to practise aloud. Every number in it is in this chapter.
 >
 > On its own, similarity flags a lot of normal code, because malware copies normal
 > code. So every piece of JavaScript is also compared with known benign code, and it only counts when it is clearly
-> closer to the malware. Two more checks need no similar sample: a short rule for install scripts, and a pair of
-> count tables that say whether code is built more like malware or like harmless code.
+> closer to the malware. Two more checks need no similar sample: pairs of count tables that say whether JavaScript, or
+> a command that npm runs at install, looks more like malware or like harmless code.
 >
-> On 1,846 real malicious packages it flags 98.6%. Many of those have relatives in our references, so we also count the 662
-> that share no name and no file with them: 97.0%. Of 600 ordinary packages it flags 5.7%, and a second stage reviews those.
+> On 1,846 real malicious packages it flags 98.7%. Many of those have relatives in our references, so we also count the 662
+> that share no name and no file with them: 97.1%. Of 600 ordinary packages it flags 5.7%, and a second stage reviews those.
 >
 > It has two weak points. It finds relatives of what it knows, so a completely new family is often missed. And harmless code that
 > went through an obfuscator looks like malware to it: we tested 200 such packages, and it flagged all of them. We built a de-obfuscator. With it,
 > each of our checks flags fewer than one in ten of them at the tool's default settings, but it is not on by default.
 >
-> It runs on an ordinary CPU, in a second or two per package once its references are loaded. Of our last seven versions only one
-> raised the detection rate on the test sets, and I can show you why the others did not.
+> It runs on an ordinary CPU, in a second or two per package once its references are loaded. Of our last eight versions only one
+> raised the detection rate on the test sets by more than a single package, and I can show you why the others did not.
 
 ## Exercises
 
@@ -368,7 +389,7 @@ of 684 bytes at 0.0000, under 0.65 and far from benign code (about 0.65), so fla
 through its normalised view, `score_view` is `normalized`, and `threshold` at the top is the raw one (0.70): a reminder
 that `flagged` is decided per chunk, each against its own threshold.
 
-The two other checks stay quiet: `primitive_flagged` is `False`, because there is no install script, and `count_score` is about −0.03, far below 0.1852.
+The other checks stay quiet: `primitive_flagged` is `False` and `script_model` has no score, because there is no install script, and `count_score` is about −0.03, far below 0.1852.
 The invoice code is harmless, and the count model sees that. The distance flags it only because the lab *declares* it to be malware. That is the difference between
 the two questions of chapter 2.
 
@@ -386,12 +407,12 @@ foreach ($d in Get-ChildItem "$lab\targets" -Directory) {
   $by = @()
   if ($r.chunks | Where-Object flagged) { $by += "raw or script distance" }
   if ($r.normalized_chunks | Where-Object flagged) { $by += "normalised distance" }
-  if ($r.primitive_flagged) { $by += "script rule" }
+  if ($r.script_model.flagged) { $by += "model of install commands" }
   if ($r.count_flagged) { $by += "count model" }
   "{0,-22} flagged {1,-6} {2}" -f $d.Name, $r.flagged, ($by -join ", ")
 }
 ```
 
 **What you should see:** `copy` by both distances, `renamed` and `padded` by the normalised one only, `restructured` by its distances, `withscript` by
-its install script, and `obfuscated` by the **count model** alone. The other five are not flagged. Explain each line in one sentence without looking anything up. If you can do that,
+the distance of its install script (the model gives its harmless `echo` line −0.71), and `obfuscated` by the **count model** alone. The other five are not flagged. Explain each line in one sentence without looking anything up. If you can do that,
 you know Stage 1.

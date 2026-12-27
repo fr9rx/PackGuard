@@ -11,6 +11,7 @@ work: k-nearest references, the AST view, de-obfuscation, the count model and th
 | Install-script rule in known mode | section 5.15 | **on, recall 97.6% → 98.6%** |
 | Count model | section 5.16 | on by default, no gain on the test sets |
 | Grammar | section 5.17 | gain not proven, off by default |
+| Install scripts, traced and counted (v19) | sections 5.20 and 5.21 | **both on**; the keyword rule on started files failed and has no vote |
 
 This chapter covers what is open. Sections 10.2 to 10.4 are **your own next plans** as of 2026-12-25: one mode instead of two, a light mode, and one big
 file that makes every scan the best version. **None of the three is built or measured.** At the fair, call them plans.
@@ -24,11 +25,11 @@ just…?" questions.
    compressed size, a distance, a count or a fixed rule. The neural part of PackGuard is Stage 2.
 2. **No tuning on the test sets.** Settings are chosen on references or on a validation split by a
    rule fixed in advance; the test sets are scored once, at the end, and the result is reported
-   whatever it is. For the next features, write down the rule for "on by default" beforehand too: v16 and v17 did not (chapter 6,
+   whatever it is. Write down the rule for "on by default" beforehand too: v19 did, v16 and v17 did not (chapter 6,
    section 6.6).
 3. **Measure first, and stop when it stops paying.** "Stage 1 has reached its practical ceiling when
    a new technique moves recall or false alarms by less than the noise of the test set on the
-   time-split data, and the learning curve is flat" (improvement plan, "When to stop"). v12 to v18 suggest that this point is close on the
+   time-split data, and the learning curve is flat" (improvement plan, "When to stop"). v12 to v19 suggest that this point is close on the
    current test sets. That is one more reason to work on use and speed now, not on more detectors.
 
 ## 10.2 One mode for known and new packages
@@ -48,7 +49,7 @@ Compute every signal in one pass and let the report say what kind of evidence it
 | `new` | not a known hit, but raw NCD at or below 0.50, or the behaviour rule fires |
 | `clean` | neither |
 
-The plan is older than v16 and v17. The install-script rule and the count model are part of known mode today, but they need no relative among the
+The plan is older than v16, v17 and v19. The two count models are part of known mode today, but they need no relative among the
 references, so by their nature they belong under `new`. Where they go is one of the things to decide.
 
 **Hardware picture: auto-ranging.** An old multimeter has a dial for the range, and with the wrong range you read nonsense. A modern one tries
@@ -61,13 +62,15 @@ the ranges itself and shows the reading together with the range it used.
 | Raw distance | 0.70, with benign veto | 0.50, no veto |
 | Normalised distance, payload files | yes | no |
 | Install-script distance | 0.50 | 0.50 |
-| Behaviour rule in install scripts | yes, since v16 | yes |
-| **Behaviour rule in JavaScript** | **no** | **yes** |
-| Count model | yes, since v17 | no |
+| Behaviour rule in install scripts | reported; its vote went to a count model in v19 | yes |
+| **Behaviour rule in JavaScript** | **no** (reported for started files) | **yes** |
+| Count models of JavaScript and of install commands | yes, since v17 and v19 | no |
+| Install tracing | yes, since v19 | no |
 
 So the merge comes down to two questions:
 
-1. **What to do with the behaviour rule in JavaScript?** It is what lets new mode catch code that nothing resembles. It is also keyword matching. In v5 new mode
+1. **What to do with the behaviour rule in JavaScript?** It is what lets new mode catch code that nothing resembles. It is also keyword matching. v19 measured it on files that an
+   install script starts, and it flagged 99 of 591 harmless packages. In v5 new mode
    flagged 10.8% of the benign packages at a distance threshold of 0.19 and 16.6% at 0.50, and at 0.19 this rule alone accounted for 49 of the 50.
 2. **What to do with new mode's raw distance?** It has no benign check, so it flags copied libraries, such as the lab's `calendar-clone`. The step from 0.19 to 0.50 brought
    27 more false alarms. The plan's answer is to apply the benign check to this distance too.
@@ -99,7 +102,8 @@ Ship the **statistics** of the malware, not the malware:
 **Hardware picture: a codebook instead of a recording library.** A speech codec does not carry recordings of every voice. It carries a small table that
 describes what speech looks like. It can no longer say *whose* voice it is.
 
-**Software reality.** The parts exist. The count model, the grammar and the install-script rule are inside `packguard` and never look at a reference. Their tables take 556 KB.
+**Software reality.** The parts exist. The count models, the grammar, install tracing and the install-script rule are inside `packguard` and never look at a reference. Their tables take
+about 640 KB.
 
 ### What is known about it, honestly
 
@@ -107,7 +111,7 @@ Today's parts would **not** be good enough alone:
 
 | Caught | All 1,846 malware test packages | The 662 that share nothing with the references |
 |---|---|---|
-| Everything together (today's full mode) | 1,821 (98.6%) | 642 (97.0%) |
+| Everything together (today's full mode, v19) | 1,822 (98.7%) | 643 (97.1%) |
 | Count model alone, single tokens (v17) | 160 (8.7%) | 14 (2.1%) |
 | Count model alone, code shapes (v18) | 295 (16.0%) | 56 (8.5%) |
 
@@ -115,7 +119,7 @@ Today's parts would **not** be good enough alone:
 time check, which used newer malware that shares nothing with what was counted, code shapes caught 698 of 1,395 (50.0%) and flagged 7 of 364 benign packages, and single tokens 277
 (19.9%) and 2. So the answer depends strongly on which malware you ask about.
 
-The install-script rule would come on top; what these parts reach together without references was not measured. So a light mode needs a better model, and the hope rests on
+The model of install commands (v19) would come on top; what these parts reach together without references was not measured. So a light mode needs a better model, and the hope rests on
 **better data**. That data set has a confirmed spec (`specs/light-mode-data.md`, not started): about 10,000 different real malware packages, the same amount of real benign
 code, labels checked by reading 2,000 packages, and a test part that shares no name and no file with the rest. Whether more and cleaner data lifts these numbers to something
 useful is an open question. The learning curve of v8 and v9 is a warning: more data helped the distances only up to a point.
@@ -177,6 +181,9 @@ covers common JavaScript boilerplate, which might reduce accidental matches on s
 
 | Idea | Why |
 |---|---|
+| **Close the "download and run" gap of v19** (your decision) | The model of install commands misses `curl … \| sh`, which the keyword rule catches. Letting **either** of the two flag catches 190 instead of 185 of 207 missed malware packages, but flags 22 instead of 7 of 1,302 harmless ones. Counting malware scripts **whole** gave 193 of 207 and 8 of 1,302 in v15, as a side result. That is the more promising way, and it needs a new version with its own limits |
+| **Measure tracing on real malware that starts a `.js` file** | 87 such packages could not be measured, because the stored copies lack the command. Fetching their archives needs your yes |
+| **False alarms from shell files** | 12 of 49 harmless packages whose install script starts a shell file are flagged (v19) |
 | **Teach the cleaner the obfuscator's high preset** (code against debuggers and console output, fake branches) | After it, the distances still flag 41 of 100 harmless packages (v14) and the count model 200 of 200 (v17), even with `--clean only` |
 | **Obfuscated benign code among the references and the counts** | The other way to stop "obfuscated" from meaning "malware". Suggested by v13, never tried |
 | **Read the 25 missed packages**, then look at their install scripts | Nearly all remaining misses on the test sets are there (chapter 9, section 9.8) |

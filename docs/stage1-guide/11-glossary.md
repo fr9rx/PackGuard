@@ -112,6 +112,9 @@ cares about, as one of the views [3, 4].
 **Combined malware set.** v1 and v2 merged with one copy of each file: 8,440 package folders. The p100
 references [7].
 
+**`commands.c`.** Splits shell text into commands, as `sh` and as `cmd.exe` read them, and sorts each by what it
+starts (`sort_commands()`, `judged_commands()`) [4].
+
 **Compressed sparse row (CSR).** A layout for sparse data: one array of offsets and one packed array of
 entries. Used for the LZJD index's posting lists [4].
 
@@ -137,6 +140,9 @@ count model, 1 symbol with the grammar [4, 5].
 
 **Count model.** Two tables of how often runs of syntax tokens occurred, one from malware and one from benign code. They
 predict each token of a package, and the difference in bits is the score. `--count-model`, on in known mode [2, 4, 5].
+
+**Count model of install commands.** A second count model, over characters in place of syntax tokens,
+that judges install commands (`--script-model`). It takes the keyword rule's vote on them [4, 5].
 
 **`count_score`, `count_threshold`, `count_flagged`, `count_match`.** Report fields of the count model: the best window's
 bits per token, the limit, the verdict and the place [3, 5].
@@ -207,11 +213,15 @@ per-group results and calibrate stay exact [4].
 **`file_kind`.** `FILE_JS`, `FILE_INSTALL_SCRIPT` or `FILE_OTHER`, reported as `js`, `install_script`,
 `other` [4].
 
+**`find_loads()`.** Finds the files of its own package that a piece of JavaScript loads by a fixed name,
+from its syntax tree (`src/jsloads.c`) [4].
+
 **`find_payloads()`.** Finds and decodes base64 and hex payloads in a file, up to two levels deep and 64
 payloads [4, 5].
 
 **`flagged`.** Report field. Per chunk: its own rule result. Per package: any counted chunk flagged, the
-primitive rule, or the count model. Not the same as `score <= threshold` [3].
+primitive rule, the count model or the count model of install commands. Not the same as
+`score <= threshold` [3].
 
 **FNV-1a.** A simple, fast hash: for each byte, XOR it into the state and multiply by a prime. Used for
 chunk hashes, block hashes and LZJD phrases [4].
@@ -243,6 +253,12 @@ automatically on install. Read by `install_scripts()`; threshold `-s` [1, 5].
 
 **`install_scripts.txt`.** How reference sets store install scripts, since they never keep `package.json` [5, 7].
 
+**Install tracing.** Following what install scripts start inside their own package, at most 3 steps
+deep, without running anything (`--trace`, `trace_install()`) [4, 5].
+
+**`install_trace`.** The struct that holds what was followed, and the report field with `flagged`, `votes`
+and `items` [3, 4].
+
 **Inverted index.** A map from each digest value to the references that hold it, so a query only looks at
 references that share a value (`lzjd_index`, `lzjd_top()`) [4].
 
@@ -261,7 +277,7 @@ the Windows app [3, 4].
 gain on this dataset [5].
 
 **Known mode.** `--mode known`: raw and normalised views, CDC on the normalised view, payload files, repeat
-collapsing, benign veto, thresholds 0.70 / 0.65 / 0.50, `-M 256`, the install-script rule and the count model [5].
+collapsing, benign veto, thresholds 0.70 / 0.65 / 0.50, `-M 256`, install tracing and the two count models [5].
 
 **Kolmogorov complexity.** The length of the shortest program that prints a string. Not computable; a
 compressor gives an upper bound. The theory behind NCD [2].
@@ -325,6 +341,9 @@ counted raw chunk, with its group, lowest NCD and chunk count [3].
 **Minified code.** Code with whitespace removed and names shortened, usually by a build tool [9].
 
 **Mode.** A preset of options: `--mode known` or `--mode new`. Options after it override it [3, 5].
+
+**Model of bytes.** A count model without a word list: each byte is a symbol, 129 in all, since every
+byte from 128 up shares one (`count_model_byte()`) [4].
 
 **ModernBERT.** A pretrained language model. Stage 2's small models started from its weights and were taught by larger
 ones; outside this guide [1].
@@ -446,14 +465,22 @@ on one thread, and the inner loop over candidates [4].
 
 **`score_view`.** Report field: `raw` or `normalized`, the view that set the score [5].
 
+**`script_model`.** Report field of the count model of install commands: `score`, `threshold`, `flagged`,
+`keywords` (what the keyword rule would have said) and `text`, the window that was judged [3, 4].
+
+**`--script-model`.** Switches on the count model of install commands [4, 5].
+
 **`--script-rule`.** The behavioural rule on install scripts in known mode, on by default since v16: network use together
-with host data, environment, a command, encoding or a sensitive path [5].
+with host data, environment, a command, encoding or a sensitive path. Since v19 it explains, and `--script-model` decides [5].
 
 **Seed.** The starting value of a random number generator, recorded so a random selection can be repeated
 (for example 20261114 for the learning curve) [7].
 
 **Stage 1 / Stage 2.** The compression scanner in C (this guide) and the filter of small language models that reviews only
 what Stage 1 flags [1].
+
+**Started file.** A file that an install command runs, directly or through another script; it can have any
+name. `install_trace` lists it, or says why it is `unread` [4, 5].
 
 **Sticky error flag.** A flag that, once set, makes later operations do nothing, checked once at the end
 (`out_buffer.failed`) [4].
@@ -485,6 +512,8 @@ not exist yet (v2: 2026-04-01) [6].
 **Token.** One piece of the stream a view writes. The count model knows 141 different ones [4, 5].
 
 **Touched list.** The list of counters a query changed, so only those are reset afterwards (`lzjd_query`) [4].
+
+**`--trace`.** Switches on install tracing; needs `--mode known` or a threshold [3, 5].
 
 **Typosquatting.** Publishing a package whose name is a typo of a popular one [1].
 

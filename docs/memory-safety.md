@@ -161,7 +161,30 @@ New here: `grammar_join()` and `grammar_expand()`, a second packed table in `cou
 
 **Valgrind was not rerun** for this version.
 
+### Rerun after install tracing and the count model of install commands (2026-12-27)
+
+New here: `commands.c` cuts shell text into commands, `jsloads.c` reads which files a script loads from its syntax tree, `trace.c` follows both through a package, and the count model reads bytes. All of it runs on the main thread, on text a stranger wrote. The walk is a queue, not a recursion, and stops after 3 steps, 2,000 started things, 100 scripts and 20,000 commands, loads and matching files (`src/trace.h`). Names are resolved inside the package's own list of files, so a path that leaves the package finds nothing. An `install_trace` owns its items, texts and the started files; the views borrow from it until the package is freed.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: the checks of the commands and the loads, 80,000 made-up packages with random install scripts, the checks of all count models with 2,000 damaged tables, 194 good, odd and hostile archives and 3,000 damaged ones, the 65 tracing cases as folders and as `.tgz`, 19 hostile packages, and scans of 113 real packages |
+| ThreadSanitizer, 2 threads | 0 data races in the same 113 scans |
+| UBSan with traps, Windows (zig) | the checks of the commands and the loads, 120,000 made-up packages and the older tests without a trap |
+| The older tests, both systems | all pass. Under the sanitizers up to four time limits of `clean_js_check` are exceeded by at most 0.4 s, and without them they hold. `balance_check` and `grammar_model_check` need `qsort_r()` and are built on Linux only |
+| Strict warnings `-Wall -Wextra -Wpedantic -Werror` (GCC and zig) | 0 warnings |
+| Output identity with `--trace 0 --script-model 0` | 60 of 60 packages on p100, and 61 of 61 `.tgz` files with an install script, identical to the scanner from before apart from `seconds` |
+| Folder against `.tgz` | 64 tracing cases give the same report both ways |
+| Hostile input | 19 packages of at most 515 KB, each made to keep the walk busy: at most 4.6 s and 59 MiB (`tests/trace_install_test/hostile.py`). Before the fixes some took minutes, and one took 1.4 GB |
+
+**Valgrind was not rerun** for this version.
+
 ### Bugs the tools found and that were fixed
+
+- Repeated commands and files whose names differ only in capital letters multiplied each other in `trace_install()`, and one `package.json` was read again for every command that named it. A package of 10 KB could keep a scan busy for a minute (found in an independent review). Repeats are dropped now, items are found through a hash table, and matches count against a limit.
+
+- `sort_commands()` read the text inside `npm exec $(…)` twice at each level, so eight levels made 256 copies: a package of 582 bytes took 1.4 GB. And every `cat <<A` without an end searched the rest of the file again, so 200,000 of them took over a minute (both found in the same review). What is read or searched more than once now counts against one budget, 16 times the length of the text.
+
+- An empty text was copied from a null pointer with a length of 0 in the new code (UBSan), and a dependency folder spelled `Node_Modules` was followed in a folder but not in a `.tgz` (found while the guide was written, now a test case).
 
 - The first `.tgz` reader followed the tar format but not every habit of npm's own reader, so 29 crafted archives could hide a file from the scanner. It also kept names of up to 1 MiB outside the memory limit, and `--jobs` stopped without a word at a line of more than 1 MiB (found in an independent review). Such archives and lines are now refused, each with its own answer.
 

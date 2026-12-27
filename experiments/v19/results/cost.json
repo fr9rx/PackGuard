@@ -1,0 +1,43 @@
+{
+ "packages": 105,
+ "program_bytes": {
+  "before": 1049688,
+  "now": 1218008
+ },
+ "both off": {
+  "seconds": [
+   15.48,
+   14.57,
+   14.49
+  ],
+  "ms_per_package": 138.7,
+  "peak_MiB": 52.1
+ },
+ "tracing": {
+  "seconds": [
+   15.94,
+   14.76,
+   14.95
+  ],
+  "ms_per_package": 142.4,
+  "peak_MiB": 52.4
+ },
+ "model": {
+  "seconds": [
+   15.19,
+   14.29,
+   14.84
+  ],
+  "ms_per_package": 141.4,
+  "peak_MiB": 54.3
+ },
+ "both on": {
+  "seconds": [
+   15.03,
+   14.47,
+   14.75
+  ],
+  "ms_per_package": 140.5,
+  "peak_MiB": 54.2
+ }
+}

@@ -1,7 +1,8 @@
 # Spec: install scripts, traced and counted (v19)
 
-Status: **confirmed by the owner on 2026-12-26, not started.** Written for a session that knows nothing of the conversation behind it. Branch:
-`stage1/install-tracing`, made from `main` after pull request 52. It holds no code yet, only this file.
+Status: **built and measured on 2026-12-27** (confirmed by the owner on 2026-12-26). The count model and files under any name passed and are on in known
+mode; the keyword rule on started files failed and has no vote. Results: [`experiments/v19/`](../experiments/v19/README.md). Branch:
+`stage1/install-tracing`, made from `main` after pull request 52. The text below is the one that was confirmed before the first measurement.
 
 ## Goal
 

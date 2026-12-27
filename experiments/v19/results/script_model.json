@@ -1,0 +1,122 @@
+{
+ "caught": {
+  "count": 185,
+  "of": 207,
+  "share": [
+   0.8937,
+   0.8443,
+   0.9288
+  ]
+ },
+ "caught_by_the_keyword_rule": {
+  "count": 173,
+  "of": 207,
+  "share": [
+   0.8357,
+   0.7792,
+   0.88
+  ]
+ },
+ "caught_by_the_keyword_rule_whole_script": 173,
+ "caught_by_the_model_only": 17,
+ "caught_by_the_rule_only": 5,
+ "missed_without_a_command_of_their_own": 7,
+ "benign_flagged": {
+  "count": 7,
+  "of": 1302,
+  "share": [
+   0.0054,
+   0.0026,
+   0.0111
+  ]
+ },
+ "benign_flagged_by_the_keyword_rule": {
+  "count": 18,
+  "of": 1302,
+  "share": [
+   0.0138,
+   0.0088,
+   0.0217
+  ]
+ },
+ "benign_flagged_by_the_keyword_rule_whole_script": 18,
+ "drawn_counted_half_flagged": {
+  "count": 2,
+  "of": 334,
+  "share": [
+   0.006,
+   0.0016,
+   0.0216
+  ]
+ },
+ "new_flagged": {
+  "count": 2,
+  "of": 333,
+  "share": [
+   0.006,
+   0.0016,
+   0.0216
+  ]
+ },
+ "new_flagged_by_the_keyword_rule": {
+  "count": 2,
+  "of": 333,
+  "share": [
+   0.006,
+   0.0016,
+   0.0216
+  ]
+ },
+ "new_with_a_text_not_counted": {
+  "count": 2,
+  "of": 159,
+  "share": [
+   0.0126,
+   0.0035,
+   0.0447
+  ]
+ },
+ "chosen": [
+  {
+   "part": 0,
+   "order": 3,
+   "window": 64,
+   "threshold": 0.0,
+   "caught_inside": 152
+  },
+  {
+   "part": 1,
+   "order": 3,
+   "window": 64,
+   "threshold": 0.0753,
+   "caught_inside": 150
+  },
+  {
+   "part": 2,
+   "order": 3,
+   "window": 64,
+   "threshold": 0.0735,
+   "caught_inside": 149
+  },
+  {
+   "part": 3,
+   "order": 3,
+   "window": 64,
+   "threshold": 0.1374,
+   "caught_inside": 137
+  },
+  {
+   "part": 4,
+   "order": 3,
+   "window": 64,
+   "threshold": 0.0744,
+   "caught_inside": 152
+  }
+ ],
+ "shipped": {
+  "order": 3,
+  "window": 64,
+  "threshold": 0.0
+ },
+ "pass": true
+}

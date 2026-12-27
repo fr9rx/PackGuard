@@ -1,0 +1,38 @@
+{
+ "wanted": 620,
+ "outcomes": {
+  "kept": 591,
+  "too_large": 29
+ },
+ "missing": {
+  "@aaronhayes_hasura-cli@2.42.0": "too_large",
+  "@canner_cli@3.2.19": "too_large",
+  "@dengxifeng_openclaw@2026.3.13-riscv64.1": "too_large",
+  "@dialetica_server@0.1.0": "too_large",
+  "@flasham_embedded-postgres-windows-x64@17.6.0-beta.22": "too_large",
+  "@graphen.ai_depthcam@1.1.2": "too_large",
+  "@jdmichaud_wasm-toolkit@19.0.0": "too_large",
+  "@rocket.chat_forked-matrix-sdk-crypto-nodejs@0.1.0-beta.13": "too_large",
+  "@rust-sandbox_rust-1-95-x86_64-linux@1.95.0": "too_large",
+  "@shipworthy_ai-sdk-llama-cpp@0.2.5": "too_large",
+  "@solashi_go-mysql-binlog-node@0.0.6": "too_large",
+  "@terminal-code_cli@0.2.112": "too_large",
+  "@tmedanovic_genie-cli@2.2.53": "too_large",
+  "@vscjava_java-language-server@0.1.2": "too_large",
+  "brokerbenchcli@1.0.9": "too_large",
+  "bs-platform@9.0.2": "too_large",
+  "convert-multiple-files-ul@1.0.1": "too_large",
+  "cordova-plugin-ffmpeg@2.0.8": "too_large",
+  "fast-timezone@1.0.0": "too_large",
+  "ffmpeg-bin-ex@0.1.2": "too_large",
+  "javonet-binaries@2.6.16": "too_large",
+  "native-canvas-deps@0.0.53": "too_large",
+  "nativescript-ffmpeg-plugin-fixed@0.1.0": "too_large",
+  "nativescript-ffmpeg-plugin@0.0.2": "too_large",
+  "nodejs-mobile-react-native@18.20.4": "too_large",
+  "nw_downloader_bps@1.0.3": "too_large",
+  "palash-ffmpeg-kit-react-native-sf@3.0.9": "too_large",
+  "react-native-omplayer@1.0.87": "too_large",
+  "util-ffmpeg@0.0.6": "too_large"
+ }
+}
