@@ -1,0 +1,10 @@
+other|||
+js|a.dat|lib|
+other|||
+js|b.dat|lib|
+---
+x<<2))
+cd lib
+cat <<-E
+	it's
+	E

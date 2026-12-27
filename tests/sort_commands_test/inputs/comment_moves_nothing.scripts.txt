@@ -1,0 +1,8 @@
+# a & cd lib
+node a.dat
+%%
+# x | cd lib
+node b.dat
+%%
+cd lib # a & b
+node c.dat

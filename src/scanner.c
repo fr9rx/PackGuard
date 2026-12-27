@@ -172,7 +172,7 @@ static int add_chunks(file_list *list, const char *path, chunk_list chunks, file
         return -1;
     }
     memcpy(copy, path, len);
-    list->items[list->count] = (loaded_file){copy, chunks, kind, chunks.file_size, list->count};
+    list->items[list->count] = (loaded_file){copy, chunks, kind, chunks.file_size, list->count, {{0}, 0}};
     list->count++;
     return 0;
 }
@@ -447,8 +447,8 @@ static int add_normalised_file(file_list *list, const input_file *file, const vi
 
 /*
  * Reads the package.json file, keeps only its install-script text (see
- * install_scripts()) and appends that to list under the same path.
- * A package.json with no install scripts is not added.
+ * install_scripts()) and appends that to list under the same path, with where
+ * each script ends. A package.json with no install scripts is not added.
  * Returns 0 on success, -1 on failure.
  */
 static int add_manifest(file_list *list, const input_file *file)
@@ -459,15 +459,18 @@ static int add_manifest(file_list *list, const input_file *file)
     if (json == NULL)
         return -1;
     unsigned char *text;
-    size_t text_len;
-    int rc = install_scripts(json, len, &text, &text_len);
+    size_t text_len, at = list->count;
+    string_ends ends;
+    int rc = install_scripts(json, len, &text, &text_len, &ends);
     free(json);
     if (rc != 0)
         return -1;
     chunk_list chunks;
-    if (split_buffer(text, text_len, &chunks) != 0)
+    if (split_buffer(text, text_len, &chunks) != 0 || add_chunks(list, path, chunks, FILE_INSTALL_SCRIPT) != 0)
         return -1;
-    return add_chunks(list, path, chunks, FILE_INSTALL_SCRIPT);
+    if (list->count > at)
+        list->items[at].scripts = ends;
+    return 0;
 }
 
 /*

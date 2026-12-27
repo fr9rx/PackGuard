@@ -1,0 +1,14 @@
+js|a.dat||
+js|b.dat||
+js|c.dat||
+script|setup||
+other|||
+js|d.dat||inner 
+js|e.dat||
+js|f.dat||
+other|||
+js|g.dat||inner 
+js|h.dat||
+---
+npm exec -p x -- node d.dat
+npx -c "node g.dat"

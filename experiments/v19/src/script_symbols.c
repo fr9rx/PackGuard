@@ -45,7 +45,8 @@ int main(int argc, char **argv)
         size_t len = 0;
         unsigned char *text = tab != NULL ? read_file(tab + 1, &len) : NULL;
         install_trace trace;
-        if (text == NULL || trace_install(&trace, text, len, NULL) != 0) {
+        text_part whole = {len, TEXT_LINES};
+        if (text == NULL || trace_install(&trace, text, &whole, 1, NULL) != 0) {
             fprintf(stderr, "cannot read %s\n", line);
             return 1;
         }

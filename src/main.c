@@ -202,7 +202,7 @@ static void usage(void)
             "                follows which in those of malware and of harmless packages, in\n"
             "                place of the keywords of --script-rule, which then only explain\n"
             "                (default 0, 1 in --mode known); needs --mode known or -t\n"
-            "  --ref-zip    read the malware references from this zip file, or from every\n"
+            "  --ref-zip     read the malware references from this zip file, or from every\n"
             "                .zip of this folder, in place of reference_dir. Repeatable.\n"
             "                Nothing is unpacked to disk.\n"
             "  --benign-zip  the same for the benign references, in place of -B\n"
@@ -1614,9 +1614,9 @@ static int scan_or_count(void *context, const char *name, uint64_t size)
 /*
  * Fills job->trace from the install scripts of job->path (see
  * trace_install()) and, with follow set, from what they start. The scripts come
- * from the raw view, which is read already; files and names belong to an npm
- * package file. A lone file has no package around it, so nothing is followed
- * from there.
+ * from the raw view, which is read already, each as a part of its own when they
+ * are from a package.json; files and names belong to an npm package file. A
+ * lone file has no package around it, so nothing is followed from there.
  * Returns 0 on success, -1 (with a message) on failure.
  */
 static int follow_scripts(package_job *job, const archive *files, name_list *names, int follow)
@@ -1624,27 +1624,39 @@ static int follow_scripts(package_job *job, const archive *files, name_list *nam
     const file_list *targets = &job->targets[VIEW_RAW];
     package_source source = {job->path, job->ending > 0 ? files : NULL, names};
     int is_package = follow && (job->ending > 0 || path_type(job->path) == PATH_DIR);
-    size_t len = 0;
-    for (size_t i = 0; i < targets->count; i++)
-        if (targets->items[i].kind == FILE_INSTALL_SCRIPT)
-            len += targets->items[i].chunks.file_size + 1;
+    size_t len = 0, count = 0;
+    for (size_t i = 0; i < targets->count; i++) {
+        if (targets->items[i].kind != FILE_INSTALL_SCRIPT)
+            continue;
+        len += targets->items[i].chunks.file_size + 1;
+        count += targets->items[i].scripts.count + 1;
+    }
     unsigned char *text = malloc(len ? len : 1);
-    if (text == NULL) {
+    text_part *parts = malloc((count ? count : 1) * sizeof *parts);
+    if (text == NULL || parts == NULL) {
+        free(text);
+        free(parts);
         complain("out of memory");
         return -1;
     }
-    len = 0;
+    len = count = 0;
     for (size_t i = 0; i < targets->count; i++) {
         const chunk_list *chunks = &targets->items[i].chunks;
+        const string_ends *scripts = &targets->items[i].scripts;
         if (targets->items[i].kind != FILE_INSTALL_SCRIPT || chunks->file_size == 0)
             continue;
         memcpy(text + len, chunks->buffer, chunks->file_size);
+        for (size_t k = 0; k < scripts->count; k++)
+            parts[count++] = (text_part){len + scripts->ends[k], TEXT_SCRIPT};
         len += chunks->file_size;
         if (text[len - 1] != '\n')
             text[len++] = '\n';
+        if (scripts->count == 0)
+            parts[count++] = (text_part){len, TEXT_LINES};
     }
-    int rc = trace_install(&job->trace, text, len, is_package ? &source : NULL);
+    int rc = trace_install(&job->trace, text, parts, count, is_package ? &source : NULL);
     free(text);
+    free(parts);
     return rc;
 }
 

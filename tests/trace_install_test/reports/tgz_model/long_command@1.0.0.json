@@ -14,7 +14,7 @@
   "count_flagged": false,
   "script_model": { "score": 1.2977, "threshold": 0.0000, "flagged": true, "keywords": false, "text": "$($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($(" },
   "benign_vetoed": 0,
-  "seconds": 0.0135,
+  "seconds": 0.0165,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 1.0000, "chunks": 17 }
   ],

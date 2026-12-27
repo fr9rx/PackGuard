@@ -1,0 +1,1 @@
+{"name": "x", "version": "1.0.0", "scripts": {"postinstall": "yarn build && pnpm --loglevel error lint && yarn pack && yarn check", "build": "node a.dat", "lint": "node b.dat", "pack": "node c.dat"}}

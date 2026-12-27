@@ -227,9 +227,21 @@ def result(args):
     print(json.dumps(result, indent=1))
 
 
+def names(args):
+    """Writes the names, versions and dates of the randomly drawn packages with a script, and which half each is in."""
+    with open(os.path.join(args.work, "packages.json")) as f:
+        drawn = [p for p in json.load(f) if p.get("drawn")]
+    with open(args.out, "w", newline="") as f:
+        rows = csv.writer(f)
+        rows.writerow(["package", "published", "half", "part"])
+        for p in sorted(drawn, key=lambda p: p["folder"]):
+            half = {"benign_scripts": "counted", "measured": "measured"}.get(p["side"], "left out")
+            rows.writerow([p["folder"], p["date"], half, p["part"]])
+
+
 def main():
     """Runs one step of building and judging the count model of install scripts."""
-    steps = {"prepare": prepare, "folds": folds, "setting": choose_setting, "result": result}
+    steps = {"prepare": prepare, "folds": folds, "setting": choose_setting, "result": result, "names": names}
     ap = argparse.ArgumentParser()
     ap.add_argument("step", choices=steps)
     ap.add_argument("--work", required=True)

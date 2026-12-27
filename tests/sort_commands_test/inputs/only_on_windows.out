@@ -1,0 +1,9 @@
+other|||
+js|a.dat||inner guess 
+other|||
+js|b.dat|lib|
+js|c.dat||
+js|c.dat|lib|inner guess 
+---
+echo it's & node a.dat & echo that's
+(cd lib

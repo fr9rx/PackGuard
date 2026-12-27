@@ -16,6 +16,9 @@ CASES = [
     ("programs", "cp.fork('worker.js'); fork(path.join(__dirname, 'w2.js')); new Worker('./w3.js'); spoon('x.js');",
      ["cwd worker.js", "file ./w2.js", "cwd ./w3.js"]),
     ("resolve", "require(require.resolve('./a'));", ["file ./a"]),
+    ("own_url", "new Worker(new URL('./a.mjs', import.meta.url)); fork(fileURLToPath(new URL('b.mjs', import.meta.url)));\n"
+                "new Worker(new URL('./c', base)); new Worker(new URL('https://x.invalid/'));",
+     ["file ././a.mjs", "file ./b.mjs"]),
     ("escapes", "require('\\x2e/\\u0061\\u{62}'); require('./\\\nc');", ["file ./ab", "file ./c"]),
     ("only_looks_like_it", "// require('./a')\n/* import './b' */\nlet s = \"require('./c')\"; let r = /require('.\\/d')/;", []),
     ("after_a_regex", "if (x) /'/.test(y); require('./a');", ["file ./a"]),

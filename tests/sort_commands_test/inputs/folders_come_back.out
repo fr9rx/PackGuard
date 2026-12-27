@@ -1,0 +1,11 @@
+other|||
+js|a.dat|lib|
+js|b.dat||
+other|||
+js|c.dat|in|
+other|||
+js|d.dat||
+---
+cd lib
+pushd in
+popd

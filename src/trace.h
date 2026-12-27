@@ -2,16 +2,19 @@
 #define PACKGUARD_TRACE_H
 
 #include "archive.h"
+#include "commands.h"
 #include "primitives.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-#define TRACE_MAX_STEPS   3
-#define TRACE_MAX_ITEMS   2000u
-#define TRACE_MAX_SCRIPTS 100u
-#define TRACE_MAX_TARGETS 20000u
-#define TRACE_MAX_NAMES   (64u << 20)
+#define TRACE_MAX_STEPS     3
+#define TRACE_MAX_ITEMS     2000u
+#define TRACE_MAX_UNREAD    500u
+#define TRACE_MAX_SCRIPTS   100u
+#define TRACE_MAX_TARGETS   20000u
+#define TRACE_MAX_SPELLINGS 16u
+#define TRACE_MAX_NAMES     (64u << 20)
 
 typedef enum {
     TRACE_JS,
@@ -73,8 +76,8 @@ void list_name(name_list *list, const char *name, uint64_t size);
 void free_name_list(name_list *list);
 
 /*
- * Follows what the install scripts in text, len bytes as install_scripts()
- * gives them, start inside their own package, and fills out:
+ * Follows what the install scripts in text, the count parts of it as
+ * sort_commands() reads them, start inside their own package, and fills out:
  *
  *   items     one per file or package.json script that is started, directly or
  *             through another one, in the order found, each only once.
@@ -98,16 +101,22 @@ void free_name_list(name_list *list);
  * file does.
  *
  * Following goes at most TRACE_MAX_STEPS steps deep, never leaves the package
- * and does not go through links. File names are compared without regard to the
- * case of ASCII letters, as Windows and macOS do, and when several fit each is
- * followed. A folder and an npm package file with the same content give the
- * same result. Without source, which may be NULL, nothing is followed: only
- * commands is filled.
+ * and does not go through links. File names are looked up as Linux does and
+ * without regard to the case of ASCII letters, as Windows and macOS do. When
+ * several fit each is followed, up to TRACE_MAX_SPELLINGS of one name and the
+ * one that fits exactly among them.
+ * At most TRACE_MAX_TARGETS commands and loads are looked at and as many files
+ * found for them; past one of these limits, or past TRACE_MAX_ITEMS items or
+ * TRACE_MAX_UNREAD unread ones, the last item says that there was more. A
+ * folder and an npm package file with the same content give the same result.
+ * Without source, which may be NULL, nothing is followed: only commands is
+ * filled.
  *
  * Returns 0 on success, -1 (with a message) when memory runs out; free out
  * with free_trace() in both cases.
  */
-int trace_install(install_trace *out, const unsigned char *text, size_t len, const package_source *source);
+int trace_install(install_trace *out, const unsigned char *text, const text_part *parts, size_t count,
+                  const package_source *source);
 
 /* Returns the short name of kind for reports. */
 const char *trace_kind_name(trace_kind kind);

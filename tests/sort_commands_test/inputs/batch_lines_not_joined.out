@@ -1,0 +1,14 @@
+other|||
+js|a.dat||
+other|||
+js|b.dat||
+other|||
+js|y.dat||
+js|c.dat||
+other|||
+js|d.dat||
+---
+rem a note ^
+echo " ^
+rem x
+echo z ^

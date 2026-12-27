@@ -1,0 +1,9 @@
+yarn build
+pnpm build
+yarn pack
+pnpm i
+yarn setup
+pnpm --loglevel error run b
+yarn --cache-folder x check
+yarn tsx c.dat
+bun x -p y node d.dat

@@ -1,0 +1,9 @@
+other|||
+js|a.dat||
+other|||
+js|b.dat||
+other|||
+---
+echo \>
+echo \<
+echo a \> c

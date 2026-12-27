@@ -1,0 +1,1 @@
+{"name": "x", "version": "1.0.0", "scripts": {"postinstall": "make install; go run main.go; python -c 1; setup.exe /S; ./tool.exe"}}

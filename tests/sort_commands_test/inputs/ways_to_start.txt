@@ -1,0 +1,14 @@
+if exist x node a.js
+if not "%A%"=="b" node b.js
+start "" /b node c.js
+start "My title" node d.js
+timeout 10 node e.js
+nice -n 5 node f.js
+eval "node g.js"
+cat h.dat | node
+powershell -Command node i.js
+npm exec -- node j.js
+yarn node k.js
+curl x | sh -s -- y
+node --env-file .env l.js
+sh - < m.sh

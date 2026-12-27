@@ -1,4 +1,5 @@
 import argparse
+import collections
 import importlib.util
 import json
 import os
@@ -9,23 +10,45 @@ SPEC = importlib.util.spec_from_file_location("measure_v17", os.path.join(HERE, 
 v17 = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(v17)
 
-BOTH_ON = ["--trace", "1", "--script-model", "1"]
+BOTH_OFF, BOTH_ON = ["--trace", "0", "--script-model", "0"], ["--trace", "1", "--script-model", "1"]
+MODEL_ON = ["--trace", "0", "--script-model", "1"]
+PLAIN_SCAN = v17.v16.scan
 OWN = v17.COUNT_FIELDS + v17.RULE_FIELDS + ("script_model", "install_trace", "flagged", "seconds")
 
 
 def with_options(more):
     """Returns v16's scan() with more scan options."""
-    plain = v17.v16.scan
-    return lambda binary, options, *rest: plain(binary, [*options, *more], *rest)
+    return lambda binary, options, *rest: PLAIN_SCAN(binary, [*options, *more], *rest)
 
 
-def verdicts(old, new):
-    """Returns {check: packages it flags} for today's checks and the two parts of v19."""
-    return {"distance": {k for k in old if old[k]["flagged"]},
-            "javascript count model": {k for k in new if new[k]["count_flagged"]},
-            "keyword rule": {k for k in new if new[k]["script_model"]["keywords"]},
-            "script model": {k for k in new if new[k]["script_model"]["flagged"]},
-            "started files": {k for k in new if new[k]["install_trace"]["flagged"]}}
+def scan_sets(args, label, more):
+    """Returns {(set, package): report} of all sets with more scan options and one tiny reference."""
+    v17.scan = with_options(more)
+    reports = {}
+    for name in sorted(d for d in os.listdir(args.sets) if os.path.isdir(os.path.join(args.sets, d))):
+        for package, report in v17.quick(args, label + "_" + name, v17.folders(os.path.join(args.sets, name))).items():
+            reports[(name, package)] = report
+    return reports
+
+
+def choose_variants(old, before, alone, new):
+    """
+    Returns {variant: packages it flags}: today's checks, taken from a scan
+    with both parts off, each part added alone, where the model's answer comes
+    from the scan alone without tracing, both as the scanner ships, and what
+    the rule on started files or the keyword rule would add with a vote.
+    """
+    distance = {k for k in old if old[k]["flagged"]}
+    js_before, js_after = ({k for k in run if run[k]["count_flagged"]} for run in (before, new))
+    rule = {k for k in before if before[k]["primitive_flagged"]}
+    traced_rule = {k for k in new if new[k]["script_model"]["keywords"]}
+    model, model_alone = ({k for k in run if run[k]["script_model"]["flagged"]} for run in (new, alone))
+    started = {k for k in new if new[k]["install_trace"]["flagged"]}
+    shipped = distance | js_after | model
+    return {"today": distance | js_before | rule, "script model": distance | js_before | model_alone,
+            "tracing": distance | js_after | traced_rule, "as shipped": shipped,
+            "with a vote for the rule on started files": shipped | started,
+            "with a vote for the keyword rule": shipped | traced_rule}
 
 
 def full_check(args, old, new, changed):
@@ -58,24 +81,19 @@ def full_check(args, old, new, changed):
 
 
 def main():
-    """Scores the six test sets once: today's checks, each part of v19 and both together."""
+    """Scores the six test sets once: today's checks, each part of v19 and the scanner as it ships."""
     ap = argparse.ArgumentParser()
     for name in ("bin", "sets", "old", "references", "calibration", "disjoint", "work", "out"):
         ap.add_argument("--" + name, required=True)
     args = ap.parse_args()
-    old, new = {}, {}
-    v17.scan = with_options(BOTH_ON)
-    for name in sorted(d for d in os.listdir(args.sets) if os.path.isdir(os.path.join(args.sets, d))):
-        for package, report in v17.quick(args, name, v17.folders(os.path.join(args.sets, name))).items():
-            new[(name, package)] = report
-            with open(os.path.join(args.old, name, package + ".json"), encoding="utf-8") as f:
-                old[(name, package)] = json.load(f)
-    by = verdicts(old, new)
-    others = by["distance"] | by["javascript count model"]
-    today, rule = others | by["keyword rule"], by["keyword rule"]
-    variants = {"today": today, "script model": others | by["script model"], "tracing": today | by["started files"],
-                "both": others | by["script model"] | by["started files"],
-                "both and the keyword rule": today | by["script model"] | by["started files"]}
+    before, alone, new = (scan_sets(args, label, more) for label, more in (("off", BOTH_OFF), ("model", MODEL_ON),
+                                                                           ("on", BOTH_ON)))
+    old = {}
+    for name, package in new:
+        with open(os.path.join(args.old, name, package + ".json"), encoding="utf-8") as f:
+            old[(name, package)] = json.load(f)
+    variants = choose_variants(old, before, alone, new)
+    today, shipped = variants["today"], variants["as shipped"]
     with open(args.disjoint) as f:
         apart = {(p["set"], p["package"]) for p in json.load(f)["packages"]}
     groups = {name: {k for k in old if k[0] == name} for name in sorted({s for s, _ in old})}
@@ -84,10 +102,12 @@ def main():
     result = {"sets": {name: {label: v17.wilson(len(flagged & own), len(own)) for label, flagged in variants.items()}
                        for name, own in groups.items()},
               "with_an_install_script": sum(new[k]["script_model"]["score"] is not None for k in new),
-              "script_model_alone": v17.wilson(len(by["script model"] & groups["all malware"]), len(groups["all malware"])),
-              "keyword_rule_alone": v17.wilson(len(rule & groups["all malware"]), len(groups["all malware"])),
-              "gained": sorted(map(list, variants["both"] - today)), "lost": sorted(map(list, today - variants["both"]))}
-    changed = sorted(variants["both"] ^ today)
+              "alone": {name: v17.wilson(sum(flags(new[k]) for k in groups["all malware"]), len(groups["all malware"]))
+                        for name, flags in (("script model", lambda r: r["script_model"]["flagged"]),
+                                            ("keyword rule", lambda r: r["script_model"]["keywords"]))},
+              "items": dict(collections.Counter(i["kind"] for r in new.values() for i in r["install_trace"]["items"])),
+              "gained": sorted(map(list, shipped - today)), "lost": sorted(map(list, today - shipped))}
+    changed = sorted(shipped ^ today)
     result["full_check"] = full_check(args, old, new, changed)
     with open(args.out, "w") as f:
         json.dump(result, f, indent=1)

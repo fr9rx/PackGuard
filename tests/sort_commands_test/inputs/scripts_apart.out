@@ -1,0 +1,9 @@
+other|||
+js|a.dat|lib|
+other|||
+js|b.dat||
+js|c.dat||apart 
+---
+echo "it's
+cd lib
+cat <<E

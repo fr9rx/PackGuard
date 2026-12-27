@@ -16,7 +16,7 @@
     { "name": "setup", "kind": "script" }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0009,
+  "seconds": 0.0008,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 1.0000, "chunks": 1 }
   ],

@@ -1,0 +1,9 @@
+start /wait /b node a.dat
+start /b "" node b.dat
+start /d lib node c.dat
+npm run --loglevel error setup
+npm exec -p x -- node d.dat
+npx -p x node e.dat
+sudo -u x node f.dat
+npx -c "node g.dat"
+exec -a x node h.dat

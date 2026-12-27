@@ -18,7 +18,7 @@
     { "name": "install_scripts.txt", "kind": "js", "hits": "exec", "flagged": false }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0051,
+  "seconds": 0.0041,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.3279, "chunks": 3 }
   ],

@@ -11,7 +11,7 @@
   "count_threshold": 0.1852,
   "count_flagged": false,
   "benign_vetoed": 0,
-  "seconds": 0.0018,
+  "seconds": 0.0015,
   "matched_packages": [],
   "chunks": [],
   "normalized_chunks": []

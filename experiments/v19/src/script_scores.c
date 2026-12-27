@@ -33,7 +33,8 @@ int main(int argc, char **argv)
         unsigned char *text = tab != NULL ? read_file(tab + 1, &len) : NULL;
         install_trace trace;
         count_window best = {.score = -INFINITY};
-        if (text == NULL || trace_install(&trace, text, len, NULL) != 0
+        text_part whole = {len, TEXT_LINES};
+        if (text == NULL || trace_install(&trace, text, &whole, 1, NULL) != 0
             || count_model_score(model, trace.commands, trace.commands_len, &best) < 0) {
             fprintf(stderr, "cannot read %s\n", line);
             return 1;

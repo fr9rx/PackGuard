@@ -1,0 +1,2 @@
+node build.dat&>/dev/null
+node a.js&

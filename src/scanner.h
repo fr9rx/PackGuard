@@ -3,6 +3,7 @@
 
 #include "archive.h"
 #include "chunker.h"
+#include "manifest.h"
 #include "prefilter.h"
 
 #include <stddef.h>
@@ -29,13 +30,14 @@ typedef struct {
     int clean;
 } view_options;
 
-/* One loaded file: its chunks, its kind, its size before cleaning and the index of the file it was made from. */
+/* A loaded file: chunks, kind, size before cleaning, the index of the file it was made from, and the scripts in it if known. */
 typedef struct {
     char *path;
     chunk_list chunks;
     file_kind kind;
     size_t disk_size;
     size_t origin;
+    string_ends scripts;
 } loaded_file;
 
 /* A growable list of loaded files in walk order, with how many of its JavaScript files cleaning changed and solved. */

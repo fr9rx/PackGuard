@@ -1,8 +1,6 @@
-js|c.js||inner 
-js|a.js
-sh -c 'node b.js
-$(node c.js||holds 
+js|"a.js||
+other|||
+js|c.js||
 ---
-node "a.js
 sh -c 'node b.js
-$(node c.js
+$

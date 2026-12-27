@@ -1,0 +1,7 @@
+((x<<2))
+cd lib
+node a.dat
+cat <<-E
+	it's
+	E
+node b.dat # it's

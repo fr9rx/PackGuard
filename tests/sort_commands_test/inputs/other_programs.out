@@ -1,0 +1,9 @@
+unread|make||
+unread|go||
+unread|setup||
+unread|setup.exe||
+---
+make install
+go run main.go
+python setup
+setup.exe /s

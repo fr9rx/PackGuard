@@ -17,7 +17,7 @@
   "count_match": { "file": "hook.js", "token": 0, "tokens": 22 },
   "script_model": { "score": -1.3887, "threshold": 0.0000, "flagged": false, "keywords": false, "text": "node -e \"try{require('./hook')}catch(e){}\"\n" },
   "benign_vetoed": 0,
-  "seconds": 0.0009,
+  "seconds": 0.0008,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 1.0164, "chunks": 1 }
   ],

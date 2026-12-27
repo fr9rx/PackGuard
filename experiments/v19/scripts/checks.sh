@@ -3,6 +3,7 @@ base="${PG_TRACE:-$HOME/pg-install-trace}"
 repo="$base/repo"
 bin="$base/bin"
 work="$base/work/checks"
+xz="${PG_XZ:-$HOME/pg-k-nearest/xz-install}"
 mkdir -p "$work"
 cd "$repo/tests"
 
@@ -19,6 +20,7 @@ trace_test() {
     mkdir -p "$folder"
     cp trace_install_test/*.py "$folder"
     cd "$folder" && python3 -B make_inputs.py "$bin/$program" && python3 -B check.py | grep -v '^PASS'
+    python3 -B hostile.py "$bin/$program" $3
 }
 
 compare_off() {
@@ -55,7 +57,21 @@ scan_real() {
         "$(grep -c 'ERROR: \|WARNING: ThreadSanitizer\|runtime error' "$out.log") findings"
 }
 
-case "${1:?usage: checks.sh tests|real|off|off_tgz|cost}" in
+case "${1:?usage: checks.sh all|tests|real|older|off|off_tgz|cost}" in
+all)
+    scripts="$repo/experiments/v19/scripts"
+    for what in scanner sanitizers threads; do
+        bash "$scripts/build.sh" "$what" "$bin" "$xz" || exit 1
+    done
+    for step in tests off_tgz real older off cost; do
+        echo "STEP $step"
+        bash "$scripts/checks.sh" "$step"
+    done
+    echo "ALL STEPS DONE"
+    ;;
+older)
+    bash "$repo/experiments/v19/scripts/older_tests.sh" "$bin/san" "$xz/lib/liblzma.a" "$bin/packguard" "$work/older"
+    ;;
 real)
     scan_real real_san packguard_san -j 1 &
     scan_real real_tsan packguard_tsan -j 2 &
@@ -95,9 +111,9 @@ tests)
     run count_model "$bin/count_model_score_check"
     run archives python3 -B archive_open_tgz_test/check.py "$bin/list_archive"
     run mutated "$bin/mutate_archive" 3000 5 "$work/scratch.bin" archive_open_tgz_test/inputs/*.tgz
-    run trace_fast trace_test packguard trace_fast
+    run trace_fast trace_test packguard trace_fast "20 700"
     wait
-    run trace_san trace_test packguard_san trace_san
+    run trace_san trace_test packguard_san trace_san 120
     run options copied_test parse_args_test packguard
     run reports copied_test write_package_test packguard_san
     wait

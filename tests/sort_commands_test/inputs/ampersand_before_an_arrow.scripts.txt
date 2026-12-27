@@ -1,0 +1,4 @@
+cd . &>x.txt node a.dat
+echo a\>& node b.dat
+>|x.txt node c.dat
+echo >&2 && node d.dat

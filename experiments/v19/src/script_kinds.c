@@ -32,7 +32,8 @@ int main(int argc, char **argv)
         size_t len = 0, js = 0, other = 0, kinds[COMMAND_UNREAD + 1] = {0};
         unsigned char *text = tab != NULL ? read_file(tab + 1, &len) : NULL;
         command_list commands = {0};
-        if (text == NULL || sort_commands(text, len, "", 1, &commands) != 0) {
+        text_part whole = {len, TEXT_LINES};
+        if (text == NULL || sort_commands(text, &whole, 1, "", &commands) != 0) {
             fprintf(stderr, "cannot read %s\n", line);
             return 1;
         }

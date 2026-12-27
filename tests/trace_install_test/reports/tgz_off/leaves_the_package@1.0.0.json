@@ -16,7 +16,7 @@
   "count_flagged": false,
   "count_match": { "file": "d.js", "token": 0, "tokens": 4 },
   "benign_vetoed": 0,
-  "seconds": 0.0021,
+  "seconds": 0.0053,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.8607, "chunks": 2 }
   ],

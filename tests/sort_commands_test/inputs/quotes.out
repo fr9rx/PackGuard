@@ -2,4 +2,6 @@ js|my file.js||
 js|ab.js||
 js|a b.js||
 js|x.js||
+js|'a'b.js||inner guess 
+js|a\||inner guess 
 ---

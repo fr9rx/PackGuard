@@ -14,7 +14,7 @@
   "count_flagged": false,
   "script_model": { "score": 2.3116, "threshold": 0.0000, "flagged": true, "keywords": false, "text": " 1145.py;python 1146.py;python 1147.py;python 1148.py;python 114" },
   "benign_vetoed": 0,
-  "seconds": 0.0536,
+  "seconds": 0.0488,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9019, "chunks": 8 }
   ],

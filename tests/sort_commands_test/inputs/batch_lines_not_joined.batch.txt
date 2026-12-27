@@ -1,0 +1,8 @@
+rem a note ^
+node a.dat
+echo " ^
+node b.dat
+rem x & node y.dat ^
+node c.dat
+echo z ^
+node d.dat

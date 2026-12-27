@@ -1,0 +1,3 @@
+echo it's & node a.dat & echo that's
+%%
+(cd lib && node b.dat) & node c.dat

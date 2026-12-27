@@ -19,7 +19,7 @@
     { "name": "node_modules/dep/run.js", "kind": "js", "hits": "", "flagged": false }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0020,
+  "seconds": 0.0010,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.8607, "chunks": 2 }
   ],

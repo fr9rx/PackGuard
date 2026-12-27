@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tarfile
 
-from cases import CASES, COPIED, PLAIN
+from cases import CASES, COPIED, PLAIN, TGZ_CASES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -42,8 +42,8 @@ def scan(name):
     kind, args = RUNS[name]
     out = os.path.join(HERE, "reports", name)
     os.makedirs(out)
-    ending = ".tgz" if kind == "tgz" else ""
-    packages = [os.path.join(HERE, kind, case + "@1.0.0" + ending) for case in CASES]
+    ending, cases = (".tgz", [*CASES, *TGZ_CASES]) if kind == "tgz" else ("", CASES)
+    packages = [os.path.join(HERE, kind, case + "@1.0.0" + ending) for case in cases]
     p = subprocess.run([EXE, "--mode", "known", "-j", "2"] + args + ["-B", os.path.join(HERE, "benign"), "-d", out,
                         os.path.join(HERE, "refs")] + packages, capture_output=True, text=True, errors="replace")
     if p.returncode != 0:
@@ -51,7 +51,10 @@ def scan(name):
 
 
 def main():
-    """Writes every case as a folder and as a .tgz, and scans both with and without tracing."""
+    """
+    Writes every case as a folder and as a .tgz, and scans both with and without tracing. The files of TGZ_CASES differ
+    only in the case of letters, which a folder on Windows cannot hold, so those are packed only.
+    """
     for folder in ("refs", "benign", "folders", "tgz", "reports"):
         shutil.rmtree(os.path.join(HERE, folder), ignore_errors=True)
     write(os.path.join(HERE, "refs", "evil@1.0.0", "index.js"), COPIED)
@@ -60,9 +63,11 @@ def main():
         for name, text in files.items():
             write(os.path.join(HERE, "folders", case + "@1.0.0", *name.split("/")), text)
         write_tgz(os.path.join(HERE, "tgz", case + "@1.0.0.tgz"), files)
+    for case, (files, _) in TGZ_CASES.items():
+        write_tgz(os.path.join(HERE, "tgz", case + "@1.0.0.tgz"), files)
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         list(pool.map(scan, RUNS))
-    print("scanned", len(CASES), "packages in", len(RUNS), "runs")
+    print("scanned", len(CASES) + len(TGZ_CASES), "packages in", len(RUNS), "runs")
 
 
 if __name__ == "__main__":

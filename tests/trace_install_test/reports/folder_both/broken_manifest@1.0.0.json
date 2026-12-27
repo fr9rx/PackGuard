@@ -13,7 +13,7 @@
   "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
   "install_trace": { "flagged": false, "votes": false, "items": [] },
   "benign_vetoed": 0,
-  "seconds": 0.0005,
+  "seconds": 0.0006,
   "matched_packages": [],
   "chunks": [],
   "normalized_chunks": []

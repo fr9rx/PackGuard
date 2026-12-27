@@ -76,15 +76,28 @@ static const js_node *called_name(const parsed_code *p, const js_node *callee)
     return callee;
 }
 
+/* Returns 1 when node is new URL(x, import.meta.url), a name counted from the file itself, otherwise 0. */
+static int is_own_url(const parsed_code *p, const js_node *node)
+{
+    static const char *const url_words[] = {"URL", NULL};
+    static const char base[] = "import.meta.url";
+    if (node->type != JS_NEW_EXPRESSION || node->first == 0 || !is_named(p, &p->nodes[node->first], url_words))
+        return 0;
+    uint32_t path = p->nodes[node->first].next, own = path != 0 ? p->nodes[path].next : 0;
+    return own != 0 && p->nodes[own].end - p->nodes[own].start == sizeof base - 1
+           && memcmp(p->code + p->nodes[own].start, base, sizeof base - 1) == 0;
+}
+
 /*
  * Appends the text that the expression node stands for to name, as far as it
- * is made of strings, __dirname, "+", templates, path.join(), path.resolve()
- * and require.resolve(). Returns 1 when it is, otherwise 0.
+ * is made of strings, __dirname, "+", templates, path.join(), path.resolve(),
+ * require.resolve(), fileURLToPath() and new URL() with import.meta.url.
+ * Returns 1 when it is, otherwise 0.
  */
 static int build_name(const parsed_code *p, const js_node *node, built_name *name, int depth)
 {
     static const char *const folder_words[] = {"__dirname", NULL};
-    static const char *const join_words[] = {"join", "resolve", NULL};
+    static const char *const join_words[] = {"join", "resolve", "fileURLToPath", NULL};
     if (depth > MAX_NESTING)
         return 0;
     if (node->type == JS_LITERAL && node->op == JS_LIT_STRING && node->end - node->start >= 2) {
@@ -99,6 +112,12 @@ static int build_name(const parsed_code *p, const js_node *node, built_name *nam
     if (node->type == JS_TEMPLATE_ELEMENT) {
         push_literal(&name->text, p->code + node->start, node->end - node->start);
         return 1;
+    }
+    if (is_own_url(p, node)) {
+        name->from_file = 1;
+        push_byte(&name->text, '.');
+        push_byte(&name->text, '/');
+        return build_name(p, &p->nodes[p->nodes[node->first].next], name, depth + 1);
     }
     int is_sum = node->type == JS_TEMPLATE_LITERAL || (node->type == JS_BINARY_EXPRESSION && node->op == P_ADD);
     int is_join = node->type == JS_CALL_EXPRESSION && node->first != 0

@@ -1,0 +1,3 @@
+n^ode build.dat
+echo a ^& node b.dat
+node c.^dat

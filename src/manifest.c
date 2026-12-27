@@ -345,12 +345,13 @@ static int parse_object(cursor *c, int depth, int inside, member_search *s)
 }
 
 int manifest_strings(const unsigned char *json, size_t len, const char *section, const char *const *names,
-                     size_t count, unsigned char **out, size_t *out_len)
+                     size_t count, unsigned char **out, size_t *out_len, string_ends *ends)
 {
     if (out == NULL || out_len == NULL || (json == NULL && len > 0) || count > MANIFEST_MAX_NAMES)
         return -1;
     *out = NULL;
     *out_len = 0;
+    ends->count = 0;
 
     cursor c = {json, json + len, 0};
     if (len >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF)
@@ -374,6 +375,7 @@ int manifest_strings(const unsigned char *json, size_t len, const char *section,
             rc = -1;
             goto done;
         }
+        ends->ends[ends->count++] = text.len;
     }
     *out = text.data;
     *out_len = text.len;
@@ -387,8 +389,8 @@ done:
     return rc;
 }
 
-int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len)
+int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len, string_ends *ends)
 {
     static const char *const hooks[] = {"preinstall", "install", "postinstall"};
-    return manifest_strings(json, len, "scripts", hooks, sizeof hooks / sizeof hooks[0], out, out_len);
+    return manifest_strings(json, len, "scripts", hooks, sizeof hooks / sizeof hooks[0], out, out_len, ends);
 }

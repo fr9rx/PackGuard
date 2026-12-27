@@ -18,7 +18,7 @@
     { "name": "build.js", "kind": "js", "hits": "exec", "flagged": false }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0053,
+  "seconds": 0.0040,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.3279, "chunks": 2 }
   ],

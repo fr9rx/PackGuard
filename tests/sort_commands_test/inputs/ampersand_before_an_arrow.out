@@ -1,0 +1,11 @@
+other|||
+js|a.dat|.|
+other|||
+js|b.dat|.|
+js|c.dat|.|
+other|||
+js|d.dat|.|
+---
+cd .
+echo a\>
+echo >&2

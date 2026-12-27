@@ -1,0 +1,25 @@
+{
+  "package": "guesses_are_quiet",
+  "version": "1.0.0",
+  "score": 0.9918,
+  "score_raw": 0.9918,
+  "score_view": "raw",
+  "threshold": 0.7000,
+  "flagged": false,
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": null,
+  "count_threshold": 0.1852,
+  "count_flagged": false,
+  "script_model": { "score": -1.6065, "threshold": 0.0000, "flagged": false, "keywords": false, "text": " make b & python c.py & ./GUIDE & cd sub & npm run q & node x.js" },
+  "benign_vetoed": 0,
+  "seconds": 0.0013,
+  "matched_packages": [
+    { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9918, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 0.9918, "threshold": 0.5000, "flagged": false, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "text": "echo 'use a & make b & python c.py & ./GUIDE & cd sub & npm run q & node x.js'\n" }
+  ],
+  "normalized_chunks": []
+}

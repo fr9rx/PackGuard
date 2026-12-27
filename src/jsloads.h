@@ -24,10 +24,10 @@ typedef struct {
  * fixed name: require("./x"), import "./x", import("./x"), ... from "./x",
  * fork("x") and new Worker("x"), also when the name is put together from
  * __dirname and strings, as in require(path.join(__dirname, "lib", "x")), which
- * gives "./lib/x". Names of other packages and names that only running the code
- * would show are left out. The loads come from the syntax tree of js_parse(), so
- * comments and strings that only look like one give nothing. At most
- * LOADS_MAX_COUNT loads are kept.
+ * gives "./lib/x", or given as new URL("x", import.meta.url). Names of other
+ * packages and names that only running the code would show are left out. The
+ * loads come from the syntax tree of js_parse(), so comments and strings that
+ * only look like one give nothing. At most LOADS_MAX_COUNT loads are kept.
  *
  * out must be empty. Returns 0 on success, -1 when memory runs out; free out
  * with free_loads() in both cases.
