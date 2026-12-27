@@ -9,6 +9,7 @@
 #include "primitives.h"
 #include "report.h"
 #include "scanner.h"
+#include "trace.h"
 
 #include <errno.h>
 #include <float.h>
@@ -35,10 +36,13 @@
 #define BENIGN_ROOT        "benign-zips"
 #define JOB_BATCH          16
 #define KNOWN_GRAMMAR      0
+#define KNOWN_TRACE        1
+#define KNOWN_SCRIPT_MODEL 1
+#define STARTED_RULE_VOTES 0
 #define VIEWS              3u
+#define HITS_ROOM          128u
 
 static const char *const clean_names[] = {"off", "only", "both"};
-static size_t bundled_files;
 
 typedef enum {
     VIEW_RAW,
@@ -82,7 +86,10 @@ typedef struct {
     int count_model;
     int grammar;
     int grammar_given;
+    int trace;
+    int script_model;
     count_model *counts;
+    count_model *script_counts;
     int known_mode;
     int clean;
     double threshold;
@@ -113,7 +120,7 @@ static void usage(void)
             "                 [-B benign_dir] [-q candidates] [-g margin] [-G norm_margin]\n"
             "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
             "                 [--clean off|only|both] [--script-rule 0|1] [--count-model 0|1]\n"
-            "                 [--grammar 0|1]\n"
+            "                 [--grammar 0|1] [--trace 0|1] [--script-model 0|1]\n"
             "                 [--ref-zip path]... [--benign-zip path]... [--zip-password text]\n"
             "                 [-o report.json | -d report_dir | --jobs]\n"
             "                 <reference_dir> <package_path>...\n"
@@ -186,6 +193,15 @@ static void usage(void)
             "                a built-in grammar, in place of single pieces, and the report of\n"
             "                a package it flags names the shapes that weighed most. It has no\n"
             "                vote of its own (default 0); needs --count-model 1\n"
+            "  --trace 1     follows what install scripts start: a file that node runs is\n"
+            "                judged as JavaScript whatever it is called, and the commands of\n"
+            "                shell files and of \"npm run\" scripts count as install scripts;\n"
+            "                the report lists what was started and what cannot be read\n"
+            "                (default 0, 1 in --mode known); needs --mode known or -t\n"
+            "  --script-model 1  judges install commands by counts of which character\n"
+            "                follows which in those of malware and of harmless packages, in\n"
+            "                place of the keywords of --script-rule, which then only explain\n"
+            "                (default 0, 1 in --mode known); needs --mode known or -t\n"
             "  --ref-zip     read the malware references from this zip file, or from every\n"
             "                .zip of this folder, in place of reference_dir. Repeatable.\n"
             "                Nothing is unpacked to disk.\n"
@@ -195,7 +211,9 @@ static void usage(void)
             "                closes, and write reports, progress and errors to standard\n"
             "                output, one JSON object per line\n"
             "  -o  write the report of a single package to this file (default: stdout)\n"
-            "  -d  write one report per package to report_dir/<package dir name>.json\n"
+            "  -d  write one report per package to report_dir/<package dir name>.json\n",
+            DEFAULT_PASSWORD);
+    fprintf(stderr,
             "\n"
             "  calibrate chooses how many close reference groups a chunk needs, from the\n"
             "  references alone, with the views and limits of --mode known: it holds\n"
@@ -209,7 +227,7 @@ static void usage(void)
             "  --packages          also write every sampled package's verdicts as CSV\n"
             "  --clean             off (default), only or both, as for a scan\n"
             "  -o                  where to write the result (default %s)\n",
-            DEFAULT_PASSWORD, DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
+            DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
 }
 
 /* Prints a formatted warning to stderr and, with opt->jobs, as a line for the program that sends the jobs. */
@@ -362,7 +380,8 @@ static void close_zips(zip_options *zips)
 /*
  * Sets opt to what --mode known stands for: v6, with the short-chunk minimum
  * of v11, the script rule of v16, the JavaScript count model of v17 and, when
- * KNOWN_GRAMMAR is 1, the grammar of v18.
+ * KNOWN_GRAMMAR, KNOWN_TRACE or KNOWN_SCRIPT_MODEL is 1, the grammar of v18 or
+ * the install tracing or the count model of install scripts of v19.
  */
 static void set_known_mode(options *opt)
 {
@@ -383,6 +402,8 @@ static void set_known_mode(options *opt)
     opt->count_model = 1;
     opt->grammar = KNOWN_GRAMMAR;
     opt->grammar_given = 0;
+    opt->trace = KNOWN_TRACE;
+    opt->script_model = KNOWN_SCRIPT_MODEL;
     opt->known_mode = 1;
 }
 
@@ -421,15 +442,15 @@ static int parse_clean(int argc, char **argv, int *i, int *out)
 }
 
 /*
- * Reads --script-rule, --count-model or --grammar at argv[*i], with its value
- * after a '=' or in the next argument, which *i then moves to, into opt.
- * Returns 1 when it was one of them, 0 when it was not, and -1 (with a
- * message) when its value is not 0 or 1.
+ * Reads --script-rule, --count-model, --grammar, --trace or --script-model at
+ * argv[*i], with its value after a '=' or in the next argument, which *i then
+ * moves to, into opt. Returns 1 when it was one of them, 0 when it was not,
+ * and -1 (with a message) when its value is not 0 or 1.
  */
 static int parse_switch(int argc, char **argv, int *i, options *opt)
 {
-    static const char *const names[] = {"--script-rule", "--count-model", "--grammar"};
-    int *const out[] = {&opt->script_rule, &opt->count_model, &opt->grammar};
+    static const char *const names[] = {"--script-rule", "--count-model", "--grammar", "--trace", "--script-model"};
+    int *const out[] = {&opt->script_rule, &opt->count_model, &opt->grammar, &opt->trace, &opt->script_model};
     const char *a = argv[*i];
     for (size_t k = 0; k < sizeof names / sizeof names[0]; k++) {
         size_t len = strlen(names[k]);
@@ -664,6 +685,14 @@ static int parse_args(int argc, char **argv, options *opt)
     }
     if (opt->count_model && opt->threshold < 0.0) {
         fprintf(stderr, "packguard: --count-model 1 needs --mode known or -t\n");
+        return -1;
+    }
+    if (opt->trace && opt->threshold < 0.0) {
+        fprintf(stderr, "packguard: --trace 1 needs --mode known or -t\n");
+        return -1;
+    }
+    if (opt->script_model && opt->threshold < 0.0) {
+        fprintf(stderr, "packguard: --script-model 1 needs --mode known or -t\n");
         return -1;
     }
     if (opt->grammar && !opt->count_model && opt->grammar_given) {
@@ -923,17 +952,26 @@ typedef struct {
     reference_set *ben_refs;
 } scan_view;
 
+/* What the names of an npm package file are used for: counting bundled files and, unless names is NULL, a list of all. */
+typedef struct {
+    size_t bundled;
+    name_list *names;
+} name_watch;
+
 /* One package of a batch: its path, its files in every view, where their chunks start, its time and any problem. */
 typedef struct {
     const char *path;
     size_t ending;
     size_t bundled;
     char *problem;
+    install_trace trace;
     file_list targets[VIEWS];
     size_t first[VIEWS];
     size_t count[VIEWS];
     count_window habit;
     char *habit_file;
+    count_window commands;
+    size_t commands_at;
     double seconds;
     int loaded;
 } package_job;
@@ -1129,7 +1167,13 @@ static void judge_view(const options *opt, const scan_view *view, const view_sco
  * only the install scripts, and so do the primitive fields of the report. With
  * opt->counts it is also flagged when job->habit scores above that model's
  * threshold; the benign references have no say in that. The code shapes of
- * job->habit only explain that verdict.
+ * job->habit only explain that verdict. With opt->trace the commands that
+ * job->trace found count as install scripts, what it followed is listed, and
+ * with STARTED_RULE_VOTES the package is also flagged when the primitive rule
+ * flags a JavaScript file that a command starts. With opt->script_counts the
+ * package is flagged when job->commands scores above that model's threshold,
+ * and what the primitive rule says about install scripts is reported as ever
+ * but does not flag it.
  * Progress goes to stderr.
  * Returns 0 on success, -1 on failure.
  */
@@ -1152,11 +1196,27 @@ static int write_package(const scan_view *views, const options *opt, const packa
     char *shape_texts[COUNT_MODEL_SHAPES] = {NULL};
     report_shape shapes[COUNT_MODEL_SHAPES];
     size_t shape_count = 0;
+    const install_trace *trace = &job->trace;
     report_chunk *rows = malloc((count ? count : 1) * sizeof *rows);
     report_match *matched = malloc((count ? count : 1) * sizeof *matched);
     chunk_score *used = malloc((count ? count : 1) * sizeof *used);
-    if (rows == NULL || matched == NULL || used == NULL)
+    report_started *started = malloc((trace->count ? trace->count : 1) * sizeof *started);
+    char *started_hits = malloc((trace->count ? trace->count : 1) * HITS_ROOM);
+    if (rows == NULL || matched == NULL || used == NULL || started == NULL || started_hits == NULL)
         goto done;
+    for (size_t i = 0; i < trace->count; i++) {
+        const trace_item *item = &trace->items[i];
+        char *hits = started_hits + i * HITS_ROOM;
+        primitives_hits_string(item->hits, hits, HITS_ROOM);
+        started[i] = (report_started){
+            .name = item->name,
+            .kind = trace_kind_name(item->kind),
+            .from = item->from != SIZE_MAX ? trace->items[item->from].name : NULL,
+            .reason = item->reason,
+            .hits = item->kind == TRACE_JS ? hits : NULL,
+            .flagged = item->is_flagged,
+        };
+    }
     for (size_t v = VIEW_NORM; v < VIEWS; v++) {
         token[v].best = DBL_MAX;
         if (views[v].refs == NULL)
@@ -1181,15 +1241,20 @@ static int write_package(const scan_view *views, const options *opt, const packa
     primitive_hits js_hits = {0};
     primitive_hits script_hits = {0};
     primitive_hits all_hits = {0};
-    char primitive_hits_text[128] = "";
+    char primitive_hits_text[HITS_ROOM] = "";
     unsigned primitive_score = 0;
-    int primitive_flagged = 0;
+    int js_keywords = 0;
+    int script_keywords = 0;
     int has_primitive = opt->primitives || opt->script_rule;
     if (has_primitive) {
         js_hits = package_primitive_hits(targets, opt->primitives, &script_hits);
+        if (trace->commands_len > trace->own_len)
+            script_hits = primitives_union(script_hits, primitives_scan(trace->commands + trace->own_len,
+                                                                        trace->commands_len - trace->own_len));
         all_hits = primitives_union(js_hits, script_hits);
         primitive_score = primitives_score(all_hits);
-        primitive_flagged = primitives_flagged(js_hits, 0) || primitives_flagged(script_hits, 1);
+        script_keywords = primitives_flagged(script_hits, 1);
+        js_keywords = primitives_flagged(js_hits, 0);
         primitives_hits_string(all_hits, primitive_hits_text, sizeof primitive_hits_text);
     }
     size_t ignored = 0;
@@ -1286,7 +1351,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
             flagged = 1;
     if (norm->flagged || ast->flagged)
         flagged = 1;
-    if (primitive_flagged)
+    int script_flagged = opt->script_counts != NULL && job->commands.score > count_model_threshold(opt->script_counts);
+    if (js_keywords || (opt->script_counts != NULL ? script_flagged : script_keywords)
+        || (STARTED_RULE_VOTES && trace->is_flagged))
         flagged = 1;
     int count_flagged = opt->counts != NULL && job->habit.score > count_model_threshold(opt->counts);
     if (count_flagged)
@@ -1333,7 +1400,7 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .clean_unsolved = targets->unsolved,
         .primitive_score = primitive_score,
         .has_primitive = has_primitive,
-        .primitive_flagged = primitive_flagged,
+        .primitive_flagged = js_keywords || script_keywords,
         .primitive_hits = has_primitive ? primitive_hits_text : NULL,
         .has_count = opt->counts != NULL,
         .count_score = job->habit.score,
@@ -1345,6 +1412,18 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .count_grammar = opt->counts != NULL && count_model_has_grammar(opt->counts),
         .count_shapes = shapes,
         .count_shape_count = shape_count,
+        .has_script_model = opt->script_counts != NULL,
+        .script_score = job->commands.score,
+        .script_threshold = opt->script_counts != NULL ? count_model_threshold(opt->script_counts) : 0.0,
+        .script_flagged = script_flagged,
+        .script_keywords = script_keywords,
+        .script_text = job->commands.tokens > 0 ? trace->commands + job->commands_at : NULL,
+        .script_text_len = job->commands.tokens,
+        .has_trace = opt->trace,
+        .trace_flagged = trace->is_flagged,
+        .trace_votes = STARTED_RULE_VOTES,
+        .started = started,
+        .started_count = trace->count,
         .has_benign = ben != NULL,
         .benign_vetoed = vetoed,
         .seconds = job->seconds,
@@ -1396,11 +1475,17 @@ static int write_package(const scan_view *views, const options *opt, const packa
                 job->seconds);
     if (has_primitive)
         fprintf(stderr, "packguard: %s: primitive score %u%s%s%s\n", pkg, primitive_score,
-                primitive_flagged ? " (flagged)" : "",
+                js_keywords || (script_keywords && opt->script_counts == NULL) ? " (flagged)" : "",
                 primitive_hits_text[0] != '\0' ? ", hits " : "", primitive_hits_text);
     if (job->habit_file != NULL)
         fprintf(stderr, "packguard: %s: count model %.4f%s in %s\n", pkg, job->habit.score,
                 count_flagged ? " (flagged)" : "", job->habit_file);
+    if (opt->script_counts != NULL && job->commands.tokens > 0)
+        fprintf(stderr, "packguard: %s: count model of install scripts %.4f%s\n", pkg, job->commands.score,
+                script_flagged ? " (flagged)" : "");
+    if (trace->count > 0)
+        fprintf(stderr, "packguard: %s: install scripts lead to %zu files and scripts%s\n", pkg, trace->count,
+                trace->is_flagged ? ", at least one with keywords of malware" : "");
     status = 0;
 
 done:
@@ -1408,6 +1493,8 @@ done:
         free(token[v].rows);
     for (size_t i = 0; i < COUNT_MODEL_SHAPES; i++)
         free(shape_texts[i]);
+    free(started_hits);
+    free(started);
     free(used);
     free(out_path);
     free(matched);
@@ -1514,16 +1601,91 @@ static void free_scores(view_scores *s)
     free(s->chunks);
 }
 
-/* is_scanned_name() that also counts in bundled_files what is_bundled_name() finds. Main thread only. */
-static int scan_or_count(const char *name)
+/* file_filter that keeps what is_scanned_name() accepts and fills the name_watch at context on the way. */
+static int scan_or_count(void *context, const char *name, uint64_t size)
 {
-    bundled_files += is_bundled_name(name);
+    name_watch *watch = context;
+    watch->bundled += is_bundled_name(name);
+    if (watch->names != NULL)
+        list_name(watch->names, name, size);
     return is_scanned_name(name);
 }
 
 /*
+ * Fills job->trace from the install scripts of job->path (see
+ * trace_install()) and, with follow set, from what they start. The scripts come
+ * from the raw view, which is read already, each as a part of its own when they
+ * are from a package.json; files and names belong to an npm package file. A
+ * lone file has no package around it, so nothing is followed from there.
+ * Returns 0 on success, -1 (with a message) on failure.
+ */
+static int follow_scripts(package_job *job, const archive *files, name_list *names, int follow)
+{
+    const file_list *targets = &job->targets[VIEW_RAW];
+    package_source source = {job->path, job->ending > 0 ? files : NULL, names};
+    int is_package = follow && (job->ending > 0 || path_type(job->path) == PATH_DIR);
+    size_t len = 0, count = 0;
+    for (size_t i = 0; i < targets->count; i++) {
+        if (targets->items[i].kind != FILE_INSTALL_SCRIPT)
+            continue;
+        len += targets->items[i].chunks.file_size + 1;
+        count += targets->items[i].scripts.count + 1;
+    }
+    unsigned char *text = malloc(len ? len : 1);
+    text_part *parts = malloc((count ? count : 1) * sizeof *parts);
+    if (text == NULL || parts == NULL) {
+        free(text);
+        free(parts);
+        complain("out of memory");
+        return -1;
+    }
+    len = count = 0;
+    for (size_t i = 0; i < targets->count; i++) {
+        const chunk_list *chunks = &targets->items[i].chunks;
+        const string_ends *scripts = &targets->items[i].scripts;
+        if (targets->items[i].kind != FILE_INSTALL_SCRIPT || chunks->file_size == 0)
+            continue;
+        memcpy(text + len, chunks->buffer, chunks->file_size);
+        for (size_t k = 0; k < scripts->count; k++)
+            parts[count++] = (text_part){len + scripts->ends[k], TEXT_SCRIPT};
+        len += chunks->file_size;
+        if (text[len - 1] != '\n')
+            text[len++] = '\n';
+        if (scripts->count == 0)
+            parts[count++] = (text_part){len, TEXT_LINES};
+    }
+    int rc = trace_install(&job->trace, text, parts, count, is_package ? &source : NULL);
+    free(text);
+    free(parts);
+    return rc;
+}
+
+/*
+ * Scores the commands in job->trace with model, those of the install scripts
+ * themselves and those found behind them each on their own, and stores the
+ * best window in job->commands and where its text starts in job->commands_at.
+ * Returns 0 on success, -1 (with a message) when memory runs out.
+ */
+static int score_commands(package_job *job, const count_model *model)
+{
+    const install_trace *trace = &job->trace;
+    const size_t starts[] = {0, trace->own_len}, ends[] = {trace->own_len, trace->commands_len};
+    for (size_t i = 0; i < 2; i++) {
+        int better = count_model_score(model, trace->commands + starts[i], ends[i] - starts[i], &job->commands);
+        if (better < 0) {
+            complain("out of memory");
+            return -1;
+        }
+        if (better)
+            job->commands_at = starts[i] + job->commands.first;
+    }
+    return 0;
+}
+
+/*
  * Scores every JavaScript file of job->path, read from files when it is an
- * npm package file, with the count model and stores the best window of the
+ * npm package file, and every file in job->trace.started with the count model
+ * and stores the best window of the
  * package in job->habit and its file in job->habit_file, which stays NULL
  * when there is no JavaScript. The files are read as the model's references
  * were, as whole syntax trees with payloads decoded in place and repeats
@@ -1540,6 +1702,8 @@ static int score_habits(package_job *job, const archive *files, const count_mode
     const char *path = NULL;
     int rc = job->ending > 0 ? collect_archive(&list, files, job->path, &view)
                              : collect_files_ex(&list, job->path, &view);
+    if (rc == 0)
+        rc = collect_started(&list, &job->trace.started, job->path, &view);
     for (size_t i = 0; i < list.count && rc == 0; i++) {
         const loaded_file *file = &list.items[i];
         int better = count_model_score(model, file->chunks.buffer, file->chunks.file_size, &job->habit);
@@ -1566,33 +1730,44 @@ static int score_habits(package_job *job, const archive *files, const count_mode
 
 /*
  * Reads job->path, a folder, a file or an npm package file, in every view
- * that is in use, scores it with the count model unless model is NULL, and
- * counts in job->bundled the files of packages bundled inside a package file,
- * which are not read. On failure job->problem receives a copy of the message.
+ * that is in use, with opt->trace also what its install scripts start, scores
+ * its JavaScript with opt->counts and its install commands with
+ * opt->script_counts unless that is NULL, and counts in job->bundled the
+ * files of packages bundled inside a package file, which are not read. On
+ * failure job->problem receives a copy of the message.
  * Returns 0 on success, -1 on failure; the files read so far stay in job.
  */
-static int load_package(package_job *job, const scan_view *views, const count_model *model)
+static int load_package(package_job *job, const scan_view *views, const options *opt)
 {
     archive files = {0};
+    name_list names = {0};
+    name_watch watch = {.names = opt->trace ? &names : NULL};
     int rc = 0;
     forget_complaint();
     job->ending = path_type(job->path) == PATH_FILE ? package_file_ending(job->path) : 0;
-    bundled_files = 0;
     if (job->ending > 0)
-        rc = archive_open_tgz(&files, job->path, scan_or_count);
-    job->bundled = bundled_files;
+        rc = archive_open_tgz(&files, job->path, scan_or_count, &watch);
+    job->bundled = watch.bundled;
     for (size_t v = 0; v < VIEWS && rc == 0; v++) {
         if (views[v].refs == NULL)
             continue;
         rc = job->ending > 0 ? collect_archive(&job->targets[v], &files, job->path, &views[v].options)
                              : collect_files_ex(&job->targets[v], job->path, &views[v].options);
+        if (rc == 0 && v == VIEW_RAW && (opt->trace || opt->script_counts != NULL))
+            rc = follow_scripts(job, &files, &names, opt->trace);
+        if (rc == 0)
+            rc = collect_started(&job->targets[v], &job->trace.started, job->path, &views[v].options);
         for (size_t i = 0; i < job->targets[v].count; i++)
             job->count[v] += job->targets[v].items[i].chunks.count;
     }
     job->habit.score = -INFINITY;
-    if (rc == 0 && model != NULL)
-        rc = score_habits(job, &files, model, &views[VIEW_RAW].options);
+    job->commands.score = -INFINITY;
+    if (rc == 0 && opt->script_counts != NULL)
+        rc = score_commands(job, opt->script_counts);
+    if (rc == 0 && opt->counts != NULL)
+        rc = score_habits(job, &files, opt->counts, &views[VIEW_RAW].options);
     archive_free(&files);
+    free_name_list(&names);
     if (rc != 0) {
         const char *text = last_complaint();
         size_t len = strlen(text) + 1;
@@ -1627,7 +1802,7 @@ static int scan_batch(const scan_view *views, const options *opt, char **package
     for (size_t j = 0; j < n; j++) {
         double t0 = now_seconds();
         jobs[j].path = packages[j];
-        jobs[j].loaded = load_package(&jobs[j], views, opt->counts) == 0;
+        jobs[j].loaded = load_package(&jobs[j], views, opt) == 0;
         for (size_t v = 0; jobs[j].loaded && v < VIEWS; v++) {
             jobs[j].first[v] = scored[v].total;
             scored[v].total += jobs[j].count[v];
@@ -1689,6 +1864,7 @@ report:
     for (size_t j = 0; jobs != NULL && j < n; j++) {
         free(jobs[j].problem);
         free(jobs[j].habit_file);
+        free_trace(&jobs[j].trace);
         for (size_t v = 0; v < VIEWS; v++)
             free_files(&jobs[j].targets[v]);
     }
@@ -2009,8 +2185,9 @@ int main(int argc, char **argv)
                               {.options = ast_view_options(&opt)}};
     int failures = 0;
     reference_source source = malware_source(&opt);
-    if (opt.count_model
-        && (opt.counts = count_model_open(opt.grammar ? &js_grammar_model : &js_count_model)) == NULL) {
+    if ((opt.count_model
+         && (opt.counts = count_model_open(opt.grammar ? &js_grammar_model : &js_count_model)) == NULL)
+        || (opt.script_model && (opt.script_counts = count_model_open(&script_count_model)) == NULL)) {
         complain("the count model cannot be unpacked: not enough memory");
         failures = -1;
         goto done;
@@ -2072,6 +2249,7 @@ done:
 free_all:
     close_zips(&opt.zips);
     count_model_free(opt.counts);
+    count_model_free(opt.script_counts);
     for (size_t v = VIEWS; v-- > 0;)
         if (views[v].ben_refs != NULL)
             free_references(views[v].ben_refs);

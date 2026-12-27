@@ -1,0 +1,88 @@
+{
+ "sets": {
+  "benign": {
+   "today": "5.7% (34 of 600; 4.1-7.8%)",
+   "script model": "5.7% (34 of 600; 4.1-7.8%)",
+   "tracing": "5.7% (34 of 600; 4.1-7.8%)",
+   "as shipped": "5.7% (34 of 600; 4.1-7.8%)",
+   "with a vote for the rule on started files": "5.7% (34 of 600; 4.1-7.8%)",
+   "with a vote for the keyword rule": "5.7% (34 of 600; 4.1-7.8%)"
+  },
+  "known_mal_newname": {
+   "today": "99.6% (498 of 500; 98.6-99.9%)",
+   "script model": "99.8% (499 of 500; 98.9-100.0%)",
+   "tracing": "99.6% (498 of 500; 98.6-99.9%)",
+   "as shipped": "99.8% (499 of 500; 98.9-100.0%)",
+   "with a vote for the rule on started files": "99.8% (499 of 500; 98.9-100.0%)",
+   "with a vote for the keyword rule": "99.8% (499 of 500; 98.9-100.0%)"
+  },
+  "new_mal_encoded": {
+   "today": "99.7% (335 of 336; 98.3-99.9%)",
+   "script model": "99.7% (335 of 336; 98.3-99.9%)",
+   "tracing": "99.7% (335 of 336; 98.3-99.9%)",
+   "as shipped": "99.7% (335 of 336; 98.3-99.9%)",
+   "with a vote for the rule on started files": "99.7% (335 of 336; 98.3-99.9%)",
+   "with a vote for the keyword rule": "99.7% (335 of 336; 98.3-99.9%)"
+  },
+  "new_mal_scripts": {
+   "today": "98.2% (280 of 285; 96.0-99.2%)",
+   "script model": "98.2% (280 of 285; 96.0-99.2%)",
+   "tracing": "98.2% (280 of 285; 96.0-99.2%)",
+   "as shipped": "98.2% (280 of 285; 96.0-99.2%)",
+   "with a vote for the rule on started files": "98.6% (281 of 285; 96.4-99.5%)",
+   "with a vote for the keyword rule": "98.2% (280 of 285; 96.0-99.2%)"
+  },
+  "new_mal_shape": {
+   "today": "95.6% (215 of 225; 92.0-97.6%)",
+   "script model": "95.6% (215 of 225; 92.0-97.6%)",
+   "tracing": "95.6% (215 of 225; 92.0-97.6%)",
+   "as shipped": "95.6% (215 of 225; 92.0-97.6%)",
+   "with a vote for the rule on started files": "96.0% (216 of 225; 92.6-97.9%)",
+   "with a vote for the keyword rule": "95.6% (215 of 225; 92.0-97.6%)"
+  },
+  "new_mal_stream": {
+   "today": "98.6% (493 of 500; 97.1-99.3%)",
+   "script model": "98.6% (493 of 500; 97.1-99.3%)",
+   "tracing": "98.6% (493 of 500; 97.1-99.3%)",
+   "as shipped": "98.6% (493 of 500; 97.1-99.3%)",
+   "with a vote for the rule on started files": "98.8% (494 of 500; 97.4-99.4%)",
+   "with a vote for the keyword rule": "98.6% (493 of 500; 97.1-99.3%)"
+  },
+  "all malware": {
+   "today": "98.6% (1821 of 1846; 98.0-99.1%)",
+   "script model": "98.7% (1822 of 1846; 98.1-99.1%)",
+   "tracing": "98.6% (1821 of 1846; 98.0-99.1%)",
+   "as shipped": "98.7% (1822 of 1846; 98.1-99.1%)",
+   "with a vote for the rule on started files": "98.9% (1825 of 1846; 98.3-99.3%)",
+   "with a vote for the keyword rule": "98.7% (1822 of 1846; 98.1-99.1%)"
+  },
+  "malware sharing nothing": {
+   "today": "97.0% (642 of 662; 95.4-98.0%)",
+   "script model": "97.1% (643 of 662; 95.6-98.2%)",
+   "tracing": "97.0% (642 of 662; 95.4-98.0%)",
+   "as shipped": "97.1% (643 of 662; 95.6-98.2%)",
+   "with a vote for the rule on started files": "97.4% (645 of 662; 95.9-98.4%)",
+   "with a vote for the keyword rule": "97.1% (643 of 662; 95.6-98.2%)"
+  }
+ },
+ "with_an_install_script": 216,
+ "alone": {
+  "script model": "9.4% (173 of 1846; 8.1-10.8%)",
+  "keyword rule": "6.6% (121 of 1846; 5.5-7.8%)"
+ },
+ "items": {
+  "unread": 192,
+  "js": 1135
+ },
+ "gained": [
+  [
+   "known_mal_newname",
+   "namaframwork@1.0.0"
+  ]
+ ],
+ "lost": [],
+ "full_check": {
+  "scanned": 41,
+  "wrong": []
+ }
+}

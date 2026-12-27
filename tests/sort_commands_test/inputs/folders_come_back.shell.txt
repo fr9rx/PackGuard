@@ -1,0 +1,2 @@
+(cd lib && node a.dat); node b.dat
+pushd in; node c.dat; popd; node d.dat

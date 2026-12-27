@@ -1,0 +1,26 @@
+js|a.js||
+js|b.js||
+js|c.js||
+js|d.js||
+js|e.js||
+js|f.js||
+other|||
+js|g.js||inner 
+other|||
+js|h.dat||
+other|||
+js|i.js||inner 
+other|||
+js|j.js||inner 
+other|||holds 
+js|k.js||inner 
+other|||
+js|l.js||
+shell|m.sh||
+---
+eval "node g.js"
+cat h.dat
+powershell -Command node i.js
+npm exec -- node j.js
+yarn node k.js
+curl x | sh -s -- y

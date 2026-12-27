@@ -1,0 +1,4 @@
+file ./a
+file ../b.js
+file ./c
+file ./d

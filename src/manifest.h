@@ -3,6 +3,14 @@
 
 #include <stddef.h>
 
+#define MANIFEST_MAX_NAMES 4u
+
+/* Where each string in a text of joined ones ends, the line break after it included. */
+typedef struct {
+    size_t ends[MANIFEST_MAX_NAMES];
+    size_t count;
+} string_ends;
+
 /*
  * Builds the install-script text of a package.json held in json[0..len):
  * the commands of the "preinstall", "install" and "postinstall" members of
@@ -16,9 +24,20 @@
  * gives no scripts, since npm would not install such a package.
  *
  * On success stores a malloc'd buffer in *out (NULL when there are no
- * scripts) and its length in *out_len, and returns 0. Returns -1 if memory
- * runs out.
+ * scripts), its length in *out_len and where each script in it ends in *ends,
+ * and returns 0. Returns -1 if memory runs out.
  */
-int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len);
+int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len, string_ends *ends);
+
+/*
+ * Reads a package.json as install_scripts() does, but builds the text of the
+ * count string members called names, at most MANIFEST_MAX_NAMES, of its
+ * top-level object section, or of the top-level object itself when section
+ * is NULL.
+ *
+ * Returns what install_scripts() returns, or -1 when count is too large.
+ */
+int manifest_strings(const unsigned char *json, size_t len, const char *section, const char *const *names,
+                     size_t count, unsigned char **out, size_t *out_len, string_ends *ends);
 
 #endif

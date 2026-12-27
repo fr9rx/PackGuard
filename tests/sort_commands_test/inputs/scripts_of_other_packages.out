@@ -1,0 +1,15 @@
+other|||
+script|a|sub|
+script|b|sub|
+script|c|sub|
+far|d||
+far|e||
+script|f||
+far|g||
+script|h||holds 
+script|i||
+script|j||
+far|k||
+---
+cd sub
+yarn h --cwd sub

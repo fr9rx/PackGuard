@@ -1,0 +1,6 @@
+npx --yes tsx a.ts
+bun run ./b.ts
+bun run build
+bun install
+node --run c
+sudo -E node d.js

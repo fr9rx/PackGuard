@@ -272,10 +272,57 @@ static void write_shapes(const report_out *out, const package_report *r)
     put(out, r->count_shape_count ? "\n  ]" : "]");
 }
 
+/* Writes ', "script_model": {...}' of r to out. */
+static void write_script_model(const report_out *out, const package_report *r)
+{
+    put(out, ",\n  \"script_model\": { \"score\": ");
+    put_number(out, r->script_text != NULL ? r->script_score : NAN);
+    put(out, ", \"threshold\": ");
+    put_number(out, r->script_threshold);
+    putf(out, ", \"flagged\": %s, \"keywords\": %s", r->script_flagged ? "true" : "false",
+         r->script_keywords ? "true" : "false");
+    if (r->script_text != NULL) {
+        put(out, ", \"text\": \"");
+        json_escape(out->file, r->script_text, r->script_text_len);
+        put(out, "\"");
+    }
+    put(out, " }");
+}
+
+/* Writes ', "install_trace": {...}' of r to out. */
+static void write_trace(const report_out *out, const package_report *r)
+{
+    putf(out, ",\n  \"install_trace\": { \"flagged\": %s, \"votes\": %s, \"items\": [", r->trace_flagged ? "true" : "false",
+         r->trace_votes ? "true" : "false");
+    for (size_t i = 0; i < r->started_count; i++) {
+        const report_started *s = &r->started[i];
+        put(out, i ? ",\n    { \"name\": " : "\n    { \"name\": ");
+        put_string(out, s->name);
+        put(out, ", \"kind\": ");
+        put_string(out, s->kind);
+        if (s->from != NULL) {
+            put(out, ", \"from\": ");
+            put_string(out, s->from);
+        }
+        if (s->hits != NULL) {
+            put(out, ", \"hits\": ");
+            put_string(out, s->hits);
+            putf(out, ", \"flagged\": %s", s->flagged ? "true" : "false");
+        }
+        if (s->reason != NULL) {
+            put(out, ", \"reason\": ");
+            put_string(out, s->reason);
+        }
+        put(out, " }");
+    }
+    put(out, r->started_count ? "\n  ] }" : "] }");
+}
+
 /* Writes r to out as write_report() describes. Returns 0 on success, -1 on failure. */
 static int write_to(const report_out *out, const package_report *r)
 {
     if (out->file == NULL || r == NULL || (r->chunks == NULL && r->count > 0)
+        || (r->started == NULL && r->started_count > 0)
         || (r->matched == NULL && r->matched_count > 0) || (r->norm_chunks == NULL && r->norm_count > 0)
         || (r->ast_chunks == NULL && r->ast_count > 0) || (r->count_shapes == NULL && r->count_shape_count > 0))
         return -1;
@@ -363,6 +410,10 @@ static int write_to(const report_out *out, const package_report *r)
         if (r->count_grammar)
             write_shapes(out, r);
     }
+    if (r->has_script_model)
+        write_script_model(out, r);
+    if (r->has_trace)
+        write_trace(out, r);
     if (r->has_benign)
         putf(out, ",\n  \"benign_vetoed\": %zu", r->benign_vetoed);
     if (r->has_seconds) {

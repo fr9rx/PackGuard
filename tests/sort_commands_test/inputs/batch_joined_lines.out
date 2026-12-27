@@ -1,0 +1,13 @@
+js|a.dat||
+js|b.dat||
+other|||
+js|c.dat||
+js|d.dat||
+other|||
+js|e.dat||
+js|f.dat||
+js|g.dat||
+---
+dir lib\
+type ^
+e.dat

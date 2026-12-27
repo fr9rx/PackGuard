@@ -1,0 +1,8 @@
+other|||
+js|a.dat||inner 
+js|b.dat||
+other|||
+js|c.dat||
+---
+trap 'node a.dat' EXIT
+}

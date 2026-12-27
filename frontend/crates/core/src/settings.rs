@@ -28,19 +28,26 @@ impl Default for Settings {
     }
 }
 
-/// Reads settings. A file from before the count model or its code shapes does not name them: they then get the
-/// default of the stored mode, not the one of known mode. Code shapes without the count model are switched off.
+/// Reads settings. A file from before the count model, its code shapes, install tracing or the count model of install
+/// commands does not name them: they then get the default of the stored mode, not the one of known mode. Code shapes
+/// without the count model are switched off.
 fn read(text: &str) -> Option<Settings> {
     let stored: serde_json::Value = serde_json::from_str(text).ok()?;
-    let names_model = stored.pointer("/options/count_model").is_some();
-    let names_grammar = stored.pointer("/options/grammar").is_some();
+    let is_named = |name: &str| stored.pointer(&format!("/options/{name}")).is_some();
+    let names = ["count_model", "grammar", "trace", "script_model"].map(is_named);
     let mut settings: Settings = serde_json::from_value(stored).ok()?;
     let base = ScanOptions::for_mode(settings.options.mode);
-    if !names_model {
-        settings.options.count_model = base.count_model;
-    }
-    if !names_grammar {
-        settings.options.grammar = base.grammar;
+    let options = &mut settings.options;
+    let switches = [
+        (&mut options.count_model, base.count_model),
+        (&mut options.grammar, base.grammar),
+        (&mut options.trace, base.trace),
+        (&mut options.script_model, base.script_model),
+    ];
+    for ((switch, default), is_named) in switches.into_iter().zip(names) {
+        if !is_named {
+            *switch = default;
+        }
     }
     settings.options.grammar &= settings.options.count_model;
     Some(settings)
@@ -111,12 +118,18 @@ mod tests {
             let name = serde_json::to_string(&mode).unwrap();
             let old = format!(r#"{{"options": {{"mode": {name}}}}}"#);
             let base = ScanOptions::for_mode(mode);
-            assert_eq!(read(&old).unwrap().options.grammar, base.grammar, "{name}");
+            let options = read(&old).unwrap().options;
+            assert_eq!(options.grammar, base.grammar, "{name}");
+            assert_eq!(options.trace, base.trace, "{name}");
+            assert_eq!(options.script_model, base.script_model, "{name}");
             let off = format!(r#"{{"options": {{"mode": {name}, "count_model": false}}}}"#);
             assert!(!read(&off).unwrap().options.grammar, "{name}");
         }
         let kept = r#"{"options": {"mode": "new", "count_model": true, "grammar": true}}"#;
         assert!(read(kept).unwrap().options.grammar);
+        let both = r#"{"options": {"mode": "new", "trace": true, "script_model": true}}"#;
+        let options = read(both).unwrap().options;
+        assert!(options.trace && options.script_model);
         let pair = r#"{"options": {"mode": "known", "count_model": false, "grammar": true}}"#;
         let repaired = read(pair).unwrap().options;
         assert!(!repaired.grammar && !repaired.count_model);

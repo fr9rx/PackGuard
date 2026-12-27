@@ -1,0 +1,6 @@
+shell|x.ps1||
+other|||
+js|y.js||inner 
+shell|./z.ps1||
+---
+powershell -Command "node y.js"

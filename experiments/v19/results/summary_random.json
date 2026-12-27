@@ -1,0 +1,22 @@
+{
+ "listed": 4777506,
+ "drawn": 100000,
+ "seed": 20261226,
+ "drawn_sha256": "d6c073288dda40d4a34ba240098cc5484e19ecff15a865f038b112531218b168",
+ "banned": {
+  "malware_index": 17624,
+  "malware_references": 5038,
+  "benign_references": 1949,
+  "test_sets": 2253
+ },
+ "looked_up": 99693,
+ "outcomes": {
+  "no_install_script": 97872,
+  "kept": 1207,
+  "deprecated": 54,
+  "no_metadata": 207,
+  "too_recent_or_no_date": 353
+ },
+ "kept": 1207,
+ "not_trivial": 860
+}

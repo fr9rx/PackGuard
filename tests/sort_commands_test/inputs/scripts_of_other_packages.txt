@@ -1,0 +1,11 @@
+cd sub && npm run a
+npm run b --prefix sub
+npm --prefix=sub run c
+npm run d -w sub
+npm run e -ws
+npm run f -ws --include-workspace-root
+pnpm --filter x run g
+yarn h --cwd sub
+npm --loglevel silent run i
+npm run j -- -w sub
+npm run k --prefix /x

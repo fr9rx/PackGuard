@@ -1,0 +1,12 @@
+other|||
+js|a.dat||
+js|a.dat|lib|inner guess 
+other|||
+js|b.dat||
+js|b.dat|lib|inner guess 
+other|||
+js|c.dat|lib|
+---
+# a & cd lib
+# x | cd lib
+cd lib # a & b

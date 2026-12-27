@@ -1,0 +1,9 @@
+unread|setup.py||
+unread|python||
+unread|./a.pl||
+file|./bin/tool||
+---
+python setup.py
+python -c 'print(1)'
+perl ./a.pl
+./bin/tool --x

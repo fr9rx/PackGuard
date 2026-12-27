@@ -1,0 +1,482 @@
+{
+ "judged_texts": {
+  "scripts": {
+   "malware": 1836,
+   "benign_scripts": 1636,
+   "measured": 333
+  },
+  "different": [
+   {
+    "side": "malware",
+    "package": "prajwal-remote-v1@1.0.1",
+    "before": "start /min node background.js\n",
+    "after": ""
+   }
+  ]
+ },
+ "reports": {
+  "starters": {
+   "packages": 591,
+   "missing": [],
+   "different": []
+  },
+  "others": {
+   "packages": 139,
+   "missing": [],
+   "different": [
+    {
+     "package": "@degulabs_sqlite_web_vfs@0.1.0",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "build.sh",
+       "kind": "shell"
+      }
+     ],
+     "after": [
+      {
+       "name": "build.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "cmake",
+       "kind": "unread",
+       "from": "build.sh",
+       "reason": "it is not JavaScript or a shell file"
+      }
+     ]
+    },
+    {
+     "package": "candy-red@9.11.0",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "install.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "*/",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "only running the command shows which file it is"
+      },
+      {
+       "name": "${PROJECT_ROOT}/uninstall.sh",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "only running the command shows which file it is"
+      }
+     ],
+     "after": [
+      {
+       "name": "install.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "*/",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "only running the command shows which file it is"
+      },
+      {
+       "name": "python",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "${PROJECT_ROOT}/uninstall.sh",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "only running the command shows which file it is"
+      }
+     ]
+    },
+    {
+     "package": "marionette-socket-host@0.1.1",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "scripts/preinstall.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "./configure",
+       "kind": "unread",
+       "from": "scripts/preinstall.sh",
+       "reason": "only running the command shows which file it is"
+      },
+      {
+       "name": "scripts/setup_python.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "${PYTHON_VERSION//./",
+       "kind": "unread",
+       "from": "scripts/setup_python.sh",
+       "reason": "only running the command shows which file it is"
+      },
+      {
+       "name": "setup.py",
+       "kind": "unread",
+       "from": "scripts/setup_python.sh",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "venv/bin/activate",
+       "kind": "shell",
+       "from": "scripts/setup_python.sh"
+      }
+     ],
+     "after": [
+      {
+       "name": "scripts/preinstall.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "./configure",
+       "kind": "unread",
+       "from": "scripts/preinstall.sh",
+       "reason": "only running the command shows which file it is"
+      },
+      {
+       "name": "make",
+       "kind": "unread",
+       "from": "scripts/preinstall.sh",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "scripts/setup_python.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "${PYTHON_VERSION//./",
+       "kind": "unread",
+       "from": "scripts/setup_python.sh",
+       "reason": "only running the command shows which file it is"
+      },
+      {
+       "name": "setup.py",
+       "kind": "unread",
+       "from": "scripts/setup_python.sh",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "venv/bin/activate",
+       "kind": "shell",
+       "from": "scripts/setup_python.sh"
+      }
+     ]
+    },
+    {
+     "package": "ncmake@1.0.2",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "install.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "cmake-3.9.1/bootstrap",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "the package has no such file"
+      }
+     ],
+     "after": [
+      {
+       "name": "install.sh",
+       "kind": "shell"
+      },
+      {
+       "name": "make",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "cmake-3.9.1/bootstrap",
+       "kind": "unread",
+       "from": "install.sh",
+       "reason": "the package has no such file"
+      }
+     ]
+    }
+   ]
+  },
+  "npm_run": {
+   "packages": 159,
+   "missing": [],
+   "different": [
+    {
+     "package": "@graphprotocol_cost-model@0.1.18",
+     "fields": [
+      "install_trace",
+      "script_model"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "build-release",
+       "kind": "script"
+      }
+     ],
+     "after": [
+      {
+       "name": "build-release",
+       "kind": "script"
+      },
+      {
+       "name": "build",
+       "kind": "script",
+       "from": "build-release"
+      }
+     ]
+    },
+    {
+     "package": "@super-protocol_uplink-nodejs@1.2.21-beta.0",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "rebuild",
+       "kind": "script"
+      }
+     ],
+     "after": [
+      {
+       "name": "rebuild",
+       "kind": "script"
+      },
+      {
+       "name": "make",
+       "kind": "unread",
+       "from": "rebuild",
+       "reason": "it is not JavaScript or a shell file"
+      }
+     ]
+    },
+    {
+     "package": "brave-real-browser-mcp-server@2.45.29",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "build:all",
+       "kind": "script"
+      },
+      {
+       "name": "scripts/auto-update-deps.js",
+       "kind": "unread",
+       "reason": "the package has no such file"
+      },
+      {
+       "name": "build",
+       "kind": "script",
+       "from": "build:all"
+      }
+     ],
+     "after": [
+      {
+       "name": "build:all",
+       "kind": "script"
+      },
+      {
+       "name": "build",
+       "kind": "unread",
+       "from": "build:all",
+       "reason": "it is a script of another package.json"
+      },
+      {
+       "name": "scripts/auto-update-deps.js",
+       "kind": "unread",
+       "reason": "the package has no such file"
+      }
+     ]
+    },
+    {
+     "package": "crypto-incognito@0.0.2",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "vendor:autogen",
+       "kind": "script"
+      },
+      {
+       "name": "cpp:build",
+       "kind": "script"
+      },
+      {
+       "name": "vendor/libsodium/autogen.sh",
+       "kind": "unread",
+       "from": "vendor:autogen",
+       "reason": "the package has no such file"
+      }
+     ],
+     "after": [
+      {
+       "name": "vendor:autogen",
+       "kind": "script"
+      },
+      {
+       "name": "cpp:build",
+       "kind": "script"
+      },
+      {
+       "name": "cmake",
+       "kind": "unread",
+       "from": "cpp:build",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "make",
+       "kind": "unread",
+       "from": "cpp:build",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "vendor/libsodium/autogen.sh",
+       "kind": "unread",
+       "from": "vendor:autogen",
+       "reason": "the package has no such file"
+      }
+     ]
+    },
+    {
+     "package": "epir@0.0.15",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "c:build",
+       "kind": "script"
+      }
+     ],
+     "after": [
+      {
+       "name": "c:build",
+       "kind": "script"
+      },
+      {
+       "name": "cmake",
+       "kind": "unread",
+       "from": "c:build",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "make",
+       "kind": "unread",
+       "from": "c:build",
+       "reason": "it is not JavaScript or a shell file"
+      }
+     ]
+    },
+    {
+     "package": "gg-puppeteer-repo@1.0.0",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "postinstall",
+       "kind": "script"
+      }
+     ],
+     "after": [
+      {
+       "name": "postinstall",
+       "kind": "unread",
+       "reason": "it is a script of another package.json"
+      }
+     ]
+    },
+    {
+     "package": "msoc@0.2.0",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "rebuild",
+       "kind": "script"
+      }
+     ],
+     "after": [
+      {
+       "name": "make",
+       "kind": "unread",
+       "reason": "it is not JavaScript or a shell file"
+      },
+      {
+       "name": "rebuild",
+       "kind": "script"
+      }
+     ]
+    },
+    {
+     "package": "sparkling-osm-router@2.0.5",
+     "fields": [
+      "install_trace"
+     ],
+     "same_verdicts": true,
+     "before": [
+      {
+       "name": "build",
+       "kind": "script"
+      },
+      {
+       "name": "cargo-build",
+       "kind": "script",
+       "from": "build"
+      }
+     ],
+     "after": [
+      {
+       "name": "build",
+       "kind": "script"
+      },
+      {
+       "name": "cargo-build",
+       "kind": "script",
+       "from": "build"
+      },
+      {
+       "name": "cargo",
+       "kind": "unread",
+       "from": "cargo-build",
+       "reason": "it is not JavaScript or a shell file"
+      }
+     ]
+    }
+   ]
+  },
+  "malware": {
+   "packages": 295,
+   "missing": [],
+   "different": []
+  }
+ }
+}

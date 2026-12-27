@@ -1,0 +1,15 @@
+{
+ "wanted": 145,
+ "outcomes": {
+  "kept": 139,
+  "too_large": 6
+ },
+ "missing": {
+  "@git-glint_nodegit@0.28.0-alpha.112": "too_large",
+  "electron-debug-symbols@2.0.1": "too_large",
+  "gdal-async@3.12.3": "too_large",
+  "puppeteer-ci-driver-win64@1.0.1": "too_large",
+  "puppeteer-ci-driver@1.0.3": "too_large",
+  "react-native-ble-qz@0.4.1": "too_large"
+ }
+}

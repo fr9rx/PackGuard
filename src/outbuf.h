@@ -55,7 +55,7 @@ static inline void push_byte(out_buffer *b, unsigned char c)
 /* Appends n bytes of s to b. */
 static inline void push_text(out_buffer *b, const unsigned char *s, size_t n)
 {
-    if (reserve(b, n) != 0)
+    if (n == 0 || reserve(b, n) != 0)
         return;
     memcpy(b->data + b->len, s, n);
     b->len += n;

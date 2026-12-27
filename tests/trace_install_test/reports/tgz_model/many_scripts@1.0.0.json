@@ -1,0 +1,25 @@
+{
+  "package": "many_scripts",
+  "version": "1.0.0",
+  "score": 0.9893,
+  "score_raw": 0.9893,
+  "score_view": "raw",
+  "threshold": 0.7000,
+  "flagged": false,
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": null,
+  "count_threshold": 0.1852,
+  "count_flagged": false,
+  "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
+  "benign_vetoed": 0,
+  "seconds": 0.0014,
+  "matched_packages": [
+    { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9893, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 0.9893, "threshold": 0.5000, "flagged": false, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 0.9947, "benign_match": "fine@1.0.0/index.js", "text": "npm run s0;npm run s1;npm run s2;npm run s3;npm run s4;npm run s5;npm run s6;npm run s7;npm run s8;npm run s9;npm run s10;npm run s11;npm run s12;npm run s13;npm run s14;npm run s15;npm run s16;npm run s17;npm run s18;npm run s19;npm run s20;npm run s21;npm run s22;npm run s23;npm run s24;npm run s25;npm run s26;npm run s27;npm run s28;npm run s29;npm run s30;npm run s31;npm run s32;npm run s33;npm run s34;npm run s35;npm run s36;npm run s37;npm run s38;npm run s39;npm run s40;npm run s41;npm run s42;npm run s43;npm run s44;npm run s45;npm run s46;npm run s47;npm run s48;npm run s49;npm run s50;npm run s51;npm run s52;npm run s53;npm run s54;npm run s55;npm run s56;npm run s57;npm run s58;npm run s59;npm run s60;npm run s61;npm run s62;npm run s63;npm run s64;npm run s65;npm run s66;npm run s67;npm run s68;npm run s69;npm run s70;npm run s71;npm run s72;npm run s73;npm run s74;npm run s75;npm run s76;npm run s77;npm run s78;npm run s79;npm run s80;npm run s81;npm run s82;npm run s83;npm run s84;npm run s85;npm run s86;npm run s87;npm run s88;npm run s89;npm run s90;npm run s91;npm run s92;npm run s93;npm run s94;npm run s95;npm run s96;npm run s97;npm run s98;npm run s99;npm run s100;npm run s101;npm run s102;npm run s103;npm run s104;npm run s105;npm run s106;npm run s107;npm run s108;npm run s109;npm run s110;npm run s111;npm run s112;npm run s113;npm run s114;npm run s115;npm run s116;npm run s117;npm run s118;npm run s119\n" }
+  ],
+  "normalized_chunks": []
+}

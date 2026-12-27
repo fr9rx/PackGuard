@@ -1,0 +1,8 @@
+echo "it's
+%%
+cd lib
+node a.dat
+%%
+cat <<E && node b.dat # it's
+%%
+node c.dat

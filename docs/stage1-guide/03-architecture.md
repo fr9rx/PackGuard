@@ -15,7 +15,7 @@ main()
  ├─ parse_args()                      options, --mode presets
  ├─ read_calibration()                only with -C
  ├─ stdout_binary()                   same bytes on Windows and Linux
- ├─ count_model_open()                only with --count-model 1
+ ├─ count_model_open()                only with --count-model 1 or --script-model 1
  ├─ open_zips()                       only with --ref-zip or --benign-zip
  ├─ load_references_from()  ×1 to 6   malware: raw, normalised, AST
  │    │                               benign:  raw, normalised, AST
@@ -28,6 +28,8 @@ main()
  │    └─ build_digests()              LZJD digests and inverted index
  ├─ for each batch of packages: scan_batch()      (run_jobs() with --jobs)
  │    ├─ load_package()               every view of one package, then score_habits()
+ │    │    ├─ follow_scripts()           only with --trace 1 or --script-model 1
+ │    │    └─ score_commands()           only with --script-model 1
  │    ├─ score_malware(), score_against()  every chunk against each reference set
  │    └─ write_package()              verdicts, scores, report
  │         └─ write_report()          JSON to stdout or a file
@@ -68,6 +70,8 @@ than one run per package" (`README.md`).
 | `script_rule` | 0 | 1 | `--script-rule` |
 | `count_model` | 0 | 1 | `--count-model` |
 | `grammar` | 0 | 0 | `--grammar` |
+| `trace` | 0 | 1 | `--trace` |
+| `script_model` | 0 | 1 | `--script-model` |
 | `ast_threshold` | −1 (no AST view) | | `-a` |
 | `rule` | R1 | | chosen by `-C` |
 | `clean` | off | | `--clean` |
@@ -93,7 +97,7 @@ rejects combinations that cannot work, for example:
 - more than one package without `-d` (one report file per package);
 - package paths together with `--jobs`;
 - `-B` together with `--benign-zip`;
-- `--script-rule 1`, `--count-model 1` or `-C` without any threshold;
+- `--script-rule 1`, `--count-model 1`, `--trace 1`, `--script-model 1` or `-C` without any threshold;
 - `--grammar 1` without `--count-model 1`;
 - `-a` without the normalised view and a threshold.
 
@@ -151,8 +155,8 @@ Inside one `load_references_from()` call:
 9. **Prefilter.** If `candidates` is non-zero and smaller than the number of kept chunks,
    `build_digests()` computes an LZJD digest per chunk and builds the inverted index.
 
-Before all of this, with `--count-model 1`, `count_model_open()` unpacks the count tables that are
-compiled into the program. They are not references and are not read from disk.
+Before all of this, with `--count-model 1` or `--script-model 1`, `count_model_open()` unpacks the count
+tables that are compiled into the program. They are not references and are not read from disk.
 
 The progress line on stderr summarises the result, for example the lab's
 `4 reference files, 4 chunks, 3 distinct (1 boilerplate dropped), 3 packages`. When all sets are
@@ -174,8 +178,13 @@ For each package path it calls `load_package()`, which:
    `archive_open_tgz()` reads it into memory;
 2. reads the package once per view that is in use, into a `file_list` of `loaded_file`s, each holding
    its chunks (`collect_files_ex()` for a folder, `collect_archive()` for a package file);
-3. with the count model, calls `score_habits()`, which reads the JavaScript once more as a syntax
-   tree and scores it against the model (chapter 4, section 4.18).
+3. with `--trace 1`, follows what the install scripts start (`follow_scripts()`, right after the raw
+   view; chapter 4, section 4.23). A started JavaScript file with another name, say `build.dat`, is
+   added to every view;
+4. with `--script-model 1`, calls `score_commands()`, which scores the install commands against the
+   count model of install commands (chapter 4, section 4.18);
+5. with the count model, calls `score_habits()`, which reads the JavaScript once more as a syntax
+   tree and scores it against the model (same section).
 
 Everything is kept in one `package_job` per package, together with where its chunks begin in the batch
 (`first[v]`) and how many it has (`count[v]`) in each view. The time spent here becomes the start of
@@ -186,6 +195,7 @@ What gets read from a package (`collect()` in `src/scanner.c`):
 - every `.js`, `.cjs` and `.mjs` file below the path, in sorted order, except inside
   `node_modules`;
 - the `package.json` at the root only, reduced to its install scripts (raw view only);
+- with `--trace 1`, also the files that those scripts start, whatever they are called;
 - with `-e 2`, every encoded payload inside a JavaScript file, as an extra file named
   `<file>#payload<n>`.
 
@@ -223,13 +233,21 @@ these channels says so**. There is no vote and no sum.
 |---|---|---|
 | Raw chunk distances | on | one counted chunk within its threshold and, for non-scripts, past the benign check |
 | Normalised chunk distances | on | the same, with its own threshold and margin |
-| Install-script rule (`--script-rule`) | on | a script that combines network use with host, environment, command, encoding or a sensitive path |
+| Install-script rule (`--script-rule`) | on, but without a vote while `--script-model` is on | a script that combines network use with host, environment, command, encoding or a sensitive path |
 | Count model (`--count-model`) | on | the package's best window of JavaScript scores above the model's threshold |
+| Count model of install commands (`--script-model`) | on | the best window of the commands scores above that model's threshold; the rule's verdict on commands is then only reported |
 | AST chunk distances (`-a`) | off | like the normalised view, with the AST threshold |
 
 Two options change what the channels read but add no channel of their own: `--clean` takes an
 obfuscator's work off before every view (off by default), and `--grammar 1` makes the count model
 read whole code shapes (off by default).
+
+A third one, **install tracing** (`--trace`, on in known mode), follows what the
+install scripts start (chapter 5, section 5.20). Started files are compared and counted like any
+`.js` file, and the commands of started shell files and `npm run` scripts count as install scripts for
+the keyword rule and the command model. The keyword rule also judges each started JavaScript file.
+That last verdict does **not** flag the package: it failed its test (99 of 591 harmless packages), so the
+constant `STARTED_RULE_VOTES` is 0. The report gives it as `install_trace.flagged`, next to `votes: false`.
 
 In detail:
 
@@ -256,14 +274,18 @@ In detail:
    view has its own `score_ast` and does not change `score`.
 5. **Install-script rule.** `package_primitive_hits()` collects the keywords of the install scripts
    and `primitives_flagged()` judges them. In `--mode new` the same rule reads the JavaScript too.
-6. **Count model.** `job->habit.score > count_model_threshold()`. The benign references have no say
+   With `--trace 1` the commands found behind the scripts are read with them.
+6. **Count model of install commands**, with `--script-model 1`:
+   `job->commands.score > count_model_threshold()`. It takes over the vote of step 5 on commands
+   (chapter 5, section 5.21).
+7. **Count model.** `job->habit.score > count_model_threshold()`. The benign references have no say
    here; the model has its own benign counts.
-7. **`matched_packages`**: every reference package that was the closest match of at least one
+8. **`matched_packages`**: every reference package that was the closest match of at least one
    non-ignored raw chunk, with its lowest NCD and how many chunks it matched, closest first.
 
 Note the subtle point that the README stresses: `flagged` is **not** `score <= threshold`.
-Different chunk kinds have different thresholds, the benign check can reject a close chunk, and two
-of the channels do not use distances at all. A package can have a high score and be flagged by the
+Different chunk kinds have different thresholds, the benign check can reject a close chunk, and some
+of the channels do not use distances at all. A package can have a high score and be flagged by a
 count model or the script rule, with `score` still showing the distance.
 
 ## 3.6 Step 5: the report
@@ -283,6 +305,8 @@ fields appear only when they mean something:
 | `primitive_score`, `primitive_flagged`, `primitive_hits` | `--mode new`, or `--script-rule 1` (install scripts only) |
 | `count_score`, `count_threshold`, `count_flagged`, `count_match` | `--count-model 1` |
 | `count_grammar`, `count_shapes` | `--grammar 1` (shapes only when the model flagged) |
+| `script_model`: `score`, `threshold`, `flagged`, `keywords`, `text` | `--script-model 1` (`score` is `null` and `text` is left out without commands) |
+| `install_trace`: `flagged`, `votes`, `items` | `--trace 1` |
 | `benign_vetoed`, `benign_ncd`, `benign_match` | benign references |
 | `near` per chunk | `-k`, or a `-C` rule that reads several groups |
 
@@ -296,7 +320,8 @@ Where the JSON goes:
 - otherwise: stdout.
 
 Progress goes to stderr: one line per raw chunk (not with `--jobs`), one summary line per package, then
-a line for the primitive rule and one for the count model when they are on:
+a line for the primitive rule and one for the count model when they are on. The count model of install
+commands adds a line when there are commands, and tracing when the scripts lead somewhere:
 
 ```
 packguard:   index.js @0: ncd 0.7655
@@ -323,7 +348,8 @@ each function):
 | Chunks | `file_chunk` structs that point into that buffer, never copies | same |
 | Reference arrays, names, indexes, digests | the `reference_set` | `free_references()` |
 | LZMA encoder state | one `compressor` per worker thread | `compressor_free()` in `free_references()` |
-| Count tables | the `count_model` | `count_model_free()` at the end of `main()` |
+| Count tables | one `count_model` each | `count_model_free()` at the end of `main()` |
+| Trace of install scripts: item names, command text, started files | `package_job.trace` | `free_trace()` at the end of `scan_batch()` |
 | Zip and `.tgz` contents | an `archive` | `archive_free()`: zips after loading, a package file after its package is read |
 | Batch arrays (chunks, scores, times, near lists) | one `view_scores` per view in `scan_batch()` | the end of `scan_batch()` |
 | Per-package files, error text, window file name | `package_job` | the end of `scan_batch()` |
@@ -393,7 +419,10 @@ Read it line by line:
 5. **The summary:** one file, one raw chunk, package score 0.0000, which came from the normalised view.
 6. **The two extra channels.** The primitive rule read the install scripts, of which there are none:
    score 0. The count model read `index.js` and found that the benign counts predict it better than
-   the malware counts: −0.0313, far below its threshold of 0.1852.
+   the malware counts: −0.0313, far below its threshold of 0.1852. Tracing (`--trace`) and the count
+   model of install commands (`--script-model`) have nothing to work on here, since the package has no
+   install scripts: when on, they add only an empty `install_trace` and a `script_model` whose score
+   is `null`.
 
 ### What the report says
 
@@ -457,8 +486,9 @@ Follow the decision in `write_package()`:
 2. Read packages in batches of 64 and split their files into chunks without copying.
 3. For each chunk, use LZJD to pick 256 likely references, then compute NCD against them on
    all threads.
-4. Decide per chunk with a threshold and, in known mode, a benign margin, and add two checks that
-   need no reference: the install-script rule and the count model; any one of them flags the package.
+4. Decide per chunk with a threshold and, in known mode, a benign margin, and add checks that need no
+   reference: the install-script rule, the count model and, with `--script-model 1`, the count model of
+   install commands; any one of them flags the package.
 5. Write one JSON report per package that shows every chunk, its closest match and why it
    was or was not flagged.
 

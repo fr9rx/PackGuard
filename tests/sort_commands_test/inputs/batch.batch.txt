@@ -1,0 +1,8 @@
+@echo off
+echo Don't
+set A="x
+node "%~dp0a.dat"
+cd "lib\" & node b.dat
+(cd in)
+node c.dat
+# x & node d.dat

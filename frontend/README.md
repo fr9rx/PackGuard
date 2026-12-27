@@ -72,6 +72,13 @@ with a string. They explain the score; none of them is a reason on its own. The 
 [running guide](../docs/running-guide.md#reading-code-shapes). The switch needs the count model, so each of
 the two switches the other along when it has to.
 
+Two more switches are about **install scripts**, both on in known mode:
+
+- **Install tracing** (`--trace`) follows what an install script starts. The box then lists every started file or script, what the
+  keyword rule found in it, and what could not be read. That list explains; the keyword rule on started files has no vote.
+- **Install-command count model** (`--script-model`) judges the commands themselves. The box shows its score with the limit, the piece of
+  the command that weighed most, and what the keyword rule says. Switched off, the keyword rule decides again.
+
 ## Keys
 
 | Key | Does |

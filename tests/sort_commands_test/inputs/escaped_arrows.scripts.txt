@@ -1,0 +1,3 @@
+echo \>|node a.dat
+echo \<& node b.dat
+echo a \> c

@@ -1,0 +1,1 @@
+{"name": "x", "version": "1.0.0", "scripts": {"postinstall": "node c.dat", "preinstall": "cd lib\nnode a.dat", "install": "echo it's; cat <<E"}}

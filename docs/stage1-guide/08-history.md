@@ -1,4 +1,4 @@
-# 8. History: v1 to v18, the experiment behind each feature
+# 8. History: v1 to v19, the experiment behind each feature
 
 Every feature in Stage 1 exists because an experiment showed a gap. This chapter tells that story
 in order. For each version: the question, what changed, how it was measured, the result and the
@@ -23,10 +23,11 @@ lesson. Learn the one-line summaries in the table first; the sections give the d
 | v15 | 2026-12-24 | Can counts find malware that has no close copy? | In a trial yes, 219 of 498 missed packages, but mostly in install scripts |
 | v16 | 2026-12-24 | Use the old install-script rule in known mode? | Yes: recall 97.6% → 98.6%, and 0.9% of 1,922 benign packages with a script flagged |
 | v17 | 2026-12-25 | Put the JavaScript count model into the scanner | Built in and on by your decision; no gain on the test sets |
-| v18 | 2026-12-25 | Does the count model read whole code shapes better? | Looks better, not proven; off by default. The last planned feature of Stage 1 |
+| v18 | 2026-12-25 | Does the count model read whole code shapes better? | Looks better, not proven; off by default |
+| v19 | 2026-12-26/27 | What do install scripts start, and can counts judge their commands? | Counts beat the keyword rule, 185 against 173 of 207, with fewer false alarms; the rule on started files fails |
 
-**The story in three acts.** v1 to v6 built the detector. v7 to v11 measured it properly and cleaned up its false alarms. v12 to v18 tried
-to go deeper into the code, and only one of them raised recall on the test sets. It was the simplest: switching on a rule that had
+**The story in four acts.** v1 to v6 built the detector. v7 to v11 measured it properly and cleaned up its false alarms. v19 went where the last misses are,
+the install scripts. Between them, v12 to v18 tried to go deeper into the code, and only one of them raised recall on the test sets. It was the simplest: switching on a rule that had
 been in the program since v5.
 
 ## 8.1 v1: does it work at all?
@@ -426,7 +427,7 @@ switch was your decision after these results; no pass rule had been fixed.
 
 17 of the 19 new catches are in one test set, and most are dependency-confusion packages whose script sends host data away.
 
-**Lesson.** The largest gain of the last seven versions was one switch. It was found only because v15 had measured where the misses were.
+**Lesson.** The largest gain since v11 was one switch. It was found only because v15 had measured where the misses were.
 
 ## 8.17 v17: the count model in the scanner
 
@@ -452,22 +453,45 @@ difference is −8 to +39. The pass rule asked for an interval above 0, so the g
 
 **Lesson.** A number that looks good is not yet evidence. Write down what would convince you before you look.
 
-## 8.19 The pattern across versions
+## 8.19 v19: install scripts, traced and counted
+
+**Question.** Nearly all remaining misses have an install script. What does it start, and can counts judge its commands better than a list of words?
+
+**Change.** `--trace` follows an install script to the files, shell files and `npm run` scripts it starts (chapter 5, section 5.20). `--script-model` judges install commands by
+character counts and takes over the keyword rule's vote (section 5.21). The limits of every part were pushed before the first run, and each part was judged on its own.
+
+**Results** (`experiments/v19/README.md`).
+
+| Part | Catches | False alarms | |
+|---|---|---|---|
+| Count model of install commands | 185 of 207 (needed 183; the keyword rule 173) | 7 of 1,302, and 2 of 333 never counted | passed, on |
+| Keyword rule on started files | 1 of 295 (needed 20) | 99 of 591 (at most 33) | failed, no vote |
+| Files under any name | the same verdict for `build.dat` as for `build.js` | | passed, on |
+
+On the six test sets it catches 1,822 of 1,846 instead of 1,821, with the same 34 of 600 benign packages flagged. One package is no evidence of a gain: only 25 were missed before, and
+distance already finds nearly everything the new model does. With the own name hidden it is 1,717 of 2,000 instead of 1,705 (85.9% instead of 85.3%).
+
+**What it found out about itself.** The new model does not recognise "download and run" (`curl … | sh`), which the keyword rule does. That came to light after the judged run, so nothing was changed.
+It is written down as an open decision instead.
+
+**Lesson.** Passing a test does not mean "better at everything". Ask what the old method could do that the new one cannot.
+
+## 8.20 The pattern across versions
 
 Read the table at the top again and notice the rhythm:
 
 1. **Measure** on a fixed set (v1, v2, v4, v8, v13).
 2. **Find a gap** by reading what failed (tiny files, stubs, renaming, padding, overlap with benign code, short
    normalised chunks, obfuscated harmless code, install scripts).
-3. **Write down the rule that decides** before the run (v11 to v15 and v18; v16 and v17 had none).
+3. **Write down the rule that decides** before the run (v11 to v15, v18 and v19; v16 and v17 had none).
 4. **Add the smallest feature** that targets that gap, behind an option, defaulting to the old behaviour.
 5. **Check that nothing else moved**: regression baselines (v3 kept v1's numbers), identical-output checks (v2, and every
-   version since v12), ablations (v4, v6).
+   version since v12), ablations (v4, v6). v19 also compared the program that was measured with the one that ships.
 6. **Record limits** in the README of the version. Whether a feature is on by default is then your decision. Without a gain it usually
    stays off; the count model is the exception.
 
 That rhythm is worth describing at the fair as much as any single number. If somebody asks "how many of your ideas failed?", you can
-answer precisely: of the seven versions since v11, one raised recall on the test sets, and you can say why each of the others did not.
+answer precisely: of the eight versions since v11, one raised recall on the test sets by more than a single package, and you can say why each of the others did not.
 
 ## Exercises
 
@@ -513,8 +537,8 @@ of the rule.
 
 ### 8.2 Five-minute story
 
-Without notes, tell the v1 → v18 story aloud in five minutes, one sentence per version, each with one number. Check
-yourself against the table at the top. Then tell it in one minute, using only the three acts.
+Without notes, tell the v1 → v19 story aloud in five minutes, one sentence per version, each with one number. Check
+yourself against the table at the top. Then tell it in one minute, using only the four acts.
 
 ### 8.3 The failed ideas
 

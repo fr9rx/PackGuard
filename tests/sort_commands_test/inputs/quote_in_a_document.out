@@ -1,0 +1,12 @@
+other|||
+js|build.dat||
+other|||
+js|a.js||
+---
+cat <<E > x
+it's & "$(
+cd none
+E
+cat <<-'F'
+`
+	F

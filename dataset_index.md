@@ -333,7 +333,34 @@ The 200 benign originals were also obfuscated with four versions (5.12.2, 4.1.1,
 
 This is the first large set of benign install scripts in the project. v2's `ben_scripts` has 64; the p100 benign references hold none.
 
+## v19 install scripts of random npm packages
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-install-trace/random/`. Names, versions, dates and halves are committed in `experiments/v19/results/benign_scripts.csv` |
+| Source | npm registry metadata, 2026-12-26: 100,000 names drawn at random (seed 20261226) from the list of all 4,777,506 names. 307 of them were known malware, references or test packages and were not looked up. No package code was downloaded |
+| Filter | Has a preinstall, install or postinstall command; published by 2026-06-24, not deprecated. No minimum of downloads. The OpenSSF malware list was not checked |
+| Kept | 1,207 packages (97,872 of the 99,693 looked up have no install script). 349 only start a local `.js` file, 168 hold only the line npm adds itself, 23 are in v15's set |
+| Size | 667 packages with a command of their own: 334, drawn with seed 19, are counted into the scanner's model of install commands together with v15's 1,302; 333 only measure false alarms and must stay uncounted |
+| Built | `experiments/v19/scripts/fetch_random_scripts.py` (through `fetch.sh`), then `model.py prepare` |
+| Results | [`experiments/v19/`](experiments/v19/README.md) |
+
+Unlike v15's scripts, which were found by keyword search, these are an average of npm: 1.2% of its packages have an install script.
+
+## v19 benign packages that start a file
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-install-trace/benign_tgz/`, the original `.tgz` files. Never unpacked to disk and never run |
+| Source | npm registry, 2026-12-26: v15's 620 packages whose install script only starts a `.js` file, and the 145 saved packages whose script starts a shell file or runs `node` on a name without its ending |
+| Filter | At most 20 MB each: 591 of the 620 and 139 of the 145 were fetched. The names of the rest are in `experiments/v19/results/fetch_starters.json` and `fetch_others.json` |
+| Use | False alarms only. Nothing of them is counted into a model or used as a reference |
+| Built | `experiments/v19/scripts/fetch_benign_packages.py` (through `fetch.sh`) |
+| Results | [`experiments/v19/`](experiments/v19/README.md) |
+
 ## Not yet collected
+
+- The original archives of 87 malware references that only start a `.js` file. The stored copies lack the command that starts it, so v19 could not measure tracing on them. All 87 are in the DataDog dataset.
 
 - DataDog `compromised_lib` samples: real libraries with injected code, need a diff against the clean version.
 - Backstabber's Knife Collection and MalwareBench: access on request; how to ask is in `experiments/v9/providers.md`.

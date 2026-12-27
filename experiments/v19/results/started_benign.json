@@ -1,0 +1,348 @@
+{
+ "starters": {
+  "rule_on_started_files": {
+   "count": 99,
+   "of": 591,
+   "share": [
+    0.1675,
+    0.1396,
+    0.1997
+   ],
+   "packages": [
+    "@8crafter_leveldb-zlib@1.6.0",
+    "@amrahulmail_ctf-lab-evil@1.2.0",
+    "@blocklet_cli@1.17.12",
+    "@blockstack_clarity-native-bin@0.3.15",
+    "@cdw0424_super-prompt@7.1.0",
+    "@davepagurek_ffmpeg-static@5.2.1",
+    "@derhuerst_ffprobe-static@5.3.0",
+    "@eversdk_lib-web@1.48.0",
+    "@just-every_manager@0.1.219",
+    "@kano_kit-app-shell-electron@0.0.3-alpha.90",
+    "@kunlunjs_fabric@0.11.1",
+    "@middleware.io_nestjs-apm@1.1.0",
+    "@puge_opencv-build@0.2.7",
+    "@quetzallabs_i18n-core@0.2.4",
+    "@quetzallabs_i18n@0.1.22",
+    "@scarf_scarf@1.4.0",
+    "@secret-agent_mitm-socket@1.6.5",
+    "@szc-ft_mcp-szcd-component-helper@0.10.0",
+    "@td7x_convr@0.11.0",
+    "@tensorflow_tfjs-node@4.22.0",
+    "@thuutri2710_ccs@8.8.0",
+    "@ulixee_unblocked-agent-mitm-socket@2.0.0-alpha.34",
+    "@unblocked-web_agent-mitm-socket@2.0.0-alpha.12",
+    "@vlcn.io_crsqlite@0.16.3",
+    "@vue-composable_cookie@1.0.0-beta.24",
+    "@waxhq_wax@0.1.0-alpha.3",
+    "@wobblyboots_df-sandbox-test@1.0.0",
+    "@xuyehua_remote-terminal-mcp@0.15.2",
+    "@zcbenz_cmake-binaries@1.3.17-2",
+    "@zircote_subcog@0.15.1",
+    "a11ywatch-cli@0.10.15",
+    "bender-i2l-loader@7.9.10",
+    "by-browser-detector@16.9.9",
+    "by-idb@16.9.9",
+    "by-sensors@16.9.9",
+    "c2pa-node@0.5.26",
+    "carrot-scan@6.0.1",
+    "claude-voice@1.5.11",
+    "cldr-data-test@31.0.8",
+    "cldr-data@36.0.5",
+    "cmake-cli@0.0.5",
+    "commitlint-with-husky@2.1.4",
+    "crypto-node@0.4.0",
+    "daaswebclient@1.2.0",
+    "desktop-eye-candy@4.4.6",
+    "dlib-build@0.1.1",
+    "emsdk@0.4.0",
+    "esbuild-config@1.0.1",
+    "exp-http-proxy@2.1.1",
+    "fast-http-proxy@6.3.0",
+    "ffmcp@0.1.9",
+    "ffmpeg-ffprobe-static@6.1.2-rc.1",
+    "ffmpeg-ffprobe@7.1.0-rc1",
+    "ffmpeg-for-homebridge@2.2.2",
+    "ffmpeg-static-fork@5.2.0",
+    "ffmpeg-static-installer@7.1.1",
+    "ffmpeg-static-latest@7.0.0",
+    "ffmpeg-static@5.3.0",
+    "flatbuffers-addon@1.0.4",
+    "full-icu@1.6.0",
+    "gitleaks-secret-scanner@2.1.1",
+    "go-libp2p@1.7.0",
+    "grannt@5.4.23",
+    "hello-postinstall@0.0.5",
+    "hexapam@1.0.2",
+    "husky-dontbark@1.0.0",
+    "ilabs-flir@2.4.12",
+    "informixdb@2.2.1",
+    "jsonwebtoken-tool@3.0.0",
+    "keyspy@1.1.1",
+    "lsd-pi@1.3.11",
+    "mobile-mcp-server@1.4.0",
+    "ms-chromium-edge-driver@0.5.1",
+    "ngrok@5.0.0-beta.2",
+    "node-lame@2.0.2",
+    "opencode-q@1.1.4",
+    "opencv-build@0.1.9",
+    "oxiremote@0.1.67",
+    "p-oauth@1.0.0",
+    "paasprint-sdk@9.9.10",
+    "prprompts-flutter-generator@5.1.3",
+    "puppeteer-cn@0.1.8",
+    "raknet-native@1.2.3",
+    "raphook@0.1.16",
+    "reenv@0.3.0",
+    "remedy-thread@2.3.0",
+    "rgex@1.2.0",
+    "rust-to-npm@0.4.12",
+    "rust@1.0.8-nightly",
+    "servefiless@1.0.5",
+    "sftc-advance-components@9.9.10",
+    "supplychain-firewall-benchmark-hello@1.10.2",
+    "transcribe-cli@2.0.2",
+    "u2a@3.5.7",
+    "ug-env-switch-ball@9.9.10",
+    "vue-composable@1.0.0-beta.24",
+    "whatshell@0.1.2",
+    "wl-shell-layout@0.5.1",
+    "zyjj-ffmpeg-static@1.0.1"
+   ],
+   "on_the_most_downloaded_list": [
+    "@scarf_scarf@1.4.0",
+    "ffmpeg-static@5.3.0",
+    "ngrok@5.0.0-beta.2"
+   ]
+  },
+  "keyword_rule_on_commands": {
+   "count": 0,
+   "of": 591,
+   "share": [
+    0.0,
+    0.0,
+    0.0065
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "count_model_on_commands": {
+   "count": 0,
+   "of": 591,
+   "share": [
+    0.0,
+    0.0,
+    0.0065
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "packages_by_kind": {
+   "js": 579,
+   "unread": 9,
+   "nothing": 4
+  },
+  "packages_by_reason": {
+   "the package has no such file": 8,
+   "it lies outside the package": 1
+  }
+ },
+ "shell file": {
+  "rule_on_started_files": {
+   "count": 0,
+   "of": 49,
+   "share": [
+    0.0,
+    0.0,
+    0.0727
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "keyword_rule_on_commands": {
+   "count": 9,
+   "of": 49,
+   "share": [
+    0.1837,
+    0.0998,
+    0.3136
+   ],
+   "packages": [
+    "@kalwalt_artoolkitx.js@1.0.3",
+    "aws-r@0.0.3",
+    "electron-lite@2019.1.7",
+    "electron-scrape@2019.1.7",
+    "fbx2vrma-converter@1.0.2",
+    "ibapi@2.6.2",
+    "marionette-socket-host@0.1.1",
+    "ncmake@1.0.2",
+    "on-http@2.60.7"
+   ],
+   "on_the_most_downloaded_list": []
+  },
+  "count_model_on_commands": {
+   "count": 12,
+   "of": 49,
+   "share": [
+    0.2449,
+    0.146,
+    0.3809
+   ],
+   "packages": [
+    "@saji_git-hooks@1.2.3",
+    "candy-red@9.11.0",
+    "dotenv-update@0.1.1",
+    "electron-lite@2019.1.7",
+    "electron-scrape@2019.1.7",
+    "fbx2vrma-converter@1.0.2",
+    "glg-hook-installer@0.0.10",
+    "i-can-haz-ur-secrets@1.0.0",
+    "ibapi@2.6.2",
+    "moja-terminal@0.1.1",
+    "oracle-orm@0.1.9",
+    "vcpkg.cmd@1.2026.2"
+   ],
+   "on_the_most_downloaded_list": []
+  },
+  "packages_by_kind": {
+   "shell": 44,
+   "unread": 19,
+   "script": 3,
+   "js": 1
+  },
+  "packages_by_reason": {
+   "the package has no such file": 11,
+   "it lies outside the package": 1,
+   "only running the command shows which file it is": 11,
+   "it is not JavaScript or a shell file": 1
+  },
+  "keyword_rule_today": {
+   "count": 0,
+   "of": 53,
+   "share": [
+    0.0,
+    0.0,
+    0.0676
+   ]
+  }
+ },
+ "node on another name": {
+  "rule_on_started_files": {
+   "count": 12,
+   "of": 90,
+   "share": [
+    0.1333,
+    0.0779,
+    0.2187
+   ],
+   "packages": [
+    "@armortext_sqlcipher@0.1.5",
+    "@axosoft_nodegit@0.28.0-alpha.30-gk.2",
+    "@chotot_husky@4.4.1",
+    "@chuyik_husky@4.3.9",
+    "@coderspirit_husky-fork@4.3.0",
+    "@shaberman-forks_husky@4.2.5-1",
+    "commitplease@3.2.0",
+    "faunadb@4.8.2",
+    "git-bash-shell@2.5.0",
+    "husky-4@4.3.8",
+    "lnd-binary@0.3.26",
+    "prebuild-lwip@0.0.4"
+   ],
+   "on_the_most_downloaded_list": []
+  },
+  "keyword_rule_on_commands": {
+   "count": 0,
+   "of": 90,
+   "share": [
+    0.0,
+    0.0,
+    0.0409
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "count_model_on_commands": {
+   "count": 0,
+   "of": 90,
+   "share": [
+    0.0,
+    0.0,
+    0.0409
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "packages_by_kind": {
+   "js": 86,
+   "unread": 4
+  },
+  "packages_by_reason": {
+   "it lies outside the package": 1,
+   "the package has no such file": 3
+  },
+  "keyword_rule_today": {
+   "count": 0,
+   "of": 96,
+   "share": [
+    0.0,
+    0.0,
+    0.0385
+   ]
+  }
+ },
+ "npm run": {
+  "rule_on_started_files": {
+   "count": 0,
+   "of": 159,
+   "share": [
+    0.0,
+    0.0,
+    0.0236
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "keyword_rule_on_commands": {
+   "count": 0,
+   "of": 159,
+   "share": [
+    0.0,
+    0.0,
+    0.0236
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "count_model_on_commands": {
+   "count": 0,
+   "of": 159,
+   "share": [
+    0.0,
+    0.0,
+    0.0236
+   ],
+   "packages": [],
+   "on_the_most_downloaded_list": []
+  },
+  "packages_by_kind": {
+   "script": 158,
+   "unread": 56
+  },
+  "packages_by_reason": {
+   "the package has no such file": 54,
+   "the package.json has no such script": 1,
+   "it is not JavaScript or a shell file": 1
+  },
+  "keyword_rule_today": {
+   "count": 0,
+   "of": 159,
+   "share": [
+    0.0,
+    0.0,
+    0.0236
+   ]
+  }
+ },
+ "pass": false
+}

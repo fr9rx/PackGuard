@@ -54,12 +54,20 @@ static size_t damage(unsigned char *data, size_t len, uint64_t *state)
     return len;
 }
 
+/* file_filter that keeps what a scan would read. */
+static int accept_scanned(void *context, const char *name, uint64_t size)
+{
+    (void)context;
+    (void)size;
+    return is_scanned_name(name);
+}
+
 /* Opens the archive at path and reads all of its files. Returns 1 when that worked, otherwise 0. */
 static int read_all(const char *path, int is_zip)
 {
     archive a;
     char *paths[] = {(char *)path};
-    if ((is_zip ? archive_open_zips(&a, paths, 1, "infected") : archive_open_tgz(&a, path, is_scanned_name)) != 0)
+    if ((is_zip ? archive_open_zips(&a, paths, 1, "infected") : archive_open_tgz(&a, path, accept_scanned, NULL)) != 0)
         return 0;
     int ok = 1;
     for (size_t i = 0; i < a.count; i++) {

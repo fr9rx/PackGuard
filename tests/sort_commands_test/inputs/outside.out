@@ -1,0 +1,7 @@
+other|||
+---
+node /tmp/a.js
+node C:\a.js
+node ~/a.js
+node https://x.invalid/a.js
+node

@@ -169,6 +169,38 @@ def main():
               {k: v for k, v in plain(goff[n]).items() if k not in extra} for n in names),
           "apart from the count model's fields and the verdict, the grammar changes nothing")
 
+    names = ("lookup", "download", "message", "starter", "bytes", "no_script")
+    off, on, bare, new, one = ({n: load(folder, n + "@1.0.0") for n in names} for folder in
+                               ("reports_scripts_off", "reports_scripts_on", "reports_scripts_no_rule",
+                                "reports_scripts_new", "reports_scripts_j1"))
+    check(not any("script_model" in r for r in off.values()), "without the model of install scripts no field of it")
+    answers = {n: r["script_model"] for n, r in on.items()}
+    hit = answers["lookup"]
+    check(hit["flagged"] is True and hit["score"] > hit["threshold"] and on["lookup"]["flagged"] is True,
+          "a command that sends the user's name away is flagged by the model")
+    hit = answers["download"]
+    check(hit["flagged"] is False and hit["keywords"] is True and on["download"]["primitive_hits"] == "net exec"
+          and on["download"]["primitive_flagged"] is True and on["download"]["flagged"] is False,
+          "the keywords only explain, they have no vote")
+    check(off["download"]["primitive_flagged"] is True and off["download"]["flagged"] is True,
+          "without the model the keywords vote")
+    check(not answers["message"]["flagged"] and answers["message"]["score"] < answers["message"]["threshold"]
+          and on["message"]["flagged"] is False, "a message is not flagged")
+    for n in ("starter", "no_script"):
+        check(answers[n]["score"] is None and answers[n]["flagged"] is False and "text" not in answers[n],
+              n + ": no commands to judge, no score")
+    check('" \\ ' in answers["bytes"]["text"] and answers["bytes"]["text"].isprintable() is False
+          and "\ufffd" in answers["bytes"]["text"], "quotes, control characters and bytes that are no UTF-8 are written safely")
+    check(all(bare[n]["script_model"]["score"] == answers[n]["score"] and new[n]["script_model"]["score"] == answers[n]["score"]
+              for n in names), "the score does not depend on the mode or on --script-rule")
+    check(bare["lookup"]["flagged"] is True and "primitive_score" not in bare["lookup"],
+          "the model works without --script-rule")
+    check(all(plain(on[n]) == plain(one[n]) for n in names), "1 and 2 threads give the same reports")
+    extra = {"script_model", "flagged"}
+    check(all({k: v for k, v in plain(on[n]).items() if k not in extra} ==
+              {k: v for k, v in plain(off[n]).items() if k not in extra} for n in names),
+          "apart from its own field and the verdict, the report stays the same")
+
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

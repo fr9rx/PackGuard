@@ -22,7 +22,8 @@ typedef enum {
 /* The state of reading a tar stream piece by piece: the entry at hand, what the next one inherits, and limits. */
 typedef struct {
     archive *files;
-    int (*wanted)(const char *name);
+    file_filter wanted;
+    void *context;
     const char *problem;
     unsigned char header[BLOCK];
     size_t have;
@@ -358,17 +359,17 @@ static const char *name_problem(const char *name)
 
 /*
  * Returns 1 when the file called name (with the package's own folder in
- * front) is wanted, 0 when it is not, and -1 when npm may put it elsewhere or
- * memory runs out.
+ * front), of size bytes, is wanted, 0 when it is not, and -1 when npm may put
+ * it elsewhere or memory runs out.
  */
-static int is_wanted(tar_reader *t, const char *name)
+static int is_wanted(tar_reader *t, const char *name, uint64_t size)
 {
     const char *problem = name_problem(name);
     if (problem != NULL)
         return fail(t, problem);
     archive probe = {0};
     int rc = archive_add(&probe, name, 1, (archive_file){0});
-    int wanted = rc == 0 && t->wanted(probe.files[0].path);
+    int wanted = rc == 0 && t->wanted(t->context, probe.files[0].path, size);
     int misspelt = rc == 0 && is_misspelt_manifest(probe.files[0].path);
     archive_free(&probe);
     if (rc < 0)
@@ -435,7 +436,7 @@ static int start_entry(tar_reader *t)
         t->next_name = NULL;
         t->has_next_size = 0;
         t->has_next_link = 0;
-        int wanted = is_file && !is_folder ? is_wanted(t, t->name) : 0;
+        int wanted = is_file && !is_folder ? is_wanted(t, t->name, size) : 0;
         if (wanted < 0)
             return -1;
         t->kind = wanted ? BODY_KEEP : BODY_SKIP;
@@ -587,7 +588,7 @@ static unsigned char *read_package_file(const char *path, size_t *len)
     return data;
 }
 
-int archive_open_tgz(archive *a, const char *path, int (*wanted)(const char *name))
+int archive_open_tgz(archive *a, const char *path, file_filter wanted, void *context)
 {
     *a = (archive){0};
     size_t len = 0;
@@ -602,6 +603,7 @@ int archive_open_tgz(archive *a, const char *path, int (*wanted)(const char *nam
     }
     t->files = a;
     t->wanted = wanted;
+    t->context = context;
     int is_gzip = len >= 2 && data[0] == 0x1F && data[1] == 0x8B;
     int rc = is_gzip ? read_gzip(t, data, len) : read_tar(t, data, len);
     if (rc == 0 && (t->left > 0 || t->have > 0))

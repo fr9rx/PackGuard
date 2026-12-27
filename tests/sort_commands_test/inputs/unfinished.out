@@ -1,0 +1,6 @@
+js|"a.js||
+other|||
+js|c.js||
+---
+sh -c 'node b.js
+$

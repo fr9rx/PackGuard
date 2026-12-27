@@ -152,6 +152,16 @@ path_kind path_type(const char *path)
     return PATH_FILE;
 }
 
+int is_link(const char *path)
+{
+    WIN32_FIND_DATAA found;
+    HANDLE handle = FindFirstFileA(path, &found);
+    if (handle == INVALID_HANDLE_VALUE)
+        return 0;
+    FindClose(handle);
+    return (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 && IsReparseTagNameSurrogate(found.dwReserved0);
+}
+
 int list_dir(const char *path, char ***names, size_t *count)
 {
     *names = NULL;
@@ -289,6 +299,12 @@ path_kind path_type(const char *path)
     if (S_ISDIR(st.st_mode))
         return PATH_DIR;
     return PATH_OTHER;
+}
+
+int is_link(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISLNK(st.st_mode);
 }
 
 int list_dir(const char *path, char ***names, size_t *count)

@@ -69,6 +69,16 @@ typedef struct {
     size_t times;
 } report_shape;
 
+/* One thing install scripts start: its name, kind and starter, why it is unread, and for JavaScript its keywords. */
+typedef struct {
+    const char *name;
+    const char *kind;
+    const char *from;
+    const char *reason;
+    const char *hits;
+    int flagged;
+} report_started;
+
 /* Stage 1 result for one package, as written by write_report(). */
 typedef struct {
     const char *package;
@@ -109,6 +119,18 @@ typedef struct {
     int count_grammar;
     const report_shape *count_shapes;
     size_t count_shape_count;
+    int has_script_model;
+    double script_score;
+    double script_threshold;
+    int script_flagged;
+    int script_keywords;
+    const unsigned char *script_text;
+    size_t script_text_len;
+    int has_trace;
+    int trace_flagged;
+    int trace_votes;
+    const report_started *started;
+    size_t started_count;
     int has_benign;
     size_t benign_vetoed;
     double seconds;
@@ -139,12 +161,14 @@ typedef struct {
  * and ignored_small_norm_chunks (each only when positive: raw and normalised
  * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the
- * per-chunk rules, the primitive rule and the count model), rule (only when not NULL: the
+ * per-chunk rules, the primitive rule and the count models), rule (only when not NULL: the
  * decision rule chunks were judged by), clean (only when clean_mode is not
  * NULL, that is when JavaScript was cleaned: {mode, changed, solved,
  * unsolved}, the mode and how many of the package's JavaScript files cleaning
  * changed, solved and could not solve), primitive_score,
- * primitive_flagged and primitive_hits (only when has_primitive is set),
+ * primitive_flagged and primitive_hits (only when has_primitive is set; what
+ * the primitive rule says about install scripts counts towards flagged only
+ * without script_model),
  * count_score, count_threshold, count_flagged and count_match (only when
  * has_count is set, that is when the JavaScript count model ran: the bits per
  * token by which the package's best window looks more like malware than like
@@ -155,6 +179,19 @@ typedef struct {
  * rules of a grammar) and count_shapes (only when count_grammar and
  * count_flagged are set: a list of {shape, bits, times} in the given order,
  * the code shapes that weighed most towards malware in that window),
+ * script_model (only when has_script_model is set, that is when the count
+ * model judged the install commands in place of the primitive rule: {score,
+ * threshold, flagged, keywords, text}, the bits per character by which the
+ * best window of the commands looks more like malware than like harmless ones,
+ * null without commands, the score above which the package is flagged, whether
+ * it is, whether the primitive rule, which then has no vote on them, flags the
+ * commands, and the text of that window, left out when script_text is NULL),
+ * install_trace (only when has_trace is set: {flagged, votes, items}, whether
+ * the primitive rule flags a JavaScript file that an install script starts,
+ * whether that counts towards flagged, and one entry per file or package.json
+ * script started, with name, kind ("js", "shell", "script" or "unread"), from
+ * (what starts it, left out for the install scripts themselves), hits and
+ * flagged (only for "js") and reason (only for "unread")),
  * benign_vetoed (only when has_benign is set: how many chunks were within
  * their threshold but no closer to malware than to benign code by the
  * margin), seconds (scan time, only when has_seconds is set),

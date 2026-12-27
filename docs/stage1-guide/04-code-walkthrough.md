@@ -4,7 +4,7 @@ This chapter opens every source file of Stage 1. Keep the file open next to the 
 each file: what it is for, its data structures, its key functions, how it uses threads and
 memory, and a short excerpt. The order goes from the bottom of the stack (platform, chunks,
 compression) to the top (scanner, report, `main`), so each file only uses things you have
-already seen. Sections 4.1 to 4.13 cover the core scanner. Sections 4.14 to 4.22 cover the parts
+already seen. Sections 4.1 to 4.13 cover the core scanner. Sections 4.14 to 4.23 cover the parts
 added on top of it, in the order they can be read on their own.
 
 | File | Purpose |
@@ -24,11 +24,12 @@ added on top of it, in the order they can be read on their own.
 | `main.c` | Command line, batching, the per-package decision |
 | `decide.c` | The arithmetic of a verdict, shared by scan and calibrate (section 4.16) |
 | `calibrate.c` | Choose the decision rule from the references alone (section 4.17) |
-| `count_model.c`, `count_model_data.c` | The count model and its built-in tables (section 4.18) |
+| `count_model.c`, `count_model_data.c`, `script_model_data.c` | The count models and their built-in tables (section 4.18) |
 | `grammar.c`, `grammar_model_data.c` | Code shapes: the built-in rules and a second set of tables (section 4.19) |
 | `shape_text.c` | Writes a code shape as text a person can read (section 4.20) |
 | `archive.c`, `zip.c`, `tgz.c`, `inflate.c` | Read zips and `.tgz` packages in memory (section 4.21) |
 | `jobs.c`, `message.c` | The `--jobs` protocol, error messages and progress (section 4.22) |
+| `commands.c`, `jsloads.c`, `trace.c` | Follow what install scripts start (section 4.23) |
 
 ## 4.0 Conventions used everywhere
 
@@ -960,6 +961,26 @@ Chapter 3 described their logic. Coding details:
   (`scored[v].scores + job->first[v]`). No copying per package.
 - `judge_view()` applies the same test to the chunks of a token view (normalised or AST).
 
+### Install scripts: `follow_scripts()` and `score_commands()`
+
+Both are called by `load_package()`, on the main thread.
+
+- **`follow_scripts()`** runs with `--trace 1` or `--script-model 1`, right after the raw view is read.
+  It glues the package's install-script files into one text and hands it to `trace_install()` (section
+  4.23). Without `--trace 1`, or for a lone file, no package source is given, so nothing is followed and
+  only the command text is filled. Each view then adds the started files that have other names
+  (`collect_started()`).
+- **`score_commands()`** runs with `--script-model 1`. It scores the commands of the install scripts and
+  the commands found behind them, each on their own, and keeps the best window in `job->commands`
+  (section 4.18).
+
+`write_package()` adds the keywords of the commands that were found to those of the install scripts.
+With the model on, the keyword verdict on commands no longer flags; the report keeps it as `keywords`, and
+`primitive_flagged` goes on saying what the keyword rule thinks, vote or no vote.
+Whether the keyword verdict on a started JavaScript file flags the package is one constant,
+`STARTED_RULE_VOTES`. It is 0, because that rule failed its test; the report says so as `votes`
+(chapter 5, section 5.20).
+
 ### `main()`
 
 ```c
@@ -969,7 +990,7 @@ for (size_t i = 0; i < opt.package_count; i += BATCH_PACKAGES) {
 }
 ```
 
-Before the loop: read the calibration file, open the count model, load every view's references, check
+Before the loop: read the calibration file, open the count models, load every view's references, check
 the calibration against them (`check_calibration()` warns when the references or limits differ), close
 the zips. With `--jobs`, `run_jobs()` replaces the loop. After it: free in reverse order, and return 1
 if anything failed.
@@ -1341,6 +1362,26 @@ compiled into the program, and the same input always gives the same score. Be ju
 limit: on the test sets it added no catch, and it flags harmless code that went through
 `javascript-obfuscator` (chapter 5, section 5.16; `experiments/v17/README.md`).
 
+### Models that read bytes
+
+The same code holds a second kind of model, `script_count_model`, for install commands (`--script-model`;
+chapter 5, section 5.21). Its tables are generated C source, `script_model_data.c`, written by
+`experiments/v19/src/write_script_model.c`. Only the symbols differ:
+
+- **`words` is `NULL`.** There is no word list and no tokenizer: each byte of the text is one symbol.
+- **129 symbols** (`COUNT_MODEL_BYTES`). `count_model_byte()` gives every ASCII byte its own number, and
+  all bytes from 128 up share the last one.
+- **`read_symbols()`** takes the short path: one loop over the bytes, no `find_word()`, no grammar.
+  `count_model_open()` refuses a model of bytes that has grammar rules.
+
+**Hardware picture:** an 8-bit character bus with one extra line for "not ASCII". **Software reality.**
+The tables, `unpack()`, the mixing of contexts and the ring buffer are those above. A "token" in
+`count_model_score()` is now one character, so the window and the score count characters.
+
+`score_commands()` in `main.c` calls it twice per package: on the commands of the install scripts
+(the first `own_len` bytes of `install_trace.commands`) and on those found behind them. The better
+window wins, and the report prints its text, so you can see which characters were judged.
+
 ## 4.19 `grammar.c` and `grammar_model_data.c`: code shapes
 
 ### The problem it solves
@@ -1543,6 +1584,216 @@ with no listener registered the call does nothing.
 **The decision worth defending:** every path gets exactly one `report` or one `failed`. The caller
 never has to guess from silence whether a package is safe.
 
+## 4.23 `commands.c`, `jsloads.c`, `trace.c`: what install scripts start
+
+### The problem they solve
+
+npm runs `preinstall`, `install` and `postinstall` by itself. A rule that reads only those lines sees
+`node build.dat` or `sh setup.sh` and nothing of what happens next. With `--trace 1` the scanner follows
+the line into the package: it reads what is started, whatever the file is called. Reasons and results
+are in chapter 5, section 5.20, and `experiments/v19/README.md`.
+
+| File | Question it answers | Entry point |
+|---|---|---|
+| `commands.c` | What does each command in this shell text start? | `sort_commands()`, `judged_commands()` |
+| `jsloads.c` | Which files of its own package does this JavaScript load? | `find_loads()` |
+| `trace.c` | Walk from the install scripts through those answers | `trace_install()` |
+
+Nothing is ever run. All three only read text.
+
+### `commands.c`: sorting commands
+
+`sort_commands()` splits shell text at `;`, `|`, `&`, line breaks and brackets, takes quotes off each
+word, and looks at the program's name. Words such as `sudo -u x`, `env`, `npx -p y`, `start /wait`,
+`timeout 10`, `if exist x` or `NAME=value` in front are passed over (`first_word()`).
+
+| Kind | Example | What happens |
+|---|---|---|
+| `COMMAND_JS` | `node build.dat`, `bun x.ts`, `./a.mjs` | the file is followed as JavaScript |
+| `COMMAND_SHELL` | `sh setup.sh`, `powershell -File a.ps1` | the file's text is read as more commands |
+| `COMMAND_FILE` | `./tools/run` | the file's `#!` line says what it is (`own_kind()`) |
+| `COMMAND_SCRIPT` | `npm run setup`, `yarn test` | that script of the `package.json` is followed |
+| `COMMAND_FAR_SCRIPT` | `npm run setup -w tools` | noted as a script of another `package.json` |
+| `COMMAND_CODE` | `node -e "require('./hook')"` | the code on the line is searched for loads |
+| `COMMAND_UNREAD` | `python setup.py`, `make`, `setup.exe` | noted as something the scanner cannot read |
+| `COMMAND_OTHER` | `curl …`, `echo done` | nothing to follow |
+
+Text inside `sh -c`, `cmd /c`, `powershell -Command`, `$(…)` and backquotes is sorted too. `cd` moves the
+folder that later paths start from, and a closing bracket or `popd` moves it back. A `command_list` holds
+one `command` per command that starts something, with its `start` and `end` in the text and two owned
+strings, `target` and `folder`. Commands that start nothing are listed as one when they stand next to each
+other: a file with ten million times `a;` would otherwise cost 80 bytes for every two.
+
+**The same characters mean different things to different shells**, so the caller cuts the text into parts
+(`text_part`) and says what each one is:
+
+| `shell_text` | For | What is special |
+|---|---|---|
+| `TEXT_SCRIPT` | one script of a `package.json` | read twice, see below; `#` starts a comment only when no `&` or `\|` follows on its line |
+| `TEXT_LINES` | an `install_scripts.txt`, where only the joined text is known | the same, and every line starts in the package's folder |
+| `TEXT_SHELL` | shell and PowerShell files | `#` starts a comment |
+| `TEXT_BATCH` | `.bat` and `.cmd` files | no comments, `'` is a plain character, `^` takes the meaning of the next one or joins the next line (`joins_line()`), a quote ends with its line, `)` leaves the folder as it is |
+
+**Every script is a part of its own**, because npm starts a new shell for each one. `install_scripts()` says
+where each ends (`string_ends`). Otherwise an apostrophe in `preinstall` could swallow the `postinstall`.
+
+**Every script is read twice.** npm runs the same line with `sh` on Linux and with `cmd.exe` on Windows, and
+an attacker can write one that says different things to the two:
+
+| Script | `sh` on Linux | `cmd.exe` on Windows |
+|---|---|---|
+| `# & node build.dat` | a comment | runs `build.dat` |
+| `echo it's & node build.dat & echo that's` | prints one text | runs `build.dat` |
+| `(cd lib && node a.dat) & node b.dat` | runs `b.dat` | runs `lib/b.dat` |
+
+So `sort_commands()` reads it as a shell file first and then once more as a batch file. What only the second
+reading finds is a **guess** (`command.guess`): it is followed when the file exists, and when not, nothing is
+said, because most such guesses are plain text. The commands of the script itself are judged as one reading
+gives them; a guess only adds what stands in the files it leads to. `yarn check` gives a guess as well: some
+versions of yarn have a command of that name, others run the script.
+
+A quote without a partner is a plain character for the same reason: in `echo Don't` of a batch file, or in
+the body of `cat <<EOF`, an apostrophe opens nothing. A reader that takes it for a quote would swallow every
+command after it.
+
+`judged_commands()` then returns the text **without** the commands that only start a JavaScript file, a
+shell file or a script, and without comments. Those are judged by what they start, so the count model of
+section 4.18 does not read them a second time. A command with another one inside, such as
+`node a.js $(curl …)`, stays.
+
+**Hardware picture:** an instruction decoder: the first field, the opcode, picks the unit that gets the
+rest. **Software reality.** It is a chain of `strcmp`-like tests in `finish_command()` against fixed
+word lists. It is not a shell: it expands no variables, so `node $FILE` ends as "only running the
+command shows which file it is".
+
+### `jsloads.c`: what code loads
+
+`find_loads()` parses the file with `js_parse()` (section 4.14) and looks at every node for
+`require("./x")`, `import` and `export … from "./x"`, `import("./x")`, `fork("x")` and `new Worker("x")`.
+`build_name()` also joins names put together from `__dirname`, strings, `+`, templates, `path.join()`
+and `path.resolve()`, so `require(path.join(__dirname, "lib", "x"))` gives `./lib/x`, and it reads
+`new URL("./x", import.meta.url)`, the same thing in newer modules.
+
+For `require` and `import` only a name that starts with `.` (or `__dirname`) counts: other names are
+other packages. For `fork` and `Worker` any name is a file, counted from where the program runs, which
+`js_load.from_cwd` records. Using the tree means that a `require` in a comment or a string gives
+nothing.
+
+### `trace.c`: the walk
+
+The result is one `install_trace`:
+
+| Field | Holds |
+|---|---|
+| `items`, `count` | one `trace_item` per thing started: `kind` (`js`, `shell`, `script`, `unread`), `name`, `from`, `reason`, `hits`, `is_started`, `is_flagged` |
+| `commands` | the command text that is judged: `own_len` bytes from the install scripts, then what was found behind them |
+| `started` | an `archive` with the started JavaScript files whose names no view would read as JavaScript |
+| `is_flagged` | the keyword rule flags a JavaScript file that a command starts |
+
+The walk goes **breadth first, at most 3 steps** (`TRACE_MAX_STEPS`):
+
+1. `study_commands()` sorts the install scripts and puts a `target` in the list `next` for each thing
+   they start.
+2. `follow_step()` takes the whole list and leaves an empty one, and `drop_repeats()` keeps one of each
+   target. For a script, `start_script()` reads it from the `package.json` (`manifest_strings()`, with its
+   `pre` and `post` scripts), unless the command runs in a folder with a `package.json` of its own
+   (`is_own_manifest()`). For a file it finds the name, trying endings as node does (`find_code()`), or the
+   `"main"` or `index` of a folder (`find_mains()`).
+3. `start_files()` reads the files of the step, then `start_file()` decides what each one is. JavaScript
+   goes to `study_code()`: keywords of the file and of the payloads in it, then its loads. A shell file
+   goes back to `study_commands()`. Both fill `next` again.
+4. After the last step, `judge_items()` passes the keywords of loaded files up to the files that load
+   them, then applies the keyword rule with its JavaScript setting to the files that commands start.
+
+So an attack split into "open a connection" in one file and "read the host name" in another still adds up
+in the file that loads both.
+
+**Hardware picture:** enumerating a bus at boot: scan the root, then what sits behind each bridge found,
+and stop at a fixed depth. **Software reality.** `next` is a growable array used as a queue, one batch
+per step. A file is found again through a small hash table over `items` (`find_item()`), so it becomes one
+item for each way it is run, and two files that load each other end the walk.
+
+### What is never followed
+
+- anything outside the package: a `..` that climbs out, and links in a folder;
+- a path that holds a variable or a `*`, apart from the current folder and the shell file's own folder
+  (`$PWD`, `$(dirname "$0")`, `%~dp0`);
+- programs in other languages and compiled programs: a `.node` file, or a file started by its own path that
+  has no `#!` line and a zero byte in its first line, which is how bash tells them apart. Zero bytes further
+  down prove nothing: shells pass over them, so an attacker could use one to hide the rest of a shell file;
+- a script of another `package.json`, for example that of a workspace;
+- a `.json` file that node is given, addresses, paths from a root, and names of other packages;
+- anything more than 3 steps away. A command or script that far is listed with that reason; a load from
+  a file at the last step is not listed;
+- anything at all for a lone file, which has no package around it.
+
+Each thing that cannot be read becomes an `unread` item with its reason. It is a line in the report and
+never flags.
+
+Some starts are neither followed nor reported: a command that JavaScript runs, as in `exec("node x")`,
+`powershell -EncodedCommand`, and text that is sent to a shell, as in `echo "node x" | sh`. The reader is no
+full shell either: a rare form that it reads in another way than the shell does can hide a command.
+`experiments/v19/README.md` lists the forms that are known.
+
+### Names, folders and `.tgz` packages
+
+For a folder, the names come from the disk when they are first needed (`list_folder()`), and
+`node_modules` is listed only when a path goes into it, also one that a `"main"` names
+(`find_places()`). For a `.tgz`, the first reading keeps only the
+bytes of files that `is_scanned_name()` wants, but `scan_or_count()` notes **every** name and size
+(`list_name()`). When tracing needs a file that was not kept, `read_files()` reads the package file once
+more and keeps just the wanted names, at most once per step for files and once for folder manifests.
+
+**`node build` can start another file on Linux than on Windows.** With `BUILD` and `build.js` in the package,
+Linux knows no file `build` and takes `build.js`; Windows does not care about capital letters and takes
+`BUILD`. So `find_target()` looks twice, for the exact spelling and without regard to the case of ASCII
+letters, and a `place` keeps both results. An attacker who puts something harmless in one of them gains
+nothing. The same goes for a folder's `package.json` and for the file its `"main"` names.
+
+### Memory and threads
+
+Everything runs on the **main thread**, inside `load_package()`. `package_job.trace` owns the item names,
+`commands` and `started`; `free_trace()` releases them at the end of `scan_batch()`, and the report only
+borrows. The `tracer` struct holds the working state (targets, links, the `package.json`, a folder's
+names), all freed before `trace_install()` returns. The name list of a `.tgz` belongs to
+`load_package()` (`free_name_list()`).
+
+### Hostile input
+
+The package is written by the attacker, so every part of the walk has a limit.
+
+| What could grow | Limit |
+|---|---|
+| steps | 3 |
+| items in the trace | 2,000 (`TRACE_MAX_ITEMS`), at most 500 of them unread (`TRACE_MAX_UNREAD`) |
+| scripts of the `package.json` followed | 100 (`TRACE_MAX_SCRIPTS`) |
+| commands and loads looked at, and files found for them | 20,000 each (`TRACE_MAX_TARGETS`) |
+| spellings of one file name | 16 (`TRACE_MAX_SPELLINGS`), the exact one always among them |
+| list of file names | 64 MiB (`TRACE_MAX_NAMES`) |
+| bytes of started files read | 512 MiB (`ARCHIVE_MAX_TAR_KEPT`) |
+| commands that start something, per text | 4,096 (`COMMANDS_MAX_STARTS`) |
+| commands inside commands | 8 levels, and 16 times the length of the text in all (`COMMANDS_MAX_INNER`) |
+| lines that `^` joins to one command | 32 words or 1,024 bytes (`MAX_JOINED`, `MAX_JOINED_TEXT`) |
+| folder built up by `cd` | 1,024 bytes (`COMMANDS_MAX_FOLDER`) |
+| loads per file | 4,096 (`LOADS_MAX_COUNT`) |
+| parts of a put-together name | 32 levels |
+
+When a limit on the walk is hit, one last item says "the install scripts start more than a scan follows".
+A file too large for what is left of the 512 MiB is listed as too large to read.
+
+**Limits on sizes are not enough; the work per step has to be limited too.** The first version had all the
+limits above, and a package of 10 KB still kept it busy for a minute: 2,000 files whose names differ only in
+capital letters, and one command that names them, 4,096 times. Every command matched every file, and every
+match searched all items. Neither number is large, their product is. `drop_repeats()`, the hash table and
+the count of matches took it to 0.2 s. Memory had the same hole: each `npm exec $(…)` inside another was read
+twice, so eight of them made 256 copies, and a package of 582 bytes took 1.4 GB. The limit on inner text
+closes that. It also pays for the search for the end of a here-document, which was the third hole: 200,000
+lines of `cat <<A` without an end each searched the whole rest of the file.
+`tests/trace_install_test/hostile.py` holds 19 such packages, with a limit on time and memory.
+
+**The decision worth defending:** the scanner says what it could not follow. An unread target is visible
+in the report, not silently treated as clean.
+
 ## Exercises
 
 ### 4.1 Fixed and content-defined chunks
@@ -1615,3 +1866,32 @@ write this guide it takes about as long as `-p 0`, some 3 to 5 s), while 16
 candidates takes about 0.4 s, around ten times faster. On the real reference sets, with tens of thousands of
 chunks, 256 candidates is the large saving (160 times in v1). Ask yourself which scores could
 change with `-p 16`, and why the v1 experiment found that only benign scores moved.
+
+### 4.4 Following install scripts
+
+The packages under `tests\trace_install_test\folders` are harmless examples; nothing in them is run.
+Scan five of them with tracing on. The count model of install commands is switched off here, so that the
+keyword rule has the vote and you see tracing alone:
+
+```powershell
+$t = "tests\trace_install_test"
+foreach ($case in "copy_renamed", "sends_host_name", "only_loads_the_real_one", "command_in_npm_run", "cannot_be_read") {
+  $r = build\packguard.exe --mode known --trace 1 --script-model 0 -B "$t\benign" "$t\refs" "$t\folders\$case@1.0.0" | Out-String | ConvertFrom-Json
+  "== $case   flagged: $($r.flagged)   primitive_flagged: $($r.primitive_flagged)"
+  $r.install_trace.items | Format-Table name, kind, from, hits, flagged, reason
+}
+```
+
+Then run it again with `--trace 0` and without the `Format-Table` line.
+
+**What you should see,** with tracing on:
+
+- `copy_renamed`: `build.dat` listed as `js`, although its name does not say so. It is a copy of the
+  reference, so the package is flagged by distance. With `--trace 0` the file is not read at all.
+- `sends_host_name`: `setup.js` with the hits `net host`, and `flagged` true for that item. The package itself is
+  not flagged by it, because this rule has no vote.
+- `only_loads_the_real_one`: two items. `lib/real.js` comes `from` `setup.js`, and `setup.js` carries the
+  keywords of the file it loads.
+- `command_in_npm_run`: one item of kind `script`. The `curl` line now counts as an install script, so
+  `primitive_flagged` is true; with `--trace 0` it is false.
+- `cannot_be_read`: only `unread` items, each with its reason.

@@ -14,7 +14,7 @@
   "count_threshold": 0.1852,
   "count_flagged": false,
   "count_match": { "file": "index.js", "token": 0, "tokens": 114 },
-  "seconds": 0.0008,
+  "seconds": 0.0010,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "groupA", "ncd": 0.9522, "chunks": 1 }
   ],

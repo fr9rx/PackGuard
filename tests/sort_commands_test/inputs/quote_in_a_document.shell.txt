@@ -1,0 +1,9 @@
+cat <<E > x
+it's & "$(
+cd none
+E
+node build.dat
+cat <<-'F'
+`
+	F
+node a.js

@@ -1,0 +1,5 @@
+function ( { 
+;
+require('./a');
+let = = 3;
+require('./b');

@@ -4,6 +4,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWN_GRAMMAR = False
+KNOWN_TRACE = True
+KNOWN_SCRIPT_MODEL = True
 ok = True
 
 
@@ -76,10 +78,13 @@ def check_clean(r):
     check(r["calibrate_clean_no_value"]["code"] == 2, "calibrate --clean without a value is a usage error")
 
 
-def check_switch(r, flag, key):
-    """Checks how a scan parses flag, --script-rule or --count-model, whose results start with key."""
-    for name in ("known_default", "on", "on_equals", "before_mode", "off_before_mode", "with_t"):
+def check_switch(r, flag, key, known):
+    """Checks how a scan parses flag, whose results start with key and which known mode turns on or off."""
+    for name in ("on", "on_equals", "with_t"):
         check(r[key + name]["code"] == 0 and r[key + name]["on"], "%s %s: on" % (flag, name.replace("_", " ")))
+    for name in ("known_default", "before_mode", "off_before_mode"):
+        check(r[key + name]["code"] == 0 and r[key + name]["on"] == known,
+              "%s %s: the default of known mode" % (flag, name.replace("_", " ")))
     for name in ("off", "off_equals", "last_off", "off_without_t", "t_default"):
         check(r[key + name]["code"] == 0 and not r[key + name]["on"], "%s %s: off" % (flag, name.replace("_", " ")))
     for name in ("two", "word", "empty", "empty_equals", "trailing", "no_value"):
@@ -148,8 +153,10 @@ def main():
 
     check_ast(r)
     check_clean(r)
-    check_switch(r, "--script-rule", "rule_")
-    check_switch(r, "--count-model", "count_")
+    check_switch(r, "--script-rule", "rule_", True)
+    check_switch(r, "--count-model", "count_", True)
+    check_switch(r, "--trace", "trace_", KNOWN_TRACE)
+    check_switch(r, "--script-model", "script_model_", KNOWN_SCRIPT_MODEL)
     check_grammar(r)
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1

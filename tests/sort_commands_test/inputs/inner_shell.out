@@ -1,0 +1,8 @@
+other|||
+js|a.js||inner 
+other|||
+js|b.js||inner 
+js|c.js||
+---
+sh -c "node a.js; curl x"
+cmd /c "node b.js"

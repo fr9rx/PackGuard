@@ -1,0 +1,9 @@
+other|||apart 
+js|b.js||apart 
+other|||apart 
+js|e.js||
+other|||
+---
+wget a
+echo c # d
+echo f#g

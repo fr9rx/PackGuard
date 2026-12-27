@@ -1,0 +1,2 @@
+require('\x2e/\u0061\u{62}'); require('./\
+c');

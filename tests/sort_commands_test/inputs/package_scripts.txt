@@ -1,0 +1,4 @@
+npm run setup
+npm --silent run-script a:b -- x
+npm test
+npm t

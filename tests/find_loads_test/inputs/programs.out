@@ -1,0 +1,3 @@
+cwd worker.js
+file ./w2.js
+cwd ./w3.js

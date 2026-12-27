@@ -1,0 +1,15 @@
+other|||
+js|%~dp0a.dat||
+other|||
+js|b.dat|lib\|
+other|||
+js|c.dat|lib\/in|
+other|||
+js|d.dat|lib\/in|
+---
+@echo off
+echo Don't
+set A="x
+cd "lib\"
+cd in
+# x

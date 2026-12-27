@@ -184,6 +184,20 @@ pub static OPTIONS: &[OptionInfo] = &[
     ),
     row(
         Command::Scan,
+        "--trace",
+        "Install tracing",
+        "Follows what install scripts start: files under any name, shell files and npm run scripts.",
+        Kind::Switch,
+    ),
+    row(
+        Command::Scan,
+        "--script-model",
+        "Install-command count model",
+        "Flags install commands built more like those of malware. The install-script rule then only explains.",
+        Kind::Switch,
+    ),
+    row(
+        Command::Scan,
         "-x",
         "Repeat collapsing",
         "Drops blocks repeated three or more times, which pad malware to look different.",
@@ -515,9 +529,13 @@ pub struct ScanOptions {
     pub script_rule: bool,
     pub count_model: bool,
     pub grammar: bool,
+    pub trace: bool,
+    pub script_model: bool,
 }
 
 pub const GRAMMAR_ON_IN_KNOWN_MODE: bool = false;
+pub const TRACE_ON_IN_KNOWN_MODE: bool = true;
+pub const SCRIPT_MODEL_ON_IN_KNOWN_MODE: bool = true;
 
 impl Default for ScanOptions {
     /// The options of known mode.
@@ -528,7 +546,8 @@ impl Default for ScanOptions {
 
 impl ScanOptions {
     /// The values `packguard scan --mode known|new` starts from, as set_known_mode() and parse_args() set them.
-    /// `GRAMMAR_ON_IN_KNOWN_MODE` is meant to say what `KNOWN_GRAMMAR` in the scanner says.
+    /// The three `..._ON_IN_KNOWN_MODE` are meant to say what `KNOWN_GRAMMAR`, `KNOWN_TRACE` and `KNOWN_SCRIPT_MODEL`
+    /// in the scanner say.
     pub fn for_mode(mode: Mode) -> Self {
         let known = mode == Mode::Known;
         ScanOptions {
@@ -556,6 +575,8 @@ impl ScanOptions {
             script_rule: known,
             count_model: known,
             grammar: known && GRAMMAR_ON_IN_KNOWN_MODE,
+            trace: known && TRACE_ON_IN_KNOWN_MODE,
+            script_model: known && SCRIPT_MODEL_ON_IN_KNOWN_MODE,
         }
     }
 
@@ -572,7 +593,8 @@ impl ScanOptions {
 
     /// The scanner arguments: `--mode` and only the values that differ from that
     /// mode's defaults. Values that cannot be used with the others are left out.
-    /// `--grammar 1` is always stated, so that the switch holds whatever the scanner's default is.
+    /// `--grammar 1`, `--trace 1` and `--script-model 1` are always stated, so that the switches hold whatever the
+    /// scanner's defaults are.
     /// Reference arguments and `--jobs` are added by the caller.
     pub fn to_args(&self) -> Vec<OsString> {
         let base = ScanOptions::for_mode(self.mode);
@@ -669,6 +691,12 @@ impl ScanOptions {
         if self.count_model && (self.grammar || base.grammar) {
             push("--grammar", switch(self.grammar));
         }
+        if self.trace || base.trace {
+            push("--trace", switch(self.trace));
+        }
+        if self.script_model || base.script_model {
+            push("--script-model", switch(self.script_model));
+        }
         args
     }
 
@@ -699,6 +727,8 @@ impl ScanOptions {
             "--script-rule" => Value::Switch(self.script_rule || self.mode == Mode::New),
             "--count-model" => Value::Switch(self.count_model),
             "--grammar" => Value::Switch(self.grammar && self.count_model),
+            "--trace" => Value::Switch(self.trace),
+            "--script-model" => Value::Switch(self.script_model),
             "-x" => Value::Switch(self.collapse),
             "-b" => Value::Switch(self.drop_boilerplate),
             "-B" => Value::Switch(self.benign_check),
@@ -772,6 +802,8 @@ impl ScanOptions {
                 self.grammar = on;
                 self.count_model |= on;
             }
+            ("--trace", Value::Switch(on)) => self.trace = on,
+            ("--script-model", Value::Switch(on)) => self.script_model = on,
             ("-x", Value::Switch(on)) => self.collapse = on,
             ("-b", Value::Switch(on)) => self.drop_boilerplate = on,
             ("-B", Value::Switch(on)) => self.benign_check = on,

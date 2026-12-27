@@ -1,0 +1,2 @@
+cd sub && node a.js && cd in && node b.js
+node c.js

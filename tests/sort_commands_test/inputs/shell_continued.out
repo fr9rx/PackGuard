@@ -1,0 +1,7 @@
+other|||apart 
+js|a.js||
+other|||
+---
+set -e
+curl b \
+  c

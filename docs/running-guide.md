@@ -343,6 +343,14 @@ they mean. In a JSON report:
 - `count_grammar` is `true` when the count model read whole code shapes (`--grammar 1`). If it also flagged the
   package, `count_shapes` lists up to 5 shapes that weighed most in the best window; see
   [Reading code shapes](#reading-code-shapes).
+- `script_model` (with `--script-model 1`) is the answer of the count model of install commands: `score` with its
+  `threshold`, higher means more like malware, whether it `flagged` the package, whether the `keywords` rule would have, and
+  the `text` that scored highest. `score` is `null` when no install script holds a command of its own.
+- `install_trace` (with `--trace 1`) lists what the install scripts start. A `kind` of `js` was compared, counted and
+  searched for keywords like any `.js` file, `shell` was read as more commands, `script` is a script of the `package.json`
+  started with `npm run`, and `unread` is something Stage 1 cannot read, with the `reason`. **An `unread` entry is no sign of
+  malware and never flags.** `from` names the file or script that starts it. `votes` says whether the keywords in started
+  files count towards the verdict.
 - `stage2_prob` is the stage 2 probability that the package is malicious. It is missing when stage 1
   did not flag the package, because then it was not sent to the model.
 - `flagged` is stage 1's verdict, and after stage 2 the final one: stage 1 **and** stage 2.

@@ -1,0 +1,3 @@
+node "a.js
+sh -c 'node b.js
+$(node c.js

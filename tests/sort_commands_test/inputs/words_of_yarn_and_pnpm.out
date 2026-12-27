@@ -1,0 +1,19 @@
+script|build||holds 
+script|build||holds 
+other|||
+script|setup||holds 
+script|b||
+script|check||holds guess 
+other|||holds 
+js|c.dat||inner 
+other|||
+js|d.dat||inner 
+---
+yarn build
+pnpm build
+yarn pack
+pnpm i
+yarn setup
+yarn --cache-folder x check
+yarn tsx c.dat
+bun x -p y node d.dat

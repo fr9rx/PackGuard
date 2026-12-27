@@ -1,0 +1,5 @@
+# see http://x.invalid/
+wget a # CHANGE IP ADDRESS
+node b.js # run it
+echo c # d | node e.js
+echo f#g

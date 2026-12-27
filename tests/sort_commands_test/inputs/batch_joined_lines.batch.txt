@@ -1,0 +1,14 @@
+node ^
+  a.dat
+node ^
+ b.dat
+dir lib\
+node c.dat
+no^
+de d.dat
+type ^
+e.dat | node
+start "" ^
+/b node f.dat
+start "a b" ^
+/b node g.dat

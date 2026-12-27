@@ -1,0 +1,4 @@
+make install
+go run main.go
+python setup
+setup.exe /s

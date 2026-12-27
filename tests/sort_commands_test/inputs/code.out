@@ -1,0 +1,7 @@
+code|require('./x')||
+code|1||
+code|2||
+---
+node -e "require('./x')"
+node --eval=1 a.js
+node -p 2

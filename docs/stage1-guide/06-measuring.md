@@ -50,7 +50,7 @@ is false. The sensor did not get worse; the event is rare.
 **Software reality.** The fair answer to "how many false alarms would you get on npm?" is: the
 false-alarm rate times the number of benign packages scanned, which is large, so Stage 2 and
 further reductions matter. Stage 1's measured 5.7% on 600 benign packages
-(34 of 600, `experiments/v17/README.md`) is the starting point of that estimate, not a final answer. On 87,907 packages drawn from the live
+(34 of 600, `experiments/v19/README.md`) is the starting point of that estimate, not a final answer. On 87,907 packages drawn from the live
 registry an older Stage 1 flagged 10.69%, and 0.51% were left after Stage 2 (chapter 9, section 9.4).
 
 ## 6.3 Package-level verdicts
@@ -120,14 +120,14 @@ uncertainty and one with ±0.01 V are different statements. The interval is the 
 rate.
 
 **Software reality.** The published intervals match the Wilson formula exactly. For the headline
-numbers (`experiments/v17/results/measure.json`, `experiments/v11/README.md`):
+numbers (`experiments/v19/results/test_sets.json`, `experiments/v11/README.md`):
 
 | Measure | Count | Rate | 95% interval |
 |---|---|---|---|
-| Recall today (v17) | 1,821 / 1,846 | 98.6% | 98.0% to 99.1% |
-| … of the packages that share nothing with the references | 642 / 662 | 97.0% | 95.4% to 98.0% |
+| Recall today (v19) | 1,822 / 1,846 | 98.7% | 98.1% to 99.1% |
+| … of the packages that share nothing with the references | 643 / 662 | 97.1% | 95.6% to 98.2% |
 | Recall, v11 | 1,802 / 1,846 | 97.6% | 96.8% to 98.2% |
-| Benign flagged today (v17) | 34 / 600 | 5.7% | 4.1% to 7.8% |
+| Benign flagged today (v19) | 34 / 600 | 5.7% | 4.1% to 7.8% |
 | Benign flagged, v11 | 33 / 600 | 5.5% | 3.94% to 7.62% |
 | Benign flagged, v6 (before `-M 256`) | 69 / 600 | 11.5% | 9.19% to 14.30% |
 
@@ -201,15 +201,18 @@ How the experiments kept to it, and where they did not quite:
   before the run. Calibrate mode does this for the k-nearest
   rule and the AST threshold (chapter 5, section 5.18). For the count models the packages were divided into five parts: count on four,
   set the limit there, score the fifth, and rotate, so that no package is judged by a table that contains it.
-- **v16 and v17 had no pass rule**, and these are the two that are switched on. Nothing was tuned on the test sets: v16's rule is the one of v5,
+- **v16 and v17 had no pass rule**, and both are switched on. Nothing was tuned on the test sets: v16's rule is the one of v5,
   unchanged, and v17's settings come from v15's rule. But **you decided to switch them on after seeing all the results**, the test sets
   included. The same goes for switching the AST view off in v13.
+- **v19 fixed the consequence too.** Its spec says beforehand not only what each part must reach, but also that a part that passes is switched on and one that
+  fails is not. So for the first time since v11 the defaults follow from a rule and not from a look at the results.
 - **When a weakness showed up in a final run, nothing was changed.** v14's cleaner lost three malware packages for a reason that was
-  easy to see. It was written down as a limit, not fixed, because fixing it would have meant tuning on the test sets.
+  easy to see. It was written down as a limit, not fixed, because fixing it would have meant tuning on the test sets. v19 is the second case: its model of
+  install commands passed, and only then did a look at made-up commands show that it does not recognise "download and run" (chapter 5, section 5.21).
 
 Be ready to say this plainly at the fair. "We tuned on a separate validation set; in v6 we changed
 the selection rule after one look at the test set and say so. Since v12, settings are chosen from the references alone. What is on or off
-by default was my decision, after I had seen the results."
+by default was my decision after I had seen the results, except in v19, where the rule for that was fixed beforehand too."
 
 ### Could this test have shown a gain?
 
@@ -281,7 +284,7 @@ the 1,846 malware test packages share a package name or a whole file (64 bytes o
   `known_mal_newname` that is even intended: it holds republished copies on purpose.
 
 The repair was not to hide it but to **report a second number**: recall on the 662 packages that share neither a name nor a file with the
-references. It was 94.1% (623) when it was first computed and is **97.0% (642; 95.4–98.0%)** today. Every result since v14 states both. The benign side
+references. It was 94.1% (623) when it was first computed and is **97.1% (643; 95.6–98.2%)** today. Every result since v14 states both. The benign side
 is not affected: the 600 benign test packages are not among the references.
 
 This is a good story for the fair, because it shows what checking looks like. In hardware terms: the self-test passed, somebody asked
@@ -294,9 +297,9 @@ So each test answers a different question:
 | v4/v6 T1–T4 benchmark | Does disguise defeat detection of a known family? | about 94–98% (v6) |
 | v1 family left out | Can it find a family with no reference? | 24% (v1, 0.19) |
 | v2 time split | Can it find malware published after the references? | 10–12% (v2, 0.19); 50% (v6 known); 75% (v5 new) |
-| Calibrate sample | Can it find a package when its own name is hidden from the references? | 75.1% (v12), 83.8% (v16) |
-| Six test sets, all 1,846 | Can it find today's malware collection, given all references? | 98.6% (v17) |
-| … the 662 that share nothing | The same without shared names and files | 97.0% (v17) |
+| Calibrate sample | Can it find a package when its own name is hidden from the references? | 75.1% (v12), 83.8% (v16), 85.9% (v19) |
+| Six test sets, all 1,846 | Can it find today's malware collection, given all references? | 98.7% (v19) |
+| … the 662 that share nothing | The same without shared names and files | 97.1% (v19) |
 
 Quote the right row for the right question.
 
@@ -379,5 +382,5 @@ de-obfuscation and the count model exist.
 ### 6.3 Which row?
 
 For each claim, name the row of the table in section 6.8 it belongs to: (a) "PackGuard catches
-renamed copies of known malware"; (b) "PackGuard detects new malware"; (c) "PackGuard catches 98.6% of our malware".
+renamed copies of known malware"; (b) "PackGuard detects new malware"; (c) "PackGuard catches 98.7% of our malware".
 Then write the one-sentence caveat you would add to (b) and to (c).

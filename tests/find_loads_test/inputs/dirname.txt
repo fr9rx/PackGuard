@@ -1,0 +1,2 @@
+require(__dirname + '/a'); require(path.join(__dirname, 'lib', 'b.js'));
+require(path.resolve(__dirname, '..', 'c')); require(`${__dirname}/d`); require(__dirname);
