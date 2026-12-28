@@ -1,6 +1,7 @@
 use packguard_core::options::{
-    Command, GRAMMAR_ON_IN_KNOWN_MODE, Kind, Mode, OPTIONS, SCRIPT_MODEL_ON_IN_KNOWN_MODE,
-    ScanOptions, TRACE_ON_IN_KNOWN_MODE, Value,
+    CalibrateOptions, Command, FIXED_NAMES_ON_IN_KNOWN_MODE, GRAMMAR_ON_IN_KNOWN_MODE, Kind, Mode,
+    OPTIONS, SCRIPT_MODEL_ON_IN_KNOWN_MODE, ScanOptions, TRACE_ON_IN_KNOWN_MODE, Value,
+    WORD_POINTS_ON_IN_KNOWN_MODE,
 };
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -96,6 +97,16 @@ fn line(options: &ScanOptions) -> String {
             SCRIPT_MODEL_ON_IN_KNOWN_MODE,
             options.script_model,
         ),
+        (
+            "--fixed-names",
+            FIXED_NAMES_ON_IN_KNOWN_MODE,
+            options.fixed_names,
+        ),
+        (
+            "--word-points",
+            WORD_POINTS_ON_IN_KNOWN_MODE,
+            options.word_points,
+        ),
     ] {
         if options.mode == Mode::Known && default {
             let stated = format!(" {flag} 1");
@@ -107,11 +118,13 @@ fn line(options: &ScanOptions) -> String {
 }
 
 #[test]
-fn install_tracing_and_the_model_of_install_commands_are_switched_on_their_own() {
+fn install_tracing_the_command_model_fixed_names_and_word_points_are_switched_on_their_own() {
     for mode in [Mode::Known, Mode::New] {
         for (flag, default) in [
             ("--trace", TRACE_ON_IN_KNOWN_MODE),
             ("--script-model", SCRIPT_MODEL_ON_IN_KNOWN_MODE),
+            ("--fixed-names", FIXED_NAMES_ON_IN_KNOWN_MODE),
+            ("--word-points", WORD_POINTS_ON_IN_KNOWN_MODE),
         ] {
             let base = ScanOptions::for_mode(mode);
             let default = default && mode == Mode::Known;
@@ -238,6 +251,24 @@ fn code_shapes_and_the_count_model_move_together() {
 }
 
 #[test]
+fn calibrate_states_fixed_names_as_its_switch_says() {
+    assert_eq!(
+        CalibrateOptions::default().fixed_names,
+        FIXED_NAMES_ON_IN_KNOWN_MODE
+    );
+    for on in [false, true] {
+        let options = CalibrateOptions {
+            fixed_names: on,
+            ..Default::default()
+        };
+        let args = options.to_args();
+        let at = args.iter().position(|a| a == "--fixed-names");
+        let stated = at.map(|at| args[at + 1] == "1");
+        assert_eq!(stated.unwrap_or(FIXED_NAMES_ON_IN_KNOWN_MODE), on);
+    }
+}
+
+#[test]
 fn the_benign_check_follows_the_mode() {
     let mut options = ScanOptions::default();
     assert!(options.benign_check);
@@ -318,6 +349,8 @@ fn stated_defaults_equal_the_scanners_own() {
         add("--grammar", switch(o.grammar));
         add("--trace", switch(o.trace));
         add("--script-model", switch(o.script_model));
+        add("--fixed-names", switch(o.fixed_names));
+        add("--word-points", switch(o.word_points));
         assert_eq!(
             report(&o.to_args(), "defaults"),
             report(&stated, "defaults"),

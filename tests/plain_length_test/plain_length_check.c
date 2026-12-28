@@ -20,41 +20,10 @@ static uint64_t next_number(void)
     return state;
 }
 
-/* Returns 1 for a byte that can be part of a name, otherwise 0. */
-static int is_name_byte(unsigned char c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$';
-}
-
-/* Hides the platform names and labels of a stream with fixed names in place again and returns its new length. */
-static size_t hide(unsigned char *s, size_t len)
-{
-    size_t out = 0;
-    for (size_t i = 0; i < len;) {
-        size_t first = i++;
-        if (s[first] == '"') {
-            while (i < len && s[i++] != '"')
-                continue;
-            s[out++] = 'S';
-            continue;
-        }
-        while (is_name_byte(s[first]) && i < len && is_name_byte(s[i]))
-            i++;
-        size_t n = i - first;
-        if (is_platform_name(s + first, n) && !is_kept_name(s + first, n)) {
-            s[out++] = 'I';
-        } else {
-            memmove(s + out, s + first, n);
-            out += n;
-        }
-    }
-    return out;
-}
-
 /*
- * Checks both views of one text: the stream with fixed names must turn into
- * the old one when its names are hidden again, and plain_length() must know
- * the old length without doing so. In the normalised view a key written as a
+ * Checks both views of one text: hide_fixed_names() must turn the stream with
+ * fixed names into the old one, and plain_length() must know the old length
+ * without doing so. In the normalised view a key written as a
  * string may be a name in one stream and S in the other, so only the lengths
  * are compared there. Returns 1 when all of it holds.
  */
@@ -66,15 +35,15 @@ static int check_text(const unsigned char *data, size_t len)
         unsigned char *old = ast_js(data, len, decode, &old_len);
         unsigned char *new = ast_js_ex(data, len, decode, 1, &new_len);
         ok = ok && old != NULL && new != NULL && plain_length(new, new_len) == old_len;
-        ok = ok && hide(new, new_len) == old_len && memcmp(old, new, old_len) == 0;
+        ok = ok && hide_fixed_names(new, new_len) == old_len && memcmp(old, new, old_len) == 0;
         free(old);
         free(new);
         old = normalise_js(data, len, decode, &old_len);
         new = normalise_js_ex(data, len, decode, 1, &new_len);
-        ok = ok && old != NULL && new != NULL && plain_length(new, new_len) == old_len && hide(new, new_len) == old_len;
+        ok = ok && old != NULL && new != NULL && plain_length(new, new_len) == old_len;
         if (ok) {
             size_t kept = collapse_repeats_ex(new, new_len, 1);
-            ok = kept <= new_len;
+            ok = kept <= new_len && plain_length(new, kept) <= old_len && hide_fixed_names(new, kept) <= old_len;
         }
         free(old);
         free(new);
@@ -82,12 +51,16 @@ static int check_text(const unsigned char *data, size_t len)
     return ok;
 }
 
-/* Checks plain_length() on one stream. */
+/* Checks plain_length() and hide_fixed_names() on one stream. */
 static void check_length(const char *stream, size_t expected)
 {
-    size_t got = plain_length((const unsigned char *)stream, strlen(stream));
-    printf("%s plain length of %s: %zu\n", got == expected ? "PASS" : "FAIL", stream, got);
-    failures += got != expected;
+    unsigned char copy[100];
+    size_t len = strlen(stream);
+    memcpy(copy, stream, len);
+    size_t got = plain_length(copy, len), hidden = hide_fixed_names(copy, len);
+    printf("%s plain length of %s: %zu, hidden: %.*s\n", got == expected && hidden == got ? "PASS" : "FAIL", stream, got,
+           (int)hidden, (const char *)copy);
+    failures += got != expected || hidden != got;
 }
 
 /* Changes a few bytes of data: other bytes, pieces of telling text, or a cut; the length may only shrink. */

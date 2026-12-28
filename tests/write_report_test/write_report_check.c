@@ -95,6 +95,28 @@ static int write_ast(const char *dir)
     return fails;
 }
 
+/*
+ * Writes the reports of the points for telling words: dir/words.json with two
+ * words and fixed names, and dir/words_none.json for a package without
+ * JavaScript. Returns the number of writes that did not do what they should.
+ */
+static int write_words(const char *dir)
+{
+    const telling_word words[2] = {{"child_process", "module", 3.25}, {"web address", "string", 1.5}};
+    package_report r = {.package = "word-pkg", .version = "1.0.0", .threshold = 0.7, .has_threshold = 1, .flagged = 1,
+                        .fixed_names = 1, .has_word_points = 1, .has_words = 1, .word_score = 4.75, .word_threshold = 4.5,
+                        .word_flagged = 1, .words = words, .word_count = 2};
+    char path[4096];
+    snprintf(path, sizeof path, "%s/words.json", dir);
+    int fails = write_report_file(path, &r) != 0;
+    package_report none = {.package = "word-none", .version = "1.0.0", .has_word_points = 1, .word_threshold = 4.5};
+    snprintf(path, sizeof path, "%s/words_none.json", dir);
+    fails += write_report_file(path, &none) != 0;
+    r.words = NULL;
+    fails += write_report(stdout, &r) != -1;
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -153,6 +175,7 @@ int main(int argc, char **argv)
 
     fails += write_rules(dir);
     fails += write_ast(dir);
+    fails += write_words(dir);
 
     fails += write_report(NULL, &all) != -1;
     fails += write_report(stdout, NULL) != -1;

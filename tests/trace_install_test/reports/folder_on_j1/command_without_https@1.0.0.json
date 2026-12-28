@@ -6,15 +6,16 @@
   "score_view": "raw",
   "threshold": 0.7000,
   "flagged": false,
+  "names": "fixed",
   "primitive_score": 1,
   "primitive_flagged": false,
   "primitive_hits": "exec",
   "count_score": null,
-  "count_threshold": 0.1852,
+  "count_threshold": 0.6866,
   "count_flagged": false,
   "install_trace": { "flagged": false, "votes": false, "items": [] },
   "benign_vetoed": 0,
-  "seconds": 0.0006,
+  "seconds": 0.0008,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 1.0000, "chunks": 1 }
   ],

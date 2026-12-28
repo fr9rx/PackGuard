@@ -198,6 +198,22 @@ pub static OPTIONS: &[OptionInfo] = &[
     ),
     row(
         Command::Scan,
+        "--fixed-names",
+        "Readable fixed names",
+        "Keeps names that Node or the browser fix, like execSync, readable when code is compared, because the author \
+         cannot rename them.",
+        Kind::Switch,
+    ),
+    row(
+        Command::Scan,
+        "--word-points",
+        "Points for telling words",
+        "Also flags JavaScript with enough telling words. A word scores more the more often malware uses it than \
+         harmless code does.",
+        Kind::Switch,
+    ),
+    row(
+        Command::Scan,
         "-x",
         "Repeat collapsing",
         "Drops blocks repeated three or more times, which pad malware to look different.",
@@ -459,6 +475,13 @@ pub static OPTIONS: &[OptionInfo] = &[
         "Off, only cleaned code, or both, as for a scan.",
         CLEAN,
     ),
+    row(
+        Command::Calibrate,
+        "--fixed-names",
+        "Readable fixed names",
+        "Measures with the names that Node or the browser fix left readable. Set it as for the scan.",
+        Kind::Switch,
+    ),
     app(
         Command::Calibrate,
         "--ref-zip",
@@ -531,11 +554,15 @@ pub struct ScanOptions {
     pub grammar: bool,
     pub trace: bool,
     pub script_model: bool,
+    pub fixed_names: bool,
+    pub word_points: bool,
 }
 
 pub const GRAMMAR_ON_IN_KNOWN_MODE: bool = false;
 pub const TRACE_ON_IN_KNOWN_MODE: bool = true;
 pub const SCRIPT_MODEL_ON_IN_KNOWN_MODE: bool = true;
+pub const FIXED_NAMES_ON_IN_KNOWN_MODE: bool = true;
+pub const WORD_POINTS_ON_IN_KNOWN_MODE: bool = false;
 
 impl Default for ScanOptions {
     /// The options of known mode.
@@ -546,8 +573,7 @@ impl Default for ScanOptions {
 
 impl ScanOptions {
     /// The values `packguard scan --mode known|new` starts from, as set_known_mode() and parse_args() set them.
-    /// The three `..._ON_IN_KNOWN_MODE` are meant to say what `KNOWN_GRAMMAR`, `KNOWN_TRACE` and `KNOWN_SCRIPT_MODEL`
-    /// in the scanner say.
+    /// Each `..._ON_IN_KNOWN_MODE` is meant to say what its `KNOWN_...` in the scanner says, such as `KNOWN_GRAMMAR`.
     pub fn for_mode(mode: Mode) -> Self {
         let known = mode == Mode::Known;
         ScanOptions {
@@ -577,6 +603,8 @@ impl ScanOptions {
             grammar: known && GRAMMAR_ON_IN_KNOWN_MODE,
             trace: known && TRACE_ON_IN_KNOWN_MODE,
             script_model: known && SCRIPT_MODEL_ON_IN_KNOWN_MODE,
+            fixed_names: known && FIXED_NAMES_ON_IN_KNOWN_MODE,
+            word_points: known && WORD_POINTS_ON_IN_KNOWN_MODE,
         }
     }
 
@@ -593,8 +621,8 @@ impl ScanOptions {
 
     /// The scanner arguments: `--mode` and only the values that differ from that
     /// mode's defaults. Values that cannot be used with the others are left out.
-    /// `--grammar 1`, `--trace 1` and `--script-model 1` are always stated, so that the switches hold whatever the
-    /// scanner's defaults are.
+    /// `--grammar 1`, `--trace 1`, `--script-model 1`, `--fixed-names 1` and `--word-points 1` are always stated, so
+    /// that the switches hold whatever the scanner's defaults are.
     /// Reference arguments and `--jobs` are added by the caller.
     pub fn to_args(&self) -> Vec<OsString> {
         let base = ScanOptions::for_mode(self.mode);
@@ -697,6 +725,12 @@ impl ScanOptions {
         if self.script_model || base.script_model {
             push("--script-model", switch(self.script_model));
         }
+        if self.fixed_names || base.fixed_names {
+            push("--fixed-names", switch(self.fixed_names));
+        }
+        if self.word_points || base.word_points {
+            push("--word-points", switch(self.word_points));
+        }
         args
     }
 
@@ -729,6 +763,8 @@ impl ScanOptions {
             "--grammar" => Value::Switch(self.grammar && self.count_model),
             "--trace" => Value::Switch(self.trace),
             "--script-model" => Value::Switch(self.script_model),
+            "--fixed-names" => Value::Switch(self.fixed_names),
+            "--word-points" => Value::Switch(self.word_points),
             "-x" => Value::Switch(self.collapse),
             "-b" => Value::Switch(self.drop_boilerplate),
             "-B" => Value::Switch(self.benign_check),
@@ -804,6 +840,8 @@ impl ScanOptions {
             }
             ("--trace", Value::Switch(on)) => self.trace = on,
             ("--script-model", Value::Switch(on)) => self.script_model = on,
+            ("--fixed-names", Value::Switch(on)) => self.fixed_names = on,
+            ("--word-points", Value::Switch(on)) => self.word_points = on,
             ("-x", Value::Switch(on)) => self.collapse = on,
             ("-b", Value::Switch(on)) => self.drop_boilerplate = on,
             ("-B", Value::Switch(on)) => self.benign_check = on,
@@ -862,6 +900,7 @@ pub struct CalibrateOptions {
     pub threads: Option<u32>,
     pub packages_csv: Option<PathBuf>,
     pub clean: CleanMode,
+    pub fixed_names: bool,
 }
 
 impl Default for CalibrateOptions {
@@ -876,6 +915,7 @@ impl Default for CalibrateOptions {
             threads: None,
             packages_csv: None,
             clean: CleanMode::Off,
+            fixed_names: FIXED_NAMES_ON_IN_KNOWN_MODE,
         }
     }
 }
@@ -915,6 +955,12 @@ impl CalibrateOptions {
         }
         if self.clean != base.clean {
             push("--clean", clean_name(self.clean).into());
+        }
+        if self.fixed_names || base.fixed_names {
+            push(
+                "--fixed-names",
+                if self.fixed_names { "1" } else { "0" }.into(),
+            );
         }
         args
     }

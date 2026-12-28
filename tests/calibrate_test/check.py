@@ -65,7 +65,7 @@ def rule_files(name, result):
 
 def scan(refs, benign, package, calibration=None, extra=()):
     """Scans one package folder in known mode and returns its report and stderr."""
-    args = ["scan", "--mode", "known", "--script-rule", "0", "--count-model", "0", "-j", "1", "-B", benign]
+    args = ["scan", "--mode", "known", "--script-rule", "0", "--count-model", "0", "--word-points", "0", "-j", "1", "-B", benign]
     args += ["-C", calibration] if calibration else []
     args += list(extra)
     p = run(args + [refs, package])
@@ -99,15 +99,15 @@ def held_out(layout, row):
     return os.path.join(loo, "shape_group", shape_of(package) + "+" + name), BENIGN, target
 
 
-def leave_one_out(layout, rows, files):
-    """Scans every CSV row with its package physically removed, under every rule, and compares."""
+def leave_one_out(layout, rows, files, extra=()):
+    """Scans every CSV row with its package physically removed, under every rule and with more scan options, and compares."""
     jobs = []
     for row in rows:
         refs, benign, package = held_out(layout, row)
         for rule, _ in RULES:
             jobs.append((row, rule, refs, benign, package))
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        flagged = list(pool.map(lambda j: int(scan(j[2], j[3], j[4], files[j[1]])[0]["flagged"]), jobs))
+        flagged = list(pool.map(lambda j: int(scan(j[2], j[3], j[4], files[j[1]], extra)[0]["flagged"]), jobs))
     wrong = ["%s %s %s %s: calibrate %s, scan %d" % (j[0]["sample"], j[0]["held_out"], j[0]["package"], j[1],
                                                      j[0][j[1]], got)
              for j, got in zip(jobs, flagged) if int(j[0][j[1]]) != got]
@@ -363,6 +363,27 @@ def check_ast():
     check(alone["ast"]["threshold"] is None, "without -B: the AST view stays off")
 
 
+def check_names():
+    """
+    Checks calibrate with fixed and with hidden names: what the file says about
+    them, that scan -C warns when it reads the other kind, and the verdicts with
+    fixed names against physical removal.
+    """
+    package = os.path.join(REFS, "a1@1.0.0")
+    hidden, _ = calibrate("names_hidden", extra=["--sample", "1000", "--fixed-names", "0"])
+    fixed, rows = calibrate("names_fixed", extra=["--sample", "1000", "--fixed-names", "1", "--ast", "1"])
+    check("names" not in hidden and fixed["names"] == "fixed", "calibrate writes names only when they are fixed")
+    check(hidden["malware_references"] == fixed["malware_references"], "the fingerprint of the references does not depend on names")
+    for name, own, other in (("names_hidden", "0", "1"), ("names_fixed", "1", "0")):
+        file = out(name + ".json")
+        check("warning" not in scan(REFS, BENIGN, package, file, ["--fixed-names", own])[1], name + ": no warning with the same names")
+        warned = "was made with --fixed-names %s, this scan uses --fixed-names %s" % (own, other)
+        check(warned in scan(REFS, BENIGN, package, file, ["--fixed-names", other])[1], name + ": the other kind of names warns")
+    check_totals("fixed names", fixed, rows)
+    plain = {k: v for k, v in fixed.items() if k != "ast"}
+    leave_one_out("flat", rows, rule_files("names_fixed", plain), ["--fixed-names", "1"])
+
+
 def check_arguments():
     """Checks the exit status of bad arguments and of corrupt calibration files."""
     target = out("unused.json")
@@ -409,6 +430,7 @@ def main():
     check_shapes()
     check_changed(files)
     check_ast()
+    check_names()
     check_arguments()
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1

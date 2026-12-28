@@ -1,0 +1,9 @@
+{
+ "order": 3,
+ "window": 256,
+ "threshold": 0.6866,
+ "caught": 36,
+ "missed": 469,
+ "benign": 1808,
+ "benign_flagged": 10
+}

@@ -181,10 +181,14 @@ rule_cases = {
 results.update({"rule_" + name: run_rule(args, scanned) for name, args in rule_cases.items()})
 results["rule_no_value"] = run_rule(["--script-rule"], [])
 for flag, key, field in (("--count-model", "count_", "count_flagged"), ("--trace", "trace_", "install_trace"),
-                         ("--script-model", "script_model_", "script_model")):
+                         ("--script-model", "script_model_", "script_model"), ("--word-points", "words_", "word_points"),
+                         ("--fixed-names", "names_", "names")):
+    view = ["-n", "1"] if flag == "--fixed-names" else []
     for name, args in rule_cases.items():
-        results[key + name] = run_rule([a.replace("--script-rule", flag) for a in args], scanned, field)
+        results[key + name] = run_rule(view + [a.replace("--script-rule", flag) for a in args], scanned, field)
     results[key + "no_value"] = run_rule([flag], [], field)
+for name, value in (("two", "2"), ("word", "yes"), ("negative", "-1"), ("empty", "")):
+    results["calibrate_names_" + name] = run_rule(["calibrate", "--fixed-names", value], unused)
 model_off, model_on, grammar_on = ["--count-model", "0"], ["--count-model", "1"], ["--grammar", "1"]
 grammar_cases = {
     "on": known + grammar_on,

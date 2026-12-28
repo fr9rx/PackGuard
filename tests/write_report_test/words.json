@@ -1,0 +1,13 @@
+{
+  "package": "word-pkg",
+  "version": "1.0.0",
+  "score": null,
+  "threshold": 0.7000,
+  "flagged": true,
+  "names": "fixed",
+  "word_points": { "score": 4.7500, "threshold": 4.5000, "flagged": true, "words": [
+    { "word": "child_process", "kind": "module", "points": 3.2500 },
+    { "word": "web address", "kind": "string", "points": 1.5000 }
+  ] },
+  "chunks": []
+}

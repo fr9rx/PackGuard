@@ -1,0 +1,16 @@
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);
+const { resolve } = require('node:dns');
+module.exports = () => cp.execSync(require('os').userInfo().uid);

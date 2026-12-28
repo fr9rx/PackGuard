@@ -218,7 +218,7 @@ def check_both():
             check(both == max(off_score, only), "%s both, --grammar %s: the count score is the higher of off and only "
                   "(%s, %s, %s)" % (name, grammar, off_score, only, both))
     for grammar in ("0", "1"):
-        named = [scan("literal", mode, ("--grammar", grammar))["count_match"]["file"] for mode in MODES]
+        named = [scan("literal", mode, ("--fixed-names", "0", "--grammar", grammar))["count_match"]["file"] for mode in MODES]
         check(named == ["index.js", "index.js#payload1", "index.js#clean#payload1"],
               "--grammar %s: the count model also reads code that only cleaning finds (got %s)" % (grammar, named))
     check(text(scan("cut", "both"), "index.js#clean#payload1") == make_inputs.PAYLOAD_CODE,

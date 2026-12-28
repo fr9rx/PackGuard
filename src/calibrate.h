@@ -33,6 +33,7 @@ typedef struct {
     int ast;
     double alarm_tolerance;
     int clean;
+    int fixed_names;
 } calibrate_options;
 
 /* A reference folder in short: how many files it gave, a hash of their paths and sizes, and whether it was used. */

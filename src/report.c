@@ -272,6 +272,26 @@ static void write_shapes(const report_out *out, const package_report *r)
     put(out, r->count_shape_count ? "\n  ]" : "]");
 }
 
+/* Writes ', "word_points": {...}' of r to out. */
+static void write_words(const report_out *out, const package_report *r)
+{
+    put(out, ",\n  \"word_points\": { \"score\": ");
+    put_number(out, r->has_words ? r->word_score : NAN);
+    put(out, ", \"threshold\": ");
+    put_number(out, r->word_threshold);
+    putf(out, ", \"flagged\": %s, \"words\": [", r->word_flagged ? "true" : "false");
+    for (size_t i = 0; i < r->word_count; i++) {
+        put(out, i ? ",\n    { \"word\": " : "\n    { \"word\": ");
+        put_string(out, r->words[i].text);
+        put(out, ", \"kind\": ");
+        put_string(out, r->words[i].kind);
+        put(out, ", \"points\": ");
+        put_number(out, r->words[i].points);
+        put(out, " }");
+    }
+    put(out, r->word_count ? "\n  ] }" : "] }");
+}
+
 /* Writes ', "script_model": {...}' of r to out. */
 static void write_script_model(const report_out *out, const package_report *r)
 {
@@ -322,7 +342,7 @@ static void write_trace(const report_out *out, const package_report *r)
 static int write_to(const report_out *out, const package_report *r)
 {
     if (out->file == NULL || r == NULL || (r->chunks == NULL && r->count > 0)
-        || (r->started == NULL && r->started_count > 0)
+        || (r->started == NULL && r->started_count > 0) || (r->words == NULL && r->word_count > 0)
         || (r->matched == NULL && r->matched_count > 0) || (r->norm_chunks == NULL && r->norm_count > 0)
         || (r->ast_chunks == NULL && r->ast_count > 0) || (r->count_shapes == NULL && r->count_shape_count > 0))
         return -1;
@@ -388,6 +408,8 @@ static int write_to(const report_out *out, const package_report *r)
         putf(out, ", \"changed\": %zu, \"solved\": %zu, \"unsolved\": %zu}", r->clean_changed, r->clean_solved,
              r->clean_unsolved);
     }
+    if (r->fixed_names)
+        put(out, ",\n  \"names\": \"fixed\"");
     if (r->has_primitive) {
         putf(out, ",\n  \"primitive_score\": %u", r->primitive_score);
         putf(out, ",\n  \"primitive_flagged\": %s", r->primitive_flagged ? "true" : "false");
@@ -410,6 +432,8 @@ static int write_to(const report_out *out, const package_report *r)
         if (r->count_grammar)
             write_shapes(out, r);
     }
+    if (r->has_word_points)
+        write_words(out, r);
     if (r->has_script_model)
         write_script_model(out, r);
     if (r->has_trace)

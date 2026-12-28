@@ -1,6 +1,7 @@
 import argparse
 import collections
 import csv
+import hashlib
 import json
 import os
 import subprocess
@@ -49,12 +50,31 @@ def verdict(report):
     return out
 
 
+def same_setup(args):
+    """
+    Stops when --out holds results of another program, other options or other
+    references, and notes those of this run next to it, so that a run that was
+    stopped only goes on with the same scanner.
+    """
+    with open(args.program, "rb") as f:
+        setup = {"program": hashlib.sha256(f.read()).hexdigest(), "options": args.options, "malware": args.malware, "benign": args.benign}
+    note = args.out + ".setup"
+    if os.path.exists(args.out):
+        with open(note) as f:
+            if json.load(f) != setup:
+                raise SystemExit("%s was made by another scanner or with other options: move it away first" % args.out)
+    with open(note, "w") as f:
+        json.dump(setup, f)
+
+
 def scan(args):
     """
     Scans all packages of the sets in one run of the scanner and writes one
     line per package: set, name, size and verdict(). A package that is there
-    from an earlier run that was stopped is not scanned again.
+    from an earlier run of the same scanner that was stopped is not scanned
+    again.
     """
+    same_setup(args)
     done = set()
     if os.path.exists(args.out):
         with open(args.out) as f:
@@ -97,17 +117,30 @@ def rate(count, total):
     return {"count": count, "of": total, "share": wilson(count, total)} if total else None
 
 
+def without_points(row):
+    """
+    Returns a row as it would be with --word-points 0: the points only add
+    their own vote, so the package is then flagged when another check says so.
+    """
+    return dict(row, word_points=0, flagged=max(row[c] for c in CHECKS if c != "word_points"))
+
+
 def summary(args):
     """
     Writes for every set and run how many packages each check flags, alone and
     together, what changed against the first run, and by package size how many
-    are flagged.
+    are flagged. Runs whose file is not there yet are left out, and one more,
+    "shipped", is the run --without-points without the votes of the points.
     """
     runs = {}
     for item in args.runs:
         label, path = item.split("=", 1)
+        if not os.path.exists(path):
+            continue
         with open(path) as f:
             runs[label] = {(r["set"], r["package"]): r for r in map(json.loads, f)}
+    if args.without_points in runs:
+        runs["shipped"] = {key: without_points(r) for key, r in runs[args.without_points].items()}
     first = next(iter(runs))
     result = {}
     for name in sorted({key[0] for rows in runs.values() for key in rows}):
@@ -181,6 +214,7 @@ def main():
     ap.add_argument("step", choices=steps)
     ap.add_argument("sets", nargs="*", help="for scan: name=folder")
     ap.add_argument("--runs", nargs="*", help="for summary: label=file written by scan, the first is the one to compare with")
+    ap.add_argument("--without-points", help="for summary: the label of the run that is also summed up without the points")
     ap.add_argument("--program", default=home("~/pg-fixed-names/bin/packguard"))
     ap.add_argument("--options", default="")
     ap.add_argument("--malware", default=home("~/pg-curve/seed20261114/p100/malware"))

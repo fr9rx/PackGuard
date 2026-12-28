@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 
+#define TELLING_WORD_MAX 48u
+
 /* Telling words in strcmp() order, the points of each, and the sum above which a package is flagged. */
 typedef struct {
     const char *const *words;
@@ -11,6 +13,19 @@ typedef struct {
     double threshold;
 } word_points_data;
 
+/* A word found in a package: its text for people, what it is ("name", "module" or "string") and its points. */
+typedef struct {
+    char text[TELLING_WORD_MAX];
+    const char *kind;
+    double points;
+} telling_word;
+
+/*
+ * The points that are shipped. A word's points are log2 of the share of
+ * malware packages that use it over the share of harmless ones, counted by
+ * experiments/v20/scripts/measure.py and never set by hand, so 3 points mean 8
+ * times as common in malware.
+ */
 extern const word_points_data js_word_points;
 
 /*
@@ -32,5 +47,13 @@ void word_points_find(const word_points_data *data, const unsigned char *stream,
 
 /* Returns the sum of the points of the words that found marks. */
 double word_points_sum(const word_points_data *data, const unsigned char *found);
+
+/*
+ * Fills out, which has room for data->count entries, with the words that found
+ * marks, those with the most points first and equal ones in the order of data.
+ * The text of a string is what its kind means, such as "web address", never
+ * the string itself. Returns how many there are.
+ */
+size_t word_points_list(const word_points_data *data, const unsigned char *found, telling_word *out);
 
 #endif

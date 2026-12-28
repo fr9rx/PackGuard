@@ -2,6 +2,7 @@
 
 #include "platform_names.h"
 
+#include <stdio.h>
 #include <string.h>
 
 int is_point_word(const unsigned char *s, size_t n)
@@ -53,4 +54,39 @@ double word_points_sum(const word_points_data *data, const unsigned char *found)
         if (found[i])
             sum += data->points[i];
     return sum;
+}
+
+/* Returns what the token word stands for as text and as one of the kinds of telling_word. */
+static telling_word describe_word(const char *word, double points)
+{
+    static const char *const strings[][2] = {
+        {"\"WEB\"", "web address"}, {"\"IP\"", "IP address"}, {"\"CMD\"", "shell command"}, {"\"SECRET\"", "path of keys or passwords"},
+    };
+    telling_word out = {.kind = "name", .points = points};
+    size_t n = strlen(word);
+    for (size_t i = 0; i < sizeof strings / sizeof strings[0]; i++)
+        if (strcmp(word, strings[i][0]) == 0) {
+            out.kind = "string";
+            snprintf(out.text, sizeof out.text, "%s", strings[i][1]);
+            return out;
+        }
+    int is_module = n > 2 && word[0] == '"';
+    if (is_module)
+        out.kind = "module";
+    snprintf(out.text, sizeof out.text, "%.*s", (int)(is_module ? n - 2 : n), word + is_module);
+    return out;
+}
+
+size_t word_points_list(const word_points_data *data, const unsigned char *found, telling_word *out)
+{
+    size_t count = 0;
+    for (size_t i = 0; i < data->count; i++) {
+        if (!found[i])
+            continue;
+        size_t at = count++;
+        for (; at > 0 && out[at - 1].points < data->points[i]; at--)
+            out[at] = out[at - 1];
+        out[at] = describe_word(data->words[i], data->points[i]);
+    }
+    return count;
 }

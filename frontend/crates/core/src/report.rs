@@ -7,6 +7,8 @@ const MAX_TEXT: usize = 16 * 1024;
 const MAX_SHAPES: usize = 5;
 const MAX_SHAPE_LETTERS: usize = 200;
 const MAX_STARTED: usize = 20;
+const MAX_WORDS: usize = 10;
+const MAX_WORD_LETTERS: usize = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
@@ -112,6 +114,26 @@ pub struct InstallTrace {
     pub total: u64,
 }
 
+/// One telling word: the word or, for a kind of text, what it is, its kind ("name", "module" or "string") and points.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TellingWord {
+    pub word: String,
+    pub kind: String,
+    pub points: f64,
+}
+
+/// The points for telling words: their sum (`None` without JavaScript), its limit, the heaviest words, how many in all.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WordAnswer {
+    pub score: Option<f64>,
+    pub threshold: f64,
+    pub flagged: bool,
+    pub words: Vec<TellingWord>,
+    pub total: u64,
+}
+
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FlaggedChunk {
@@ -148,6 +170,8 @@ pub struct PackageResult {
     pub script_model: Option<CommandAnswer>,
     #[serde(default)]
     pub install_trace: Option<InstallTrace>,
+    #[serde(default)]
+    pub word_points: Option<WordAnswer>,
     pub benign_vetoed: u64,
     pub low_confidence: bool,
     pub seconds: f64,
@@ -175,6 +199,7 @@ impl PackageResult {
             count_model: None,
             script_model: None,
             install_trace: None,
+            word_points: None,
             benign_vetoed: 0,
             low_confidence: false,
             seconds: 0.0,
@@ -264,6 +289,7 @@ pub struct Report {
     count_shapes: Vec<CountShape>,
     script_model: Option<CommandAnswer>,
     install_trace: Option<InstallTrace>,
+    word_points: Option<WordAnswer>,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -402,6 +428,22 @@ impl Report {
         })
     }
 
+    /// The points for telling words, with the heaviest words first, a long list cut and overlong words cut.
+    fn words(&self) -> Option<WordAnswer> {
+        let answer = self.word_points.as_ref()?;
+        let mut words = answer.words.clone();
+        words.sort_by(|a, b| b.points.total_cmp(&a.points));
+        words.truncate(MAX_WORDS);
+        for word in &mut words {
+            word.word = word.word.chars().take(MAX_WORD_LETTERS).collect();
+        }
+        Some(WordAnswer {
+            total: answer.words.len() as u64,
+            words,
+            ..*answer
+        })
+    }
+
     /// Fills what `result` shows from this report; the verdict is left alone.
     pub fn fill(&self, result: &mut PackageResult) {
         let (chunks, total) = self.flagged_chunks();
@@ -428,6 +470,7 @@ impl Report {
             ..answer
         });
         result.install_trace = self.trace();
+        result.word_points = self.words();
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;
@@ -489,6 +532,44 @@ mod tests {
         assert_eq!(trace.items[0].name, "b.dat");
         let model = result.script_model.unwrap();
         assert!(model.score.is_none() && model.threshold == 1.5 && model.text.is_empty());
+    }
+
+    /// The result filled from a report with these fields.
+    fn filled(report: serde_json::Value) -> PackageResult {
+        let report: Report = serde_json::from_value(report).unwrap();
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        report.fill(&mut result);
+        result
+    }
+
+    #[test]
+    fn telling_words_are_read_with_the_most_points_first_and_a_long_list_cut() {
+        let mut words = vec![json!({ "word": "a", "kind": "name", "points": 1.0 }); 248];
+        words.push(json!({ "word": "child_process", "kind": "module", "points": 3.25 }));
+        words.push(json!({ "word": "w".repeat(5000), "kind": "new kind", "points": 4.5 }));
+        let answer = filled(json!({
+            "names": "fixed",
+            "word_points": { "score": 255.75, "threshold": 9.8, "flagged": true, "words": words }
+        }))
+        .word_points
+        .unwrap();
+        assert!(answer.flagged && answer.score == Some(255.75) && answer.threshold == 9.8);
+        assert_eq!((answer.total, answer.words.len()), (250, MAX_WORDS));
+        assert_eq!(answer.words[0].word.len(), MAX_WORD_LETTERS);
+        assert_eq!(answer.words[0].kind, "new kind");
+        assert_eq!(answer.words[1].word, "child_process");
+    }
+
+    #[test]
+    fn reports_without_telling_words_or_without_javascript_load() {
+        assert!(filled(json!({})).word_points.is_none());
+        let none = json!({ "score": null, "threshold": 9.8, "flagged": false, "words": [] });
+        let answer = filled(json!({ "word_points": none })).word_points.unwrap();
+        assert!(answer.score.is_none() && answer.words.is_empty() && answer.total == 0);
+        let mut stored = serde_json::to_value(filled(json!({}))).unwrap();
+        stored.as_object_mut().unwrap().remove("word_points");
+        let old: PackageResult = serde_json::from_value(stored).unwrap();
+        assert!(old.word_points.is_none());
     }
 
     #[test]

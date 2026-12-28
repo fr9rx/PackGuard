@@ -6,11 +6,12 @@
   "score_view": "raw",
   "threshold": 0.7000,
   "flagged": false,
+  "names": "fixed",
   "primitive_score": 0,
   "primitive_flagged": false,
   "primitive_hits": "",
   "count_score": null,
-  "count_threshold": 0.1852,
+  "count_threshold": 0.6866,
   "count_flagged": false,
   "install_trace": { "flagged": false, "votes": false, "items": [
     { "name": "0.py", "kind": "unread", "reason": "it is not JavaScript or a shell file" },
@@ -516,7 +517,7 @@
     { "name": "", "kind": "unread", "reason": "the install scripts start more than a scan follows" }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0504,
+  "seconds": 0.0529,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9019, "chunks": 8 }
   ],

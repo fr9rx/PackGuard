@@ -93,5 +93,14 @@ off = load("ast_off.json")
 check(not any("ast" in k for k in off) and list(off) == [k for k in keys if "ast" not in k],
       "AST view off: no AST field, the rest unchanged")
 check(all(not any("ast" in k for k in r) for r in [a, e, n, u, m, q]), "no AST key in the other reports")
+w = load("words.json")
+check(w["word_points"] == {"score": 4.75, "threshold": 4.5, "flagged": True, "words": [
+    {"word": "child_process", "kind": "module", "points": 3.25}, {"word": "web address", "kind": "string", "points": 1.5}]},
+      "word_points with its words in the given order")
+check(w["names"] == "fixed" and list(w).index("names") < list(w).index("word_points"), "names says that they were fixed")
+w = load("words_none.json")
+check(w["word_points"] == {"score": None, "threshold": 4.5, "flagged": False, "words": []} and "names" not in w,
+      "word_points without JavaScript: null score, no words")
+check(all("word_points" not in r and "names" not in r for r in [a, e, n, u, m, q, t]), "neither key in the other reports")
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)

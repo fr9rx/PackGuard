@@ -1,0 +1,93 @@
+{
+ "next_to": "fixed",
+ "missed_by_everything_else": 247,
+ "missed_with_javascript": 230,
+ "caught": {
+  "count": 13,
+  "of": 247,
+  "share": [
+   0.0526,
+   0.031,
+   0.088
+  ]
+ },
+ "caught_groups": 10,
+ "benign_added": {
+  "count": 9,
+  "of": 1949,
+  "share": [
+   0.0046,
+   0.0024,
+   0.0088
+  ]
+ },
+ "chosen": [
+  {
+   "budget": 0.006,
+   "least_points": 4.0,
+   "threshold": 5.879952459732516,
+   "caught_inside": 10,
+   "part": 0
+  },
+  {
+   "budget": 0.006,
+   "least_points": 4.0,
+   "threshold": 5.821270170055235,
+   "caught_inside": 12,
+   "part": 1
+  },
+  {
+   "budget": 0.006,
+   "least_points": 2.0,
+   "threshold": 24.36958506644513,
+   "caught_inside": 10,
+   "part": 2
+  },
+  {
+   "budget": 0.006,
+   "least_points": 4.0,
+   "threshold": 5.470585798331762,
+   "caught_inside": 11,
+   "part": 3
+  },
+  {
+   "budget": 0.006,
+   "least_points": 4.0,
+   "threshold": 5.128555543646961,
+   "caught_inside": 10,
+   "part": 4
+  }
+ ],
+ "to_ship": {
+  "budget": 0.006,
+  "least_points": 4.0,
+  "threshold": 5.3962201457287815,
+  "caught_inside": 13
+ },
+ "all": {
+  "malware": {
+   "count": 1766,
+   "of": 2000,
+   "share": [
+    0.883,
+    0.8682,
+    0.8964
+   ]
+  },
+  "benign": {
+   "count": 161,
+   "of": 1949,
+   "share": [
+    0.0826,
+    0.0712,
+    0.0957
+   ]
+  }
+ },
+ "limits": {
+  "caught_at_least": 20,
+  "benign_added_at_most": 19,
+  "starters_at_most": 33
+ },
+ "pass_in_the_parts": false
+}

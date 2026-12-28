@@ -63,4 +63,12 @@ const char *string_token(const unsigned char *s, size_t n, char buf[STRING_TOKEN
  */
 size_t plain_length(const unsigned char *stream, size_t len);
 
+/*
+ * Hides the visible names and strings of a stream in place, as plain_length()
+ * describes, and returns its new length. A whole stream that ast_js_ex() wrote
+ * with fixed names becomes exactly what ast_js() writes, so that code which
+ * needs both reads the file only once.
+ */
+size_t hide_fixed_names(unsigned char *stream, size_t len);
+
 #endif

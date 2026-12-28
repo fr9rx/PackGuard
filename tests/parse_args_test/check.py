@@ -6,6 +6,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWN_GRAMMAR = False
 KNOWN_TRACE = True
 KNOWN_SCRIPT_MODEL = True
+KNOWN_FIXED_NAMES = True
+KNOWN_WORD_POINTS = False
 ok = True
 
 
@@ -78,8 +80,11 @@ def check_clean(r):
     check(r["calibrate_clean_no_value"]["code"] == 2, "calibrate --clean without a value is a usage error")
 
 
-def check_switch(r, flag, key, known):
-    """Checks how a scan parses flag, whose results start with key and which known mode turns on or off."""
+def check_switch(r, flag, key, known, needs_threshold=True):
+    """
+    Checks how a scan parses flag, whose results start with key and which known
+    mode turns on or off, and that it is refused without a threshold if it needs one.
+    """
     for name in ("on", "on_equals", "with_t"):
         check(r[key + name]["code"] == 0 and r[key + name]["on"], "%s %s: on" % (flag, name.replace("_", " ")))
     for name in ("known_default", "before_mode", "off_before_mode"):
@@ -93,6 +98,9 @@ def check_switch(r, flag, key, known):
               "%s rejects %s" % (flag, name.replace("_", " ")))
     check(r[key + "joined"]["code"] == 2, "%s1 is a bad option" % flag)
     got = r[key + "without_t"]
+    if not needs_threshold:
+        check(got["code"] == 0 and got["on"], "%s 1 works without a threshold" % flag)
+        return
     check(got["code"] == 2 and got["error"] == "packguard: %s 1 needs --mode known or -t" % flag,
           "%s 1 without a threshold is a usage error" % flag)
 
@@ -157,6 +165,12 @@ def main():
     check_switch(r, "--count-model", "count_", True)
     check_switch(r, "--trace", "trace_", KNOWN_TRACE)
     check_switch(r, "--script-model", "script_model_", KNOWN_SCRIPT_MODEL)
+    check_switch(r, "--word-points", "words_", KNOWN_WORD_POINTS)
+    check_switch(r, "--fixed-names", "names_", KNOWN_FIXED_NAMES, needs_threshold=False)
+    for name in ("two", "word", "negative", "empty"):
+        got = r["calibrate_names_" + name]
+        check(got["code"] == 2 and got["error"] == "packguard: --fixed-names needs a whole number from 0 to 1",
+              "calibrate --fixed-names rejects %s" % name)
     check_grammar(r)
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1

@@ -106,6 +106,8 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
     let (engine, events, mut request) = setup(&data);
     request.options.set("--grammar", Value::Switch(false));
     request.options.set("--script-model", Value::Switch(false));
+    request.options.set("--fixed-names", Value::Switch(false));
+    request.options.set("--word-points", Value::Switch(false));
     request.targets = vec![Target::Path(project.clone())];
     let scan = engine.scan(request.clone());
     let (found, finished) = results(&events, scan);
@@ -238,6 +240,42 @@ fn both_install_script_switches_reach_the_scanner_and_their_answers_come_back() 
             assert!(answer.score.is_some_and(|score| score < answer.threshold));
         }
     }
+}
+
+#[test]
+fn fixed_names_and_word_points_reach_the_scanner_and_the_words_come_back() {
+    let data = scratch("engine_words");
+    let (engine, events, mut request) = setup(&data);
+    let shell = data.join("shell");
+    let code = "const dns = require('dns');\nrequire('os').userInfo();\n";
+    package(&shell, "shell", code);
+    let empty = data.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let manifest = r#"{"name":"empty","version":"1.0.0","scripts":{"test":"echo"}}"#;
+    std::fs::write(empty.join("package.json"), manifest).unwrap();
+    for (names, words) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut own = request.clone();
+        own.options.set("--fixed-names", Value::Switch(names));
+        own.options.set("--word-points", Value::Switch(words));
+        own.targets = vec![Target::Path(shell.clone())];
+        let scan = engine.scan(own);
+        let (found, _) = results(&events, scan);
+        let answer = found[0].word_points.as_ref();
+        assert_eq!(answer.is_some(), words, "{names} {words}");
+        let Some(answer) = answer else { continue };
+        let score = answer.score.unwrap();
+        assert_eq!(answer.flagged, score > answer.threshold);
+        assert_eq!(answer.total, answer.words.len() as u64);
+        assert!(answer.words.is_sorted_by(|a, b| a.points >= b.points));
+        let module = answer.words.iter().find(|w| w.word == "dns");
+        assert_eq!(module.unwrap().kind, "module");
+    }
+    request.options.set("--word-points", Value::Switch(true));
+    request.targets = vec![Target::Path(empty)];
+    let scan = engine.scan(request);
+    let (found, _) = results(&events, scan);
+    let answer = found[0].word_points.as_ref().unwrap();
+    assert!(answer.score.is_none() && !answer.flagged && answer.words.is_empty());
 }
 
 #[test]

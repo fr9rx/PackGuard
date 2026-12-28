@@ -1,0 +1,190 @@
+{
+ "problems": [],
+ "hidden_names": {
+  "distance": {
+   "malware": {
+    "count": 1502,
+    "of": 2000,
+    "share": [
+     0.751,
+     0.7316,
+     0.7695
+    ]
+   },
+   "benign": {
+    "count": 121,
+    "of": 1949,
+    "share": [
+     0.0621,
+     0.0522,
+     0.0737
+    ]
+   }
+  },
+  "count_model_adds": {
+   "malware": 31,
+   "benign": 13
+  },
+  "script_model_adds": {
+   "malware": 184,
+   "benign": 0
+  },
+  "all": {
+   "malware": {
+    "count": 1717,
+    "of": 2000,
+    "share": [
+     0.8585,
+     0.8425,
+     0.8731
+    ]
+   },
+   "benign": {
+    "count": 134,
+    "of": 1949,
+    "share": [
+     0.0688,
+     0.0583,
+     0.0809
+    ]
+   }
+  },
+  "chosen": [
+   {
+    "part": 0,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.1555,
+    "caught_inside": 36
+   },
+   {
+    "part": 1,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.1678,
+    "caught_inside": 32
+   },
+   {
+    "part": 2,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.1557,
+    "caught_inside": 28
+   },
+   {
+    "part": 3,
+    "order": 4,
+    "window": 1024,
+    "threshold": 0.2493,
+    "caught_inside": 22
+   },
+   {
+    "part": 4,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.1874,
+    "caught_inside": 26
+   }
+  ]
+ },
+ "fixed_names": {
+  "distance": {
+   "malware": {
+    "count": 1531,
+    "of": 2000,
+    "share": [
+     0.7655,
+     0.7464,
+     0.7835
+    ]
+   },
+   "benign": {
+    "count": 141,
+    "of": 1949,
+    "share": [
+     0.0723,
+     0.0617,
+     0.0847
+    ]
+   }
+  },
+  "count_model_adds": {
+   "malware": 37,
+   "benign": 11
+  },
+  "script_model_adds": {
+   "malware": 185,
+   "benign": 0
+  },
+  "all": {
+   "malware": {
+    "count": 1753,
+    "of": 2000,
+    "share": [
+     0.8765,
+     0.8614,
+     0.8902
+    ]
+   },
+   "benign": {
+    "count": 152,
+    "of": 1949,
+    "share": [
+     0.078,
+     0.0669,
+     0.0907
+    ]
+   }
+  },
+  "chosen": [
+   {
+    "part": 0,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.2322,
+    "caught_inside": 37
+   },
+   {
+    "part": 1,
+    "order": 3,
+    "window": 256,
+    "threshold": 0.6612,
+    "caught_inside": 35
+   },
+   {
+    "part": 2,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.1728,
+    "caught_inside": 40
+   },
+   {
+    "part": 3,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.2643,
+    "caught_inside": 25
+   },
+   {
+    "part": 4,
+    "order": 3,
+    "window": 1024,
+    "threshold": 0.3044,
+    "caught_inside": 24
+   }
+  ]
+ },
+ "limits": {
+  "malware_at_least": 1697,
+  "benign_at_most": 153
+ },
+ "pass": true,
+ "malware": {
+  "only_with_fixed_names": 47,
+  "only_with_hidden_names": 11
+ },
+ "benign": {
+  "only_with_fixed_names": 33,
+  "only_with_hidden_names": 15
+ }
+}

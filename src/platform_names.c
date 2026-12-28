@@ -349,24 +349,52 @@ const char *string_token(const unsigned char *s, size_t n, char buf[STRING_TOKEN
     return is_command(text, len) ? "\"CMD\"" : "S";
 }
 
+/*
+ * Moves *at past one piece of a stream with fixed names: a label in quotes, a
+ * whole name or another single byte. Returns the byte that stands for the
+ * piece when names are hidden, or 0 when it stays as it is.
+ */
+static unsigned char next_piece(const unsigned char *stream, size_t len, size_t *at)
+{
+    size_t first = (*at)++;
+    if (stream[first] == '"') {
+        size_t end = *at;
+        while (end < len && stream[end] != '"' && stream[end] != ' ')
+            end++;
+        if (end == *at || end == len || stream[end] != '"')
+            return 0;
+        *at = end + 1;
+        return 'S';
+    }
+    if (!is_name_byte(stream[first]))
+        return 0;
+    while (*at < len && is_name_byte(stream[*at]))
+        (*at)++;
+    return is_platform_name(stream + first, *at - first) && !is_kept_name(stream + first, *at - first) ? 'I' : 0;
+}
+
 size_t plain_length(const unsigned char *stream, size_t len)
 {
     size_t plain = 0;
     for (size_t i = 0; i < len;) {
-        size_t first = i++;
-        if (stream[first] == '"') {
-            size_t end = i;
-            while (end < len && stream[end] != '"' && stream[end] != ' ')
-                end++;
-            if (end > i && end < len && stream[end] == '"')
-                i = end + 1;
-            plain++;
-            continue;
-        }
-        if (is_name_byte(stream[first]))
-            while (i < len && is_name_byte(stream[i]))
-                i++;
-        plain += is_platform_name(stream + first, i - first) && !is_kept_name(stream + first, i - first) ? 1 : i - first;
+        size_t first = i;
+        plain += next_piece(stream, len, &i) != 0 ? 1 : i - first;
     }
     return plain;
+}
+
+size_t hide_fixed_names(unsigned char *stream, size_t len)
+{
+    size_t out = 0;
+    for (size_t i = 0; i < len;) {
+        size_t first = i;
+        unsigned char hidden = next_piece(stream, len, &i);
+        if (hidden != 0) {
+            stream[out++] = hidden;
+        } else {
+            memmove(stream + out, stream + first, i - first);
+            out += i - first;
+        }
+    }
+    return out;
 }

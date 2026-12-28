@@ -10,8 +10,8 @@ use packguard_core::{
     engine::EngineEvent,
     history::ScanMeta,
     report::{
-        CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, Started, Verdict,
-        View as CodeView,
+        CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, Started, TellingWord,
+        Verdict, View as CodeView, WordAnswer,
     },
 };
 use packguard_window::{
@@ -34,7 +34,7 @@ fn main() {
         packguard_window::init(cx).unwrap();
         cx.spawn(async move |cx| {
             type Test = fn(&mut Stage, &mut App) -> Result<()>;
-            let tests: [(&str, Test); 10] = [
+            let tests: [(&str, Test); 11] = [
                 ("stopped", stopped),
                 ("opening", opening),
                 ("rest", rest),
@@ -44,6 +44,7 @@ fn main() {
                 ("detail", detail),
                 ("code_shapes", code_shapes),
                 ("install_scripts", install_scripts),
+                ("telling_words", telling_words),
                 ("pages", pages),
             ];
             for (name, test) in tests {
@@ -498,6 +499,66 @@ fn install_scripts(stage: &mut Stage, cx: &mut App) -> Result<()> {
     Ok(())
 }
 
+/// The box lists the sum of the telling words and the heaviest of many, with and without flagged code below.
+fn telling_words(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    stage.scan(20, &[(3, Verdict::Malicious)], cx);
+    stage.pass(300, cx);
+    let names = [
+        ("child_process", "module"),
+        ("execSync", "name"),
+        ("web address", "string"),
+        ("IP address", "string"),
+        ("shell command", "string"),
+        ("path of keys or passwords", "string"),
+        ("createWriteStream", "name"),
+        ("networkInterfaces", "name"),
+        ("os", "module"),
+        ("homedir", "name"),
+    ];
+    let words = names
+        .iter()
+        .enumerate()
+        .map(|(index, (word, kind))| TellingWord {
+            word: (*word).into(),
+            kind: (*kind).into(),
+            points: 4.5 - index as f64 * 0.25,
+        });
+    let answer = WordAnswer {
+        score: Some(412.75),
+        threshold: 9.8,
+        flagged: true,
+        words: words.collect(),
+        total: 250,
+    };
+    stage.view.update(cx, |view, cx| {
+        view.add_word_answer(3, answer);
+        view.open_detail(3, point(px(1080.0), px(180.0)), cx);
+    });
+    stage.pass(120, cx);
+    let alone = stage.picture("detail_words", cx)?;
+    stage.view.update(cx, |view, _| {
+        let chunk = FlaggedChunk {
+            view: CodeView::Raw,
+            file: "index.js".into(),
+            start: 0,
+            kind: "js".into(),
+            ncd: 0.31,
+            threshold: 0.7,
+            matched: "example-malware@1.0.0/index.js".into(),
+            text_start: 0,
+            text: "const os = require('os');\nconsole.log(os.hostname());\n".repeat(30),
+        };
+        view.add_code(3, chunk);
+    });
+    stage.pass(2, cx);
+    let with_code = stage.picture("detail_words_code", cx)?;
+    ensure!(
+        with_code.difference(&alone) > 1.0,
+        "the code is shown below the telling words"
+    );
+    Ok(())
+}
+
 /// A stopped scan leaves no package without an answer, and the export has them all with the settings of the scan.
 fn stopped(stage: &mut Stage, cx: &mut App) -> Result<()> {
     stage.scan(10, &[(5, Verdict::Safe)], cx);
@@ -555,5 +616,11 @@ fn pages(stage: &mut Stage, cx: &mut App) -> Result<()> {
         let text = picture.count([360.0, 90.0], end, is_white);
         ensure!(text > 300, "{name} has text: {text}");
     }
+    stage.view.update(cx, |app, cx| {
+        app.show(View::Advanced, cx);
+        app.show_tool(1, cx);
+    });
+    stage.pass(60, cx);
+    stage.picture("page_calibrate", cx)?;
     Ok(())
 }

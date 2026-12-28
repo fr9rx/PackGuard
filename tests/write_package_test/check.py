@@ -141,6 +141,13 @@ def main():
           and "count_match" not in on["no_js"], "a package without JavaScript has no count score")
     check(all(new_on[n].get("count_score") == on[n]["count_score"] for n in names),
           "--mode new --count-model 1 gives the same scores")
+    fixed = {n: load("reports_count_fixed", n + "@1.0.0") for n in names}
+    hit = fixed["lookups"]
+    check(hit["count_flagged"] is True and hit["count_match"]["file"] == "lib/table.js" and hit["count_match"]["tokens"] == 256
+          and hit["count_threshold"] != on["lookups"]["count_threshold"] and hit["names"] == "fixed",
+          "with fixed names their own count model judges, with its own window and limit")
+    check(fixed["plain"]["count_flagged"] is False and fixed["no_js"]["count_score"] is None,
+          "that model does not flag plain code either and has no score without JavaScript")
     extra = {"count_score", "count_threshold", "count_flagged", "count_match", "flagged"}
     check(all({k: v for k, v in plain(on[n]).items() if k not in extra} ==
               {k: v for k, v in plain(off[n]).items() if k != "flagged"} for n in names),
@@ -201,6 +208,47 @@ def main():
               {k: v for k, v in plain(off[n]).items() if k not in extra} for n in names),
           "apart from its own field and the verdict, the report stays the same")
 
+    names = ("words", "one_word", "variables", "no_js", "empty", "names")
+    off, on, one, bare, both = ({n: load(folder, n + "@1.0.0") for n in names} for folder in
+                                ("reports_words_off", "reports_words_on", "reports_words_j1", "reports_words_no_model",
+                                 "reports_words_names"))
+    check(not any("word_points" in r or "names" in r for r in off.values()), "without the points and fixed names no field of them")
+    answers = {n: r["word_points"] for n, r in on.items()}
+    found = {w["word"]: w["kind"] for w in answers["words"]["words"]}
+    check(found == {"userInfo": "name", "dns": "module", "execSync": "name"},
+          "names and modules are found in all files and told apart")
+    check(answers["words"]["flagged"] and on["words"]["flagged"] and not off["words"]["flagged"],
+          "a package is flagged by its telling words alone")
+    check([w["word"] for w in answers["one_word"]["words"]] == ["execSync"] and not answers["one_word"]["flagged"]
+          and not on["one_word"]["flagged"], "running a command alone is not enough")
+    for n, a in answers.items():
+        points = [w["points"] for w in a["words"]]
+        check(points == sorted(points, reverse=True) and all(p > 0 for p in points) and abs(sum(points) - (a["score"] or 0)) < 0.01
+              and len({(w["word"], w["kind"]) for w in a["words"]}) == len(points)
+              and a["flagged"] == ((a["score"] or 0) > a["threshold"]), n + ": each word once, heaviest first, adding up to the score")
+        check(not a["flagged"] or on[n]["flagged"], n + ": enough points flag the package")
+    check("execSync" not in {w["word"] for w in answers["variables"]["words"]}, "a variable called execSync is no telling word")
+    check(all(answers[n]["score"] is None and answers[n]["words"] == [] for n in ("no_js", "empty")),
+          "without JavaScript there is no score")
+    check(all(plain(on[n]) == plain(one[n]) for n in names), "1 and 2 threads give the same reports with points")
+    check(all(bare[n]["word_points"] == answers[n] == both[n]["word_points"] for n in names),
+          "the points depend neither on the count model nor on --fixed-names")
+    extra = {"word_points", "flagged"}
+    check(all({k: v for k, v in plain(on[n]).items() if k not in extra} ==
+              {k: v for k, v in plain(off[n]).items() if k not in extra} for n in names),
+          "apart from their own field and the verdict, the points change nothing, not even the count model's score")
+
+    off, on, above, new = ({n: load(folder, n + "@1.0.0") for n in names} for folder in
+                           ("reports_names_off", "reports_names_on", "reports_names_above", "reports_names_new"))
+    check(all("names" not in r for r in off.values()) and all(r["names"] == "fixed" for r in on.values()),
+          "the report says when names were fixed")
+    a, b = off["names"]["normalized_chunks"][0], on["names"]["normalized_chunks"][0]
+    check(a["ncd"] == b["ncd"] and b["match"].endswith("same@1.0.0/cfg.js"),
+          "with fixed names the code that uses the same functions is the closest")
+    check(b["length"] > 40 > a["length"] > 0 and above["names"]["normalized_chunks"][0].get("ignored") is True,
+          "-M compares the length that the code has with hidden names")
+    check(all("normalized_chunks" not in r and "names" not in r for r in new.values()),
+          "--mode new has no normalised view with fixed names either, and the report does not say it had")
     print("ALL PASS" if ok else "SOME FAILED")
     return 0 if ok else 1
 

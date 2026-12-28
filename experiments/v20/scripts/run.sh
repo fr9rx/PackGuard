@@ -1,5 +1,5 @@
 set -euo pipefail
-usage="usage: run.sh start|run fetch_malware|fetch_benign|corpus|folds|views|part1|part2|ship|starters|same|new|tests|tools|cost"
+usage="usage: run.sh start|run fetch_malware|fetch_benign|corpus|folds|views|part1|part2|ship|counts|starters|same|new|tests|tools|cost|all"
 base="${PG_FIXED_NAMES:-$HOME/pg-fixed-names}"
 repo="$base/repo"
 scripts="$repo/experiments/v20/scripts"
@@ -22,13 +22,14 @@ limited() {
 scan_both() {
     name="$1"
     shift
-    for run in "old --fixed-names 0 --word-points 0" "new --fixed-names 1 --word-points 1"; do
+    for run in "new --fixed-names 1 --word-points 1" "old --fixed-names 0 --word-points 0"; do
         label="${run%% *}"
+        [[ " ${RUNS:-new old} " == *" $label "* ]] || continue
         limited python3 "$scripts/score_sets.py" scan "$@" --options "${run#* }" --benign "$references/benign" \
             --threads "${THREADS:-3}" --out "$base/scans/$name.$label.jsonl"
     done
     python3 "$scripts/score_sets.py" summary --runs "old=$base/scans/$name.old.jsonl" "new=$base/scans/$name.new.jsonl" \
-        --out "$base/results/$name.json"
+        --without-points new --out "$base/results/$name.json"
 }
 
 if [ "$how" = start ]; then
@@ -95,6 +96,21 @@ tests)
     ;;
 tools)
     scan_both tools $(ls -d "$tools"/*/ | while read -r set; do echo "$(basename "$set")=${set%/}"; done)
+    ;;
+counts)
+    rm -rf "$base/work/counted" "$base/scans/counts.jsonl"
+    mkdir -p "$base/work/counted"
+    ls -d "$references"/malware/* "$references"/benign/* | awk 'NR % 36 == 7' | while read -r package; do ln -s "$package" "$base/work/counted/"; done
+    limited python3 "$scripts/score_sets.py" scan "counted=$base/work/counted" --options "-n 0 -p 1 --fixed-names 1 --word-points 1" \
+        --malware "$base/tiny" --threads "${THREADS:-3}" --out "$base/scans/counts.jsonl"
+    column="$(python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); print("o%d_w%d" % (s["order"], s["window"]))' "$base/results/setting.json")"
+    python3 "$scripts/score_sets.py" compare --scan "$base/scans/counts.jsonl" --model-scores "$base/ship/model_scores.csv" --column "$column" \
+        --points "$base/results/points.csv"
+    ;;
+all)
+    for step in counts starters new; do bash "$scripts/run.sh" run "$step"; done
+    for step in tests tools; do RUNS=new bash "$scripts/run.sh" run "$step"; done
+    for step in cost same tests tools; do bash "$scripts/run.sh" run "$step"; done
     ;;
 cost)
     limited python3 "$scripts/cost.py" --before "$before" --program "$bin/packguard" --tiny "$base/tiny" --references "$references" \

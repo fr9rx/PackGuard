@@ -5,7 +5,8 @@ use gpui::{
     point, prelude::*, px, rgb, rgba, uniform_list,
 };
 use packguard_core::report::{
-    CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started, Verdict, View,
+    CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started, TellingWord,
+    Verdict, View, WordAnswer,
 };
 use packguard_glass::PanelStyle;
 
@@ -181,10 +182,48 @@ fn script_facts(result: &PackageResult) -> Vec<(&'static str, String)> {
     facts
 }
 
-/// Returns the height the lines on install scripts take in the box, about.
-fn script_facts_height(result: &PackageResult) -> f32 {
+/// Returns a telling word with its points, and says so when it is the name of a module.
+fn telling_text(word: &TellingWord) -> String {
+    let text = packguard_core::packages::clean(&word.word);
+    let kind = if word.kind == "module" {
+        " (module)"
+    } else {
+        ""
+    };
+    format!("{text}{kind} {:.2}", word.points)
+}
+
+/// Returns the lines on the points for telling words: their sum and limit, and the words with the most points. A
+/// package without JavaScript has no lines, as with the count model.
+fn word_facts(answer: &WordAnswer) -> Vec<(&'static str, String)> {
+    let Some(score) = answer.score else {
+        return Vec::new();
+    };
+    let limit = answer.threshold;
+    let said = if answer.flagged {
+        "flagged: enough telling words"
+    } else {
+        "did not flag"
+    };
+    let sum = format!("{said}, {score:.2} points (limit {limit:.2})");
+    let mut facts = vec![("Points for telling words", sum)];
+    if !answer.words.is_empty() {
+        let shown: Vec<String> = answer.words.iter().map(telling_text).collect();
+        let hidden = answer.total.saturating_sub(shown.len() as u64);
+        let more = if hidden > 0 {
+            format!(", and {hidden} more")
+        } else {
+            String::new()
+        };
+        let text = format!("{}{more}", shown.join(", "));
+        facts.push(("Words and their points", text));
+    }
+    facts
+}
+
+/// Returns the height that lines of facts take in the box, about.
+fn facts_height(rows: &[(&'static str, String)]) -> f32 {
     let lines = |text: &str| text.chars().count() / 56 + 1;
-    let rows = script_facts(result);
     rows.iter()
         .map(|(_, text)| lines(text) as f32 * 21.0 + 4.0)
         .sum()
@@ -533,10 +572,12 @@ impl PackGuard {
             .count_model
             .as_ref()
             .map_or(&[][..], |answer| &answer.shapes);
-        let scripts_height = script_facts_height(result);
-        let scrolls = !shapes.is_empty() || scripts_height > 0.0;
+        let words = result.word_points.as_ref().map(word_facts);
+        let added_height =
+            facts_height(&script_facts(result)) + facts_height(&words.unwrap_or_default());
+        let scrolls = !shapes.is_empty() || added_height > 0.0;
         let tall = if result.chunks.is_empty() {
-            356.0 + shapes_height(shapes) + scripts_height
+            356.0 + shapes_height(shapes) + added_height
         } else {
             height - top - 2.0 * EDGE
         }
@@ -647,6 +688,7 @@ impl PackGuard {
         if let Some(answer) = &result.count_model {
             facts.push(("JavaScript count model", count_text(answer)));
         }
+        facts.extend(result.word_points.iter().flat_map(word_facts));
         if let Some(answer) = &result.stage2 {
             facts.push((
                 "Stage 2: probability of malware",
@@ -891,6 +933,45 @@ mod tests {
         assert!(facts.len() == 1 && facts[0].0 == "Started but not read");
         assert!(facts[0].1.ends_with(", and more") && facts[0].1.matches("setup.py").count() == 4);
         assert!(trace_facts(&InstallTrace::default()).is_empty());
+    }
+
+    #[test]
+    fn telling_words_are_listed_with_their_points_and_the_rest_counted() {
+        let word = |word: &str, kind: &str, points: f64| TellingWord {
+            word: word.into(),
+            kind: kind.into(),
+            points,
+        };
+        let mut answer = WordAnswer {
+            score: Some(12.5),
+            threshold: 9.8,
+            flagged: true,
+            words: vec![
+                word("execSync\u{202e}", "name", 4.1),
+                word("child_process", "module", 3.25),
+                word("web address", "string", 1.5),
+                word("other", "new kind", 1.0),
+            ],
+            total: 250,
+        };
+        let facts = word_facts(&answer);
+        assert_eq!(
+            facts[0].1,
+            "flagged: enough telling words, 12.50 points (limit 9.80)"
+        );
+        assert_eq!(
+            facts[1].1,
+            "execSync\u{fffd} 4.10, child_process (module) 3.25, web address 1.50, other 1.00, and 246 more"
+        );
+        answer.flagged = false;
+        answer.total = 4;
+        let facts = word_facts(&answer);
+        assert!(facts[0].1.starts_with("did not flag, 12.50 points"));
+        assert!(facts[1].1.ends_with("other 1.00"));
+        answer.words.clear();
+        assert_eq!(word_facts(&answer).len(), 1);
+        answer.score = None;
+        assert!(word_facts(&answer).is_empty());
     }
 
     #[test]
