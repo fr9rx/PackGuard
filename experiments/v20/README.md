@@ -69,8 +69,9 @@ text has with all names hidden. For every file, hiding the names again gives exa
 - **New harmless packages:** up to 1,000 names drawn at random from all 4,777,506 npm names (seed 20), with false alarms by package size.
 - **New malware: there is none.** DataDog lists 25,267 packages in `malicious_intent`. 24,855 are in the index of November, the other 412 are over 20 MB and were left out then
   too, and no package is dated after 2026-10-12. No other source was approved.
-- **Renamed malware:** 300 malware packages of the calibrate sample (seed 20) whose files terser renames without any other change (`compress: false`,
-  `mangle: {toplevel: true}`). Properties, modules and strings stay, as in code that still has to run. Counted is how many are still found when the original is a reference.
+- **Renamed malware:** 300 malware packages of the calibrate sample (seed 20) with 512 to 65,536 bytes of JavaScript, as in v13's test with real tools, whose files terser
+  renames without any other change (`compress: false`, `mangle: {toplevel: true}`). Properties, modules and strings stay, as in code that still has to run. Counted is how many
+  are still found when the original is a reference.
 - **Rewritten by real tools:** v13's targets, with both views.
 - **The six test sets**, once, at the end.
 - **Cost:** time and memory of the same scan before and after.
