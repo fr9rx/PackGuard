@@ -312,7 +312,7 @@ fields appear only when they mean something:
 | `primitive_score`, `primitive_flagged`, `primitive_hits` | `--mode new`, or `--script-rule 1` (install scripts only) |
 | `count_score`, `count_threshold`, `count_flagged`, `count_match` | `--count-model 1` |
 | `count_grammar`, `count_shapes` | `--grammar 1` (shapes only when the model flagged) |
-| `names`, always `fixed` | `--fixed-names 1` |
+| `names`, always `fixed` | `--fixed-names 1`, when the normalised view or the count model reads such names |
 | `word_points`: `score`, `threshold`, `flagged`, `words` | `--word-points 1` (`score` is `null` without JavaScript) |
 | `script_model`: `score`, `threshold`, `flagged`, `keywords`, `text` | `--script-model 1` (`score` is `null` and `text` is left out without commands) |
 | `install_trace`: `flagged`, `votes`, `items` | `--trace 1` |

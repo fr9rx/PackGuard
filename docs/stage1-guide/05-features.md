@@ -1047,7 +1047,7 @@ require ("child_process" ).exec ("CMD" +I .hostname ())
 require (S ).I (S +I .I ())
 ```
 
-- **Names** stay when Node or the browser fixes them *and* they stand where the author has no choice: after a dot, as a key, as an imported name. A variable that happens to be called `exec` is still `I`.
+- **Names** stay when Node or the browser fixes them *and* they stand where the author has no choice: after a dot, as a key, as an imported name. A variable that happens to be called `exec` is still `I`. Standing alone, only the 66 real globals stay, such as `fetch` in `fetch(x)`.
 - **Strings** stay hidden, but say what kind they are when that matters: `"WEB"` for a web address, `"IP"`, `"CMD"` for a shell command, `"SECRET"` for the path of keys or passwords. The name of a built-in module is written out. The address itself never is, because the
   attacker changes it every week.
 
@@ -1077,7 +1077,7 @@ light mode so far (chapter 10, section 10.3).
 Why accept the price? The spec did not ask for a gain at all. It treats the old view as an error: hiding `hostname` protects nobody, because nobody can rename it. The limits only made sure that correcting the error does not break the detector.
 
 **Known gaps,** found by the review after the settings were fixed, and left as they are for that reason: in the normalised view, a variable in a list inside a function (`var a, exec, b;`) can stay visible, and a template string such as `` `Date must be ${x}` `` can count as a
-shell command, because `date` is a program and `${` looks like a shell variable. The syntax tree gets both right. And a name that is put together, `os['host' + 'name']`, shows up only after `--clean`.
+shell command, because `date` is a program and `${` looks like a shell variable. The syntax tree has neither error, but it gives a template string with `${` no kind at all, so it misses the command in `` `curl ${x}` ``. And a name that is put together, `os['host' + 'name']`, shows up only after `--clean`.
 
 ## 5.23 Points for telling words: `--word-points`
 
@@ -1101,7 +1101,7 @@ A word that is 8 times as common in malware gets 3 points. A word that is equall
 **Software reality.** It is a counter and a division, no training. Each word counts once per package, whether it stands there once or a thousand times, so nobody can drown it in repetitions. A word needs at least 5 unrelated groups of packages behind it, so that one family of
 malware cannot make its own habits look telling. And no word gets points below zero: otherwise an attacker would paste in a few harmless words to pull the sum down.
 
-**It explains itself.** The report lists every word it found with its points, for example `userInfo` or `execSync`. No other part of Stage 1 can say in one line *why*.
+**It explains itself.** The report lists every word it found with its points, for example `userInfo` or `execSync`. For JavaScript in known mode, no other check says so plainly *why*.
 
 ### What it changed, and why it is off
 

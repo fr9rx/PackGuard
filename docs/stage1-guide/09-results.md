@@ -187,8 +187,8 @@ Read it from top to bottom: the less the references know, the less Stage 1 finds
 | App, half references | the 144 packages npm itself installs, second run | 272 s, about 1.9 s per package | | laptop, i3-1315U | `docs/packguard-app.md` |
 | Count model alone | 600 benign packages | about 2 ms more per package | | server, 1 thread | `experiments/v17/README.md` |
 
-All of it on CPUs, with one statically linked C program and no GPU. `packguard.exe` has 1,388 KB (`experiments/v19/README.md`), and about 640 KB of that
-are the three built-in count tables.
+All of it on CPUs, with one statically linked C program and no GPU. `packguard.exe` has 2,335 KB (`experiments/v20/README.md`), and about 1.5 MB of that
+are the four built-in count tables. With v19 it was 1,388 KB; the tables for visible names take the most room.
 
 Install tracing and the model of install commands (v19) cost about 2 ms more on packages that start a file, less than two runs of the same scan differ (`experiments/v19/README.md`).
 
@@ -199,12 +199,12 @@ them once and keeps the scanner running (`--jobs`). A mode without references wo
 
 ### On ordinary packages
 
-44 of 600. 33 of them were known since v11 and were read one by one in the v10 triage (`experiments/v11/README.md`, "Conclusion"); one of these, `@hey-api/openapi-ts`, is no longer flagged:
+44 of 600. 32 of them are known since v11 and were read one by one in the v10 triage (`experiments/v11/README.md`, "Conclusion"; the 33rd, the accidental match `@hey-api/openapi-ts`, is no longer flagged):
 
 | Cause | Packages | What would fix it |
 |---|---:|---|
 | Library code copied into a malware reference | 12 | Clean the references: diff each clone against the library it copies |
-| Accidental match (unrelated code at NCD 0.40 to 0.64) | 9 | A better score. Asking for several close references was tried in v12 and cost too much recall |
+| Accidental match (unrelated code at NCD 0.40 to 0.64) | 8 | A better score. Asking for several close references was tried in v12 and cost too much recall |
 | Shared template or generated boilerplate | 8 | More benign references of the same kind |
 | Minified or bundler-generated code | 4 | More benign references |
 
@@ -251,7 +251,7 @@ been looked at one by one, on purpose: whoever designs a feature from the misses
 5. **Obfuscated harmless code is flagged** (section 9.7).
 6. **Thresholds partly chosen with test data in view.** v6 changed its selection rule after one look at the
    test; v11's floor was chosen by a fixed rule but on the test reports. Since v12 settings come from the references alone, but what is on by
-   default was decided after the test results were known (chapter 6, section 6.6).
+   default was decided after the test results were known, except in v19 and v20, where that rule was fixed beforehand (chapter 6, section 6.6).
 7. **New mode is keyword matching**, with no benign veto, and has not been measured again since v5.
 8. **Compromised libraries** (a small payload inside a large real library) are not in the data and would be
    diluted in the package.
@@ -320,7 +320,7 @@ library matches its malicious clone. The plan is to clean those references.
 
 **"How did you choose the thresholds?"**
 On a separate validation set in v6, with the selection rule changed once after a look at the test (stated in the
-v6 README). Since v12, settings are chosen from the references alone. Which features are on by default is my decision, made after seeing the results.
+v6 README). Since v12, settings are chosen from the references alone. Which features are on by default was my decision after seeing the results, except in v19 and v20: there I had written down beforehand which result switches a part on.
 
 **"Which of your ideas did not work?"**
 Of the nine versions after v11, only one raised recall on the test sets by more than a single package. The keyword rule on files that an install script starts flagged three times as many

@@ -371,7 +371,7 @@ Unlike v15's scripts, which were found by keyword search, these are an average o
 | Built | `experiments/v20/scripts/fetch_new.py` |
 | Results | [`experiments/v20/`](experiments/v20/README.md) |
 
-Unlike the 600 benign test packages, which hold at most 128 KiB of JavaScript, these have any size, so they are the first measure of false alarms on an average of npm.
+Unlike the 600 benign test packages, which hold at most 128 KiB of JavaScript, these have any size, so they show the false alarms of today's version on an average of npm. (The 87,907 random packages of Stage 2 were scanned with an older Stage 1.)
 
 ## v20 renamed malware
 

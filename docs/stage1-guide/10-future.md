@@ -115,7 +115,7 @@ Up to v19 the parts were far from good enough alone. With visible names (v20) th
 |---|---|---|---|
 | Everything together (today's full mode, v20) | 1,822 (98.7%) | 643 (97.1%) | 44 (7.3%) |
 | Count model alone, single tokens (v17) | 160 (8.7%) | 14 (2.1%) | 2 |
-| Count model alone, code shapes (v18) | 295 (16.0%) | 56 (8.5%) | |
+| Count model alone, code shapes (v18) | 295 (16.0%) | 56 (8.5%) | 4 |
 | **Count model alone, visible names (v20)** | **708 (38.4%)** | **335 (50.6%)** | 3 |
 | … and the model of install commands | 836 (45.3%) | 443 (66.9%) | 3 |
 | … and the points for telling words | 1,128 (61.1%) | 496 (**74.9%**) | **4 (0.7%)** |
@@ -123,7 +123,9 @@ Up to v19 the parts were far from good enough alone. With visible names (v20) th
 Three quarters of the 662, without a single sample on the user's computer and with a tenth of the false alarms. That is the best argument for this plan so far. **It is a side result, though:** nobody set a limit for it beforehand, and it was read off the test sets. Before you promise anything, it needs a test with malware that is newer than
 everything counted, and a rule written down first.
 
-**Quote the last column.** The built-in counts were made from all references, so for the other 1,184 packages the model may have counted the very same files. In v18's
+**The 4 of 600 look better than they are.** Those packages hold no install scripts, so the model of install commands cannot raise a false alarm there, and at most 128 KiB of JavaScript. On harmless packages that start a file at install, the points alone flag 26 of 591 (4.4%).
+
+**For malware, quote the column of the 662.** The built-in counts were made from all references, so for the other 1,184 packages the model may have counted the very same files. In v18's
 time check, which used newer malware that shares nothing with what was counted, code shapes caught 698 of 1,395 (50.0%) and flagged 7 of 364 benign packages, and single tokens 277
 (19.9%) and 2. So the answer depends strongly on which malware you ask about.
 
@@ -224,7 +226,7 @@ copied libraries) among the benign references, because a live scan of a visitor'
 One mode instead of two, because a user cannot know in advance whether a package is related to old malware. Then a light mode that needs no malware samples on the user's computer.
 
 **"Is a light mode without malware samples good enough?"**
-We don't know yet, but it looks better than it did. With hidden names the count model alone found 2% of the test packages that share nothing with our references. With visible names it finds 51%, and 75% together with the two other checks that need no samples, at 4 false alarms in 600. That was a side result. We will
+We don't know yet, but it looks better than it did. With hidden names the count model alone found 2% of the test packages that share nothing with our references. With visible names it finds 51%, and 75% together with the two other checks that need no samples, at 4 false alarms in 600 small packages without install scripts. That was a side result, and packages with install scripts will cost more. We will
 write down beforehand what it must reach on newer malware to become the default. If it does not reach that, it stays an option.
 
 **"Won't merging the modes add both modes' false alarms?"**

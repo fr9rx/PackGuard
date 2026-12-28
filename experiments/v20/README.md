@@ -181,14 +181,14 @@ The two count models and the points never look at a reference. This was not plan
 | | All malware (1,846) | Sharing nothing with the references (662) | Harmless (600) |
 |---|---|---|---|
 | Count model of JavaScript, hidden names (v17) | 160 (8.7%) | 14 (2.1%) | 2 |
-| … with code shapes (v18) | 295 (16.0%) | 56 (8.5%) | |
+| … with code shapes (v18) | 295 (16.0%) | 56 (8.5%) | 4 |
 | **… visible names (v20)** | **708 (38.4%)** | **335 (50.6%; 46.8–54.4%)** | 3 (0.5%) |
 | Points for telling words, off by default | 856 (46.4%) | 383 (57.9%; 54.1–61.6%) | 2 (0.3%) |
 | Both count models | 836 (45.3%) | 443 (66.9%; 63.2–70.4%) | 3 (0.5%) |
 | Both count models and the points | 1,128 (61.1%) | 496 (74.9%; 71.5–78.1%) | 4 (0.7%; 0.3–1.7%) |
 
-**This is the largest effect of this version, and today's scanner does not profit from it**, because the distances find these packages too. It matters for a mode without references. Two warnings: the counts come from all references, so quote only the column of the 662, and these sets are no time split. How much of it holds for
-malware that is newer than everything counted has not been measured. It also explains why the points fail as an addition: of the 856 packages they flag, other checks flag every single one.
+**This is the largest effect of this version, and today's scanner does not profit from it**, because the distances find these packages too. It matters for a mode without references. Three warnings: the counts come from all references, so quote only the column of the 662; these sets are no time split, and how much of it holds for
+malware that is newer than everything counted has not been measured; and the 600 harmless packages are kind to these checks, because they hold no install scripts and at most 128 KiB of JavaScript. Of the 591 packages that start a file at install the points alone flag 26. It also explains why the points fail as an addition: of the 856 packages they flag, other checks flag every single one.
 
 ## Found by the review
 
@@ -203,8 +203,9 @@ An independent review read the code against the spec before any result was known
 | **In the normalised view a variable in a list inside a block stays visible** (`function f() { var a, exec, b; }`), against the table above | **left as it is** |
 | **In the normalised view `${` in a template string counts as a shell variable**, so `` `Date must be ${x}` `` becomes `"CMD"` | **left as it is** |
 
-The last two were left before a single score was known, because the settings were already public and the spec forbids changes after that. The syntax tree, and with it the count model and the points, gets both right. The first one touches 4 of 2,111 real files that were checked.
-The second look found two gaps in the measuring scripts (the shipped setting was missing from one cost table, and a failed comparison did not stop the run). Both are fixed; no result had come from them.
+The last two were left before a single score was known, because the settings were already public and the spec forbids changes after that. The syntax tree, and with it the count model and the points, has neither error. But it gives a template string with `${` no kind at all, so it also misses the command in `` `curl ${x}` ``. The first finding touches 4 of 2,111 real files that were checked.
+The second look found two gaps in the measuring scripts (the shipped setting was missing from one cost table, and a failed comparison did not stop the run). Both are fixed; no result had come from them. The third compared the texts with the result files and found eleven wrong or
+incomplete statements, among them that the 4 of 600 above needed their warning.
 
 ## Limits
 
