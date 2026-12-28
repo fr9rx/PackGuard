@@ -1,4 +1,4 @@
-# 8. History: v1 to v19, the experiment behind each feature
+# 8. History: v1 to v20, the experiment behind each feature
 
 Every feature in Stage 1 exists because an experiment showed a gap. This chapter tells that story
 in order. For each version: the question, what changed, how it was measured, the result and the
@@ -25,10 +25,11 @@ lesson. Learn the one-line summaries in the table first; the sections give the d
 | v17 | 2026-12-25 | Put the JavaScript count model into the scanner | Built in and on by your decision; no gain on the test sets |
 | v18 | 2026-12-25 | Does the count model read whole code shapes better? | Looks better, not proven; off by default |
 | v19 | 2026-12-26/27 | What do install scripts start, and can counts judge their commands? | Counts beat the keyword rule, 185 against 173 of 207, with fewer false alarms; the rule on started files fails |
+| v20 | 2026-12-28 | Is it right to hide names that nobody can rename? | No: with visible names 1,753 instead of 1,717 of 2,000, but 152 instead of 134 of 1,949 harmless ones flagged. On; points for telling words fail, off |
 
 **The story in four acts.** v1 to v6 built the detector. v7 to v11 measured it properly and cleaned up its false alarms. v19 went where the last misses are,
 the install scripts. Between them, v12 to v18 tried to go deeper into the code, and only one of them raised recall on the test sets. It was the simplest: switching on a rule that had
-been in the program since v5.
+been in the program since v5. v20 went back to v4 and corrected its central idea: hide what can be renamed, and only that.
 
 ## 8.1 v1: does it work at all?
 
@@ -476,14 +477,36 @@ It is written down as an open decision instead.
 
 **Lesson.** Passing a test does not mean "better at everything". Ask what the old method could do that the new one cannot.
 
-## 8.20 The pattern across versions
+## 8.20 v20: names that stay visible
+
+**Question.** The normalised view hides every name, because an attacker can rename things for free. But nobody can rename `os.hostname`. Is it right to hide that too?
+
+**Change.** `--fixed-names` hides only what the author can choose (chapter 5, section 5.22). The list of 929 names comes from Node and Chrome, never from malware. `--word-points` adds up points for words that malware uses much more often (section 5.23). List, places,
+settings to try and limits were on GitHub before the first score.
+
+**Results** (`experiments/v20/README.md`).
+
+| Part | Catches | False alarms | |
+|---|---|---|---|
+| Visible names | 1,753 of 2,000 (needed 1,697; v19 had 1,717) | 152 of 1,949 (at most 153; v19 had 134) | passed by one package, on |
+| Points for telling words | 13 of the 247 packages that everything else misses (needed 20) | 9 more of 1,949, and 26 of 591 that start a file at install | failed, off |
+
+On the six test sets the malware is the same to the package, 1,822 of 1,846, but **44 instead of 34 of 600** harmless packages are flagged. Those sets decide nothing by the rules, and they say plainly what the correction costs.
+
+**The surprise** was somewhere else. The count model of JavaScript, by itself, now finds 335 of the 662 test packages that share nothing with the references. With hidden names it was 14. Today's scanner gains nothing from that, because the distances find them too. A light mode without references would (chapter 10, section 10.3).
+
+**What was decided beforehand and why.** You called the old view an error, whatever the test sets say. So the rule was not "switch it on if it is better" but "switch it on unless it breaks something", with numbers for "breaks".
+
+**Lesson.** Two kinds of change need two kinds of limits. A new feature has to prove a gain, and the points did not. A correction only has to prove that it does no harm. Decide which kind it is *before* you see the numbers.
+
+## 8.21 The pattern across versions
 
 Read the table at the top again and notice the rhythm:
 
 1. **Measure** on a fixed set (v1, v2, v4, v8, v13).
 2. **Find a gap** by reading what failed (tiny files, stubs, renaming, padding, overlap with benign code, short
    normalised chunks, obfuscated harmless code, install scripts).
-3. **Write down the rule that decides** before the run (v11 to v15, v18 and v19; v16 and v17 had none).
+3. **Write down the rule that decides** before the run (v11 to v15 and v18 to v20; v16 and v17 had none).
 4. **Add the smallest feature** that targets that gap, behind an option, defaulting to the old behaviour.
 5. **Check that nothing else moved**: regression baselines (v3 kept v1's numbers), identical-output checks (v2, and every
    version since v12), ablations (v4, v6). v19 also compared the program that was measured with the one that ships.
@@ -491,7 +514,7 @@ Read the table at the top again and notice the rhythm:
    stays off; the count model is the exception.
 
 That rhythm is worth describing at the fair as much as any single number. If somebody asks "how many of your ideas failed?", you can
-answer precisely: of the eight versions since v11, one raised recall on the test sets by more than a single package, and you can say why each of the others did not.
+answer precisely: of the nine versions since v11, one raised recall on the test sets by more than a single package, and you can say why each of the others did not.
 
 ## Exercises
 
@@ -537,7 +560,7 @@ of the rule.
 
 ### 8.2 Five-minute story
 
-Without notes, tell the v1 → v19 story aloud in five minutes, one sentence per version, each with one number. Check
+Without notes, tell the v1 → v20 story aloud in five minutes, one sentence per version, each with one number. Check
 yourself against the table at the top. Then tell it in one minute, using only the four acts.
 
 ### 8.3 The failed ideas

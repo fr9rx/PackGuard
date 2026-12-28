@@ -4,7 +4,7 @@ This chapter opens every source file of Stage 1. Keep the file open next to the 
 each file: what it is for, its data structures, its key functions, how it uses threads and
 memory, and a short excerpt. The order goes from the bottom of the stack (platform, chunks,
 compression) to the top (scanner, report, `main`), so each file only uses things you have
-already seen. Sections 4.1 to 4.13 cover the core scanner. Sections 4.14 to 4.23 cover the parts
+already seen. Sections 4.1 to 4.13 cover the core scanner. Sections 4.14 to 4.24 cover the parts
 added on top of it, in the order they can be read on their own.
 
 | File | Purpose |
@@ -30,6 +30,7 @@ added on top of it, in the order they can be read on their own.
 | `archive.c`, `zip.c`, `tgz.c`, `inflate.c` | Read zips and `.tgz` packages in memory (section 4.21) |
 | `jobs.c`, `message.c` | The `--jobs` protocol, error messages and progress (section 4.22) |
 | `commands.c`, `jsloads.c`, `trace.c` | Follow what install scripts start (section 4.23) |
+| `platform_names.c`, `word_points.c` and their `_data.c` files | Names that stay visible, and points for telling words (section 4.24) |
 
 ## 4.0 Conventions used everywhere
 
@@ -396,6 +397,9 @@ names that matter for behaviour: `require`, `module`, `exports`, `process`, `con
 `global`, `window`, `document`. The AST view uses the same function. Keeping
 `require` and `process` means `require("child_process")` still says "require" even after the
 string becomes `S`.
+
+With `--fixed-names 1` more stays visible: names that Node or the browser fixes, such as `hostname`, and
+what kind of text some strings hold. `normalise_js_ex()` and section 4.24 explain that.
 
 So this line:
 
@@ -1351,7 +1355,7 @@ little code needs strong evidence. The best window over all files is kept in a `
 ### Where it sits, memory and threads
 
 `main()` opens the model once, before the references load, and `count_model_free()` releases it at the
-end. `score_habits()` in `main.c` calls it while a package is loaded, so it runs on the **main
+end. `score_javascript()` in `main.c` calls it while a package is loaded, so it runs on the **main
 thread**. It reads each JavaScript file as `ast_js()` writes it, with encoded strings decoded in place
 and repeated blocks dropped, which is how the counted code was read. `count_model_score()` allocates
 the symbol array and the ring buffer and frees both before returning.
@@ -1361,6 +1365,30 @@ no floating-point parameters that nobody can check. The tables are plain counts,
 compiled into the program, and the same input always gives the same score. Be just as clear about the
 limit: on the test sets it added no catch, and it flags harmless code that went through
 `javascript-obfuscator` (chapter 5, section 5.16; `experiments/v17/README.md`).
+
+### The second pair of tables: visible names
+
+A table only fits the text it was counted from. When v20 left names visible (section 4.24), the text changed, so the packages were
+counted again: `fixed_model_data.c`, with the same struct.
+
+| Field | v17, hidden names | v20, visible names (known mode) |
+|---|---|---|
+| Tokens it knows | 141 | 873 |
+| `runs` | 119,149 | 211,681 |
+| `table_bytes` | 408,301 | 854,579 |
+| `order` | 3 | 3 |
+| `window` | 1024 | 256 |
+| `threshold` | 0.1852 | 0.6866 |
+
+- **873 tokens do not fit in a byte.** `count_model_open()` gives each token 16 bits, and four of them (three of context and the token
+  itself) fill the 64-bit number exactly. So order 3 is the limit here, and the function refuses more.
+- **The two scores cannot be compared.** 0.5 in one model is not 0.5 in the other: the shorter window alone makes scores larger. Compare a
+  score only with the `count_threshold` next to it.
+- **The scanner never mixes them.** `main()` opens the tables that fit `--fixed-names`, and `count_model_has_fixed_names()` tells
+  `score_javascript()` which text to feed. The grammar rules exist only for the old text, so `--grammar 1` brings the old tables back.
+
+**Hardware picture:** firmware calibrated for one sensor. Swap the sensor and you calibrate again; the old constants would still give a
+number, just not a meaningful one.
 
 ### Models that read bytes
 
@@ -1793,6 +1821,73 @@ lines of `cat <<A` without an end each searched the whole rest of the file.
 
 **The decision worth defending:** the scanner says what it could not follow. An unread target is visible
 in the report, not silently treated as clean.
+
+## 4.24 `platform_names.c` and `word_points.c`: names that stay visible, and their points
+
+### The problem they solve
+
+The token views hide **every** name and every string. An author can change those for free, so hiding them is right. But it hides too much: `os.hostname()` and `list.length()` both become
+`I .I ()`. Nobody can rename `hostname`, because Node fixed that name. `platform_names.c` decides which names and strings may stay visible, and `word_points.c` counts how telling each of them is.
+
+### Which names: a generated table
+
+`platform_names_data.c` is generated C source, like the tables of the count models. `experiments/v20/scripts/choose_names.js` writes it from what Node and a browser say about themselves; no malware is involved. It holds four sorted arrays:
+
+| Array | Entries | Meaning |
+|---|---|---|
+| `platform_names` | 929 | names that tell what a program does: network, files, processes, the computer, running code, encoding |
+| `platform_globals` | 66 of them | the ones that also exist as a global variable, such as `fetch` |
+| `platform_modules` | 59 | built-in modules, such as `child_process` |
+| `platform_programs` | 1,634 | programs that Debian, Windows or Node bring, such as `curl` |
+
+`find_word()` is a binary search, about 10 comparisons for 929 names.
+
+**Hardware picture: address decoding.** The same 32 bits are an instruction on one bus and data on another. Only the place tells you which.
+
+**Software reality.** The same word can be a platform's name or a variable, and the place in the code decides:
+
+| Code | Written as | Why |
+|---|---|---|
+| `cp.exec(x)`, `{exec: 1}`, `cp['exec']`, `import {exec}` | `exec` | after a dot, as a key or as an imported name, the author cannot choose it |
+| `let exec = 1; exec++` | `I` | a variable, which can be renamed for free |
+| `fetch(x)` | `fetch` | one of the 66 globals |
+
+So `normalise_js_ex()` and `ast_js_ex()` ask `is_platform_name()` only in the first kind of place and `is_platform_global()` everywhere else.
+
+### Which strings: `string_token()`
+
+It decodes the escapes first, at most 4,096 bytes (`TEXT_MAX`), so `'\x63hild_process'` is read as `child_process`. Then the first rule that fits decides: a module's own name, `"WEB"`, `"SECRET"`, `"IP"`, `"CMD"`, or `S`
+for everything else. The rules are plain loops over bytes. Nothing backtracks, so a long hostile string costs time in proportion to its length and no more.
+
+The kinds are written in double quotes, and no token stream has a double quote anywhere else. That one rule makes the streams easy to read back: a quote always starts a label.
+
+### Length: `plain_length()`
+
+`hostname` is 8 bytes and `I` is 1. The views have limits in bytes: chunks under 256 bytes are ignored, and a repeated block under 16 bytes is kept. With visible names, a file that was too short to be judged would suddenly be long
+enough, without one more line of code. So `plain_length()` measures a piece as if its names were hidden, and the limits use that.
+
+`hide_fixed_names()` does the same walk but changes the text. On a stream of the syntax tree, the result is byte for byte what `ast_js()` writes. That is tested on real files, and it saves work: the scanner parses each file once, takes the
+words from the full text, then hides them if the count model wants the older text (`read_words()` in `main.c`).
+
+### Points: `word_points.c`
+
+`js_word_points` holds words, their points and one threshold, again as generated source (`word_points_data.c`). A word's points are
+
+```
+points = log2( share of malware packages that use it / share of harmless packages that use it )
+```
+
+- **`word_points_find()`** cuts a stream at its spaces and marks every word that has points in `found[]`, one byte per word. The array belongs to the package, so a word counts **once per package**, however often and in however many files it stands.
+- **`word_points_sum()`** adds the points of the marked words.
+- **`word_points_list()`** sorts them for the report, most points first, and writes `web address` for `"WEB"`, so that a person can read it.
+
+**Hardware picture: sticky status bits.** An event sets its bit; a second event finds it set already. At the end a weighted sum over the register is compared with a limit.
+
+**Software reality.** Repeated blocks are dropped from the text *after* the words were marked. Dropping them first would lose a word that stands only in a repeated block.
+
+`score_javascript()` in `main.c` does all of this on the main thread, next to the count model. `write_package()` adds one more "or" to the verdict: `word_score > js_word_points.threshold`.
+
+**The decision worth defending:** no weight was set by hand and none was learned by an optimiser. Each is one division of two counts, and anybody can check it.
 
 ## Exercises
 

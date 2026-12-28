@@ -1,0 +1,176 @@
+{
+ "count model of JavaScript": {
+  "all malware": {
+   "count": 708,
+   "of": 1846,
+   "share": [
+    0.3835,
+    0.3616,
+    0.4059
+   ]
+  },
+  "malware sharing nothing": {
+   "count": 335,
+   "of": 662,
+   "share": [
+    0.506,
+    0.468,
+    0.544
+   ]
+  },
+  "benign": {
+   "count": 3,
+   "of": 600,
+   "share": [
+    0.005,
+    0.0017,
+    0.0146
+   ]
+  }
+ },
+ "model of install commands": {
+  "all malware": {
+   "count": 173,
+   "of": 1846,
+   "share": [
+    0.0937,
+    0.0813,
+    0.1079
+   ]
+  },
+  "malware sharing nothing": {
+   "count": 110,
+   "of": 662,
+   "share": [
+    0.1662,
+    0.1398,
+    0.1964
+   ]
+  },
+  "benign": {
+   "count": 0,
+   "of": 600,
+   "share": [
+    0.0,
+    0.0,
+    0.0064
+   ]
+  }
+ },
+ "points": {
+  "all malware": {
+   "count": 856,
+   "of": 1846,
+   "share": [
+    0.4637,
+    0.4411,
+    0.4865
+   ]
+  },
+  "malware sharing nothing": {
+   "count": 383,
+   "of": 662,
+   "share": [
+    0.5785,
+    0.5406,
+    0.6156
+   ]
+  },
+  "benign": {
+   "count": 2,
+   "of": 600,
+   "share": [
+    0.0033,
+    0.0009,
+    0.0121
+   ]
+  }
+ },
+ "both models": {
+  "all malware": {
+   "count": 836,
+   "of": 1846,
+   "share": [
+    0.4529,
+    0.4303,
+    0.4757
+   ]
+  },
+  "malware sharing nothing": {
+   "count": 443,
+   "of": 662,
+   "share": [
+    0.6692,
+    0.6325,
+    0.704
+   ]
+  },
+  "benign": {
+   "count": 3,
+   "of": 600,
+   "share": [
+    0.005,
+    0.0017,
+    0.0146
+   ]
+  }
+ },
+ "both models and the points": {
+  "all malware": {
+   "count": 1128,
+   "of": 1846,
+   "share": [
+    0.6111,
+    0.5886,
+    0.633
+   ]
+  },
+  "malware sharing nothing": {
+   "count": 496,
+   "of": 662,
+   "share": [
+    0.7492,
+    0.7149,
+    0.7808
+   ]
+  },
+  "benign": {
+   "count": 4,
+   "of": 600,
+   "share": [
+    0.0067,
+    0.0026,
+    0.017
+   ]
+  }
+ },
+ "distance": {
+  "all malware": {
+   "count": 1802,
+   "of": 1846,
+   "share": [
+    0.9762,
+    0.9682,
+    0.9822
+   ]
+  },
+  "malware sharing nothing": {
+   "count": 623,
+   "of": 662,
+   "share": [
+    0.9411,
+    0.9205,
+    0.9566
+   ]
+  },
+  "benign": {
+   "count": 43,
+   "of": 600,
+   "share": [
+    0.0717,
+    0.0536,
+    0.0951
+   ]
+  }
+ }
+}

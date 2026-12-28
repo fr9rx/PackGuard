@@ -219,6 +219,9 @@ from its syntax tree (`src/jsloads.c`) [4].
 **`find_payloads()`.** Finds and decodes base64 and hex payloads in a file, up to two levels deep and 64
 payloads [4, 5].
 
+**Fixed name.** A name that Node or the browser gives out and the author of a package cannot change, such as
+`hostname`. `--fixed-names 1` leaves it visible where it stands after a dot, as a key or as an imported name [4, 5].
+
 **`flagged`.** Report field. Per chunk: its own rule result. Per package: any counted chunk flagged, the
 primitive rule, the count model or the count model of install commands. Not the same as
 `score <= threshold` [3].
@@ -336,6 +339,9 @@ normalised (`-G`) in known mode [5].
 **`matched_packages`.** Report field: every reference package that was the closest match of at least one
 counted raw chunk, with its group, lowest NCD and chunk count [3].
 
+**McNemar's test.** Compares two versions on the same packages by looking only at those whose verdict changed. If chance alone were at work, gains and
+losses would split like coin tosses [6].
+
 **Medoid.** The member of a cluster closest to all others; proposed for choosing reference representatives [10].
 
 **Minified code.** Code with whitespace removed and names shortened, usually by a build tool [9].
@@ -395,6 +401,12 @@ folders [8].
 **`package_report`.** The struct that `write_report()` prints; it only borrows memory [4].
 
 **Payload file.** A decoded payload scored as a file of its own, `<file>#payload<n>`, with `-e 2` [5].
+
+**`plain_length()`.** The length a piece of a token stream would have with every name and string hidden. Limits in bytes
+use it, so that visible names do not make short code count as long [4].
+
+**Points (of a telling word).** `log₂(share of malware packages that use the word / share of harmless ones)`. Added up once
+per package; above a limit the package is flagged (`--word-points`, `word_points.c`) [4, 5].
 
 **Posting list.** In an inverted index, the list of items that hold one value [4].
 
@@ -485,6 +497,9 @@ name. `install_trace` lists it, or says why it is `unread` [4, 5].
 **Sticky error flag.** A flag that, once set, makes later operations do nothing, checked once at the end
 (`out_buffer.failed`) [4].
 
+**String kind.** What the views write for a string with `--fixed-names 1` when it is a web address (`"WEB"`), an IP address (`"IP"`),
+a shell command (`"CMD"`) or the path of keys or passwords (`"SECRET"`). Found by `string_token()`; other strings stay `S` [4, 5].
+
 **String table.** The array into which `javascript-obfuscator` moves a program's strings, with a decoder
 function that reads them. It is rotated at start until a checksum fits, and `clean_js()` finds the same
 rotation [4, 5].
@@ -509,7 +524,10 @@ not exist yet (v2: 2026-04-01) [6].
 
 **`.tgz`.** The compressed file npm delivers a package in. The scanner reads it in memory [3, 4].
 
-**Token.** One piece of the stream a view writes. The count model knows 141 different ones [4, 5].
+**Telling word.** A name, module or kind of string that malware uses more often than harmless code, and that has points for it. See
+Points [5].
+
+**Token.** One piece of the stream a view writes. The count model knows 141 different ones, 873 with fixed names [4, 5].
 
 **Touched list.** The list of counters a query changed, so only those are reset afterwards (`lzjd_query`) [4].
 
@@ -530,7 +548,7 @@ writes any invalid byte as `\ufffd` [4].
 **Validation set.** Data used to choose settings, kept apart from the test set (v6: 960 targets) [6].
 
 **`view_options`.** The settings that say how a view reads files: `use_cdc`, `normalise`, `decode`,
-`collapse`, `clean` [3].
+`collapse`, `clean`, `fixed_names` [3].
 
 ## W
 
@@ -540,6 +558,9 @@ writes any invalid byte as `\ufffd` [4].
 `count_score` [4, 5].
 
 **Window (sliding).** The part of recent input a compressor can refer back to; see dictionary [2].
+
+**`word_points`.** Report field of the points for telling words: `score`, `threshold`, `flagged` and `words`, each with its
+kind and points [3, 5].
 
 **`write_package()`, `write_report()`.** Build a package's verdict and report, and print it as JSON [3, 4].
 

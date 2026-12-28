@@ -358,6 +358,36 @@ Unlike v15's scripts, which were found by keyword search, these are an average o
 | Built | `experiments/v19/scripts/fetch_benign_packages.py` (through `fetch.sh`) |
 | Results | [`experiments/v19/`](experiments/v19/README.md) |
 
+## v20 random npm packages
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-fixed-names/new/benign_tgz/`, the original `.tgz` files, 404 MiB. Never unpacked to disk and never run. Names and versions are committed in `experiments/v20/results/new_benign.json` |
+| Source | npm registry, 2026-12-28: names drawn at random (seed 20) from the list of all 4,777,506 names, latest version |
+| Filter | At most 20 MB each. 21,208 names of known malware, references and test packages were banned. Of 1,052 looked at, 33 were npm's placeholders for removed malware, 15 too large and 4 had no metadata |
+| Size | 1,000 packages |
+| Labels | "Harmless" means not on a list of malware when they were drawn. Nobody read them |
+| Use | False alarms only. Nothing of them is counted into a model or used as a reference |
+| Built | `experiments/v20/scripts/fetch_new.py` |
+| Results | [`experiments/v20/`](experiments/v20/README.md) |
+
+Unlike the 600 benign test packages, which hold at most 128 KiB of JavaScript, these have any size, so they are the first measure of false alarms on an average of npm.
+
+## v20 renamed malware
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-fixed-names/new/renamed_malware/<package>@<version>/`. Not committed (live malware) |
+| Source | 300 of the 2,000 malware packages that calibrate samples from the p100 references, drawn with seed 20 |
+| Filter | 512 to 65,536 bytes of JavaScript, as in v13 (174 packages left out), every file can be parsed (15 left out) and has something to rename (3 left out) |
+| Tool | terser with `compress: false` and `mangle: {toplevel: true}`: only variables and functions get new names |
+| Use | The originals are references, so this measures known malware under new names, not new malware |
+| Built | `experiments/v20/scripts/rename_malware.js`; the package names are in `experiments/v20/results/renamed.json` |
+| Results | [`experiments/v20/`](experiments/v20/README.md) |
+
+**New malware was looked for and there is none.** On 2026-12-28 DataDog's list of `malicious_intent` had 25,267 packages. 24,855 were in the index of November, the other 412 are over 20 MB and
+were left out then too, and none is dated after 2026-10-12 (`experiments/v20/results/malware.json`).
+
 ## Not yet collected
 
 - The original archives of 87 malware references that only start a `.js` file. The stored copies lack the command that starts it, so v19 could not measure tracing on them. All 87 are in the DataDog dataset.

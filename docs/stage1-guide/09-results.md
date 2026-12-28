@@ -2,27 +2,27 @@
 
 This chapter is the one to know by heart. It states the current numbers, exactly what they
 measure, what they do not, and how to answer the questions they will raise. State of the
-project: v19, 2026-12-27, with every planned feature of Stage 1 built.
+project: v20, 2026-12-28, with every planned feature of Stage 1 built.
 
 ## 9.1 The configuration behind the headline
 
 | | |
 |---|---|
-| Build | v19, known mode with its defaults |
+| Build | v20, known mode with its defaults |
 | Command | `packguard --mode known -j 3 -B <benign refs> <malware refs> <test package>...` |
-| Mode settings | `-c 2 -n 1 -e 2 -x 1 -b 1 -t 0.70 -u 0.65 -s 0.50 -g 0.10 -G 0.07 -q 64 -M 256 --script-rule 1 --count-model 1 --trace 1 --script-model 1`, `-p 256` |
-| Off by default | AST view (`-a`), de-obfuscation (`--clean`), code shapes (`--grammar`), k-nearest rules (`-C`) |
+| Mode settings | `-c 2 -n 1 -e 2 -x 1 -b 1 -t 0.70 -u 0.65 -s 0.50 -g 0.10 -G 0.07 -q 64 -M 256 --script-rule 1 --count-model 1 --trace 1 --script-model 1 --fixed-names 1`, `-p 256` |
+| Off by default | AST view (`-a`), de-obfuscation (`--clean`), code shapes (`--grammar`), k-nearest rules (`-C`), points for telling words (`--word-points`) |
 | Reported without a vote | the keyword rule, on install commands and on the files they start |
 | Malware references | the combined v1 + v2 set, "p100": 8,440 package folders |
 | Benign references | 1,949 packages from the v7 corpus |
 | Test set | 1,846 malware packages in 5 categories, 600 benign packages |
 | Where | the project's server, in a tmux session |
 
-**How the numbers were put together.** The distances come from a full scan of all 2,446 packages (v11, repeated with identical reports by v12 and
-v13). The install-script rule and the count models never look at references, so v16, v17 and v19 ran them separately and combined the verdicts. To
+**How the numbers were put together.** v20 scanned all 2,446 packages in full with the scanner that ships, once. The earlier versions in the table below did it in two steps: the distances come from the full scan of v11 (repeated with identical reports by v12 and
+v13), and v16, v17 and v19 ran the checks that need no references separately and combined the verdicts. To
 check the combination, 79 packages in v16, 41 in v17 and 41 in v19 were scanned in full, and every report had the combined verdict.
 
-Sources: `experiments/v19/README.md`, `experiments/v17/README.md`, `experiments/v16/README.md`, `experiments/v11/README.md`.
+Sources: `experiments/v20/README.md`, `experiments/v19/README.md`, `experiments/v17/README.md`, `experiments/v16/README.md`, `experiments/v11/README.md`.
 
 ## 9.2 The headline numbers
 
@@ -30,15 +30,18 @@ Sources: `experiments/v19/README.md`, `experiments/v17/README.md`, `experiments/
 |---|---|---|
 | **Malware caught, all test packages** | **98.7%** (1,822 of 1,846) | 98.1% to 99.1% |
 | **… those that share no name and no file with the references** | **97.1%** (643 of 662) | 95.6% to 98.2% |
-| **Benign packages flagged** | **5.7%** (34 of 600) | 4.1% to 7.8% |
+| **Benign packages flagged** | **7.3%** (44 of 600) | 5.5% to 9.7% |
 
 Learn all three together. The first alone invites the question the second one answers.
+
+**The last row went up with v20, from 34 to 44.** Known mode no longer hides names that nobody can rename (chapter 5, section 5.22). That is the more honest view of the code, and on these sets it costs ten false alarms and catches nothing new. `--fixed-names 0` gives the old numbers. Whether to keep it that way is
+your decision; section 9.10 has an answer for the fair.
 
 Two things the last row does not show. The 600 benign packages hold **no install scripts**, so they cannot catch a false alarm on install commands;
 that was measured separately: the model of install commands flags 2 of 333 benign packages that have one and were never counted (0.6%, `experiments/v19/README.md`).
 And they are capped at 128 KiB of JavaScript.
 
-Per category (`experiments/v19/results/test_sets.json`):
+Per category (`experiments/v20/results/tests.json`), the same as in v19:
 
 | Category | Detected | Rate |
 |---|---:|---:|
@@ -56,9 +59,10 @@ Per category (`experiments/v19/results/test_sets.json`):
 | v11 | 1,802 (97.6%) | 33 (5.5%) | tiny normalised chunks left out |
 | v16 | 1,821 (98.6%) | 33 (5.5%) | install-script rule |
 | v17 | 1,821 (98.6%) | 34 (5.7%) | count model |
-| **v19, today** | **1,822 (98.7%)** | **34 (5.7%)** | install tracing, count model of install commands |
+| v19 | 1,822 (98.7%) | 34 (5.7%) | install tracing, count model of install commands |
+| **v20, today** | **1,822 (98.7%)** | **44 (7.3%)** | names that stay visible |
 
-The last step is a single package. Say "no measurable change on these sets", not "v19 improved recall".
+The step to v19 is a single package. Say "no measurable change on these sets", not "v19 improved recall". The step to v20 is a real rise of the false alarms: 11 packages are newly flagged, 1 no longer is.
 
 ## 9.3 What the headline measures, exactly
 
@@ -74,10 +78,10 @@ Say this precisely, because it is the most likely point of challenge.
   category names `new_*` mean "from the new-mode test set", not "from a family with no reference". The scan used `--mode known` for all of them.
 - **The benign packages are real npm packages** from the v7 corpus, at most 128 KiB of JavaScript each,
   never used as references. They are not a perfectly fresh sample: v10 read the false alarms among them, and v11 chose `-M 256` by a
-  fixed rule on the same reports. The 5.7% may therefore be a little optimistic.
+  fixed rule on the same reports. The false-alarm rate may therefore be a little optimistic.
 
 So the honest reading in one breath: **"With its full reference sets, Stage 1 flags 98.7% of 1,846 real malicious packages, 97.1% of
-the 662 among them that share no name and no file with the references, and 5.7% of 600 ordinary npm packages that are not among its references."**
+the 662 among them that share no name and no file with the references, and 7.3% of 600 ordinary npm packages that are not among its references."**
 
 What it does **not** say: that Stage 1 catches 98.7% of brand-new malware. For a family with no relative among the references, the evidence is
 very different (section 9.5).
@@ -116,9 +120,11 @@ packages, with the AST view on), and the count model alone 18 instead of 200. Th
 ### The package's own name hidden
 
 Calibrate takes 2,000 malware references and scans each with every version of its own name removed. Known mode catches 75.1% of them by distance
-(`experiments/v12/README.md`), 83.8% with the install-script rule (`experiments/v16/README.md`), 85.3% with the count model of JavaScript as well, and
-**85.9%** as it ships today (1,717 of 2,000, `experiments/v19/README.md`). This is a harder test than the headline,
+(`experiments/v12/README.md`), 83.8% with the install-script rule (`experiments/v16/README.md`), 85.3% with the count model of JavaScript as well, 85.9% with v19, and
+**87.7%** as it ships today (1,753 of 2,000, `experiments/v20/README.md`). This is a harder test than the headline,
 because the references keep only a few packages per code shape, so the hidden package was often the only one of its kind.
+
+The same run measures false alarms: **152 of the 1,949 harmless references** are flagged (7.8%), each compared with all the others. With v19 it was 134 (6.9%). So the visible names of v20 catch more and also flag more.
 
 ### New campaigns
 
@@ -153,16 +159,16 @@ The Stage 2 team ran both stages on 87,907 npm packages drawn at random from the
 
 **Read the small print.** Stage 1 was an earlier version ("v6") with cheaper settings (`-p 32 -q 16`), and nobody checked the 9,401 one by one, so some of
 them may be real malware. Today's version was not run on live npm. v6 also flagged 11.5% of the 600 benign test packages, so for that version the test set
-and the live registry agree well. That is a good sign for today's 5.7%, but not a measurement of it. It is the only run on packages nobody selected.
+and the live registry agree well. That is a good sign for today's 7.3%, but not a measurement of it. It is the only run on packages nobody selected.
 
 ## 9.5 The regimes in one table
 
 | Regime | Best current evidence | Recall | Benign flagged |
 |---|---|---|---|
 | Known family, disguised | v6 benchmark; v9 at scale | about 94–99% | 2.2% (v6, 232 controls) |
-| Today's malware collection, all references | v19, all 1,846 | 98.7% | 5.7% |
-| The same, nothing shared with the references | v19, 662 packages | 97.1% | 5.7% |
-| Own name hidden from the references | v19, calibrate sample | 85.9% | 6.2% (v12) |
+| Today's malware collection, all references | v20, all 1,846 | 98.7% | 7.3% |
+| The same, nothing shared with the references | v20, 662 packages | 97.1% | 7.3% |
+| Own name hidden from the references | v20, calibrate sample | 87.7% | 7.8% (1,949 references) |
 | New campaign (time split) | v5 new mode (rules selected on this data) / v6 known mode | 75.0% / 50.0% | 16.6% / 2.4% |
 | Family with no reference at all | v1 leave-family-out | 24% at 0.19 | 0% at 0.19 (75 benign) |
 
@@ -193,7 +199,7 @@ them once and keeps the scanner running (`--jobs`). A mode without references wo
 
 ### On ordinary packages
 
-34 of 600. The first 33 were read one by one in the v10 triage (`experiments/v11/README.md`, "Conclusion"):
+44 of 600. 33 of them were known since v11 and were read one by one in the v10 triage (`experiments/v11/README.md`, "Conclusion"); one of these, `@hey-api/openapi-ts`, is no longer flagged:
 
 | Cause | Packages | What would fix it |
 |---|---:|---|
@@ -202,7 +208,7 @@ them once and keeps the scanner running (`--jobs`). A mode without references wo
 | Shared template or generated boilerplate | 8 | More benign references of the same kind |
 | Minified or bundler-generated code | 4 | More benign references |
 
-The 34th is `rrule@2.8.1`, flagged by the count model for a file of translations, one long table. Stage 2 clears it.
+Another is `rrule@2.8.1`, flagged by the count model for a file of translations, one long table. Stage 2 clears it. The other 11 came with v20 and are flagged by distance, among them `mozjpeg`, `ansi-art` and `prettier-diff`. **Nobody has read those yet**, so do not name a cause for them.
 
 v10 estimated that cleaning copied libraries could remove at most 12, leaving at least 21 (3.5%); that
 is an upper bound, not a re-scored result. It matters in practice because the affected libraries are popular (`express` and `eslint`
@@ -240,7 +246,7 @@ been looked at one by one, on purpose: whoever designs a feature from the misses
 2. **The test sets overlap with the references** (section 9.3), and they are not a time split. A time-split measurement of the whole of today's Stage 1
    has not been done.
 3. **The test sets are nearly full.** With 24 misses left, they cannot show much improvement any more. v13, v17 and v18 gained nothing there and v19 one package, partly for this reason.
-4. **One seed, 600 benign packages.** The interval is wide (4.1% to 7.8%). Benign packages are capped at
+4. **One seed, 600 benign packages.** The interval is wide (5.5% to 9.7%). Benign packages are capped at
    128 KiB of JavaScript; larger packages have more chunks and more chances to be flagged. None has an install script.
 5. **Obfuscated harmless code is flagged** (section 9.7).
 6. **Thresholds partly chosen with test data in view.** v6 changed its selection rule after one look at the
@@ -258,6 +264,7 @@ been looked at one by one, on purpose: whoever designs a feature from the misses
 12. **JavaScript that an install script starts** is compared and counted, also under another name. But the keyword rule on it failed its test, so new malware that moves its
     command into a `.js` file still has to look like known malware to be found.
 13. **No comparison with another tool.** GuardDog on the same packages is planned and not done.
+14. **More false alarms since v20.** The views show names that nobody can rename, but the limits for distances still come from v6, when those names were hidden. They were not chosen again.
 
 ## 9.10 Questions you will be asked
 
@@ -265,7 +272,7 @@ Short answers you can give, each with where it comes from.
 
 **"Is 98.7% your detection rate for new malware?"**
 No. It is the rate on 1,846 real malicious packages, many of which have relatives in our references. For the 662 that share no name and no file with them
-it is 97.1%. If I hide a package's own name from the references, it is 85.9%, and for whole families we have never seen it was 24% in our first
+it is 97.1%. If I hide a package's own name from the references, it is 87.7%, and for whole families we have never seen it was 24% in our first
 experiment. That gap is why there is a second mode and a second stage.
 
 **"So your test data leaked into your references?"**
@@ -287,8 +294,12 @@ again on v1's test (2.3 times on v2's); and threads score whole chunks in parall
 loading the references, over a minute.
 
 **"What if the attacker renames everything?"**
-The normalised view replaces names, strings and numbers with placeholders; in the lab a fully renamed file matches
-its original at exactly 0. On the benchmark, renaming (T2) is caught at 94.2%.
+The normalised view replaces the names, strings and numbers an author can choose with placeholders; in the lab a fully renamed file matches
+its original at exactly 0. On the benchmark, renaming (T2) is caught at 94.2%, measured with v6. What stays visible since v20 are names such as `execSync`, and whoever renames those has a program that no longer runs.
+
+**"Your last version has more false alarms. Why did you keep it?"**
+Because the old view was wrong: it hid `os.hostname()` as if an attacker could rename it. I fixed the rule for keeping the change before I saw a number: at most 19 more false alarms on 1,949 harmless packages. It cost 18, and it caught 36 more of 2,000 malware packages. On my test sets it cost ten and caught none, and I say that too.
+The next step is to choose the distance limits again for the new text, on the references and not on the test sets.
 
 **"What if they encode it?"**
 Base64 and hex strings are decoded, nested up to two levels, and each payload is scored on its own. T4 (base64) is
@@ -312,9 +323,9 @@ On a separate validation set in v6, with the selection rule changed once after a
 v6 README). Since v12, settings are chosen from the references alone. Which features are on by default is my decision, made after seeing the results.
 
 **"Which of your ideas did not work?"**
-Of the eight versions after v11, only one raised recall on the test sets by more than a single package. The keyword rule on files that an install script starts flagged three times as many
+Of the nine versions after v11, only one raised recall on the test sets by more than a single package. The keyword rule on files that an install script starts flagged three times as many
 harmless packages as I had allowed, so it has no vote. Asking for several close references lost more than it saved. The syntax-tree view was good on minified code, but the
-other views had already caught it. The grammar looked better, 37 against 16, but the interval contained zero, so it is off. For those four the
+other views had already caught it. The grammar looked better, 37 against 16, but the interval contained zero, so it is off. The points for telling words caught 13 packages that everything else misses, and I had asked for 20. For those five the
 rule that decides was written down before the run, and I can show it to you.
 
 **"What if the attacker renames the script to `build.dat`, or hides the command in a shell file?"**
@@ -350,8 +361,8 @@ Pick one and say it calmly: harmless obfuscated code, or families without a rela
 A script to practise aloud. Every number in it is in this chapter.
 
 > Stage 1 compares each piece of a package with known malware by asking how much better they compress
-> together than apart. It does that on the raw bytes and on a normalised copy where names, strings and
-> numbers are placeholders, and it decodes base64 and hex payloads first.
+> together than apart. It does that on the raw bytes and on a normalised copy where every name, string and
+> number that an attacker can change for free is a placeholder, and it decodes base64 and hex payloads first.
 >
 > On its own, similarity flags a lot of normal code, because malware copies normal
 > code. So every piece of JavaScript is also compared with known benign code, and it only counts when it is clearly
@@ -359,13 +370,13 @@ A script to practise aloud. Every number in it is in this chapter.
 > a command that npm runs at install, looks more like malware or like harmless code.
 >
 > On 1,846 real malicious packages it flags 98.7%. Many of those have relatives in our references, so we also count the 662
-> that share no name and no file with them: 97.1%. Of 600 ordinary packages it flags 5.7%, and a second stage reviews those.
+> that share no name and no file with them: 97.1%. Of 600 ordinary packages it flags 7.3%, and a second stage reviews those.
 >
 > It has two weak points. It finds relatives of what it knows, so a completely new family is often missed. And harmless code that
 > went through an obfuscator looks like malware to it: we tested 200 such packages, and it flagged all of them. We built a de-obfuscator. With it,
 > each of our checks flags fewer than one in ten of them at the tool's default settings, but it is not on by default.
 >
-> It runs on an ordinary CPU, in a second or two per package once its references are loaded. Of our last eight versions only one
+> It runs on an ordinary CPU, in a second or two per package once its references are loaded. Of our last nine versions only one
 > raised the detection rate on the test sets by more than a single package, and I can show you why the others did not.
 
 ## Exercises
@@ -389,7 +400,7 @@ of 684 bytes at 0.0000, under 0.65 and far from benign code (about 0.65), so fla
 through its normalised view, `score_view` is `normalized`, and `threshold` at the top is the raw one (0.70): a reminder
 that `flagged` is decided per chunk, each against its own threshold.
 
-The other checks stay quiet: `primitive_flagged` is `False` and `script_model` has no score, because there is no install script, and `count_score` is about −0.03, far below 0.1852.
+The other checks stay quiet: `primitive_flagged` is `False` and `script_model` has no score, because there is no install script, and `count_score` is about −0.11, far below 0.6866.
 The invoice code is harmless, and the count model sees that. The distance flags it only because the lab *declares* it to be malware. That is the difference between
 the two questions of chapter 2.
 

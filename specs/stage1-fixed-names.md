@@ -1,7 +1,8 @@
 # Spec: names that stay visible, and points for telling words (v20)
 
-Status: **confirmed by the owner on 2026-12-27, started on 2026-12-28** on the branch `stage1/fixed-names`, which the owner allowed to be created from `main` after
-[pull request 53](https://github.com/fr9rx/PackGuard/pull/53) was merged. Results go to `experiments/v20/`.
+Status: **done 2026-12-28.** Part 1 passed (1,753 of 2,000 malware and 152 of 1,949 harmless packages) and is on by default. Part 2 failed (13 caught, 20 needed) and is off behind its switch.
+Results: [`experiments/v20/`](../experiments/v20/README.md). Confirmed by the owner on 2026-12-27 and built on the branch `stage1/fixed-names`, which the owner allowed to be created from `main` after
+[pull request 53](https://github.com/fr9rx/PackGuard/pull/53) was merged.
 
 ## Goal
 

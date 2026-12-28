@@ -27,7 +27,7 @@ main()
  │    ├─ run_pass(cache_worker)       C(x) for every reference, on all threads
  │    └─ build_digests()              LZJD digests and inverted index
  ├─ for each batch of packages: scan_batch()      (run_jobs() with --jobs)
- │    ├─ load_package()               every view of one package, then score_habits()
+ │    ├─ load_package()               every view of one package, then score_javascript()
  │    │    ├─ follow_scripts()           only with --trace 1 or --script-model 1
  │    │    └─ score_commands()           only with --script-model 1
  │    ├─ score_malware(), score_against()  every chunk against each reference set
@@ -72,6 +72,8 @@ than one run per package" (`README.md`).
 | `grammar` | 0 | 0 | `--grammar` |
 | `trace` | 0 | 1 | `--trace` |
 | `script_model` | 0 | 1 | `--script-model` |
+| `fixed_names` | 0 | 1 | `--fixed-names` |
+| `word_points` | 0 | 0 | `--word-points` |
 | `ast_threshold` | −1 (no AST view) | | `-a` |
 | `rule` | R1 | | chosen by `-C` |
 | `clean` | off | | `--clean` |
@@ -97,7 +99,7 @@ rejects combinations that cannot work, for example:
 - more than one package without `-d` (one report file per package);
 - package paths together with `--jobs`;
 - `-B` together with `--benign-zip`;
-- `--script-rule 1`, `--count-model 1`, `--trace 1`, `--script-model 1` or `-C` without any threshold;
+- `--script-rule 1`, `--count-model 1`, `--trace 1`, `--script-model 1`, `--word-points 1` or `-C` without any threshold;
 - `--grammar 1` without `--count-model 1`;
 - `-a` without the normalised view and a threshold.
 
@@ -120,8 +122,8 @@ benign references, once for each view of those. A view is one way of reading the
 
 Three functions in `src/main.c` decide how each view reads files: `raw_view_options()`,
 `norm_view_options()` and `ast_view_options()`. They turn the options into a `view_options` struct
-with five fields: `use_cdc`, `normalise` (0 raw, 1 normalised, 2 AST), `decode`, `collapse`,
-`clean`.
+with six fields: `use_cdc`, `normalise` (0 raw, 1 normalised, 2 AST), `decode`, `collapse`,
+`clean` and `fixed_names` (names the author cannot choose stay visible; chapter 5, section 5.22).
 
 A `reference_source` says where the files come from: a folder, or an archive made from zips. From
 here on the two behave the same.
@@ -183,8 +185,9 @@ For each package path it calls `load_package()`, which:
    added to every view;
 4. with `--script-model 1`, calls `score_commands()`, which scores the install commands against the
    count model of install commands (chapter 4, section 4.18);
-5. with the count model, calls `score_habits()`, which reads the JavaScript once more as a syntax
-   tree and scores it against the model (same section).
+5. with the count model or `--word-points 1`, calls `score_javascript()`, which reads the JavaScript once
+   more as a syntax tree, scores it against the model (same section) and marks the telling words in it
+   (chapter 4, section 4.24).
 
 Everything is kept in one `package_job` per package, together with where its chunks begin in the batch
 (`first[v]`) and how many it has (`count[v]`) in each view. The time spent here becomes the start of
@@ -237,12 +240,14 @@ these channels says so**. There is no vote and no sum.
 | Count model (`--count-model`) | on | the package's best window of JavaScript scores above the model's threshold |
 | Count model of install commands (`--script-model`) | on | the best window of the commands scores above that model's threshold; the rule's verdict on commands is then only reported |
 | AST chunk distances (`-a`) | off | like the normalised view, with the AST threshold |
+| Points for telling words (`--word-points`) | off | the points of all telling words in the package's JavaScript add up to more than the limit |
 
-Two options change what the channels read but add no channel of their own: `--clean` takes an
-obfuscator's work off before every view (off by default), and `--grammar 1` makes the count model
-read whole code shapes (off by default).
+Three options change what the channels read but add no channel of their own: `--clean` takes an
+obfuscator's work off before every view (off by default), `--grammar 1` makes the count model
+read whole code shapes (off by default), and `--fixed-names` leaves the names visible that Node and the
+browser fix (on in known mode; chapter 5, section 5.22).
 
-A third one, **install tracing** (`--trace`, on in known mode), follows what the
+A fourth one, **install tracing** (`--trace`, on in known mode), follows what the
 install scripts start (chapter 5, section 5.20). Started files are compared and counted like any
 `.js` file, and the commands of started shell files and `npm run` scripts count as install scripts for
 the keyword rule and the command model. The keyword rule also judges each started JavaScript file.
@@ -280,7 +285,9 @@ In detail:
    (chapter 5, section 5.21).
 7. **Count model.** `job->habit.score > count_model_threshold()`. The benign references have no say
    here; the model has its own benign counts.
-8. **`matched_packages`**: every reference package that was the closest match of at least one
+8. **Points for telling words**, with `--word-points 1`: the points of all telling words of the package,
+   added up, are above the limit (`word_points_sum() > js_word_points.threshold`; chapter 5, section 5.23).
+9. **`matched_packages`**: every reference package that was the closest match of at least one
    non-ignored raw chunk, with its lowest NCD and how many chunks it matched, closest first.
 
 Note the subtle point that the README stresses: `flagged` is **not** `score <= threshold`.
@@ -305,6 +312,8 @@ fields appear only when they mean something:
 | `primitive_score`, `primitive_flagged`, `primitive_hits` | `--mode new`, or `--script-rule 1` (install scripts only) |
 | `count_score`, `count_threshold`, `count_flagged`, `count_match` | `--count-model 1` |
 | `count_grammar`, `count_shapes` | `--grammar 1` (shapes only when the model flagged) |
+| `names`, always `fixed` | `--fixed-names 1` |
+| `word_points`: `score`, `threshold`, `flagged`, `words` | `--word-points 1` (`score` is `null` without JavaScript) |
 | `script_model`: `score`, `threshold`, `flagged`, `keywords`, `text` | `--script-model 1` (`score` is `null` and `text` is left out without commands) |
 | `install_trace`: `flagged`, `votes`, `items` | `--trace 1` |
 | `benign_vetoed`, `benign_ncd`, `benign_match` | benign references |
@@ -327,7 +336,7 @@ commands adds a line when there are commands, and tracing when the scripts lead 
 packguard:   index.js @0: ncd 0.7655
 packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: 1 files, 1 chunks, score 0.0000, raw 0.7655, normalised 0.0000, 0.0 s
 packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: primitive score 0
-packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: count model -0.0313 in index.js
+packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: count model -0.1111 in index.js
 ```
 
 One oddity to know before someone points at it: when the normalised view is on but every normalised
@@ -401,7 +410,7 @@ packguard: benign references: 2 files, 2 distinct chunks, 2 normalised, 2 packag
 packguard:   index.js @0: ncd 0.7655
 packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: 1 files, 1 chunks, score 0.0000, raw 0.7655, normalised 0.0000, 0.0 s
 packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: primitive score 0
-packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: count model -0.0313 in index.js
+packguard: docs\stage1-guide\lab\targets\renamed@1.0.0: count model -0.1111 in index.js
 ```
 
 Read it line by line:
@@ -419,14 +428,14 @@ Read it line by line:
 5. **The summary:** one file, one raw chunk, package score 0.0000, which came from the normalised view.
 6. **The two extra channels.** The primitive rule read the install scripts, of which there are none:
    score 0. The count model read `index.js` and found that the benign counts predict it better than
-   the malware counts: −0.0313, far below its threshold of 0.1852. Tracing (`--trace`) and the count
+   the malware counts: −0.1111, far below its threshold of 0.6866. Tracing (`--trace`) and the count
    model of install commands (`--script-model`) have nothing to work on here, since the package has no
    install scripts: when on, they add only an empty `install_trace` and a `script_model` whose score
    is `null`.
 
 ### What the report says
 
-The JSON on stdout, with the long `text` field shortened here:
+The JSON on stdout, with the long `text` field shortened and the empty `script_model` and `install_trace` left out here:
 
 ```json
 {
@@ -439,13 +448,14 @@ The JSON on stdout, with the long `text` field shortened here:
   "normalized_match": { "file": "groupA/invoice@1.0.0/index.js", "package": "invoice@1.0.0", "start": 0, "ncd": 0.0000 },
   "threshold": 0.7000,
   "flagged": true,
+  "names": "fixed",
   "primitive_score": 0,
   "primitive_flagged": false,
   "primitive_hits": "",
-  "count_score": -0.0313,
-  "count_threshold": 0.1852,
+  "count_score": -0.1111,
+  "count_threshold": 0.6866,
   "count_flagged": false,
-  "count_match": { "file": "index.js", "token": 0, "tokens": 346 },
+  "count_match": { "file": "index.js", "token": 88, "tokens": 256 },
   "benign_vetoed": 0,
   "seconds": 0.0024,
   "matched_packages": [
@@ -473,8 +483,10 @@ Follow the decision in `write_package()`:
   stay quiet, and they do not need to agree: any one channel is enough. Its `score` is the lower of
   the two views, and `score_view` says the normalised view set it. The top-level `threshold` is the
   raw one; each chunk carries its own.
-- **`count_match`** names the window the count score came from: from token 0, 346 tokens, which is the
-  whole file (a window holds up to 1,024).
+- **`names`** says that names fixed by Node or the browser were left visible. This file uses none, so its
+  normalised text is the same as with all names hidden.
+- **`count_match`** names the window the count score came from: 256 tokens from token 88 of the file's 346
+  (a window holds up to 256).
 - **`matched_packages`** lists `invoice@1.0.0` with the raw chunk's NCD, because it is built from raw
   chunks only; the normalised match is in `normalized_match`.
 - **`seconds`** is the package's read time plus its chunks' scoring times across all four reference

@@ -91,7 +91,8 @@ So by the spec, in known mode:
 - **`--fixed-names` is on**, in a scan and in `calibrate`;
 - **`--word-points` is off** and stays behind its switch in the scanner and in the app.
 
-**The most important limit: part 1 passed by one harmless package, and it really does flag more of them.** See the next section.
+**The most important limit: part 1 passed by one harmless package, and it really does flag more of them.** On the six test sets, which decide nothing, it is 44 instead of 34 of 600 harmless packages, with no malware gained
+([below](#the-six-test-sets)).
 
 ## Part 1: names that stay visible
 
@@ -157,7 +158,37 @@ Eleven words are left, counted over all five parts ([`points.csv`](results/point
 
 And some of the eleven stand on little: `getServers`, `freemem`, `setAutoPadding` and `scryptSync` occur in no harmless reference at all, the last two in only 18 and 17 malware groups. How rare they are in large harmless programs, these references cannot say.
 
-<!-- SETS -->
+## The six test sets
+
+Scored once, at the end, with the scanner that ships, in full scans of all 2,446 packages ([`tests.json`](results/tests.json)):
+
+| | v19 | As shipped (v20) | With the points as well |
+|---|---|---|---|
+| Malware caught | 1,822 of 1,846 (98.7%) | **1,822 of 1,846** (98.7%; 98.1–99.1%) | 1,822 |
+| … that shares nothing with the references | 643 of 662 (97.1%) | **643 of 662** (97.1%; 95.6–98.2%) | 643 |
+| Harmless flagged | 34 of 600 (5.7%; 4.1–7.8%) | **44 of 600** (7.3%; 5.5–9.7%) | 44 |
+
+**On these sets the visible names bring nothing and cost ten false alarms.** The distances find exactly the same 1,802 malware packages as before. Of the harmless ones 11 are newly flagged and 1 no longer is (p = 0.006), all by distance:
+`ansi-art`, `breaklimit`, `byu-jwt`, `chion`, `color-spinner`, `jwt-forge-mcp`, `mozjpeg`, `panta82-emoji-mart`, `pick-random-cli`, `prettier-diff` and `trace-log-mcp`; the one that is clean now is `@hey-api/openapi-ts`.
+
+That no malware is gained was to be expected: 24 of the 25 packages missed before v19 have an install script, which this version does not touch. The false alarms confirm what part 1 showed on its 1,949. By the spec these sets decide nothing, so the default stays as part 1 left it.
+What to do about the false alarms is open. One thing to look at first: the limits of the normalised view (0.65, margin 0.07) were chosen in v6 for text with hidden names and were not chosen again.
+
+### What the checks without references find by themselves
+
+The two count models and the points never look at a reference. This was not planned, decides nothing, and was summed up from the same scan ([`tests_alone.json`](results/tests_alone.json)):
+
+| | All malware (1,846) | Sharing nothing with the references (662) | Harmless (600) |
+|---|---|---|---|
+| Count model of JavaScript, hidden names (v17) | 160 (8.7%) | 14 (2.1%) | 2 |
+| … with code shapes (v18) | 295 (16.0%) | 56 (8.5%) | |
+| **… visible names (v20)** | **708 (38.4%)** | **335 (50.6%; 46.8–54.4%)** | 3 (0.5%) |
+| Points for telling words, off by default | 856 (46.4%) | 383 (57.9%; 54.1–61.6%) | 2 (0.3%) |
+| Both count models | 836 (45.3%) | 443 (66.9%; 63.2–70.4%) | 3 (0.5%) |
+| Both count models and the points | 1,128 (61.1%) | 496 (74.9%; 71.5–78.1%) | 4 (0.7%; 0.3–1.7%) |
+
+**This is the largest effect of this version, and today's scanner does not profit from it**, because the distances find these packages too. It matters for a mode without references. Two warnings: the counts come from all references, so quote only the column of the 662, and these sets are no time split. How much of it holds for
+malware that is newer than everything counted has not been measured. It also explains why the points fail as an addition: of the 856 packages they flag, other checks flag every single one.
 
 ## Found by the review
 
@@ -177,7 +208,7 @@ The second look found two gaps in the measuring scripts (the shipped setting was
 
 ## Limits
 
-- **More false alarms** with visible names: 152 instead of 134 of 1,949, one below the limit.
+- **More false alarms** with visible names: 152 instead of 134 of 1,949, one below the limit, and 44 instead of 34 of the 600 harmless test packages. The limits for distances were not chosen again for the new text.
 - Both gaps of the normalised view above.
 - A variable that shares its name with a global (`const crypto = require('crypto')`) stays visible although it can be renamed, and so does a method that an author calls `exec` or `connect` in a class of their own.
 - **Hidden names show up only after `--clean`**: `os['host' + 'name']` and names from an obfuscator's table. `--clean` is off by default.

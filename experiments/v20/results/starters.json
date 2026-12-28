@@ -1,0 +1,78 @@
+{
+ "starters": {
+  "points": {
+   "flagged": {
+    "count": 26,
+    "of": 591,
+    "share": [
+     0.044,
+     0.0302,
+     0.0637
+    ]
+   },
+   "by_check": {
+    "distance": 0,
+    "count_model": 0,
+    "script_model": 0,
+    "word_points": 26
+   },
+   "only_by": {
+    "distance": 0,
+    "count_model": 0,
+    "script_model": 0,
+    "word_points": 26
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 2,
+      "of": 138,
+      "share": [
+       0.0145,
+       0.004,
+       0.0513
+      ]
+     },
+     "word_points": 2
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 4,
+      "of": 235,
+      "share": [
+       0.017,
+       0.0066,
+       0.0429
+      ]
+     },
+     "word_points": 4
+    },
+    "up to 1 MB": {
+     "flagged": {
+      "count": 7,
+      "of": 105,
+      "share": [
+       0.0667,
+       0.0327,
+       0.1313
+      ]
+     },
+     "word_points": 7
+    },
+    "over 1 MB": {
+     "flagged": {
+      "count": 13,
+      "of": 113,
+      "share": [
+       0.115,
+       0.0685,
+       0.1869
+      ]
+     },
+     "word_points": 13
+    }
+   }
+  }
+ }
+}
