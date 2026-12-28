@@ -21,13 +21,14 @@ typedef enum {
     CLEAN_BOTH
 } clean_mode;
 
-/* How JavaScript is read: chunking, view (0 raw, 1 normalised, 2 AST), decoding, collapsing and cleaning. */
+/* How JavaScript is read: chunking, view (0 raw, 1 normalised, 2 AST), decoding, collapsing, cleaning and names. */
 typedef struct {
     int use_cdc;
     int normalise;
     int decode;
     int collapse;
     int clean;
+    int fixed_names;
 } view_options;
 
 /* A loaded file: chunks, kind, size before cleaning, the index of the file it was made from, and the scripts in it if known. */
@@ -147,6 +148,11 @@ int collect_files(file_list *list, const char *path);
  * scripts and other files are never cleaned. With cleaning on, list->changed,
  * list->solved and list->unsolved count the JavaScript files on disk that
  * clean_js() reported so.
+ *
+ * With view->fixed_names both token streams keep the names and the kinds of
+ * strings that the author of the code cannot choose (see normalise_js_ex()).
+ * References and targets must be read with the same value. The raw view does
+ * not change.
  *
  * Returns 0 on success, -1 on failure.
  */

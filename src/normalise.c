@@ -1,11 +1,14 @@
 #include "normalise.h"
 
 #include "outbuf.h"
+#include "platform_names.h"
 
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define BRACKETS_MAX 1024u
 
 /* Returns 1 for a JavaScript whitespace byte, otherwise 0. */
 static int is_space(unsigned char c)
@@ -240,24 +243,137 @@ int decode_payload(const unsigned char *s, size_t n, int trim, unsigned char **o
     return 0;
 }
 
+/* Where the next token stands: the kind of the one before it, dots in a row, and the brackets that are open. */
+typedef struct {
+    unsigned char before;
+    unsigned dots;
+    int in_member;
+    size_t depth;
+    unsigned char open[BRACKETS_MAX];
+} token_place;
+
+/* Returns 1 when a kept name (see is_kept_name()) stands for a value, so that a '[' after it reads a member of it. */
+static int is_kept_value(const unsigned char *s, size_t n)
+{
+    static const char *const words[] = {"this", "super", "module", "exports", "process", "console", "Buffer",
+                                        "global", "window", "document"};
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
+        if (strlen(words[i]) == n && memcmp(words[i], s, n) == 0)
+            return 1;
+    return 0;
+}
+
+/*
+ * Moves place past one token: a character of the source, or a letter for a
+ * token of many: 'a' a name that stands for a value, 'k' a keyword, 's' a
+ * string, '0' a number or regular expression. Brackets nested deeper than
+ * BRACKETS_MAX are counted but not told apart.
+ */
+static void pass_token(token_place *place, unsigned char token)
+{
+    if (token == '[')
+        place->in_member = place->before != 0 && strchr("a)]s.", place->before) != NULL;
+    place->dots = token == '.' ? place->dots + 1 : 0;
+    if (token == '(' || token == '[' || token == '{') {
+        if (place->depth < BRACKETS_MAX)
+            place->open[place->depth] = token;
+        place->depth++;
+    } else if ((token == ')' || token == ']' || token == '}') && place->depth > 0) {
+        place->depth--;
+    }
+    place->before = token;
+}
+
+/* Returns the place of the first byte from data[i] on that is neither white space nor in a comment, or len. */
+static size_t skip_space(const unsigned char *data, size_t len, size_t i)
+{
+    while (i < len) {
+        if (is_space(data[i])) {
+            i++;
+        } else if (data[i] == '/' && i + 1 < len && data[i + 1] == '/') {
+            while (i < len && data[i] != '\n')
+                i++;
+        } else if (data[i] == '/' && i + 1 < len && data[i + 1] == '*') {
+            i += 2;
+            while (i + 1 < len && !(data[i] == '*' && data[i + 1] == '/'))
+                i++;
+            i = i + 1 < len ? i + 2 : len;
+        } else {
+            break;
+        }
+    }
+    return i;
+}
+
+/*
+ * Returns 1 when the name or string that stands at place and ends before
+ * data[end] is a key of an object, a pattern or a list of imported names, or a
+ * string in the brackets of a member access, otherwise 0. A block that starts
+ * with a call or an assignment is told from an object by what follows.
+ */
+static int is_key_place(const token_place *place, const unsigned char *data, size_t len, size_t end, int is_string)
+{
+    if (is_string && place->before == '[') {
+        end = place->in_member ? skip_space(data, len, end) : len;
+        return end < len && data[end] == ']';
+    }
+    if ((place->before != '{' && place->before != ',') || place->depth == 0 || place->depth > BRACKETS_MAX
+        || place->open[place->depth - 1] != '{')
+        return 0;
+    end = skip_space(data, len, end);
+    if (end == len)
+        return 0;
+    return data[end] == ':' || (!is_string && (data[end] == ',' || data[end] == '}'
+                                               || (data[end] == 'a' && len - end > 2 && data[end + 1] == 's'
+                                                   && !is_ident_char(data[end + 2]))));
+}
+
+/* Writes the name data[start..end), which is_kept_name() does not keep, as normalise_js_ex() describes. */
+static void write_fixed_name(out_buffer *out, const token_place *place, const unsigned char *data, size_t len,
+                             size_t start, size_t end)
+{
+    const unsigned char *name = data + start;
+    size_t n = end - start;
+    int visible = place->before != '#' && is_platform_name(name, n)
+                  && ((place->before == '.' && place->dots == 1) || is_platform_global(name, n)
+                      || is_key_place(place, data, len, end, 0));
+    push_token(out, visible ? name : (const unsigned char *)"I", visible ? n : 1);
+}
+
+/* Writes the string literal with the text data[start..end), whose closing quote ends before after, as normalise_js_ex() does. */
+static void write_fixed_string(out_buffer *out, const token_place *place, const unsigned char *data, size_t len,
+                               size_t start, size_t end, size_t after)
+{
+    char buf[STRING_TOKEN_MAX];
+    const unsigned char *text = data + start;
+    if (is_platform_name(text, end - start) && is_key_place(place, data, len, after, 1)) {
+        push_token(out, text, end - start);
+        return;
+    }
+    const char *token = string_token(text, end - start, buf);
+    push_token(out, (const unsigned char *)token, strlen(token));
+}
+
 /*
  * Appends the normalised form of data to out. When decode is nonzero and
  * depth is zero, a whole file that is one base64 or hex payload is replaced
  * by the normalised decoded text. String literals are scanned for embedded
  * encoded payloads, whose decoded text is appended before the S marker.
+ * Names and strings are written as normalise_js_ex() says for fixed_names.
  */
-static void normalise_core(out_buffer *out, const unsigned char *data, size_t len, int decode, int depth)
+static void normalise_core(out_buffer *out, const unsigned char *data, size_t len, int decode, int fixed_names, int depth)
 {
     if (decode && depth == 0) {
         unsigned char *decoded = NULL;
         size_t decoded_len = 0;
         if (decode_payload(data, len, 1, &decoded, &decoded_len)) {
-            normalise_core(out, decoded, decoded_len, 0, depth + 1);
+            normalise_core(out, decoded, decoded_len, 0, fixed_names, depth + 1);
             free(decoded);
             return;
         }
     }
 
+    token_place place = {0};
     size_t i = 0;
     int regex_ok = 1;
     while (i < len && !out->failed) {
@@ -296,13 +412,18 @@ static void normalise_core(out_buffer *out, const unsigned char *data, size_t le
                 unsigned char *decoded = NULL;
                 size_t decoded_len = 0;
                 if (decode_payload(data + i + 1, content_len, 0, &decoded, &decoded_len)) {
-                    normalise_core(out, decoded, decoded_len, 0, depth + 1);
+                    normalise_core(out, decoded, decoded_len, 0, fixed_names, depth + 1);
                     push_byte(out, ' ');
                     free(decoded);
                 }
             }
-            push_token(out, (const unsigned char *)"S", 1);
-            i = j < len ? j + 1 : len;
+            size_t after = j < len ? j + 1 : len;
+            if (fixed_names)
+                write_fixed_string(out, &place, data, len, i + 1, i + 1 + content_len, after);
+            else
+                push_token(out, (const unsigned char *)"S", 1);
+            pass_token(&place, 's');
+            i = after;
             regex_ok = 0;
             continue;
         }
@@ -321,6 +442,7 @@ static void normalise_core(out_buffer *out, const unsigned char *data, size_t le
                 break;
             }
             push_token(out, (const unsigned char *)"N", 1);
+            pass_token(&place, '0');
             i = j;
             regex_ok = 0;
             continue;
@@ -329,10 +451,14 @@ static void normalise_core(out_buffer *out, const unsigned char *data, size_t le
             size_t j = i + 1;
             while (j < len && is_ident_char(data[j]))
                 j++;
-            if (is_kept_name(data + i, j - i))
+            int kept = is_kept_name(data + i, j - i);
+            if (kept)
                 push_token(out, data + i, j - i);
+            else if (fixed_names)
+                write_fixed_name(out, &place, data, len, i, j);
             else
                 push_token(out, (const unsigned char *)"I", 1);
+            pass_token(&place, !kept || is_kept_value(data + i, j - i) ? 'a' : 'k');
             i = j;
             regex_ok = 0;
             continue;
@@ -355,11 +481,13 @@ static void normalise_core(out_buffer *out, const unsigned char *data, size_t le
             }
             if (j < len) {
                 push_token(out, (const unsigned char *)"R", 1);
+                pass_token(&place, '0');
                 i = j + 1;
                 regex_ok = 0;
                 continue;
             }
         }
+        pass_token(&place, c);
         if (c == ';') {
             i++;
             regex_ok = 1;
@@ -381,12 +509,17 @@ static void normalise_core(out_buffer *out, const unsigned char *data, size_t le
 
 unsigned char *normalise_js(const unsigned char *data, size_t len, int decode, size_t *out_len)
 {
+    return normalise_js_ex(data, len, decode, 0, out_len);
+}
+
+unsigned char *normalise_js_ex(const unsigned char *data, size_t len, int decode, int fixed_names, size_t *out_len)
+{
     if ((data == NULL && len > 0) || out_len == NULL) {
         errno = EINVAL;
         return NULL;
     }
     out_buffer out = {0};
-    normalise_core(&out, data, len, decode, 0);
+    normalise_core(&out, data, len, decode, fixed_names, 0);
     unsigned char *stream = take_bytes(&out, out_len);
     if (stream == NULL)
         errno = ENOMEM;
@@ -534,7 +667,18 @@ static size_t block_length(const unsigned char *data, size_t len, size_t i)
     return (j < len && data[j] == '}' ? j + 1 : j) - i;
 }
 
+/* Returns 1 when a block of n bytes is long enough to be a repeat, otherwise 0. */
+static int is_long_block(const unsigned char *block, size_t n, int fixed_names)
+{
+    return n >= COLLAPSE_MIN_BYTES && (!fixed_names || plain_length(block, n) >= COLLAPSE_MIN_BYTES);
+}
+
 size_t collapse_repeats(unsigned char *data, size_t len)
+{
+    return collapse_repeats_ex(data, len, 0);
+}
+
+size_t collapse_repeats_ex(unsigned char *data, size_t len, int fixed_names)
 {
     size_t blocks = 0;
     for (size_t i = 0; i < len; i += block_length(data, len, i))
@@ -551,7 +695,7 @@ size_t collapse_repeats(unsigned char *data, size_t len)
     }
     for (size_t i = 0; i < len;) {
         size_t n = block_length(data, len, i);
-        if (n >= COLLAPSE_MIN_BYTES)
+        if (is_long_block(data + i, n, fixed_names))
             block_slot(table, cap, data, i, n)->count++;
         i += n;
     }
@@ -559,7 +703,8 @@ size_t collapse_repeats(unsigned char *data, size_t len)
     size_t b = 0;
     for (size_t i = 0; i < len; b++) {
         size_t n = block_length(data, len, i);
-        keep[b] = n < COLLAPSE_MIN_BYTES || block_slot(table, cap, data, i, n)->count < COLLAPSE_MIN_COUNT;
+        keep[b] = !is_long_block(data + i, n, fixed_names)
+                  || block_slot(table, cap, data, i, n)->count < COLLAPSE_MIN_COUNT;
         if (keep[b])
             kept += n;
         i += n;

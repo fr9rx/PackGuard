@@ -42,7 +42,7 @@ typedef struct {
     uint64_t hash;
 } reference_print;
 
-/* What a scan needs from calibration.json: rule, reference folders, limits, AST threshold (-1 off) and clean mode. */
+/* What a scan needs from calibration.json: rule, reference folders, limits, AST threshold (-1 off), clean mode, names. */
 typedef struct {
     const decision_rule *rule;
     reference_print malware;
@@ -52,6 +52,7 @@ typedef struct {
     size_t benign_candidates;
     double ast_threshold;
     int clean;
+    int fixed_names;
 } calibration;
 
 /*
@@ -82,7 +83,9 @@ typedef struct {
  *
  * When the views of settings clean JavaScript (see view_options.clean), the
  * file gains "clean": "only" or "both" right after "limits"; without cleaning
- * the key is not written.
+ * the key is not written. When the token views keep fixed names (see
+ * view_options.fixed_names) it gains "names": "fixed" there too, and a file
+ * without that key was measured with all names hidden.
  *
  * When opt->packages_file is not NULL, every sampled package's verdict under
  * each rule goes there as CSV, written once the rule is chosen; with opt->ast
@@ -100,7 +103,8 @@ int calibrate(const calibrate_options *opt, const scan_settings *settings);
  * an "ast" object that does not start with a threshold of 0 or more or null
  * makes the file unreadable. The clean mode is CLEAN_OFF when there is no
  * "clean" key, and any value other than "only" or "both" makes the file
- * unreadable. It looks keys up by name in the order
+ * unreadable. fixed_names is 1 when there is a "names" key, whose value must
+ * be "fixed". It looks keys up by name in the order
  * calibrate() writes them and is not a general JSON parser.
  *
  * Returns 0 on success, -1 on failure (with a message on stderr).

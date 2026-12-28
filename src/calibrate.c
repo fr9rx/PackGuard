@@ -2,6 +2,7 @@
 
 #include "chunker.h"
 #include "platform.h"
+#include "platform_names.h"
 
 #include <errno.h>
 #include <float.h>
@@ -54,7 +55,7 @@ typedef struct {
     size_t *order[VIEWS];
 } reference_side;
 
-/* The chunks of one batch in one view, with what each hides on either side and how it was judged. */
+/* The chunks of one batch in one view, what each hides on either side, how it was judged, and if its names are fixed. */
 typedef struct {
     const file_chunk **chunks;
     ref_holder *hide_malware;
@@ -62,6 +63,7 @@ typedef struct {
     judged_chunk *judged;
     size_t count;
     size_t cap;
+    int fixed_names;
 } view_batch;
 
 /* One sampled package's judged chunks in every view; a view that is not measured has none. */
@@ -314,7 +316,8 @@ static void free_batch(view_batch *b)
 
 /*
  * Appends to b every chunk of the count files listed in files, which belong to
- * set, the set the sampled package comes from, hiding what hold asks for.
+ * set, the set the sampled package comes from, hiding what hold asks for. A
+ * chunk of a view with fixed names counts with its plain_length().
  * Returns 0 on success, -1 if memory runs out.
  */
 static int add_files(view_batch *b, const reference_set *set, const size_t *files, size_t count, hold_kind hold)
@@ -331,7 +334,8 @@ static int add_files(view_batch *b, const reference_set *set, const size_t *file
             b->chunks[b->count] = chunk;
             b->hide_malware[b->count] = hold == HOLD_BENIGN ? nothing : own;
             b->hide_benign[b->count] = hold == HOLD_BENIGN ? own : nothing;
-            b->judged[b->count] = (judged_chunk){.benign = DBL_MAX, .length = chunk->length, .kind = file->kind};
+            size_t length = b->fixed_names ? plain_length(chunk->data, chunk->length) : chunk->length;
+            b->judged[b->count] = (judged_chunk){.benign = DBL_MAX, .length = length, .kind = file->kind};
             b->count++;
         }
     }
@@ -498,6 +502,8 @@ static int scan_sample(calibration_run *run, const reference_side *side, const s
     int rc = -1;
     double t0 = now_seconds();
     view_batch batch[VIEWS] = {0};
+    batch[VIEW_NORM].fixed_names = run->settings->norm_view.fixed_names;
+    batch[VIEW_AST].fixed_names = run->settings->ast_view.fixed_names;
     for (size_t at = 0; at < count; at += PACKAGE_BATCH) {
         size_t end = count - at < PACKAGE_BATCH ? count : at + PACKAGE_BATCH;
         size_t first[VIEWS][PACKAGE_BATCH + 1];
@@ -687,6 +693,8 @@ static int write_calibration(const char *path, const calibrate_options *opt, con
             s->benign_candidates);
     if (s->raw_view.clean != CLEAN_OFF)
         fprintf(out, "  \"clean\": \"%s\",\n", s->raw_view.clean == CLEAN_ONLY ? "only" : "both");
+    if (s->norm_view.fixed_names)
+        fputs("  \"names\": \"fixed\",\n", out);
     fprintf(out, "  \"group_holdout_equals_package_holdout\": %s,\n  \"rules\": [", r->same_holdouts ? "true" : "false");
     for (size_t i = 0; i < RULE_COUNT; i++) {
         fprintf(out, "%s\n    {\"rule\": \"%s\", \"k\": %zu,\n     \"package_recall\": ", i ? "," : "",
@@ -1026,6 +1034,17 @@ static int read_clean(const char *text, int *out)
     return 0;
 }
 
+/*
+ * Reads into *out whether text was measured with fixed names: 0 when there is
+ * no "names" key. Returns 0 on success, -1 when its value is not "fixed".
+ */
+static int read_names(const char *text, int *out)
+{
+    const char *v = value_after(text, "names");
+    *out = v != NULL;
+    return v == NULL || strncmp(v, "\"fixed\"", 7) == 0 ? 0 : -1;
+}
+
 /* Returns 1 when a and b agree to four decimals, otherwise 0. */
 static int same_number(double a, double b)
 {
@@ -1065,7 +1084,8 @@ int read_calibration(const char *path, calibration *out)
         out->rule = find_rule(name);
         if (read_print(text, "malware_references", &out->malware) != 0
             || read_print(text, "benign_references", &out->benign) != 0 || read_limits(text, out) != 0
-            || read_ast_threshold(text, &out->ast_threshold) != 0 || read_clean(text, &out->clean) != 0)
+            || read_ast_threshold(text, &out->ast_threshold) != 0 || read_clean(text, &out->clean) != 0
+            || read_names(text, &out->fixed_names) != 0)
             out->rule = NULL;
     }
     free(text);

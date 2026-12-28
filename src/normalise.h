@@ -28,6 +28,19 @@ typedef struct {
 unsigned char *normalise_js(const unsigned char *data, size_t len, int decode, size_t *out_len);
 
 /*
+ * Like normalise_js(), and with fixed_names nonzero the stream hides only what
+ * the author of the code can choose. A string becomes what string_token() says
+ * instead of S. A name for which is_platform_name() is 1 is written out where
+ * the platform fixes it: after a dot, as a key of an object or pattern, as an
+ * imported name and in a["name"], also when a key or a name in brackets is a
+ * string. Standing alone, a name is written out only when is_platform_global()
+ * is 1 for it, because anything else there is a variable that the author
+ * named. Keys are told by the tokens next to them and the innermost open
+ * bracket. The two kinds of stream must never be compared with each other.
+ */
+unsigned char *normalise_js_ex(const unsigned char *data, size_t len, int decode, int fixed_names, size_t *out_len);
+
+/*
  * Returns 1 when s (n bytes) is a JavaScript keyword or a built-in name that
  * the token streams of normalise_js() and ast_js() keep, otherwise 0.
  */
@@ -83,5 +96,13 @@ void free_payloads(payload_list *list);
  * stream is left unchanged.
  */
 size_t collapse_repeats(unsigned char *data, size_t len);
+
+/*
+ * Like collapse_repeats(), for a stream of normalise_js_ex() or ast_js_ex()
+ * written with the same fixed_names. When it is nonzero, COLLAPSE_MIN_BYTES is
+ * compared with the block's plain_length(), so visible names do not make
+ * shorter code count as a block.
+ */
+size_t collapse_repeats_ex(unsigned char *data, size_t len, int fixed_names);
 
 #endif
