@@ -77,3 +77,129 @@ text has with all names hidden. For every file, hiding the names again gives exa
 - **Cost:** time and memory of the same scan before and after.
 
 ## Results
+
+Each part was judged once, against the limits of the spec. The old view measured exactly as v19 did (1,717 and 134), so the limits did not move.
+
+| Part | Must catch | Result | May flag | Result | |
+|---|---|---|---|---|---|
+| 1. Names that stay visible | 1,697 of 2,000 | **1,753** (87.7%; 86.1–89.0%) | 153 of 1,949 harmless | **152** (7.8%; 6.7–9.1%) | **passed** |
+| 2. Points for telling words | 20 packages that everything else misses | **13 of 247** (5.3%; 3.1–8.8%) | 19 more of 1,949 harmless | **9** (0.5%; 0.2–0.9%) | **failed** |
+| | | | 33 of 591 that start a file at install | **26** (4.4%; 3.0–6.4%) | |
+
+So by the spec, in known mode:
+
+- **`--fixed-names` is on**, in a scan and in `calibrate`;
+- **`--word-points` is off** and stays behind its switch in the scanner and in the app.
+
+**The most important limit: part 1 passed by one harmless package, and it really does flag more of them.** See the next section.
+
+## Part 1: names that stay visible
+
+| | Names hidden (v19) | Names visible (v20) |
+|---|---|---|
+| Malware caught by distance | 1,502 | 1,531 |
+| … and by the count model only | 31 | 37 |
+| … and by the model of install commands only | 184 | 185 |
+| **Malware caught** | **1,717 of 2,000** (85.9%; 84.3–87.3%) | **1,753 of 2,000** (87.7%; 86.1–89.0%) |
+| Harmless flagged by distance | 121 | 141 |
+| … and by the count model only | 13 | 11 |
+| **Harmless flagged** | **134 of 1,949** (6.9%; 5.8–8.1%) | **152 of 1,949** (7.8%; 6.7–9.1%) |
+
+Both views judged the same packages, so what counts is which verdicts changed:
+
+| | Only with visible names | Only with hidden names | Difference | Chance alone (McNemar) |
+|---|---|---|---|---|
+| Malware caught | 47 | 11 | +1.8 points (1.1–2.5) | p = 0.000002 |
+| Harmless flagged | 33 | 15 | +0.9 points (0.2–1.6) | p = 0.013 |
+
+- **The gain is real, and so, probably, is its price**: about 1 more false alarm in 100 harmless packages. The rise comes from the distances, not from the count model. Packages of one campaign are not independent, so both p-values are too
+  small. This paired test was worked out afterwards and decides nothing.
+- **The limit was 153.** Another sample of the same size could have failed.
+- What the 33 newly flagged packages have in common was not looked at. Changing something because of them would have been a change after the result.
+- The setting of the count model was chosen inside every part. Four of the five chose windows of 1,024 tokens, one chose 256. Counted over all five parts for shipping, the same rule chose **order 3, window 256, limit 0.6866** ([`setting.json`](results/setting.json)). The numbers
+  above therefore judge the method; the shipped setting itself is judged only by the sets further down.
+- Shipped: 873 different tokens, 211,681 different runs, 854,579 bytes packed in `src/fixed_model_data.c`.
+
+Files: [`part1.json`](results/part1.json), per package [`views.csv`](results/views.csv).
+
+## Part 2: points for telling words
+
+| | |
+|---|---|
+| Missed by everything else next to the visible names | 247 of 2,000, of which 230 hold JavaScript |
+| Caught by the points | **13**, from 10 unrelated groups |
+| More harmless packages flagged | 9 of 1,949 |
+| With the points it would have been | 1,766 of 2,000 malware, 161 of 1,949 harmless |
+
+- **No setting reached the aim inside the counted parts.** The rule asked for 24 missed packages caught there. The best had 10 to 12, so in every part the loosest budget (0.6%) was taken.
+- **The settings are not stable**: four parts chose words with at least 4 points and limits between 5.1 and 5.9, the fifth chose words with at least 2 points and a limit of 24.4.
+- **On the 591 packages that start a file at install, large ones are flagged more often**: 2 of 138 up to 10 KB, 4 of 235 up to 128 KiB, 7 of 105 up to 1 MB, 13 of 113 above ([`starters.json`](results/starters.json)). A large program holds more different words and gathers more points.
+
+Eleven words are left, counted over all five parts ([`points.csv`](results/points.csv)). Above 5.3963 points together a package is flagged, so the first five are enough alone:
+
+| Word | Points | Word | Points | Word | Points |
+|---|---|---|---|---|---|
+| `getServers` | 8.21 | `"dns"` | 5.49 | `setAutoPadding` | 4.17 |
+| `userInfo` | 7.88 | `loadavg` | 4.79 | `scryptSync` | 4.09 |
+| `freemem` | 7.55 | `uptime` | 4.46 | `networkInterfaces` | 4.06 |
+| `totalmem` | 5.59 | `execSync` | 4.45 | | |
+
+**The examples of the spec are not among them.** In all, 247 words have points, but only those with at least 4 were kept, which malware uses 16 times as often as harmless code. Harmless code uses the famous ones too much for that (4,018 malware and 1,949 harmless groups with JavaScript):
+
+| Word | Malware groups | Harmless groups | Points |
+|---|---|---|---|
+| `hostname` | 49.9% | 4.2% | 3.58 |
+| `homedir` | 20.8% | 1.8% | 3.47 |
+| `"SECRET"` | 14.3% | 1.5% | 3.24 |
+| `"CMD"` | 27.1% | 3.2% | 3.06 |
+| `"child_process"` | 43.2% | 6.0% | 2.84 |
+| `exec` | 20.6% | 11.8% | 0.80 |
+
+And some of the eleven stand on little: `getServers`, `freemem`, `setAutoPadding` and `scryptSync` occur in no harmless reference at all, the last two in only 18 and 17 malware groups. How rare they are in large harmless programs, these references cannot say.
+
+<!-- SETS -->
+
+## Found by the review
+
+An independent review read the code against the spec before any result was known, and once more afterwards. Six findings came first:
+
+| Finding | |
+|---|---|
+| A stopped measurement could go on with the results of another scanner | fixed: `score_sets.py` notes program, options and references and refuses to mix |
+| The report said `names: fixed` when nothing read fixed names (`--mode new`, or `--grammar 1` without a view) | fixed |
+| The test of the new count model checked too little | rewritten: it compares every score with one worked out from the probabilities |
+| A comment of two lines where the project allows one | fixed |
+| **In the normalised view a variable in a list inside a block stays visible** (`function f() { var a, exec, b; }`), against the table above | **left as it is** |
+| **In the normalised view `${` in a template string counts as a shell variable**, so `` `Date must be ${x}` `` becomes `"CMD"` | **left as it is** |
+
+The last two were left before a single score was known, because the settings were already public and the spec forbids changes after that. The syntax tree, and with it the count model and the points, gets both right. The first one touches 4 of 2,111 real files that were checked.
+The second look found two gaps in the measuring scripts (the shipped setting was missing from one cost table, and a failed comparison did not stop the run). Both are fixed; no result had come from them.
+
+## Limits
+
+- **More false alarms** with visible names: 152 instead of 134 of 1,949, one below the limit.
+- Both gaps of the normalised view above.
+- A variable that shares its name with a global (`const crypto = require('crypto')`) stays visible although it can be renamed, and so does a method that an author calls `exec` or `connect` in a class of their own.
+- **Hidden names show up only after `--clean`**: `os['host' + 'name']` and names from an obfuscator's table. `--clean` is off by default.
+- The points were counted on harmless packages of at most 128 KiB, and they flag large harmless programs more often. That is one more reason to leave them off.
+- `--grammar 1` still reads the text with hidden names, because its rules were found there.
+- A `calibration.json` from before v20 was measured with hidden names. A scan that uses it warns and goes on, as it does for `--clean`. Calibrating again fixes it. The k-nearest rules and the threshold of the AST view were not measured again with visible names.
+- No new malware could be tested, because there is none in the source that was approved.
+- Already there before v20: an unfinished regular expression repeated many times (`=/[`) takes quadratic time, about 21 s for 400 KB, and a file of some 30 almost identical functions gets no count score, because all its blocks are dropped as repeats.
+
+## Reproduce
+
+On the server, with the folders of v13 to v19 in place. Each long step runs in its own tmux session with a memory limit:
+
+```bash
+node experiments/v20/scripts/list_names.js <out.json> [node]   # on Windows with Chrome, on Linux with "node"; list_programs.ps1 for Windows' programs
+node experiments/v20/scripts/choose_names.js experiments/v20/results src/platform_names_data.c experiments/v20/results/names.csv
+bash experiments/v20/scripts/build.sh measuring <bin> <folder liblzma is installed in>
+node experiments/v20/scripts/rename_malware.js <v13's tools> <v13's packages.csv> <malware references> <out>
+for step in fetch_malware fetch_benign corpus folds views; do bash experiments/v20/scripts/run.sh start $step; done
+bash experiments/v20/scripts/run.sh run part1
+VIEW=fixed bash experiments/v20/scripts/run.sh run part2
+bash experiments/v20/scripts/run.sh run ship          # writes both tables that the scanner is built with
+bash experiments/v20/scripts/run.sh start all         # everything that decides nothing, and the 591 packages
+bash experiments/v20/scripts/checks.sh all            # tests, sanitizers and hostile input
+```

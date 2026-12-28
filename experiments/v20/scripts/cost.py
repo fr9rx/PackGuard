@@ -32,9 +32,9 @@ def scanning_seconds(out):
     return total
 
 
-def pick(folder, count):
-    """Returns the paths of count packages spread evenly over the sorted names in folder."""
-    names = sorted(os.listdir(folder))
+def pick(folder, count, largest):
+    """Returns the paths of count packages of at most largest bytes, spread evenly over the sorted names in folder."""
+    names = [name for name in sorted(os.listdir(folder)) if os.path.getsize(os.path.join(folder, name)) <= largest]
     return [os.path.join(folder, name) for name in names[::max(1, len(names) // count)][:count]]
 
 
@@ -42,18 +42,19 @@ def main():
     """
     Measures what a scan costs before and after: with one tiny reference and
     one thread, where only reading and judging the package counts, and with
-    all references and three threads, where loading them counts too.
+    all references and three threads, where loading them counts too. The
+    packages are .tgz files of at most 2 MB, and 250 KB with all references.
     """
     ap = argparse.ArgumentParser()
     for name in ("before", "program", "tiny", "references", "packages", "work", "out"):
         ap.add_argument("--" + name, required=True)
     ap.add_argument("--rounds", type=int, default=3)
     args = ap.parse_args()
-    many, few = pick(args.packages, 200), pick(args.packages, 40)
+    many, few = pick(args.packages, 200, 2000000), pick(args.packages, 40, 250000)
     benign, malware = (os.path.join(args.references, side) for side in ("benign", "malware"))
     result = {"program_bytes": {"v19": os.path.getsize(args.before), "now": os.path.getsize(args.program)}}
     kinds = {"one tiny reference, 1 thread": (many, ["-p", "1", "-j", "1"], args.tiny, args.rounds, VARIANTS),
-             "all references, 3 threads": (few, ["-j", "3", "-B", benign], malware, 2, ("v19", "both off", "both on"))}
+             "all references, 3 threads": (few, ["-j", "3", "-B", benign], malware, 2, ("v19", "both off", "fixed names", "both on"))}
     for kind, (packages, options, references, rounds, variants) in kinds.items():
         runs = {name: [] for name in variants}
         for _ in range(rounds):

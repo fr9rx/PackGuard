@@ -26,10 +26,10 @@ scan_both() {
         label="${run%% *}"
         [[ " ${RUNS:-new old} " == *" $label "* ]] || continue
         limited python3 "$scripts/score_sets.py" scan "$@" --options "${run#* }" --benign "$references/benign" \
-            --threads "${THREADS:-3}" --out "$base/scans/$name.$label.jsonl"
+            --threads "${THREADS:-3}" --up-to "${UP_TO:-0}" --out "$base/scans/$name.$label.jsonl"
     done
     python3 "$scripts/score_sets.py" summary --runs "old=$base/scans/$name.old.jsonl" "new=$base/scans/$name.new.jsonl" \
-        --without-points new --out "$base/results/$name.json"
+        --without-points new ${DISJOINT:+--disjoint "$DISJOINT"} --out "$base/results/$name.json"
 }
 
 if [ "$how" = start ]; then
@@ -92,6 +92,7 @@ new)
     scan_both new "benign=$base/new/benign_tgz" "renamed malware=$base/new/renamed_malware"
     ;;
 tests)
+    DISJOINT="$repo/experiments/v14/results/final/disjoint.json"
     scan_both tests $(ls -d "$tests"/*/ | while read -r set; do echo "$(basename "$set")=${set%/}"; done)
     ;;
 tools)
@@ -108,9 +109,11 @@ counts)
         --points "$base/results/points.csv"
     ;;
 all)
-    for step in counts starters new; do bash "$scripts/run.sh" run "$step"; done
-    for step in tests tools; do RUNS=new bash "$scripts/run.sh" run "$step"; done
-    for step in cost same tests tools; do bash "$scripts/run.sh" run "$step"; done
+    for step in counts starters cost same; do bash "$scripts/run.sh" run "$step"; done
+    RUNS=new bash "$scripts/run.sh" run tests
+    UP_TO=1000000 bash "$scripts/run.sh" run new
+    RUNS=new bash "$scripts/run.sh" run tools
+    for step in tests new; do bash "$scripts/run.sh" run "$step"; done
     ;;
 cost)
     limited python3 "$scripts/cost.py" --before "$before" --program "$bin/packguard" --tiny "$base/tiny" --references "$references" \

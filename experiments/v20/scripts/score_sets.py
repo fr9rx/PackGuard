@@ -72,7 +72,8 @@ def scan(args):
     Scans all packages of the sets in one run of the scanner and writes one
     line per package: set, name, size and verdict(). A package that is there
     from an earlier run of the same scanner that was stopped is not scanned
-    again.
+    again. The smallest packages come first. With --up-to, larger ones are left
+    for a later run.
     """
     same_setup(args)
     done = set()
@@ -85,8 +86,13 @@ def scan(args):
         for path in packages_of(folder):
             if (name, os.path.basename(path)) not in done:
                 owner[path] = name
+    size = {path: unpacked_size(path) or 0 for path in owner}
+    owner = {path: owner[path] for path in sorted(owner, key=size.get) if not args.up_to or size[path] <= args.up_to}
     if args.first:
         owner = dict(list(owner.items())[:args.first])
+    if not owner:
+        print("nothing left to scan", flush=True)
+        return
     with open(args.out + ".paths", "w") as f:
         f.writelines(path + "\n" for path in owner)
     options = args.options.split()
@@ -131,6 +137,8 @@ def summary(args):
     together, what changed against the first run, and by package size how many
     are flagged. Runs whose file is not there yet are left out, and one more,
     "shipped", is the run --without-points without the votes of the points.
+    With --disjoint, a list of test packages that share no name and no file
+    with the references, all malware and those packages count as sets too.
     """
     runs = {}
     for item in args.runs:
@@ -141,6 +149,13 @@ def summary(args):
             runs[label] = {(r["set"], r["package"]): r for r in map(json.loads, f)}
     if args.without_points in runs:
         runs["shipped"] = {key: without_points(r) for key, r in runs[args.without_points].items()}
+    if args.disjoint:
+        with open(args.disjoint) as f:
+            apart = {(p["set"], p["package"]) for p in json.load(f)["packages"]}
+        for rows in runs.values():
+            malware = {key: r for key, r in rows.items() if key[0] != "benign"}
+            rows.update({("all malware", "/".join(key)): r for key, r in malware.items()})
+            rows.update({("malware sharing nothing", "/".join(key)): r for key, r in malware.items() if key in apart})
     first = next(iter(runs))
     result = {}
     for name in sorted({key[0] for rows in runs.values() for key in rows}):
@@ -178,7 +193,7 @@ def compare_scores(args):
     Checks that the scanner's own scores are those the models were counted
     with: scans counted packages against one tiny reference and compares the
     bits of the count model with write_model's and the points with those of
-    the table. Prints the packages that differ.
+    the table. Prints the packages that differ and then fails.
     """
     with open(args.packages) as f:
         packages = json.load(f)
@@ -204,6 +219,8 @@ def compare_scores(args):
             if abs(total - (r["word_score"] or 0)) > 0.0006 or abs(scores[i] - r["count_score"]) > 0.0002:
                 wrong.append([r["package"], total, r["word_score"], scores[i], r["count_score"]])
     print(json.dumps({"counted": counted, "different": len(wrong), "first": wrong[:10]}, indent=1))
+    if wrong or not counted["compared"]:
+        raise SystemExit(1)
 
 
 def main():
@@ -215,12 +232,14 @@ def main():
     ap.add_argument("sets", nargs="*", help="for scan: name=folder")
     ap.add_argument("--runs", nargs="*", help="for summary: label=file written by scan, the first is the one to compare with")
     ap.add_argument("--without-points", help="for summary: the label of the run that is also summed up without the points")
+    ap.add_argument("--disjoint", help="for summary of the test sets: v14's list of packages that share nothing with the references")
     ap.add_argument("--program", default=home("~/pg-fixed-names/bin/packguard"))
     ap.add_argument("--options", default="")
     ap.add_argument("--malware", default=home("~/pg-curve/seed20261114/p100/malware"))
     ap.add_argument("--benign", default="")
     ap.add_argument("--threads", type=int, default=3)
     ap.add_argument("--first", type=int, default=0, help="scan only this many packages")
+    ap.add_argument("--up-to", type=int, default=0, help="scan only packages of at most this many bytes unpacked")
     ap.add_argument("--packages", default=home("~/pg-count/data/packages.json"))
     ap.add_argument("--model-scores")
     ap.add_argument("--column")
