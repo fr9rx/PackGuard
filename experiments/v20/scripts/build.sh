@@ -28,6 +28,7 @@ measuring)
     gcc $flags -D_GNU_SOURCE -Wno-unused-function -O2 -o "$out/measure_views" $v20/measure_views.c \
         $(ls "$out"/fast/*.o | grep -v /calibrate.o) "$xz/lib/liblzma.a" -lm & pids+=($!)
     gcc $flags -O2 -o "$out/count_score" $v15/count_score.c $v15/context_model.c -lm & pids+=($!)
+    gcc $flags -O2 -o "$out/write_model" $v20/write_model.c $v15/context_model.c -lm & pids+=($!)
     for pid in "${pids[@]}"; do wait "$pid"; done
     ;;
 scanner)

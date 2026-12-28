@@ -308,7 +308,12 @@ def c_text(word):
 
 
 def ship_points(args):
-    """Counts the words over all five parts and writes the points and the chosen threshold as C source and as a table."""
+    """
+    Counts the words over all five parts and writes the points and the chosen
+    threshold as C source and as a table. The threshold is the score of a
+    harmless package, so it is written a little higher, by less than 0.0001:
+    the order in which a sum is added up must not flag that package.
+    """
     packages = load_json(os.path.join(args.old, "packages.json"))
     words = read_words(os.path.join(args.work, "words.tsv"))
     setting = load_json(args.setting)["to_ship"]
@@ -318,16 +323,17 @@ def ship_points(args):
     lines = ['#include "word_points.h"', "", "static const char *const words[] = {"]
     lines += ["    %s," % c_text(w) for w in order]
     lines += ["};", "", "static const double points[] = {"]
-    lines += ["    " + " ".join("%.4f," % points[w] for w in order[i:i + 12]) for i in range(0, len(order), 12)]
+    lines += ["    " + " ".join("%.12f," % points[w] for w in order[i:i + 8]) for i in range(0, len(order), 8)]
+    threshold = (math.floor(setting["threshold"] * 10000) + 1) / 10000
     lines += ["};", "", "const word_points_data js_word_points = {", "    .words = words,", "    .points = points,",
-              "    .count = sizeof words / sizeof words[0],", "    .threshold = %.4f," % setting["threshold"], "};"]
+              "    .count = sizeof words / sizeof words[0],", "    .threshold = %.4f," % threshold, "};"]
     with open(args.source, "w", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
     with open(args.out, "w", newline="") as f:
         rows = csv.writer(f)
         rows.writerow(["word", "points"])
         rows.writerows([w, "%.4f" % points[w]] for w in sorted(order, key=lambda w: -points[w]))
-    print(len(order), "words, threshold %.4f" % setting["threshold"])
+    print(len(order), "words, threshold %.4f" % threshold)
 
 
 def ship_setting(args):

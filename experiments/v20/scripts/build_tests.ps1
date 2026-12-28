@@ -1,7 +1,8 @@
 param(
     [string[]]$Checks = @('string_token_test\string_token_check', 'normalise_js_ex_test\normalise_js_ex_check',
         'ast_js_ex_test\ast_js_ex_check', 'plain_length_test\plain_length_check', 'normalise_js_test\normalise_js_check',
-        'collapse_repeats_test\collapse_repeats_check', 'ast_js_test\ast_js_check'),
+        'collapse_repeats_test\collapse_repeats_check', 'ast_js_test\ast_js_check',
+        'word_points_find_test\word_points_find_check', 'read_calibration_test\read_calibration_check'),
     [string]$Out = 'build\v20-tests',
     [int]$AtOnce = [Math]::Max(1, [Environment]::ProcessorCount - 1)
 )
@@ -55,7 +56,8 @@ foreach ($check in $Checks) {
     if ($check -like '*plain_length_check') {
         $extra = @('7', '200') + (Get-ChildItem (Join-Path $root 'tests\js_parse_test'), (Join-Path $root 'tests\clean_js_test') -Filter '*.js').FullName
     }
-    $runs[$check] = Start-Limited $exe $extra $exe
+    if ($check -like '*read_calibration_check') { $extra = @((Join-Path $root 'tests\read_calibration_test')) }
+    $runs[$check] =Start-Limited $exe $extra $exe
 }
 Wait-All
 
