@@ -89,7 +89,9 @@ same)
     cp "$base/work/same_both/compare.json" "$base/results/same_both_off.json"
     ;;
 new)
-    scan_both new "benign=$base/new/benign_tgz" "renamed malware=$base/new/renamed_malware"
+    for limit in ${UP_TO:-10000000 0}; do
+        UP_TO="$limit" scan_both new "benign=$base/new/benign_tgz" "renamed malware=$base/new/renamed_malware"
+    done
     ;;
 tests)
     DISJOINT="$repo/experiments/v14/results/final/disjoint.json"
