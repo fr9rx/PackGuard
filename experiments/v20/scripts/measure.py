@@ -332,7 +332,7 @@ def ship_points(args):
     with open(args.out, "w", newline="") as f:
         rows = csv.writer(f)
         rows.writerow(["word", "points"])
-        rows.writerows([w, "%.4f" % points[w]] for w in sorted(order, key=lambda w: -points[w]))
+        rows.writerows([w, "%.6f" % points[w]] for w in sorted(order, key=lambda w: -points[w]))
     print(len(order), "words, threshold %.4f" % threshold)
 
 
