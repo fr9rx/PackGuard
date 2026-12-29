@@ -192,7 +192,7 @@ malware that is newer than everything counted has not been measured; and the 600
 
 ## New harmless packages from npm
 
-1,000 names drawn at random from all of npm, of any size, scanned by the old and the new scanner ([`new.json`](results/new.json)). The size is that of all files unpacked:
+1,000 names drawn at random from all of npm, of any size. The new scanner read all of them ([`new_all.json`](results/new_all.json)), the old one the 960 of up to 10 MB ([`new.json`](results/new.json)). The size is that of all files unpacked:
 
 | Unpacked | Packages | Flagged, v19 | Flagged, v20 as shipped | Points alone (off) |
 |---|---|---|---|---|
@@ -201,10 +201,11 @@ malware that is newer than everything counted has not been measured; and the 600
 | up to 1 MB | 185 | 57 (30.8%) | 52 (28.1%; 22.1–35.0%) | 1 |
 | up to 10 MB | 97 | 45 (46.4%) | 46 (47.4%; 37.8–57.3%) | 5 |
 | **together** | **960** | **170 (17.7%)** | **168 (17.5%; 15.2–20.0%)** | 11 |
-| over 10 MB | 40 | still running | 20 (50.0%; 35.2–64.8%) | 6 |
+| over 10 MB | 40 | not measured | 20 (50.0%; 35.2–64.8%) | 6 |
 
+- **The comparison leaves out the 40 largest packages.** The old scanner's run on them was stopped on the server after more than four hours, when another job used up the memory, and nothing of it was saved. It was not repeated, because it decides nothing. No result of it was seen.
 - **Here the visible names do not raise the false alarms:** 15 packages are newly flagged and 17 no longer are (p = 0.86). On the calibrate sample and on the 600 there was a rise, so the three sets do not agree. All 1,000 have any size, and most of what changed for the better is above 128 KiB. A small rise for small packages is still likely.
-- **The false-alarm rate on npm is far higher than on the 600 test packages.** Of all 1,000 the new scanner flags 188 (18.8%; 16.5–21.3%), and of the 137 over 1 MB nearly every second one (66). That is no matter of v20: v19 flags as many. The 600 hold at most 128 KiB of JavaScript, and up to 128 KiB unpacked it is 70 of 678 (10.3%; 8.3–12.8%).
+- **The false-alarm rate on npm is far higher than on the 600 test packages.** Of all 1,000 the new scanner flags 188 (18.8%; 16.5–21.3%), and of the 137 over 1 MB nearly every second one (66). On the 960 that both read, v19 flags as many, so it is no matter of v20. The 600 hold at most 128 KiB of JavaScript, and up to 128 KiB unpacked it is 70 of 678 (10.3%; 8.3–12.8%).
   A large package has more chunks, and a single close one is enough.
 - Nobody looked at the flagged packages one by one, so "harmless" is what npm's names promise, not something that was checked.
 - The points alone would add 4 packages to the 188.
@@ -277,7 +278,7 @@ incomplete statements, among them that the 4 of 600 above needed their warning.
 ## Limits
 
 - **More false alarms** with visible names: 152 instead of 134 of 1,949, one below the limit, and 44 instead of 34 of the 600 harmless test packages. On 960 random packages from npm there was no rise. The limits for distances were not chosen again for the new text.
-- **Large packages are flagged far too often**, with v19 as with v20: about every second one over 1 MB.
+- **Large packages are flagged far too often**: about every second one over 1 MB. Between 1 and 10 MB v19 does the same; above 10 MB it was not measured.
 - Both gaps of the normalised view above.
 - A variable that shares its name with a global (`const crypto = require('crypto')`) stays visible although it can be renamed, and so does a method that an author calls `exec` or `connect` in a class of their own.
 - **Hidden names show up only after `--clean`**: `os['host' + 'name']` and names from an obfuscator's table. `--clean` is off by default.

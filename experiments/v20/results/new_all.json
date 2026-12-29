@@ -1,0 +1,282 @@
+{
+ "benign": {
+  "new": {
+   "flagged": {
+    "count": 192,
+    "of": 1000,
+    "share": [
+     0.192,
+     0.1688,
+     0.2176
+    ]
+   },
+   "by_check": {
+    "distance": 176,
+    "count_model": 53,
+    "script_model": 0,
+    "word_points": 17
+   },
+   "only_by": {
+    "distance": 133,
+    "count_model": 11,
+    "script_model": 0,
+    "word_points": 4
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 22,
+      "of": 285,
+      "share": [
+       0.0772,
+       0.0515,
+       0.1141
+      ]
+     },
+     "word_points": 1
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 51,
+      "of": 393,
+      "share": [
+       0.1298,
+       0.1001,
+       0.1666
+      ]
+     },
+     "word_points": 4
+    },
+    "up to 1 MB": {
+     "flagged": {
+      "count": 52,
+      "of": 185,
+      "share": [
+       0.2811,
+       0.2213,
+       0.3498
+      ]
+     },
+     "word_points": 1
+    },
+    "over 1 MB": {
+     "flagged": {
+      "count": 67,
+      "of": 137,
+      "share": [
+       0.4891,
+       0.4068,
+       0.5719
+      ]
+     },
+     "word_points": 11
+    }
+   }
+  },
+  "shipped": {
+   "flagged": {
+    "count": 188,
+    "of": 1000,
+    "share": [
+     0.188,
+     0.165,
+     0.2134
+    ]
+   },
+   "by_check": {
+    "distance": 176,
+    "count_model": 53,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 135,
+    "count_model": 12,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "gained": [],
+   "lost": [
+    "@ianbolton__backstage-plugin-mta-backend@0.2.5.tgz",
+    "access-guard@0.2.0.tgz",
+    "faree@1.0.0.tgz",
+    "neat-freak@1.0.2.tgz"
+   ],
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 22,
+      "of": 285,
+      "share": [
+       0.0772,
+       0.0515,
+       0.1141
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 48,
+      "of": 393,
+      "share": [
+       0.1221,
+       0.0934,
+       0.1582
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": {
+      "count": 52,
+      "of": 185,
+      "share": [
+       0.2811,
+       0.2213,
+       0.3498
+      ]
+     },
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": {
+      "count": 66,
+      "of": 137,
+      "share": [
+       0.4818,
+       0.3997,
+       0.5648
+      ]
+     },
+     "word_points": 0
+    }
+   }
+  }
+ },
+ "renamed malware": {
+  "new": {
+   "flagged": {
+    "count": 294,
+    "of": 300,
+    "share": [
+     0.98,
+     0.9571,
+     0.9908
+    ]
+   },
+   "by_check": {
+    "distance": 292,
+    "count_model": 138,
+    "script_model": 0,
+    "word_points": 116
+   },
+   "only_by": {
+    "distance": 117,
+    "count_model": 0,
+    "script_model": 0,
+    "word_points": 2
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 254,
+      "of": 260,
+      "share": [
+       0.9769,
+       0.9506,
+       0.9894
+      ]
+     },
+     "word_points": 107
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 40,
+      "of": 40,
+      "share": [
+       1.0,
+       0.9124,
+       1.0
+      ]
+     },
+     "word_points": 9
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
+  "shipped": {
+   "flagged": {
+    "count": 292,
+    "of": 300,
+    "share": [
+     0.9733,
+     0.9483,
+     0.9864
+    ]
+   },
+   "by_check": {
+    "distance": 292,
+    "count_model": 138,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 154,
+    "count_model": 0,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "gained": [],
+   "lost": [
+    "elf-stats-ginger-bow-370@200.3.50",
+    "eslint-config-minecraft-scripting@99.0.0"
+   ],
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 252,
+      "of": 260,
+      "share": [
+       0.9692,
+       0.9405,
+       0.9843
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 40,
+      "of": 40,
+      "share": [
+       1.0,
+       0.9124,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  }
+ }
+}
