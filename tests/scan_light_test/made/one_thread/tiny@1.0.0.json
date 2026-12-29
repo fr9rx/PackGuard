@@ -2,7 +2,7 @@
   "package": "tiny",
   "version": "1.0.0",
   "mode": "light",
-  "model": "6fdd1925d019e1cc+82d5fc3cb2e4044a",
+  "model": "1025fe354ef09a4c+82d5fc3cb2e4044a",
   "flagged": false,
   "score": null,
   "names": "fixed",
@@ -11,6 +11,7 @@
   "count_flagged": false,
   "count_match": { "file": "index.js", "token": 0, "tokens": 8 },
   "word_points": { "score": 0.0000, "threshold": 0.0000, "flagged": false, "words": [] },
+  "started_code": { "score": null, "threshold": 0.0000, "flagged": false },
   "install_trace": { "flagged": false, "votes": false, "items": [] },
   "seconds": 0.0004,
   "chunks": []

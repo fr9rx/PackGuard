@@ -388,6 +388,28 @@ Unlike the 600 benign test packages, which hold at most 128 KiB of JavaScript, t
 **New malware was looked for and there is none.** On 2026-12-28 DataDog's list of `malicious_intent` had 25,267 packages. 24,855 were in the index of November, the other 412 are over 20 MB and
 were left out then too, and none is dated after 2026-10-12 (`experiments/v20/results/malware.json`).
 
+## v21 light mode data: locked test, check set and packages to count
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-light/parts/<test, check or count>/<malware or benign>/`, `.tgz` files that are never unpacked to disk and never run. Lists, hashes and the reason for every package left out are in `~/pg-light/manifest/`. Not committed (live malware) |
+| Source, malware | DataDog `malicious_intent`, NPMAnalysis and the malpkg list: 50,742 archives |
+| Source, harmless | npm registry, from 2026-12-29: names drawn at random from the list of all names, latest version |
+| Filter, malware | 6,702 kept. Left out: the same package again 18,554, more than one per code shape 8,973, less than 256 bytes of code 4,881, more than 3 versions of a name 4,492, a name of the six older test sets 2,608, nothing to count 1,980, no new file 1,001, too little left without copies 693, only a stub 503, more than 1 MiB of code 316, other 39 |
+| Filter, harmless to count | No known malware name, older than 6 months, not deprecated, and either popular or 50 to 2,000 downloads a month. Test and check packages are random npm packages of any size without these rules, so that they show the false alarms of npm as it is |
+| Split | By date for malware (the newest is the test), at random for harmless. No name and no file of 64 bytes or more is in two parts |
+| Built | `experiments/v21/scripts/lists.py`, `build_parts.py`, `collect.py` (goes on where it stopped), all through `run.sh` and `capped.sh` |
+| Checked | `experiments/v21/scripts/verify_light.py`, which shares no code with the others: every part and every finished batch passes before it is used |
+
+| Part | Malware | Harmless | Use |
+|---|---|---|---|
+| Locked test | 668, dated 2026-05-20 to 2026-10-12 | 3,000 (1.07 GB of JavaScript) | Opened once, at the end |
+| Check | 596, dated 2026-03-14 to 2026-05-19 | 3,000 (1.16 GB of JavaScript) | Every choice and every limit |
+| To count | 5,096 (812 MB of JavaScript), older or undated (445) | Batches of 2 GB unpacked. Batch 0: 1,552 packages, 367 MB of JavaScript. Growing to 15 GB first | The two model files |
+
+What to know about it: the 445 undated malware packages may be newer than the test. 296 random packages left the check set because they share a file with the test, so packages made from templates are rarer in it
+than on npm. "Harmless" means not on a list of malware when they were drawn: nobody read them.
+
 ## Not yet collected
 
 - The original archives of 87 malware references that only start a `.js` file. The stored copies lack the command that starts it, so v19 could not measure tracing on them. All 87 are in the DataDog dataset.

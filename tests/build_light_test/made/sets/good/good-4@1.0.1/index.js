@@ -1,6 +1,18 @@
-const list23 = [1, 2, 3].map(x => x * 2);
-const list40 = [1, 2, 3].map(x => x * 2);
-function add96(a, b) { return a + b; }
-function add11(a, b) { return a + b; }
-const h96 = require('https');
-for (let i90 = 0; i < 10; i++) { total += i; }
+const h99 = require('https');
+module.exports.size58 = list.length;
+function add14(a, b) { return a + b; }
+module.exports.size21 = list.length;
+function add36(a, b) { return a + b; }
+module.exports.size54 = list.length;
+module.exports.size16 = list.length;
+function add63(a, b) { return a + b; }
+const list35 = [1, 2, 3].map(x => x * 2);
+for (let i85 = 0; i < 10; i++) { total += i; }
+function add47(a, b) { return a + b; }
+module.exports.size59 = list.length;
+for (let i5 = 0; i < 10; i++) { total += i; }
+module.exports.size0 = list.length;
+for (let i25 = 0; i < 10; i++) { total += i; }
+function add32(a, b) { return a + b; }
+for (let i1 = 0; i < 10; i++) { total += i; }
+for (let i84 = 0; i < 10; i++) { total += i; }

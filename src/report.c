@@ -314,6 +314,21 @@ static void write_script_model(const report_out *out, const package_report *r)
     put(out, " }");
 }
 
+/* Writes ', "started_code": {...}' of r to out. */
+static void write_started_code(const report_out *out, const package_report *r)
+{
+    put(out, ",\n  \"started_code\": { \"score\": ");
+    put_number(out, r->started_code_file != NULL ? r->started_code_score : NAN);
+    put(out, ", \"threshold\": ");
+    put_number(out, r->started_code_threshold);
+    putf(out, ", \"flagged\": %s", r->started_code_flagged ? "true" : "false");
+    if (r->started_code_file != NULL) {
+        put(out, ", \"file\": ");
+        put_string(out, r->started_code_file);
+    }
+    put(out, " }");
+}
+
 /* Writes ', "install_trace": {...}' of r to out. */
 static void write_trace(const report_out *out, const package_report *r)
 {
@@ -448,6 +463,8 @@ static int write_to(const report_out *out, const package_report *r)
         write_words(out, r);
     if (r->has_script_model)
         write_script_model(out, r);
+    if (r->has_started_code)
+        write_started_code(out, r);
     if (r->has_trace)
         write_trace(out, r);
     if (r->has_benign)

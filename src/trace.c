@@ -1321,6 +1321,14 @@ int trace_install(install_trace *out, const unsigned char *text, const text_part
     return failed ? -1 : 0;
 }
 
+int is_started_js(const install_trace *trace, const char *name)
+{
+    for (size_t i = 0; i < trace->count; i++)
+        if (trace->items[i].kind == TRACE_JS && strcmp(trace->items[i].name, name) == 0)
+            return 1;
+    return 0;
+}
+
 const char *trace_kind_name(trace_kind kind)
 {
     static const char *const names[] = {"js", "shell", "script", "unread"};

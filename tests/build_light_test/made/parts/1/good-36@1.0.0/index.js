@@ -1,25 +1,17 @@
-const h85 = require('https');
-const h62 = require('https');
-const list1 = [1, 2, 3].map(x => x * 2);
-const list94 = [1, 2, 3].map(x => x * 2);
-for (let i95 = 0; i < 10; i++) { total += i; }
-module.exports.size56 = list.length;
-const list63 = [1, 2, 3].map(x => x * 2);
-function add42(a, b) { return a + b; }
+module.exports.size82 = list.length;
+for (let i41 = 0; i < 10; i++) { total += i; }
+const list77 = [1, 2, 3].map(x => x * 2);
+module.exports.size48 = list.length;
+module.exports.size41 = list.length;
+function add46(a, b) { return a + b; }
+function add65(a, b) { return a + b; }
 module.exports.size72 = list.length;
-module.exports.size23 = list.length;
-const list1 = [1, 2, 3].map(x => x * 2);
-const h79 = require('https');
-function add27(a, b) { return a + b; }
-const list36 = [1, 2, 3].map(x => x * 2);
-function add20(a, b) { return a + b; }
-function add64(a, b) { return a + b; }
-for (let i23 = 0; i < 10; i++) { total += i; }
-const h26 = require('https');
-module.exports.size3 = list.length;
-module.exports.size16 = list.length;
-const list10 = [1, 2, 3].map(x => x * 2);
-for (let i92 = 0; i < 10; i++) { total += i; }
-function add79(a, b) { return a + b; }
-const h75 = require('https');
-for (let i33 = 0; i < 10; i++) { total += i; }
+for (let i19 = 0; i < 10; i++) { total += i; }
+module.exports.size74 = list.length;
+const list68 = [1, 2, 3].map(x => x * 2);
+const list78 = [1, 2, 3].map(x => x * 2);
+for (let i48 = 0; i < 10; i++) { total += i; }
+const h81 = require('https');
+const h64 = require('https');
+module.exports.size53 = list.length;
+for (let i28 = 0; i < 10; i++) { total += i; }

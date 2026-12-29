@@ -1,8 +1,10 @@
-for (let i12 = 0; i < 10; i++) { total += i; }
-function add56(a, b) { return a + b; }
-for (let i62 = 0; i < 10; i++) { total += i; }
-const list96 = [1, 2, 3].map(x => x * 2);
-module.exports.size70 = list.length;
-module.exports.size67 = list.length;
-for (let i33 = 0; i < 10; i++) { total += i; }
-module.exports.size88 = list.length;
+module.exports.size0 = list.length;
+const h91 = require('https');
+const h17 = require('https');
+for (let i94 = 0; i < 10; i++) { total += i; }
+function add29(a, b) { return a + b; }
+function add88(a, b) { return a + b; }
+function add20(a, b) { return a + b; }
+function add93(a, b) { return a + b; }
+function add11(a, b) { return a + b; }
+function add34(a, b) { return a + b; }

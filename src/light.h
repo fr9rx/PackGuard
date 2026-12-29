@@ -12,11 +12,13 @@
 #define LIGHT_WARNINGS      2u
 #define LIGHT_WARNING_ROOM  600u
 
-/* A model ready for judging packages (parts it lacks are NULL), named by its files' checksums, and what to warn about. */
+/* A model ready for judging packages (parts it lacks are NULL), the limit for started code, its name, and its warnings. */
 typedef struct {
     model_file file;
     count_model *code;
     count_model *commands;
+    int has_started;
+    size_limit started;
     char name[LIGHT_NAME_ROOM];
     char warnings[LIGHT_WARNINGS][LIGHT_WARNING_ROOM];
     size_t warning_count;
@@ -27,6 +29,9 @@ typedef struct {
     count_window code;
     char *code_file;
     int has_code;
+    double started_score;
+    char *started_file;
+    int started_flagged;
     count_window commands;
     size_t commands_at;
     unsigned char *words;
@@ -51,7 +56,8 @@ typedef struct {
 
 /*
  * Opens a light model: a malware file and a harmless file in any order, or one
- * model file with both sides in it. alarms chooses how strict it is: the
+ * model file with both sides in it, which has no limit for the code that
+ * install scripts start and so does not judge it apart. alarms chooses how strict it is: the
  * limits in the malware file for the largest share of false alarms (percent)
  * that is not above alarms, or below 0 those that the file was made for.
  * model->warnings says so when the limits were measured with another harmless
@@ -69,10 +75,21 @@ int light_open_sides(light_model *model, const side_file *malware, const side_fi
 void light_close(light_model *model);
 
 /*
+ * Returns how much own, the best window of one file that install scripts
+ * start, looks like malware: its bits per token, where a file shorter than
+ * window tokens is judged by the tokens it has, but at least 32. Such scripts
+ * are short, and few harmless packages start one, so little evidence counts.
+ */
+double started_score(const count_window *own, size_t window);
+
+/*
  * Judges text, a package that read_package_text() read with light_view() of
- * model, with every check the model has. The package is flagged when any of
- * them is above its limit, which may rise with the size of the package.
- * path is the one the package was read from. The streams of text are changed:
+ * model, with every check the model has: its code, its install commands, its
+ * telling words, and once more, by a limit of its own, the code that install
+ * scripts start. The other limits hold for that code and for a package with
+ * install scripts as well, so adding a harmless script hides nothing. The
+ * package is flagged when any of them is above its limit, which may rise with
+ * the size of the package. path is the one the package was read from. The streams of text are changed:
  * repeated blocks are dropped after its telling words were looked for.
  *
  * Returns 0 on success, -1 (with a message) when memory runs out; free out

@@ -108,7 +108,10 @@ def main():
         sets = {"as now": now, "own limits": quiet + loud, "started code": quiet + loud + begun,
                 "started code only": quiet + [now[2]] + begun, "with old rule": quiet + loud + begun + [switch("rule")],
                 "with all started": quiet + loud + begun + [switch("rule"), switch("runs")],
-                "any start flags": quiet + [switch("runs")]}
+                "any start flags": quiet + [switch("runs")],
+                "general and started": now + begun, "without plain": now + begun[1:], "without dense": now + begun[::2],
+                "without words": now + begun[:2], "only dense": now + begun[1:2], "only commands": now,
+                "general and all": now + begun + loud[:2]}
         for name, checks in sets.items():
             if given.sets and name not in given.sets:
                 continue

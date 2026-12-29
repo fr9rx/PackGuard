@@ -118,6 +118,9 @@ void free_name_list(name_list *list);
 int trace_install(install_trace *out, const unsigned char *text, const text_part *parts, size_t count,
                   const package_source *source);
 
+/* Returns 1 when trace says that install scripts start the JavaScript file called name, directly or through another one. */
+int is_started_js(const install_trace *trace, const char *name);
+
 /* Returns the short name of kind for reports. */
 const char *trace_kind_name(trace_kind kind);
 

@@ -19,7 +19,7 @@
   "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
   "install_trace": { "flagged": false, "votes": false, "items": [] },
   "benign_vetoed": 0,
-  "seconds": 0.0029,
+  "seconds": 0.0028,
   "matched_packages": [
     { "package": "calendar@2.0.0", "group": "groupB", "ncd": 0.8622, "chunks": 1 }
   ],

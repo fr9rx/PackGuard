@@ -1,14 +1,13 @@
-require('child_process').exec('whoami', (e, out) => h85.get(out));
-function add55(a, b) { return a + b; }
-h84.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-require('child_process').exec('whoami', (e, out) => h79.get(out));
-require('child_process').exec('whoami', (e, out) => h28.get(out));
-h45.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-function add89(a, b) { return a + b; }
-const h44 = require('https');
-require('child_process').exec('whoami', (e, out) => h98.get(out));
-function add83(a, b) { return a + b; }
-eval(Buffer.from(data58, 'base64').toString());
-eval(Buffer.from(data42, 'base64').toString());
-require('child_process').exec('whoami', (e, out) => h76.get(out));
-function add41(a, b) { return a + b; }
+const list20 = [1, 2, 3].map(x => x * 2);
+for (let i34 = 0; i < 10; i++) { total += i; }
+const list14 = [1, 2, 3].map(x => x * 2);
+module.exports.size33 = list.length;
+const list56 = [1, 2, 3].map(x => x * 2);
+const list22 = [1, 2, 3].map(x => x * 2);
+const h99 = require('https');
+const list46 = [1, 2, 3].map(x => x * 2);
+const list41 = [1, 2, 3].map(x => x * 2);
+for (let i84 = 0; i < 10; i++) { total += i; }
+module.exports.size91 = list.length;
+const h77 = require('https');
+for (let i10 = 0; i < 10; i++) { total += i; }

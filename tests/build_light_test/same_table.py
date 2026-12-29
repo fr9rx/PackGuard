@@ -57,13 +57,14 @@ def side_file(path):
     """Returns the side, the words, the table bytes, the runs, the order, the limits and the description of a file of one side."""
     with open(path, "rb") as f:
         r = Reader(f.read())
-    assert r.bytes(8) == b"PGLIGHT2"
+    assert r.bytes(8) == b"PGLIGHT3"
     r.bytes(16)
     side = ("malware", "harmless")[r.take("B")]
     r.bytes(5)
     about = json.loads(r.bytes(r.take("I")))
     partner, count, usual = r.take("Q"), r.take("B"), r.take("B")
-    fields = ("alarms", "code", "code_growth", "commands", "commands_growth", "points", "points_growth", "least_points")
+    fields = ("alarms", "code", "code_growth", "commands", "commands_growth", "points", "points_growth", "least_points",
+              "started", "started_growth")
     limits = [dict([(name, r.take("d")) for name in fields] + [(name, r.take("I")) for name in ("malware", "caught", "harmless", "flagged")])
               for _ in range(count)]
     assert r.take("B") & 1, "the file has no counts of code"

@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAGIC         "PGLIGHT2"
+#define MAGIC         "PGLIGHT3"
 #define HAS_WORDS     (1u << KINDS)
 #define ALL_PARTS     ((1u << (KINDS + 1)) - 1)
 #define LIMITS_MOST   64u
@@ -64,6 +64,8 @@ static void put_limits(byte_writer *w, const light_limits *limits)
     put_double(w, limits->points.threshold);
     put_double(w, limits->points.growth);
     put_double(w, limits->least_points);
+    put_double(w, limits->started.threshold);
+    put_double(w, limits->started.growth);
     put_fixed(w, limits->malware, 4);
     put_fixed(w, limits->caught, 4);
     put_fixed(w, limits->harmless, 4);
@@ -140,6 +142,8 @@ static light_limits take_limits(byte_reader *r)
     limits.points.threshold = take_double(r);
     limits.points.growth = take_double(r);
     limits.least_points = take_double(r);
+    limits.started.threshold = take_double(r);
+    limits.started.growth = take_double(r);
     limits.malware = (uint32_t)take_fixed(r, 4);
     limits.caught = (uint32_t)take_fixed(r, 4);
     limits.harmless = (uint32_t)take_fixed(r, 4);

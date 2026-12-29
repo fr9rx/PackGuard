@@ -53,6 +53,7 @@ typedef struct {
     size_limit checks[KINDS];
     size_limit points;
     double least_points;
+    size_limit started;
     uint32_t malware;
     uint32_t caught;
     uint32_t harmless;
@@ -76,7 +77,7 @@ typedef struct {
 /*
  * Writes f to a new file at path, replacing any file there, and stores its
  * checksum in f. The file has the header of model_file_write() with
- * "PGLIGHT2" in front. Each side is counted and written without looking at
+ * "PGLIGHT3" in front. Each side is counted and written without looking at
  * the other, so either can be made anew alone.
  *
  * The table of a side_counts lists the runs of 1 to order + 1 symbols that

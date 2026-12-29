@@ -1,7 +1,10 @@
-const list13 = [1, 2, 3].map(x => x * 2);
-module.exports.size2 = list.length;
-const h37 = require('https');
-for (let i28 = 0; i < 10; i++) { total += i; }
-module.exports.size41 = list.length;
-function add72(a, b) { return a + b; }
-const list33 = [1, 2, 3].map(x => x * 2);
+function add34(a, b) { return a + b; }
+const h8 = require('https');
+const h6 = require('https');
+const h99 = require('https');
+for (let i18 = 0; i < 10; i++) { total += i; }
+function add97(a, b) { return a + b; }
+function add73(a, b) { return a + b; }
+module.exports.size61 = list.length;
+const h7 = require('https');
+const list52 = [1, 2, 3].map(x => x * 2);

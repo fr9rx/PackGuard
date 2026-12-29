@@ -30,6 +30,16 @@ Light is the third mode.
 **The harmless file is the veto.** Every piece of code is scored by how much better the malware file predicts it than the harmless file does, so code that harmless packages hold too speaks for a package. The
 veto works on pieces, never on a whole package: a hijacked package is almost all harmless code. It is the main way to fewer false alarms, and is judged on two numbers together: false alarms and malware caught.
 
+Harder vetoes were measured on the check set on 2026-12-29 and none is built in: leaving out windows that the harmless file predicts well, leaving out windows whose runs it mostly holds, letting a run it holds
+speak only against malware, cutting the weight of single tokens, and counting telling words only in files whose code looks bad. At 2% false alarms every one of them caught as much as the plain score or less
+(`experiments/v21/scripts/veto.py`, `classes.py`). What helped was more harmless code: from 8 to 53 million pieces, the same checks went from 41% to 66%.
+
+**Code that install scripts start is judged once more, by a limit of its own.** 70% of the malware in the check set starts something at install, but only 1.9% of random npm packages do, so there little evidence
+is enough. The check looks at the files that install tracing says are started, and divides by the tokens a short file has. The other limits hold for every package, so adding a harmless install script hides
+nothing.
+
+**The limits share the allowed false alarms.** They begin with the same number of harmless packages for every check and move numbers from one check to another as long as more malware is caught.
+
 **All techniques of Known and New are tried in light mode** as well (the behaviour rule, install tracing, fingerprints of known files, the calibrated limits), each kept only if it catches more at the same
 false alarms.
 

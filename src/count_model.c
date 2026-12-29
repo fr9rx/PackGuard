@@ -334,6 +334,16 @@ int count_model_score_symbols(const count_model *model, const uint16_t *symbols,
     return score_symbols(model, &list, best);
 }
 
+int keep_window(count_window *best, const count_window *own)
+{
+    size_t total = best->total + own->total;
+    int is_better = own->score > best->score;
+    if (is_better)
+        *best = *own;
+    best->total = total;
+    return is_better;
+}
+
 char *count_model_shape_text(const count_model *model, const count_shape *shape)
 {
     uint16_t tokens[SHAPE_ROOM];

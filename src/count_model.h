@@ -131,6 +131,13 @@ int count_model_score(const count_model *model, const unsigned char *stream, siz
 int count_model_score_symbols(const count_model *model, const uint16_t *symbols, size_t count, count_window *best);
 
 /*
+ * Adds own, the best window of one more file scored from -INFINITY on, to best,
+ * that of the files before it, as if both had been scored together. Returns 1
+ * when own is the better window, otherwise 0.
+ */
+int keep_window(count_window *best, const count_window *own);
+
+/*
  * Returns shape's symbol as text close to code (see shape_text()), malloc'd,
  * or NULL when memory runs out. It holds words of the model only, never text
  * of a package.

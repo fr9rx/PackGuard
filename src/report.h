@@ -138,6 +138,11 @@ typedef struct {
     int script_keywords;
     const unsigned char *script_text;
     size_t script_text_len;
+    int has_started_code;
+    double started_code_score;
+    double started_code_threshold;
+    int started_code_flagged;
+    const char *started_code_file;
     int has_trace;
     int trace_flagged;
     int trace_votes;
@@ -209,6 +214,12 @@ typedef struct {
  * null without commands, the score above which the package is flagged, whether
  * it is, whether the primitive rule, which then has no vote on them, flags the
  * commands, and the text of that window, left out when script_text is NULL),
+ * started_code (only when has_started_code is set, in light mode: {score,
+ * threshold, flagged, file}, the bits per token by which the code that install
+ * scripts start looks more like malware than like harmless code, null when they
+ * start none, that is when started_code_file is NULL, the score above which the
+ * package is flagged, whether it is, and the file with that code, left out
+ * without one),
  * install_trace (only when has_trace is set: {flagged, votes, items}, whether
  * the primitive rule flags a JavaScript file that an install script starts,
  * whether that counts towards flagged, and one entry per file or package.json

@@ -1,29 +1,22 @@
-for (let i12 = 0; i < 10; i++) { total += i; }
-const h20 = require('https');
-const h98 = require('https');
-const list28 = [1, 2, 3].map(x => x * 2);
-const list87 = [1, 2, 3].map(x => x * 2);
-for (let i42 = 0; i < 10; i++) { total += i; }
-module.exports.size37 = list.length;
-const list13 = [1, 2, 3].map(x => x * 2);
-function add4(a, b) { return a + b; }
-const h12 = require('https');
-const h77 = require('https');
-for (let i26 = 0; i < 10; i++) { total += i; }
-const list32 = [1, 2, 3].map(x => x * 2);
-const list58 = [1, 2, 3].map(x => x * 2);
-const list85 = [1, 2, 3].map(x => x * 2);
-for (let i71 = 0; i < 10; i++) { total += i; }
-function add62(a, b) { return a + b; }
-function add43(a, b) { return a + b; }
-const list78 = [1, 2, 3].map(x => x * 2);
-const list89 = [1, 2, 3].map(x => x * 2);
-module.exports.size91 = list.length;
-const list3 = [1, 2, 3].map(x => x * 2);
-module.exports.size26 = list.length;
-const list44 = [1, 2, 3].map(x => x * 2);
-const list38 = [1, 2, 3].map(x => x * 2);
-for (let i94 = 0; i < 10; i++) { total += i; }
-function add35(a, b) { return a + b; }
-function add65(a, b) { return a + b; }
-const h83 = require('https');
+module.exports.size83 = list.length;
+for (let i3 = 0; i < 10; i++) { total += i; }
+function add78(a, b) { return a + b; }
+const list64 = [1, 2, 3].map(x => x * 2);
+function add92(a, b) { return a + b; }
+module.exports.size18 = list.length;
+const h54 = require('https');
+function add59(a, b) { return a + b; }
+function add66(a, b) { return a + b; }
+const h61 = require('https');
+module.exports.size2 = list.length;
+module.exports.size21 = list.length;
+module.exports.size59 = list.length;
+function add72(a, b) { return a + b; }
+const list59 = [1, 2, 3].map(x => x * 2);
+function add32(a, b) { return a + b; }
+function add44(a, b) { return a + b; }
+const h59 = require('https');
+for (let i49 = 0; i < 10; i++) { total += i; }
+module.exports.size55 = list.length;
+const list73 = [1, 2, 3].map(x => x * 2);
+for (let i22 = 0; i < 10; i++) { total += i; }

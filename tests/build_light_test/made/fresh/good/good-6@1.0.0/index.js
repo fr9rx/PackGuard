@@ -1,9 +1,12 @@
-function add84(a, b) { return a + b; }
-const h99 = require('https');
-const h6 = require('https');
-function add36(a, b) { return a + b; }
-function add20(a, b) { return a + b; }
-for (let i26 = 0; i < 10; i++) { total += i; }
+module.exports.size33 = list.length;
+module.exports.size3 = list.length;
+module.exports.size62 = list.length;
+for (let i80 = 0; i < 10; i++) { total += i; }
+for (let i10 = 0; i < 10; i++) { total += i; }
+function add52(a, b) { return a + b; }
+module.exports.size62 = list.length;
+module.exports.size3 = list.length;
 for (let i65 = 0; i < 10; i++) { total += i; }
-const list48 = [1, 2, 3].map(x => x * 2);
-const list20 = [1, 2, 3].map(x => x * 2);
+function add92(a, b) { return a + b; }
+for (let i16 = 0; i < 10; i++) { total += i; }
+for (let i22 = 0; i < 10; i++) { total += i; }
