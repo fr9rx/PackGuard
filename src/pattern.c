@@ -365,6 +365,32 @@ static piece read_choice(pattern_reader *r)
     return out;
 }
 
+/* Returns 1 when two sets of places share one, otherwise 0. */
+static int share_place(const place_set *a, const place_set *b)
+{
+    uint64_t shared = 0;
+    for (size_t w = 0; w < PATTERN_WORDS; w++)
+        shared |= a->bits[w] & b->bits[w];
+    return shared != 0;
+}
+
+/* Notes which two bytes a match can begin with; when one byte is a match already, every second one will do. */
+static void find_pairs(pattern *p)
+{
+    for (size_t a = 0; a < 256; a++) {
+        place_set begin, next = {{0}};
+        for (size_t w = 0; w < PATTERN_WORDS; w++)
+            begin.bits[w] = p->first.bits[w] & p->reads[a].bits[w];
+        for (size_t w = 0; w < PATTERN_WORDS; w++)
+            for (uint64_t left = begin.bits[w]; left != 0; left &= left - 1)
+                add_places(&next, &p->follow[w * 64 + lowest_bit(left)]);
+        int is_match = share_place(&begin, &p->last);
+        for (size_t b = 0; b < 256; b++)
+            if (is_match || share_place(&next, &p->reads[b]))
+                p->pairs[a * 32 + b / 8] |= (unsigned char)(1u << b % 8);
+    }
+}
+
 const char *pattern_compile(pattern *out, const char *text, size_t len, int nocase, size_t *at)
 {
     pattern_reader r = {.out = out, .text = text, .len = len, .nocase = nocase};
@@ -385,13 +411,18 @@ const char *pattern_compile(pattern *out, const char *text, size_t len, int noca
     out->first = whole.first;
     out->last = whole.last;
     *at = r.at < len ? r.at : len;
+    if (r.problem == NULL)
+        find_pairs(out);
     return r.problem;
 }
 
 int pattern_search(const pattern *p, const unsigned char *data, size_t len)
 {
     place_set now = {{0}};
+    uint64_t is_busy = 0;
     for (size_t i = 0; i < len; i++) {
+        if (is_busy == 0 && i + 1 < len && !(p->pairs[data[i] * 32u + data[i + 1] / 8u] >> data[i + 1] % 8 & 1))
+            continue;
         place_set next = {{0}};
         if (!p->is_line_start || i == 0 || data[i - 1] == '\n')
             next = p->first;
@@ -399,8 +430,10 @@ int pattern_search(const pattern *p, const unsigned char *data, size_t len)
             for (uint64_t left = now.bits[w]; left != 0; left &= left - 1)
                 add_places(&next, &p->follow[w * 64 + lowest_bit(left)]);
         uint64_t ends = 0;
+        is_busy = 0;
         for (size_t w = 0; w < PATTERN_WORDS; w++) {
             now.bits[w] = next.bits[w] & p->reads[data[i]].bits[w];
+            is_busy |= now.bits[w];
             ends |= now.bits[w] & p->last.bits[w];
         }
         if (ends != 0 && (!p->is_line_end || i + 1 == len || data[i + 1] == '\n' || data[i + 1] == '\r'))

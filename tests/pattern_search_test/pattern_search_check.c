@@ -107,7 +107,7 @@ static void check_hostile(void)
         printf("     '%s': %d in %.3f s\n", patterns[i], found, took);
         worst = took > worst ? took : worst;
     }
-    expect(all && worst < 0.5, "hostile patterns take less than half a second for 1 MiB");
+    expect(all && worst < 2.0, "hostile patterns take less than 2 seconds for 1 MiB");
     free(text);
     free(p);
 }

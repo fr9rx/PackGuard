@@ -1,4 +1,5 @@
 import base64
+import gzip
 import io
 import json
 import shutil
@@ -24,8 +25,8 @@ PACKAGES = {
     "empty@1.0.0": {"readme.txt": "nothing"},
 }
 EXPECTED = {
-    "sends@1.0.0": "does at_load flow text text_flow text_flow_pattern nocase",
-    "says@1.0.0": "does_not text nocase",
+    "sends@1.0.0": "does at_load flow text text_flow text_flow_pattern nocase nocase_pattern",
+    "says@1.0.0": "does_not text nocase nocase_pattern",
     "later@1.0.0": "does",
     "encoded@1.0.0": "does_not hidden",
     "installs@1.0.0": "does_not command manifest",
@@ -54,7 +55,7 @@ def write_packages():
     folders, files = MADE / "folders", MADE / "files"
     files.mkdir(parents=True, exist_ok=True)
     for name, parts in PACKAGES.items():
-        with tarfile.open(files / (name + ".tgz"), "w:gz") as packed:
+        with open(files / (name + ".tgz"), "wb") as f, gzip.GzipFile("", "wb", fileobj=f, mtime=0) as z, tarfile.open(fileobj=z, mode="w") as packed:
             for part, text in parts.items():
                 path = folders / name / part
                 path.parent.mkdir(parents=True, exist_ok=True)

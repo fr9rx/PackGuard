@@ -65,7 +65,8 @@ static const module_name modules[] = {
     {"cross-spawn", M_CP}, {"shelljs", M_CP}, {"http", M_HTTP}, {"https", M_HTTP}, {"http2", M_HTTP},
     {"follow-redirects", M_HTTP}, {"axios", M_WEB}, {"node-fetch", M_WEB}, {"got", M_WEB}, {"request", M_WEB},
     {"request-promise", M_WEB}, {"request-promise-native", M_WEB}, {"superagent", M_WEB}, {"needle", M_WEB},
-    {"undici", M_WEB}, {"cross-fetch", M_WEB}, {"isomorphic-fetch", M_WEB}, {"phin", M_WEB}, {"bent", M_WEB}, {"os", M_OS},
+    {"undici", M_WEB}, {"cross-fetch", M_WEB}, {"isomorphic-fetch", M_WEB}, {"phin", M_WEB}, {"bent", M_WEB}, {"ky", M_WEB},
+    {"ofetch", M_WEB}, {"sync-request", M_WEB}, {"sync-fetch", M_WEB}, {"wretch", M_WEB}, {"urllib", M_WEB}, {"os", M_OS},
     {"dns", M_DNS}, {"dns/promises", M_DNS}, {"net", M_SOCKET}, {"tls", M_SOCKET}, {"dgram", M_SOCKET}, {"ws", M_SOCKET},
     {"socket.io-client", M_SOCKET}, {"vm", M_VM}, {"crypto", M_CRYPTO}, {"crypto-js", M_CRYPTO}, {"sqlite3", M_SQLITE},
     {"better-sqlite3", M_SQLITE}, {"sql.js", M_SQLITE}, {"discord.js", M_CHAT}, {"discord-webhook-node", M_CHAT},
@@ -119,15 +120,27 @@ typedef struct {
 
 static const known_text texts[] = {
     {"discord.com/api/webhooks", T_CHAT}, {"discordapp.com/api/webhooks", T_CHAT}, {"api.telegram.org", T_CHAT},
-    {"hooks.slack.com", T_CHAT}, {"trycloudflare.com", T_CATCHER}, {"ngrok", T_CATCHER}, {"webhook.site", T_CATCHER},
-    {"requestbin", T_CATCHER}, {"pipedream.net", T_CATCHER}, {"oast.", T_CATCHER}, {"interact.sh", T_CATCHER},
-    {"burpcollaborator", T_CATCHER}, {"requestcatcher", T_CATCHER}, {"beeceptor", T_CATCHER}, {"localtunnel", T_CATCHER},
-    {"loca.lt", T_CATCHER}, {"serveo.net", T_CATCHER}, {"canarytokens", T_CATCHER}, {"mocky.io", T_CATCHER},
+    {"hooks.slack.com", T_CHAT}, {"oapi.dingtalk.com/robot", T_CHAT}, {"open.feishu.cn/open-apis/bot", T_CHAT},
+    {"qyapi.weixin.qq.com", T_CHAT}, {"ntfy.sh", T_CHAT}, {"trycloudflare.com", T_CATCHER}, {"ngrok", T_CATCHER},
+    {"webhook.site", T_CATCHER}, {"requestbin", T_CATCHER}, {"pipedream.net", T_CATCHER}, {"oast.", T_CATCHER},
+    {"oastify", T_CATCHER}, {"interact.sh", T_CATCHER}, {"interactsh", T_CATCHER}, {"burpcollaborator", T_CATCHER},
+    {"requestcatcher", T_CATCHER}, {"requestrepo", T_CATCHER}, {"beeceptor", T_CATCHER}, {"localtunnel", T_CATCHER},
+    {"loca.lt", T_CATCHER}, {"lhr.life", T_CATCHER}, {"localhost.run", T_CATCHER}, {"serveo.net", T_CATCHER},
+    {"bore.pub", T_CATCHER}, {"pinggy", T_CATCHER}, {"playit.gg", T_CATCHER}, {"canarytokens", T_CATCHER}, {"mocky.io", T_CATCHER},
+    {"dnslog", T_CATCHER}, {"ceye.io", T_CATCHER}, {"hookb.in", T_CATCHER}, {"postb.in", T_CATCHER}, {"putsreq", T_CATCHER},
+    {"ptsv2.com", T_CATCHER}, {"ptsv3.com", T_CATCHER}, {"webhook-test.com", T_CATCHER}, {"smee.io", T_CATCHER},
     {".vercel.app", T_FREE}, {".onrender.com", T_FREE}, {".railway.app", T_FREE}, {".workers.dev", T_FREE},
-    {".herokuapp.com", T_FREE}, {".netlify.app", T_FREE}, {".glitch.me", T_FREE}, {".repl.co", T_FREE},
-    {".firebaseio.com", T_FREE}, {".upstash.io", T_FREE}, {".supabase.co", T_FREE}, {".web.app", T_FREE},
-    {".pages.dev", T_FREE}, {".fly.dev", T_FREE}, {".ts.net", T_FREE}, {".duckdns.org", T_FREE}, {".000webhostapp", T_FREE},
-    {"script.google.com", T_FREE}, {"pastebin.com", T_PASTE}, {"raw.githubusercontent.com", T_PASTE},
+    {".herokuapp.com", T_FREE}, {".netlify.app", T_FREE}, {".glitch.me", T_FREE}, {".repl.co", T_FREE}, {".replit.", T_FREE},
+    {".firebaseio.com", T_FREE}, {".firebaseapp.com", T_FREE}, {".upstash.io", T_FREE}, {".supabase.co", T_FREE},
+    {".web.app", T_FREE}, {".pages.dev", T_FREE}, {".r2.dev", T_FREE}, {".fly.dev", T_FREE}, {".deno.dev", T_FREE},
+    {".koyeb.app", T_FREE}, {".cyclic.", T_FREE}, {".hf.space", T_FREE}, {".surge.sh", T_FREE}, {".ts.net", T_FREE},
+    {".duckdns.org", T_FREE}, {".ddns.net", T_FREE}, {".no-ip.", T_FREE}, {".hopto.org", T_FREE}, {".zapto.org", T_FREE},
+    {".onion", T_FREE}, {".000webhostapp", T_FREE}, {".infinityfreeapp", T_FREE}, {".rf.gd", T_FREE},
+    {"script.google.com", T_FREE}, {"pastebin.com", T_PASTE}, {"paste.ee", T_PASTE}, {"dpaste", T_PASTE}, {"termbin", T_PASTE},
+    {"0x0.st", T_PASTE}, {"temp.sh", T_PASTE}, {"bashupload", T_PASTE}, {"anonfiles", T_PASTE}, {"mega.nz", T_PASTE},
+    {"mediafire", T_PASTE}, {"pixeldrain", T_PASTE}, {"tmpfiles.org", T_PASTE}, {"filebin", T_PASTE}, {"jsonblob", T_PASTE},
+    {"jsonstorage", T_PASTE}, {"justpaste", T_PASTE}, {"textbin", T_PASTE}, {"arweave.net", T_PASTE},
+    {"raw.githubusercontent.com", T_PASTE},
     {"gist.github", T_PASTE}, {"rentry.co", T_PASTE}, {"jsonkeeper", T_PASTE}, {"npoint.io", T_PASTE},
     {"jsonbin", T_PASTE}, {"cdn.discordapp.com", T_PASTE}, {"transfer.sh", T_PASTE}, {"file.io", T_PASTE},
     {"gofile.io", T_PASTE}, {"dropbox", T_PASTE}, {"/ipfs/", T_PASTE}, {"hastebin", T_PASTE}, {"catbox.moe", T_PASTE},
@@ -135,8 +148,14 @@ static const known_text texts[] = {
     {"user data", T_BROWSER}, {"leveldb", T_BROWSER}, {"bravesoftware", T_BROWSER}, {"logins.json", T_BROWSER},
     {"key4.db", T_BROWSER}, {"library/keychains", T_BROWSER}, {"exodus", T_WALLETS}, {"metamask", T_WALLETS},
     {"nkbihfbeogaeaoehlefnkodbefgpgknn", T_WALLETS}, {"bfnaelmomeimhlpmgjnjophhpkkoljpa", T_WALLETS},
+    {"hnfanknocfeofbddgcijnmhnfnkdnaad", T_WALLETS}, {"ibnejdfjmmkpcnlpebklmnkoeoihofec", T_WALLETS},
+    {"fhbohimaelbohpjbbldcngcnapndodjp", T_WALLETS}, {"egjidjbpglichdcondbcbdnbeeppgdph", T_WALLETS},
     {".config/solana", T_WALLETS}, {"wallet.dat", T_WALLETS}, {"electrum", T_WALLETS}, {"atomic/local storage", T_WALLETS},
-    {"keystore", T_WALLETS}, {".ssh", T_SECRETS}, {"id_rsa", T_SECRETS}, {".aws", T_SECRETS}, {".npmrc", T_SECRETS},
+    {"atomic\\local storage", T_WALLETS}, {"ledger live", T_WALLETS}, {"trezor suite", T_WALLETS}, {"coinomi", T_WALLETS},
+    {"keystore", T_WALLETS}, {".ssh", T_SECRETS}, {"id_rsa", T_SECRETS}, {"id_ed25519", T_SECRETS}, {".aws", T_SECRETS},
+    {".npmrc", T_SECRETS}, {".pypirc", T_SECRETS}, {".pgpass", T_SECRETS}, {".config/gcloud", T_SECRETS},
+    {"application_default_credentials", T_SECRETS}, {".config/gh", T_SECRETS}, {".vault-token", T_SECRETS},
+    {"/proc/self/environ", T_SECRETS}, {"aws_access_key_id", T_SECRETS},
     {"/etc/passwd", T_SECRETS}, {"/etc/shadow", T_SECRETS}, {".kube/config", T_SECRETS}, {".docker/config", T_SECRETS},
     {".git-credentials", T_SECRETS}, {".netrc", T_SECRETS}, {".bash_history", T_SECRETS}, {".zsh_history", T_SECRETS},
     {"npm_token", T_SECRETS}, {"github_token", T_SECRETS}, {"aws_secret", T_SECRETS}, {"169.254.169.254", T_CLOUD},
@@ -148,10 +167,16 @@ static const known_text texts[] = {
     {"/bin/sh", T_SHELL}, {"/bin/bash", T_SHELL}, {"bash -c", T_SHELL}, {"chmod +x", T_SHELL}, {"node -e", T_SHELL},
     {"| sh", T_SHELL}, {"| bash", T_SHELL}, {"cmd /c", T_SHELL}, {"start /b", T_SHELL}, {"ipify", T_WHOAMI},
     {"ipinfo.io", T_WHOAMI}, {"ip-api.com", T_WHOAMI}, {"ifconfig.me", T_WHOAMI}, {"icanhazip", T_WHOAMI},
-    {"ipapi.co", T_WHOAMI}, {"checkip.amazonaws", T_WHOAMI}, {"etherscan", T_CHAIN}, {"trongrid", T_CHAIN},
+    {"ipapi.co", T_WHOAMI}, {"checkip.amazonaws", T_WHOAMI}, {"ident.me", T_WHOAMI}, {"ipwho.is", T_WHOAMI},
+    {"ipecho", T_WHOAMI}, {"ifconfig.co", T_WHOAMI}, {"myip", T_WHOAMI}, {"my-ip.io", T_WHOAMI}, {"geojs.io", T_WHOAMI},
+    {"freegeoip", T_WHOAMI}, {"httpbin.org/ip", T_WHOAMI}, {"etherscan", T_CHAIN}, {"bscscan", T_CHAIN}, {"trongrid", T_CHAIN},
     {"bsc-dataseed", T_CHAIN}, {"mainnet-beta.solana", T_CHAIN}, {"infura.io", T_CHAIN}, {"aptoslabs", T_CHAIN},
+    {"publicnode.com", T_CHAIN}, {"llamarpc", T_CHAIN}, {"alchemy.com", T_CHAIN}, {"ankr.com", T_CHAIN},
+    {"getsignaturesforaddress", T_CHAIN},
     {"eth_call", T_CHAIN}, {"eth_sendtransaction", T_CHAIN}, {"eth_requestaccounts", T_CHAIN},
     {"registry.npmjs.org", T_NPM}, {"localhost", T_LOCAL}, {"127.0.0.1", T_LOCAL}, {"package.json", SELF}};
+
+_Static_assert(COUNT(texts) < 256, "the lists of texts by first letter hold numbers of one byte");
 
 static const char *const known_hosts[] = {
     "w3.org", "github.com", "github.io", "npmjs.com", "npmjs.org", "nodejs.org", "reactjs.org", "react.dev", "mozilla.org", "google.com",
@@ -694,8 +719,10 @@ static uint64_t action_of_env(const file_state *m, uint32_t n)
             return BIT(HOME);
         return len != 0 && has_word(name, len, secret_words, 0) ? BIT(ENV_SECRET) : BIT(ENV_ONE);
     }
-    int is_apart = around->type == JS_VARIABLE_DECLARATOR && m->nodes[around->first].type == JS_OBJECT_PATTERN;
-    return around->type == JS_ASSIGNMENT_EXPRESSION || is_apart ? BIT(ENV_ONE) : BIT(ENV_ALL);
+    int is_set = around->type == JS_ASSIGNMENT_EXPRESSION || around->type == JS_VARIABLE_DECLARATOR;
+    int is_apart = is_set && m->nodes[around->first].type == JS_OBJECT_PATTERN;
+    int is_written = around->type == JS_ASSIGNMENT_EXPRESSION && around->first == n;
+    return is_written || is_apart ? BIT(ENV_ONE) : BIT(ENV_ALL);
 }
 
 /* Returns the actions that reading the name or member at node n stands for. */

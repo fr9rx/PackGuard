@@ -17,6 +17,7 @@ typedef enum {
     IN_COMMANDS,
     IN_NAMES,
     IN_MANIFEST,
+    IN_ORIGINAL,
     RULE_PLACES
 } rule_place;
 
@@ -123,9 +124,10 @@ typedef struct {
  * package together from RULE_POINTS_LIMIT points on.
  *
  * A string is a text in quotes, with \" \\ \n \r \t \xHH, or a pattern between
- * slashes as pattern_compile() reads it, with an i behind it for both cases.
- * "nocase" does that for a text. It is looked for in the package's JavaScript,
- * cleaned of the work of obfuscators and with what is encoded in it, or with
+ * slashes as pattern_compile() reads it. "nocase" behind either, or an i right
+ * behind the second slash, makes both cases of a letter equal. It is looked for
+ * in the package's JavaScript, cleaned of the work of obfuscators and with what
+ * is encoded in it, or with "in original" in that JavaScript as it was written,
  * "in commands" in what install scripts run, "in names" in the names of all its
  * files, one per line, and "in manifest" in package.json as it is.
  *

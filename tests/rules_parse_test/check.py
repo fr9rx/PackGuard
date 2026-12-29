@@ -39,7 +39,7 @@ WRONG = [
     (RULE % ('strings: $a = /abc', "$a"), 1, 24, "second /"),
     (RULE % ('strings: $a = /ab(c/', "$a"), 1, 29, "without its )"),
     (RULE % ('strings: $a = /a*/', "$a"), None, None, "empty text"),
-    (RULE % ('strings: $a = "abc" in space', "$a"), 1, 33, "code, commands, names or manifest"),
+    (RULE % ('strings: $a = "abc" in space', "$a"), 1, 33, "code, original, commands, names or manifest"),
     (RULE % ('strings: $a = "abc" $a = "abd"', "$a"), 1, 30, "already"),
     (RULE % ('strings: $ = "abc"', "$a"), 1, 19, "such as $a"),
     (RULE % ('strings: $a = "abc" in names', "$a -> web.send"), 1, 50,"only a text in the code"),

@@ -46,7 +46,7 @@ typedef struct {
     int depth;
 } rule_reader;
 
-static const char *const place_names[RULE_PLACES] = {"code", "commands", "names", "manifest"};
+static const char *const place_names[RULE_PLACES] = {"code", "commands", "names", "manifest", "original"};
 
 /* Notes what is wrong at offset at of the source, unless something was wrong before. what may quote the word there. */
 static void fail_at(rule_reader *r, size_t at, const char *what)
@@ -310,6 +310,11 @@ static void read_pattern(rule_reader *r, rule_text *text)
     size_t start = r->now.start + 1, len = r->now.end - r->now.start - 2, at = 0;
     text->nocase = r->at < r->len && r->s[r->at] == 'i' && !(r->at + 1 < r->len && is_word_char(r->s[r->at + 1]));
     r->at += (size_t)text->nocase;
+    next(r);
+    if (is_word(r, "nocase")) {
+        text->nocase = 1;
+        next(r);
+    }
     text->regex = malloc(sizeof *text->regex);
     if (text->regex == NULL) {
         fail_memory(r);
@@ -318,7 +323,6 @@ static void read_pattern(rule_reader *r, rule_text *text)
     const char *wrong = pattern_compile(text->regex, r->s + start, len, text->nocase, &at);
     if (wrong != NULL)
         fail_at(r, start + at, wrong);
-    next(r);
 }
 
 /* Reads one text of item, from its name to where it is looked for. */
@@ -369,7 +373,7 @@ static void read_text(rule_reader *r, rule *item)
         while (place < RULE_PLACES && !is_word(r, place_names[place]))
             place++;
         if (place == RULE_PLACES)
-            fail(r, "a text is looked for in code, commands, names or manifest");
+            fail(r, "a text is looked for in code, original, commands, names or manifest");
         else
             text->place = (rule_place)place;
         next(r);

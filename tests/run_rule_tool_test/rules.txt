@@ -6,6 +6,7 @@ rule text { strings: $a = "example.invalid/drop" condition: $a }
 rule text_flow { strings: $a = "example.invalid/drop" condition: $a -> web.send }
 rule text_flow_pattern { strings: $a = /example\.[a-z]+\/dr.p/ condition: $a -> web.send }
 rule nocase { strings: $a = "EXAMPLE.INVALID/DROP" nocase condition: $a }
+rule nocase_pattern { strings: $a = /EXAMPLE\.IN[A-Z]+\/DROP/ nocase condition: $a }
 rule case_counts { strings: $a = "EXAMPLE.INVALID/DROP" condition: $a }
 rule hidden { strings: $a = "a text inside of base64" condition: $a }
 rule command { strings: $a = "example.invalid/setup" in commands condition: $a }

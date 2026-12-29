@@ -234,6 +234,23 @@ static int map_package(package_text *out, const char *path, const archive *files
     return rc;
 }
 
+/* Looks for the texts of the rules in out in the JavaScript of the package as it was written, before cleaning. Returns 0 or -1. */
+static int search_original(package_text *out, const char *path, const archive *files)
+{
+    const view_options raw = {0};
+    file_list code = {0};
+    int rc = files != NULL ? collect_archive(&code, files, path, &raw) : collect_files_ex(&code, path, &raw);
+    if (rc == 0)
+        rc = collect_started(&code, &out->trace.started, path, &raw);
+    for (size_t i = 0; i < code.count && rc == 0; i++) {
+        const loaded_file *file = &code.items[i];
+        if (file->kind == FILE_JS && file->chunks.file_size > 0)
+            rc = rules_search(&out->finds, IN_ORIGINAL, relative_to(file->path, path), file->chunks.buffer, file->chunks.file_size);
+    }
+    free_files(&code);
+    return rc;
+}
+
 /* Looks for the texts of the rules in out in the names of the files of the package at path. Returns 0 or -1. */
 static int search_names(package_text *out, const char *path, const archive *files, const name_list *names)
 {
@@ -283,11 +300,13 @@ static int search_manifest(package_text *out, const char *path, const archive *f
     return rc;
 }
 
-/* Looks for the texts of the rules in out everywhere but in JavaScript. Returns 0, or -1 (with a message) without memory. */
+/* Looks for the texts of the rules in out everywhere but in cleaned JavaScript. Returns 0, or -1 (with a message). */
 static int search_rest(package_text *out, const char *path, const archive *files, const name_list *names)
 {
     const int *has_place = out->finds.rules->has_place;
     int rc = rules_search(&out->finds, IN_COMMANDS, "install scripts", out->trace.commands, out->trace.commands_len);
+    if (rc == 0 && has_place[IN_ORIGINAL])
+        rc = search_original(out, path, files);
     if (rc == 0 && has_place[IN_NAMES])
         rc = search_names(out, path, files, names);
     if (rc == 0 && has_place[IN_MANIFEST])

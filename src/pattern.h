@@ -12,12 +12,13 @@ typedef struct {
     uint64_t bits[PATTERN_WORDS];
 } place_set;
 
-/* A pattern as an automaton without empty steps: a place is one letter that has to be read, place 0 is not used. */
+/* A pattern as an automaton without empty steps, where a place is a letter to be read (0 is unused), and the pairs it begins with. */
 typedef struct {
     place_set reads[256];
     place_set follow[PATTERN_PLACES];
     place_set first;
     place_set last;
+    unsigned char pairs[8192];
     size_t count;
     int is_line_start;
     int is_line_end;
