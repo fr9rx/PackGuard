@@ -73,9 +73,6 @@ static const light_limits *choose_level(const side_file *file, double alarms)
     size_t i = file->limit_count - 1;
     while (i > 0 && file->limits[i].alarms > alarms)
         i--;
-    if (file->limits[i].alarms > alarms)
-        fprintf(stderr, "packguard: warning: the strictest limits measured allow %.4g%% false alarms, and those are used\n",
-                file->limits[i].alarms);
     return &file->limits[i];
 }
 
@@ -94,13 +91,17 @@ static int open_pair(light_model *model, const char *const *paths, double alarms
         complain("%s has no limits yet: measure them with packguard light --limits", paths[bad]);
         rc = -1;
     }
-    if (rc == 0 && malware->partner != harmless->checksum)
-        fprintf(stderr, "packguard: warning: the limits in %s were measured with another harmless file, so false alarms may "
-                "differ: measure them again with packguard light --limits\n", paths[bad]);
-    if (rc == 0) {
-        const light_limits *limits = choose_level(malware, alarms);
-        fprintf(stderr, "packguard: limits for %.4g%% false alarms\n", limits->alarms);
+    const light_limits *limits = rc == 0 ? choose_level(malware, alarms) : NULL;
+    if (rc == 0)
         rc = light_open_sides(model, malware, harmless, limits);
+    if (rc == 0) {
+        fprintf(stderr, "packguard: limits for %.4g%% false alarms\n", limits->alarms);
+        if (malware->partner != harmless->checksum)
+            snprintf(model->warnings[model->warning_count++], LIGHT_WARNING_ROOM, "the limits in %s were measured with another "
+                     "harmless file, so false alarms may differ: measure them again with packguard light --limits", paths[bad]);
+        if (alarms >= 0 && limits->alarms > alarms)
+            snprintf(model->warnings[model->warning_count++], LIGHT_WARNING_ROOM, "the strictest limits measured allow %.4g%% "
+                     "false alarms, and those are used", limits->alarms);
     }
     side_file_free(&files[0]);
     side_file_free(&files[1]);
@@ -458,6 +459,11 @@ int scan_light(const light_scan *scan)
             job_fatal(last_complaint());
         return -1;
     }
+    for (size_t i = 0; i < model.warning_count; i++)
+        if (scan->jobs)
+            job_warning(model.warnings[i]);
+        else
+            fprintf(stderr, "packguard: warning: %s\n", model.warnings[i]);
     fprintf(stderr, "packguard: light mode, model %s opened in %.2f s on %zu threads\n", model.name, now_seconds() - start,
             scan->nthreads);
     int failures = 0;

@@ -8,14 +8,18 @@
 
 #include <stddef.h>
 
-#define LIGHT_NAME_ROOM 40u
+#define LIGHT_NAME_ROOM     40u
+#define LIGHT_WARNINGS      2u
+#define LIGHT_WARNING_ROOM  600u
 
-/* A model made ready for judging packages, a part that it does not have as NULL, and a name made of its files' checksums. */
+/* A model ready for judging packages (parts it lacks are NULL), named by its files' checksums, and what to warn about. */
 typedef struct {
     model_file file;
     count_model *code;
     count_model *commands;
     char name[LIGHT_NAME_ROOM];
+    char warnings[LIGHT_WARNINGS][LIGHT_WARNING_ROOM];
+    size_t warning_count;
 } light_model;
 
 /* What the checks of a model say about one package: the best windows, where they are, the words found, and the verdicts. */
@@ -49,8 +53,8 @@ typedef struct {
  * Opens a light model: a malware file and a harmless file in any order, or one
  * model file with both sides in it. alarms chooses how strict it is: the
  * limits in the malware file for the largest share of false alarms (percent)
- * that is not above alarms, or below 0 those that the file was made for. A
- * warning goes to stderr when the limits were measured with another harmless
+ * that is not above alarms, or below 0 those that the file was made for.
+ * model->warnings says so when the limits were measured with another harmless
  * file, or when even the strictest ones allow more than alarms.
  *
  * Returns 0, or -1 (with a message) when the files cannot be used, are of the

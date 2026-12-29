@@ -32,4 +32,5 @@ one grammar_join_check tests/grammar_join_test/grammar_join_check.c experiments/
 wait
 one shape_text_check tests/shape_text_test/shape_text_check.c &
 one word_points_find_check tests/word_points_find_test/word_points_find_check.c &
+one crc32_bytes_check tests/crc32_bytes_test/crc32_bytes_check.c &
 wait
