@@ -8,6 +8,8 @@ pub mod intro;
 pub mod motion;
 mod pages;
 mod results;
+pub mod rules;
+mod rules_page;
 mod show;
 
 use std::borrow::Cow;

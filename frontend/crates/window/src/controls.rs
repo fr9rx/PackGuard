@@ -39,7 +39,7 @@ pub fn shadow() -> Vec<BoxShadow> {
 }
 
 /// Lets the keyboard reach a control and shows a ring around it while it is there.
-fn reachable(control: Stateful<Div>) -> Stateful<Div> {
+pub fn reachable(control: Stateful<Div>) -> Stateful<Div> {
     control
         .tab_index(0)
         .border_2()

@@ -13,7 +13,7 @@ use packguard_core::{
 
 use crate::{
     MONO,
-    app::{MODEL_PAGE, MOTION, PackGuard, Stage2State, TOOL, Tool, fate_of},
+    app::{MODEL_PAGE, MOTION, PackGuard, RULES_PAGE, Stage2State, TOOL, Tool, fate_of},
     controls::{
         Tone, button, heading, note, progress_bar, quiet_button, segments, some, switch, title,
     },
@@ -24,17 +24,19 @@ use crate::{
     soft, solid,
 };
 
-const TOOLS: [&str; 4] = ["Scan", "Calibrate", "Light model", "Clean"];
+const TOOLS: [&str; 5] = ["Scan", "Calibrate", "Rules", "Light model", "Clean"];
 
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Boxes a listener for the controls that may have none.
-fn press(listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Option<Press> {
+pub(crate) fn press(
+    listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Option<Press> {
     Some(Box::new(listener))
 }
 
 /// Makes a solid box on a page for things that belong together.
-fn card() -> Div {
+pub(crate) fn card() -> Div {
     div()
         .p(px(16.0))
         .rounded(px(18.0))
@@ -89,30 +91,37 @@ impl PackGuard {
             .into_any_element()
     }
 
-    /// Draws the page with every option of the scanner, and its other two commands.
-    pub(crate) fn advanced_page(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// Draws the choice between the parts of the page with the scanner's commands.
+    pub(crate) fn tools(&self, cx: &mut Context<Self>) -> AnyElement {
         let view = cx.entity();
         let on_pick = Rc::new(move |index: usize, _: &mut Window, cx: &mut App| {
             view.update(cx, |this, cx| {
                 this.page = index;
+                this.look_at_rules(cx);
                 cx.notify();
             });
         });
-        let mut content = vec![
-            segments(
-                TOOL,
-                &TOOLS,
-                100.0,
-                self.page,
-                self.knob(TOOL),
-                Some(on_pick),
-            )
-            .into_any_element(),
-        ];
+        segments(
+            TOOL,
+            &TOOLS,
+            100.0,
+            self.page,
+            self.knob(TOOL),
+            Some(on_pick),
+        )
+        .into_any_element()
+    }
+
+    /// Draws the page with every option of the scanner, and its other commands.
+    pub(crate) fn advanced_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.page == RULES_PAGE {
+            return self.rules_page(cx);
+        }
+        let mut content = vec![self.tools(cx)];
         match self.page {
             1 => content.extend(self.calibrate_part(cx)),
             MODEL_PAGE => content.extend(self.model_part(cx)),
-            3 => content.extend(self.clean_part(cx)),
+            4 => content.extend(self.clean_part(cx)),
             _ => content.extend(self.scan_part(cx)),
         }
         self.scrolling_page("advanced", content)

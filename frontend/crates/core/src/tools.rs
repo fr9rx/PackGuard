@@ -22,6 +22,12 @@ pub enum ToolEvent {
 pub struct Task(Arc<AtomicBool>);
 
 impl Task {
+    /// Makes a task with the flag that tells its work to stop.
+    pub(crate) fn new() -> (Task, Arc<AtomicBool>) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        (Task(cancel.clone()), cancel)
+    }
+
     /// Asks the task to stop; a `Cancelled` event follows.
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
@@ -44,8 +50,7 @@ fn start(
     events: Sender<ToolEvent>,
     done: impl FnOnce(&proc::Output, &[String]) -> ToolEvent + Send + 'static,
 ) -> Task {
-    let cancel = Arc::new(AtomicBool::new(false));
-    let task = Task(cancel.clone());
+    let (task, cancel) = Task::new();
     let mut command = proc::command(exe);
     command.args(args);
     thread::spawn(move || {

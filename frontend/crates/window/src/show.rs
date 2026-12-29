@@ -805,12 +805,13 @@ impl PackGuard {
             }
             cx.notify();
         });
+        let above = if self.shows_rules_foot() { 108.0 } else { 24.0 };
         Some(
             div()
                 .absolute()
                 .left(px(PANEL_WIDTH + 2.0 * EDGE))
                 .right(px(EDGE))
-                .bottom(px(EDGE + 24.0))
+                .bottom(px(EDGE + above))
                 .flex()
                 .justify_center()
                 .child(

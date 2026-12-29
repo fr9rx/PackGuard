@@ -76,6 +76,24 @@ it stays flagged, not confirmed. The box of a package names the two files by the
 
 An app that remembers a single model file from before asks for the two files again.
 
+### Rules
+
+The malware file can also hold **written rules**, such as "sends all environment variables to the web". On Advanced,
+under **Rules** (`packguard rules`), they can be read, changed, added, copied, deleted and switched on and off. The
+malware file chosen for light mode is filled in. The language is explained in
+[`../docs/writing-rules.md`](../docs/writing-rules.md).
+
+- A press on a rule opens it: its name, group, sentence, strength, texts and condition. **Add an action…** lists what a
+  package can do in plain words and puts the one you press into the condition.
+- Only the scanner checks rules. A mistake is shown at its rule with its line, and rules with a mistake cannot be saved.
+- Nothing is written before **Save** or **Save as…**. Leaving the page keeps the changes; opening another file or closing
+  the app asks first. Rules that were not changed stay as they were written, with their comments.
+- **Try a folder…** and **Try .tgz files…** show which rules match each package and what the package does, with the
+  changes that are not saved. Only the rules are tried there, without the counts of the model files.
+- **Read a text file…** and **Write a text file…** exchange rules with others. A read file is added or replaces all.
+
+Saving leaves the limits of the malware file as they were. After adding many rules, measure them again.
+
 ## Stage 2
 
 The Setup page installs Stage 2 with one click into `%LOCALAPPDATA%\PackGuard\stage2`: a private Python
@@ -132,7 +150,8 @@ Two more switches are in the scan panel and on the Advanced page:
 | Arrow keys | Pick a segment; move through the results |
 | Ctrl+1 to Ctrl+5 | Gates, List, Advanced, Setup, History |
 | Ctrl+O, F5 | Choose a project, scan |
-| Escape | Close the box, the message or a past scan |
+| Ctrl+S | Save the rules, on their page |
+| Escape | Close the box, the message, a past scan or a question about the rules |
 
 ## Folders
 

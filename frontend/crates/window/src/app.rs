@@ -29,6 +29,7 @@ use crate::{
     flow::{Area, Fate, Flow},
     intro::Intro,
     motion::Spring,
+    rules::Rules,
 };
 
 pub const PANEL_WIDTH: f32 = 316.0;
@@ -41,7 +42,9 @@ pub const STAGE2: &str = "stage2";
 pub const MOTION: &str = "motion";
 pub const FILTER: &str = "filter";
 pub const TOOL: &str = "tool";
-pub const MODEL_PAGE: usize = 2;
+pub const STRENGTH: &str = "strength of the rule";
+pub const RULES_PAGE: usize = 2;
+pub const MODEL_PAGE: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -155,7 +158,8 @@ pub struct PackGuard {
     pub(crate) stage2: Stage2State,
     setup: Option<Setup>,
     setup_run: u64,
-    runs: u64,
+    pub(crate) runs: u64,
+    pub(crate) rules: Rules,
     meta: Option<ScanMeta>,
     is_order_old: bool,
     pub(crate) offer: Offer,
@@ -189,7 +193,7 @@ pub struct PackGuard {
     windows_calm: bool,
     pub(crate) bench: Option<Bench>,
     code_bytes: usize,
-    last_frame: Option<Instant>,
+    pub(crate) last_frame: Option<Instant>,
     animating: bool,
     is_set_up: bool,
     subscriptions: Vec<Subscription>,
@@ -266,6 +270,7 @@ impl PackGuard {
             setup: None,
             setup_run: 0,
             runs: 0,
+            rules: Rules::new(cx),
             meta: None,
             is_order_old: false,
             npm,
@@ -322,7 +327,7 @@ impl PackGuard {
 
     /// Passes what comes in on a channel of another thread on to `handle`, without polling: a thread waits for it
     /// and wakes the window, which takes everything that is there at once.
-    fn listen<T: Send + 'static>(
+    pub(crate) fn listen<T: Send + 'static>(
         &mut self,
         events: Receiver<T>,
         handle: impl Fn(&mut Self, T, &mut Context<Self>) + 'static,
@@ -912,6 +917,7 @@ impl PackGuard {
                 self.shown_past = None;
             }
             View::Setup => self.look_again(),
+            View::Advanced => self.look_at_rules(cx),
             _ => {}
         }
         cx.notify();
@@ -1566,6 +1572,7 @@ impl PackGuard {
             MOTION => from_switch(self.calm),
             FILTER => self.filter as f32,
             TOOL => self.page as f32,
+            STRENGTH => self.rules.strength() as f32,
             "calibrate --ast" => from_switch(self.calibrate.ast),
             "calibrate --clean" => self.calibrate.clean as usize as f32,
             "calibrate --fixed-names" => from_switch(self.calibrate.fixed_names),
@@ -1602,6 +1609,7 @@ impl PackGuard {
             MOTION,
             FILTER,
             TOOL,
+            STRENGTH,
             "calibrate --ast",
             "calibrate --clean",
             "calibrate --fixed-names",
@@ -1692,6 +1700,11 @@ impl PackGuard {
         }
         self.is_set_up = true;
         self.focus.focus(window, cx);
+        let view = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            view.update(cx, |this, cx| this.may_close(cx))
+                .unwrap_or(true)
+        });
         if self.targets.is_empty() {
             self.load_early(cx);
         } else {
@@ -1719,8 +1732,8 @@ impl PackGuard {
             .any(|field| field.focus_handle(cx).is_focused(window))
     }
 
-    /// Handles the keys that work everywhere: Tab, Escape, F5, Ctrl with a number or O, and the arrows and Enter in
-    /// the results.
+    /// Handles the keys that work everywhere: Tab, Escape, F5, Ctrl with a number or O, Ctrl+S on the page of rules,
+    /// and the arrows and Enter in the results.
     pub(crate) fn on_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1739,12 +1752,16 @@ impl PackGuard {
             "escape" => {
                 if self.detail.is_some() {
                     self.close_detail(cx);
-                } else if self.notice.take().is_none() && self.shown_past.take().is_none() {
+                } else if self.notice.take().is_none()
+                    && self.shown_past.take().is_none()
+                    && self.rules.question.take().is_none()
+                {
                     self.focus.focus(window, cx);
                 }
             }
             "f5" => self.start_scan(cx),
             "o" if modifiers.control => self.pick_targets(false, cx),
+            "s" if modifiers.control && self.shows_rules() => self.save_rules(cx),
             "1" | "2" | "3" | "4" | "5" if modifiers.control => {
                 let index = usize::from(key.as_bytes()[0] - b'1');
                 self.show(VIEWS[index].0, cx);

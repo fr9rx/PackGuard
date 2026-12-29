@@ -58,7 +58,8 @@ fn every_flag_of_the_usage_text_is_in_the_table_and_the_reverse() {
     let (scan, rest) = usage.split_once("packguard calibrate").unwrap();
     let (calibrate, rest) = rest.split_once("packguard light").unwrap();
     let (light, rest) = rest.split_once("packguard scan --mode light").unwrap();
-    let (light_scan, clean) = rest.split_once("packguard clean").unwrap();
+    let (light_scan, rest) = rest.split_once("packguard rules").unwrap();
+    let (rules, clean) = rest.split_once("packguard clean").unwrap();
     let scan = scan.split_once("[scan]").unwrap().1;
     let mut of_scan = flags(scan);
     of_scan.extend(flags(&format!("--mode{light_scan}")));
@@ -69,6 +70,12 @@ fn every_flag_of_the_usage_text_is_in_the_table_and_the_reverse() {
     of_light.retain(|name| name != "malware_dir" && name != "part.model");
     assert_eq!(of_light, table(Command::Light));
     assert_eq!(flags(clean), table(Command::Clean));
+    for flag in ["--model", "--check", "--set", "--json", "-o"] {
+        assert!(
+            flags(rules).contains(flag),
+            "the Rules page needs rules {flag}"
+        );
+    }
 }
 
 #[test]
