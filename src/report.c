@@ -223,8 +223,11 @@ static void write_chunks(const report_out *out, const package_report *r)
             put(out, ", \"kind\": ");
             put_string(out, c->kind);
         }
-        putf(out, ", \"start\": %zu, \"ncd\": ", c->start);
-        put_number(out, c->ncd);
+        putf(out, ", \"start\": %zu", c->start);
+        if (c->match_file != NULL) {
+            put(out, ", \"ncd\": ");
+            put_number(out, c->ncd);
+        }
         write_rule_ncd(out, c->has_rule, c->rule_ncd);
         if (c->has_threshold) {
             put(out, ", \"threshold\": ");
@@ -233,13 +236,15 @@ static void write_chunks(const report_out *out, const package_report *r)
         }
         if (c->ignored)
             put(out, ", \"ignored\": true");
-        put(out, ", \"match\": { \"file\": ");
-        put_string(out, c->match_file);
-        if (c->match_package != NULL) {
-            put(out, ", \"package\": ");
-            put_string(out, c->match_package);
+        if (c->match_file != NULL) {
+            put(out, ", \"match\": { \"file\": ");
+            put_string(out, c->match_file);
+            if (c->match_package != NULL) {
+                put(out, ", \"package\": ");
+                put_string(out, c->match_package);
+            }
+            putf(out, ", \"start\": %zu }", c->match_start);
         }
-        putf(out, ", \"start\": %zu }", c->match_start);
         if (c->has_benign) {
             put(out, ", \"benign_ncd\": ");
             put_number(out, c->benign_ncd);

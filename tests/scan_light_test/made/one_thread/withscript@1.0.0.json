@@ -1,0 +1,18 @@
+{
+  "package": "withscript",
+  "version": "1.0.0",
+  "mode": "light",
+  "model": "4fe8d0905583b782",
+  "flagged": false,
+  "score": null,
+  "names": "fixed",
+  "count_score": null,
+  "count_threshold": 0.0000,
+  "count_flagged": false,
+  "word_points": { "score": null, "threshold": 0.0000, "flagged": false, "words": [] },
+  "install_trace": { "flagged": false, "votes": false, "items": [
+    { "name": "scripts/tables.js", "kind": "unread", "reason": "the package has no such file" }
+  ] },
+  "seconds": 0.0003,
+  "chunks": []
+}

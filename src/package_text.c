@@ -234,6 +234,28 @@ int read_package_text(package_text *out, const char *path, const archive *files,
     return rc;
 }
 
+int read_package_code(file_list *out, const char *path)
+{
+    const view_options raw = {.decode = 2};
+    archive files = {0};
+    size_t bundled;
+    int is_packed = path_type(path) == PATH_FILE && package_file_ending(path) > 0;
+    int rc = is_packed ? open_package_file(&files, path, NULL, &bundled) : 0;
+    if (rc == 0)
+        rc = is_packed ? collect_archive(out, &files, path, &raw) : collect_files_ex(out, path, &raw);
+    archive_free(&files);
+    return rc;
+}
+
+const char *kind_report_name(file_kind kind)
+{
+    if (kind == FILE_JS)
+        return "js";
+    if (kind == FILE_INSTALL_SCRIPT)
+        return "install_script";
+    return "other";
+}
+
 void free_package_text(package_text *text)
 {
     free_trace(&text->trace);

@@ -78,6 +78,18 @@ int follow_scripts(install_trace *trace, const file_list *targets, const char *p
  */
 int read_package_text(package_text *out, const char *path, const archive *files, const view_options *view);
 
+/*
+ * Reads the code of the package at path as it is into out: install scripts,
+ * JavaScript and the payloads encoded in it, in the chunks that the raw view of
+ * known mode has. out must be zero-initialised; free it with free_files().
+ *
+ * Returns 0 on success, -1 (with a message) on failure.
+ */
+int read_package_code(file_list *out, const char *path);
+
+/* Returns the name that reports have for files of this kind. */
+const char *kind_report_name(file_kind kind);
+
 /* Frees everything text holds and leaves it empty. */
 void free_package_text(package_text *text);
 

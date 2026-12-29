@@ -1,0 +1,17 @@
+{
+  "package": "tiny",
+  "version": "1.0.0",
+  "mode": "light",
+  "model": "4fe8d0905583b782",
+  "flagged": false,
+  "score": null,
+  "names": "fixed",
+  "count_score": -0.0246,
+  "count_threshold": 0.0000,
+  "count_flagged": false,
+  "count_match": { "file": "index.js", "token": 0, "tokens": 8 },
+  "word_points": { "score": 0.0000, "threshold": 0.0000, "flagged": false, "words": [] },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "seconds": 0.0002,
+  "chunks": []
+}

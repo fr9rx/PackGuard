@@ -1,3 +1,4 @@
+import gzip
 import json
 import os
 import random
@@ -29,6 +30,16 @@ def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", newline="\n") as f:
         f.write(text)
+
+
+def pack(folder, path):
+    """Writes the package in folder as an npm package file to path, the same bytes every time."""
+    with open(path, "wb") as f, gzip.GzipFile("", "wb", fileobj=f, mtime=0) as z, tarfile.open(fileobj=z, mode="w") as t:
+        for name in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, name), "rb") as g:
+                entry = tarfile.TarInfo("package/" + name)
+                entry.size = os.path.getsize(g.name)
+                t.addfile(entry, g)
 
 
 def code(draw, bad):
@@ -127,10 +138,10 @@ def same_files(program):
         with zipfile.ZipFile(os.path.join(packed, side + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
             for name in sorted(os.listdir(os.path.join(root, side))):
                 folder = os.path.join(root, side, name)
-                with tarfile.open(os.path.join(packed, side, name + ".tgz"), "w:gz") as t:
-                    t.add(folder, "package")
+                pack(folder, os.path.join(packed, side, name + ".tgz"))
                 for file in sorted(os.listdir(folder)):
-                    z.write(os.path.join(folder, file), "set/%s/%s" % (name, file))
+                    with open(os.path.join(folder, file), "rb") as f:
+                        z.writestr(zipfile.ZipInfo("set/%s/%s" % (name, file)), f.read(), zipfile.ZIP_DEFLATED)
     write(os.path.join(packed, "good", "half@1.0.0.tgz.part"), "a download that still runs")
     light(program, os.path.join(packed, "bad"), os.path.join(packed, "good"), "tgz.model")
     check(same("one.model", "tgz.model"), "package files give the same file as folders, and .part files are left alone")

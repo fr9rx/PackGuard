@@ -1143,16 +1143,6 @@ static view_options ast_view_options(const options *opt)
     return view;
 }
 
-/* Returns the report name of one file kind. */
-static const char *kind_report_name(file_kind kind)
-{
-    if (kind == FILE_JS)
-        return "js";
-    if (kind == FILE_INSTALL_SCRIPT)
-        return "install_script";
-    return "other";
-}
-
 /*
  * Scans the package's raw chunks and returns the union of its JavaScript
  * primitives, storing the install-script union in script_hits. With with_js 0

@@ -1,0 +1,32 @@
+{
+  "package": "calendar-clone",
+  "version": "2.0.1",
+  "score": 0.0000,
+  "score_raw": 0.0374,
+  "score_normalized": 0.0000,
+  "score_view": "normalized",
+  "normalized_match": { "file": "groupB/calendar@2.0.0/index.js", "package": "calendar@2.0.0", "start": 0, "ncd": 0.0000 },
+  "threshold": 0.7000,
+  "flagged": false,
+  "names": "fixed",
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": -0.2477,
+  "count_threshold": 0.6866,
+  "count_flagged": false,
+  "count_match": { "file": "index.js", "token": 71, "tokens": 256 },
+  "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "benign_vetoed": 2,
+  "seconds": 0.0021,
+  "matched_packages": [
+    { "package": "calendar@2.0.0", "group": "groupB", "ncd": 0.0374, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.0374, "threshold": 0.7000, "flagged": false, "match": { "file": "groupB/calendar@2.0.0/index.js", "package": "calendar@2.0.0", "start": 0 }, "benign_ncd": 0.0000, "benign_match": "calendar@2.0.0/index.js", "text": "'use strict';\r\n\r\nconst MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',\r\n  'August', 'September', 'October', 'November', 'December'];\r\n\r\nfunction isLeapYear(year) {\r\n  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;\r\n}\r\n\r\nfunction daysInMonth(year, month) {\r\n  if (month === 1) {\r\n    return isLeapYear(year) ? 29 : 28;\r\n  }\r\n  return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month];\r\n}\r\n\r\nfunction dayOfYear(date) {\r\n  let total = date.getDate();\r\n  for (let m = 0; m < date.getMonth(); m++) {\r\n    total += daysInMonth(date.getFullYear(), m);\r\n  }\r\n  return total;\r\n}\r\n\r\nfunction weekNumber(date) {\r\n  const start = new Date(date.getFullYear(), 0, 1);\r\n  const offset = (start.getDay() + 6) % 7;\r\n  return Math.floor((dayOfYear(date) + offset - 1) / 7) + 1;\r\n}\r\n\r\nfunction monthGrid(year, month) {\r\n  const first = (new Date(year, month, 1).getDay() + 6) % 7;\r\n  const cells = [];\r\n  for (let i = 0; i < first; i++) cells.push(null);\r\n  for (let d = 1; d <= daysInMonth(year, month); d++) cells.push(d);\r\n  const rows = [];\r\n  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));\r\n  return { title: MONTHS[month] + ' ' + year, rows: rows };\r\n}\r\n\r\nmodule.exports = { isLeapYear, daysInMonth, dayOfYear, weekNumber, monthGrid };\r\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 674, "ncd": 0.0000, "match": "groupB/calendar@2.0.0/index.js", "benign_ncd": 0.0000, "benign_match": "calendar@2.0.0/index.js", "threshold": 0.6500, "flagged": false }
+  ]
+}

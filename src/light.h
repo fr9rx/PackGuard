@@ -67,8 +67,10 @@ view_options light_view(const light_model *model);
  * Scans packages with a model file alone, without any references, on
  * nthreads threads, a whole package on each. Reports are written in the order
  * of the packages, as a scan with references writes them, but with "mode" and
- * "model" (the checksum of the file) and without distances. With jobs the
- * paths come from standard input as --jobs describes.
+ * "model" (the checksum of the file) and without distances. The report of a
+ * flagged package lists its code in chunks, which stage 2 reads; that of any
+ * other package lists none. With jobs the paths come from standard input as
+ * --jobs describes.
  *
  * Returns how many packages failed, or -1 (with a message) when the model
  * file cannot be used or standard input or output fails.

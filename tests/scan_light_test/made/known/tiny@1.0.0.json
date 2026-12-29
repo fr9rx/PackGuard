@@ -1,0 +1,32 @@
+{
+  "package": "tiny",
+  "version": "1.0.0",
+  "score": 0.9828,
+  "score_raw": 0.9828,
+  "score_view": "raw",
+  "ignored_small_norm_chunks": 1,
+  "low_confidence": true,
+  "threshold": 0.7000,
+  "flagged": false,
+  "names": "fixed",
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": -0.0030,
+  "count_threshold": 0.6866,
+  "count_flagged": false,
+  "count_match": { "file": "index.js", "token": 0, "tokens": 8 },
+  "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "benign_vetoed": 0,
+  "seconds": 0.0014,
+  "matched_packages": [
+    { "package": "invoice@1.0.0", "group": "groupA", "ncd": 0.9828, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.9828, "threshold": 0.7000, "flagged": false, "match": { "file": "groupA/invoice@1.0.0/index.js", "package": "invoice@1.0.0", "start": 0 }, "benign_ncd": 0.9785, "benign_match": "slugs@1.4.0/index.js", "text": "module.exports = require('./lib/calendar');\r\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 29, "ncd": 0.8644, "match": "groupC/reexport@1.0.0/index.js", "benign_ncd": 0.9479, "benign_match": "slugs@1.4.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
+  ]
+}

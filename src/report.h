@@ -220,12 +220,13 @@ typedef struct {
  * margin), seconds (scan time, only when has_seconds is set),
  * matched_packages (only when matched is not NULL: a list of {package,
  * group, ncd, chunks} in the given order), then one entry per chunk with
- * file, kind (when not NULL), start, ncd, rule_ncd (only when has_rule is
+ * file, kind (when not NULL), start, ncd (only when match_file is not NULL, that
+ * is when the chunk was compared with references), rule_ncd (only when has_rule is
  * set: the distance the rule judged, null when too few groups were near),
  * threshold and flagged (each only when has_threshold is set; a chunk's
  * flagged is its own rule result, so an ignored chunk can show flagged
- * without counting towards the package), ignored (only when set), match {file, package
- * (when match_package is not NULL), start}, benign_ncd and benign_match
+ * without counting towards the package), ignored (only when set), match (as ncd:
+ * {file, package (when match_package is not NULL), start}), benign_ncd and benign_match
  * (only when the chunk has_benign), near (only when the chunk has
  * near_count > 0: a list of {group, ncd}, closest first) and text; and,
  * when norm_chunks is not NULL, normalized_chunks: one entry per normalised

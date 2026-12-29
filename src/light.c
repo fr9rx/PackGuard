@@ -21,11 +21,12 @@
 
 static const char *const clean_names[] = {"off", "only", "both"};
 
-/* One package of a batch: its path, what was read of it, the verdict, its time and why it failed. */
+/* One package of a batch: its path, what was read of it, the verdict, its code when flagged, its time and why it failed. */
 typedef struct {
     const char *path;
     package_text text;
     light_verdict verdict;
+    file_list code;
     double seconds;
     char *problem;
     int failed;
@@ -143,7 +144,13 @@ void free_light_verdict(light_verdict *verdict)
     *verdict = (light_verdict){0};
 }
 
-/* Pool body: reads and judges one package of the batch after another. */
+/* Returns 1 when any check flags the package, otherwise 0. */
+static int is_flagged(const light_verdict *verdict)
+{
+    return verdict->code_flagged || verdict->commands_flagged || verdict->words_flagged;
+}
+
+/* Pool body: reads and judges one package of the batch after another, and reads the code of a flagged one for its report. */
 static void judge_worker(void *arg, size_t worker)
 {
     light_batch *batch = arg;
@@ -154,7 +161,8 @@ static void judge_worker(void *arg, size_t worker)
         double start = now_seconds();
         forget_complaint();
         job->failed = read_package_text(&job->text, job->path, NULL, &view) != 0
-                      || light_judge(batch->model, &job->text, job->path, &job->verdict) != 0;
+                      || light_judge(batch->model, &job->text, job->path, &job->verdict) != 0
+                      || (is_flagged(&job->verdict) && read_package_code(&job->code, job->path) != 0);
         if (job->failed) {
             size_t len = strlen(last_complaint()) + 1;
             job->problem = malloc(len);
@@ -180,6 +188,32 @@ static void list_started(const install_trace *trace, report_started *started, ch
             .flagged = item->is_flagged,
         };
     }
+}
+
+/*
+ * Returns one row per chunk of the files in code, named relative to path, and
+ * stores how many there are. A row holds only where the text is and the text:
+ * nothing was compared with it. Returns NULL when memory runs out.
+ */
+static report_chunk *list_code(const file_list *code, const char *path, size_t *count)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < code->count; i++)
+        n += code->items[i].chunks.count;
+    report_chunk *rows = malloc((n + 1) * sizeof *rows);
+    *count = 0;
+    for (size_t i = 0; rows != NULL && i < code->count; i++) {
+        const loaded_file *file = &code->items[i];
+        for (size_t k = 0; k < file->chunks.count; k++)
+            rows[(*count)++] = (report_chunk){
+                .file = relative_to(file->path, path),
+                .kind = kind_report_name(file->kind),
+                .start = file->chunks.chunks[k].offset,
+                .text = file->chunks.chunks[k].data,
+                .text_len = file->chunks.chunks[k].length,
+            };
+    }
+    return rows;
 }
 
 /* Writes report to where scan sends it: a line of a job, a file of its own, one file, or standard output. Returns 0 or -1. */
@@ -219,7 +253,9 @@ static int write_light(const light_scan *scan, const light_model *model, const l
     report_started *started = malloc(items * sizeof *started);
     char *hits = malloc(items * HITS_ROOM);
     telling_word *words = malloc((points != NULL ? points->count + 1 : 1) * sizeof *words);
-    int rc = started == NULL || hits == NULL || words == NULL ? -1 : 0;
+    size_t row_count;
+    report_chunk *rows = list_code(&job->code, job->path, &row_count);
+    int rc = started == NULL || hits == NULL || words == NULL || rows == NULL ? -1 : 0;
     if (rc == 0) {
         list_started(trace, started, hits);
         package_id(job->path, ending, name, version, sizeof name);
@@ -229,7 +265,7 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .version = version,
             .mode = "light",
             .model = checksum,
-            .flagged = v->code_flagged || v->commands_flagged || v->words_flagged,
+            .flagged = is_flagged(v),
             .clean_mode = model->file.view.clean != CLEAN_OFF ? clean_names[model->file.view.clean] : NULL,
             .clean_changed = job->text.code.changed,
             .clean_solved = job->text.code.solved,
@@ -262,11 +298,14 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .started_count = trace->count,
             .seconds = job->seconds,
             .has_seconds = 1,
+            .chunks = rows,
+            .count = row_count,
         };
         rc = send_report(scan, job, ending, &report);
         fprintf(stderr, "packguard: %s: %s, code %.4f, commands %.4f, %.4f points, %.2f s\n", job->path,
                 report.flagged ? "flagged" : "clean", v->code.score, v->commands.score, v->word_score, job->seconds);
     }
+    free(rows);
     free(words);
     free(hits);
     free(started);
@@ -304,6 +343,7 @@ static int scan_together(const light_scan *scan, const light_model *model, threa
             free(job->problem);
             free_light_verdict(&job->verdict);
             free_package_text(&job->text);
+            free_files(&job->code);
         }
     }
     free(batch.jobs);
