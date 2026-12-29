@@ -73,7 +73,8 @@ place of those that come with PackGuard, and **Clear** goes back to them. **Fals
 10. Lower means fewer false alarms and less malware caught. The files fix how code is read, so the other scan options
 are shown as unavailable; only the threads still count. Stage 2 works as in known mode: it judges the packages Stage 1
 flagged. A flagged package whose report holds no code is never put to Stage 2, which would call an empty report clean;
-it stays flagged, not confirmed. The box of a package names the two files by their checksums.
+it stays flagged, not confirmed. The box of a package names the two files by their checksums, says what the package does
+that is most like malware, and lists the written rules that are true for it, each with its sentence and the file.
 
 An app that remembers a single model file from before uses the two files that come with PackGuard.
 

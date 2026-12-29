@@ -7,10 +7,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define RULES_MOST        4096u
-#define RULE_TEXTS_MOST   16384u
-#define RULE_BYTES_MOST   ((size_t)4 << 20)
-#define RULE_POINTS_LIMIT 10
+#define RULES_MOST         4096u
+#define RULE_TEXTS_MOST    16384u
+#define RULE_PATTERNS_MOST 2048u
+#define RULE_BYTES_MOST    ((size_t)4 << 20)
+#define RULE_POINTS_LIMIT  10
 
 typedef enum {
     IN_CODE,
@@ -21,7 +22,7 @@ typedef enum {
     RULE_PLACES
 } rule_place;
 
-/* A text a rule looks for: name, bytes or pattern and where the source has them, how, where, and its trail (below 0: none). */
+/* A text a rule looks for: name, bytes or pattern, their place in the source, how, where, first equal pattern, trail or -1. */
 typedef struct {
     char *name;
     unsigned char *bytes;
@@ -31,6 +32,7 @@ typedef struct {
     size_t end;
     int nocase;
     rule_place place;
+    size_t twin;
     int trail;
 } rule_text;
 
@@ -97,11 +99,13 @@ typedef struct {
     char what[200];
 } rule_problem;
 
-/* What was found of a package: for each text the file with it first or NULL, and where the followed texts go. */
+/* What was found of a package: for each text the file with it first or NULL, where followed texts go, work left and given. */
 typedef struct {
     const rule_set *rules;
     char **files;
     text_trails trails;
+    uint64_t work;
+    uint64_t given;
 } rule_finds;
 
 /*
@@ -150,15 +154,30 @@ void rules_free(rule_set *rules);
 /* Returns the word a source has for place, such as "commands". */
 const char *rule_place_name(rule_place place);
 
-/* Makes finds ready for one package. Returns 0, or -1 when memory runs out. */
+/*
+ * Makes finds ready for one package. finds must then stay where it is until
+ * rule_finds_free(), because its trails point to it.
+ * Returns 0, or -1 when memory runs out.
+ */
 int rule_finds_start(rule_finds *finds, const rule_set *rules);
 
 /*
  * Looks for the texts of a place in the len bytes at data, which come from the
- * file called name. The time is linear in len for every rule.
+ * file called name. The time is linear in len, and there is a limit for all
+ * rules together of a few seconds per package and per MiB, and of about a minute
+ * per package in all, which only thousands of patterns, very slow ones or a
+ * package full of what they almost match reach. From then on nothing more is
+ * found, and rules_unfinished() says so.
  * Returns 0, or -1 when memory runs out.
  */
 int rules_search(rule_finds *finds, rule_place place, const char *name, const unsigned char *data, size_t len);
+
+/*
+ * Returns 1 when the search for the rules of finds was given up because it took
+ * too long, otherwise 0. Such a package must be flagged: whoever makes one could
+ * otherwise put enough filler into it to hide the rest from the rules.
+ */
+int rules_unfinished(const rule_finds *finds);
 
 /* Returns 1 when rule number i, unless it is off, is true for a package with these finds and this map, otherwise 0. */
 int rule_matches(const rule_finds *finds, const behaviour_map *map, size_t i);

@@ -2,6 +2,7 @@
 
 #include "clean_pass.h"
 #include "jslex.h"
+#include "platform.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -124,16 +125,13 @@ static void *zeroed(size_t count, size_t size, int *failed)
 
 /*
  * Prepares a pass over len bytes of data with their tree. Index 0 of every
- * array stands for "none". Returns 0 on success, -1 if memory runs out or,
- * with c->limit set, when the names were chosen to make this slow; the pass
- * is to be released with close_pass() either way.
+ * array stands for "none". Returns 0 on success, -1 if memory runs out; the
+ * pass is to be released with close_pass() either way.
  */
 static int open_pass(clean_pass *c, const unsigned char *data, size_t len, const js_tree *tree, clean_stats *stats)
 {
     *c = (clean_pass){.src = data, .len = len, .nodes = tree->nodes, .stats = stats};
-    int named = js_names_find(data, tree, &c->names) == 0;
-    c->limit = !named && c->names.collides;
-    if (!named || const_pool_init(&c->pool, len * 6 + ((size_t)1 << 20)) != 0)
+    if (js_names_find(data, tree, &c->names) != 0 || const_pool_init(&c->pool, len * 6 + ((size_t)1 << 20)) != 0)
         return -1;
     size_t nodes = tree->count;
     int failed = 0;
@@ -248,8 +246,6 @@ static pass_result run_pass(const unsigned char *data, size_t len, size_t limit,
             *tool = c.tool;
             result = c.failed ? PASS_MEMORY : c.limit ? PASS_LIMIT : changed ? PASS_CHANGED : PASS_UNCHANGED;
         }
-    } else if (c.limit) {
-        result = PASS_LIMIT;
     }
     close_pass(&c);
     js_tree_free(&tree);
@@ -287,7 +283,8 @@ static unsigned char *copy_bytes(const unsigned char *data, size_t len, size_t *
     return copy;
 }
 
-unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stats, size_t *out_len)
+/* Does what clean_js() promises, without waiting for other large files. */
+static unsigned char *clean_text(const unsigned char *data, size_t len, clean_stats *stats, size_t *out_len)
 {
     size_t limit = len * 4 + ((size_t)64 << 10);
     unsigned char *text = NULL;
@@ -334,6 +331,16 @@ unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stat
     }
     stats->solved = tool && !stats->unsolved;
     *out_len = text_len;
+    return text;
+}
+
+unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stats, size_t *out_len)
+{
+    if (len > BIG_WORK_BYTES)
+        big_work_begin();
+    unsigned char *text = clean_text(data, len, stats, out_len);
+    if (len > BIG_WORK_BYTES)
+        big_work_end();
     return text;
 }
 
@@ -429,7 +436,11 @@ static void collect_clean(const unsigned char *data, size_t len, int depth, size
         return;
     size_t first = list->count;
     find_direct_payloads(data, len, list);
+    if (len > BIG_WORK_BYTES)
+        big_work_begin();
     add_code_strings(data, len, room, list);
+    if (len > BIG_WORK_BYTES)
+        big_work_end();
     size_t last = list->count;
     for (size_t p = first; p < last; p++) {
         clean_stats stats;

@@ -186,8 +186,8 @@ fn import(exe: &Path, file: &Path, cancel: &AtomicBool) -> Result<Reading, Strin
     check(exe, text.trim_start_matches('\u{feff}'), cancel)
 }
 
-/// Puts rules into a malware file, reading them from `model` and writing to `out`; blocks until that is done. It
-/// cannot be stopped, so that the file is never left half written.
+/// Puts rules into a malware file, reading them from `model` and writing to `out`; blocks until that is done. The
+/// scanner writes beside `out` and moves the finished file over it, so `out` is whole at any time.
 pub fn save(exe: &Path, source: &str, model: &Path, out: &Path) -> Result<Reading, String> {
     let never = AtomicBool::new(false);
     let file = Scratch::new(source)?;

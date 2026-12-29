@@ -68,7 +68,9 @@ typedef struct {
  * at the end of the file as a list, which does nothing.
  *
  * The time is linear in len apart from the rotation (table length times
- * terms of the checksum, itself bounded). The result is at most
+ * terms of the checksum, itself bounded). It needs about 34 times len of memory
+ * on the way, so files of more than BIG_WORK_BYTES take turns: this waits in
+ * big_work_begin() and must not be called behind it. The result is at most
  * 4 * len + 64 KiB. When a limit is hit, when the result does not parse, or
  * when a file is larger than CLEAN_MAX_BYTES or has a syntax error, the
  * result is the input unchanged.

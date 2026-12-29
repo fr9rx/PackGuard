@@ -2,12 +2,12 @@
 
 #include <string.h>
 
-#define MOST_STEPS   20000u
+#define MOST_STEPS   8192u
 #define MOST_REPEATS 255u
 #define DEEPEST      32
 #define NO_LIMIT     UINT32_MAX
 
-/* A pattern being read: where it is, how often a piece was read, how deep in groups, and what is wrong with it. */
+/* A pattern being read: where it is, how many pieces, ranges and rows were read, how deep in groups, and what is wrong with it. */
 typedef struct {
     pattern *out;
     const char *text;
@@ -75,6 +75,14 @@ static void fail(pattern_reader *r, const char *problem)
 {
     if (r->problem == NULL)
         r->problem = problem;
+}
+
+/* Counts one step of reading. Returns 1, or 0 when there were too many and r has failed. */
+static int may_step(pattern_reader *r)
+{
+    if (++r->steps > MOST_STEPS)
+        fail(r, "too much to read with all its repeats");
+    return r->problem == NULL;
 }
 
 /* Returns 1 when the next character is c, otherwise 0. */
@@ -170,7 +178,7 @@ static void read_set(pattern_reader *r, byte_set *set)
 {
     int is_not = is_next(r, '^'), is_begin = 1;
     r->at += (size_t)is_not;
-    while (r->problem == NULL && (is_begin || !is_next(r, ']'))) {
+    while ((is_begin || !is_next(r, ']')) && may_step(r)) {
         if (r->at >= r->len) {
             fail(r, "a set without its ]");
             return;
@@ -222,10 +230,8 @@ static piece read_atom(pattern_reader *r)
 {
     byte_set set = {{0}};
     piece out = {.is_empty = 1};
-    if (++r->steps > MOST_STEPS) {
-        fail(r, "too many repeats inside each other");
+    if (!may_step(r))
         return out;
-    }
     char c = r->text[r->at++];
     if (c == '(') {
         if (++r->depth > DEEPEST)
@@ -261,13 +267,13 @@ static piece read_atom(pattern_reader *r)
     return r->problem == NULL ? new_place(r, &set) : out;
 }
 
-/* Returns the number that comes next, or NO_LIMIT when there is none. */
+/* Returns the number that comes next, of which at most six digits are read, or NO_LIMIT when there is none. */
 static uint32_t read_number(pattern_reader *r)
 {
     uint32_t n = 0;
     size_t start = r->at;
-    for (; r->at < r->len && r->text[r->at] >= '0' && r->text[r->at] <= '9'; r->at++)
-        n = n < 100000 ? n * 10 + (uint32_t)(r->text[r->at] - '0') : n;
+    for (; r->at < r->len && r->at < start + 6 && r->text[r->at] >= '0' && r->text[r->at] <= '9'; r->at++)
+        n = n * 10 + (uint32_t)(r->text[r->at] - '0');
     return r->at > start ? n : NO_LIMIT;
 }
 
@@ -355,7 +361,7 @@ static piece read_row(pattern_reader *r)
 static piece read_choice(pattern_reader *r)
 {
     piece out = read_row(r);
-    while (r->problem == NULL && is_next(r, '|')) {
+    while (r->problem == NULL && is_next(r, '|') && may_step(r)) {
         r->at++;
         piece other = read_row(r);
         add_places(&out.first, &other.first);
@@ -416,19 +422,22 @@ const char *pattern_compile(pattern *out, const char *text, size_t len, int noca
     return r.problem;
 }
 
-int pattern_search(const pattern *p, const unsigned char *data, size_t len)
+int pattern_search(const pattern *p, const unsigned char *data, size_t len, uint64_t *work)
 {
     place_set now = {{0}};
-    uint64_t is_busy = 0;
-    for (size_t i = 0; i < len; i++) {
+    uint64_t is_busy = 0, done = len / 4 + 1, most = *work;
+    for (size_t i = 0; i < len && done < most; i++) {
         if (is_busy == 0 && i + 1 < len && !(p->pairs[data[i] * 32u + data[i + 1] / 8u] >> data[i + 1] % 8 & 1))
             continue;
         place_set next = {{0}};
         if (!p->is_line_start || i == 0 || data[i - 1] == '\n')
             next = p->first;
+        done += 2;
         for (size_t w = 0; w < PATTERN_WORDS; w++)
-            for (uint64_t left = now.bits[w]; left != 0; left &= left - 1)
+            for (uint64_t left = now.bits[w]; left != 0; left &= left - 1) {
                 add_places(&next, &p->follow[w * 64 + lowest_bit(left)]);
+                done++;
+            }
         uint64_t ends = 0;
         is_busy = 0;
         for (size_t w = 0; w < PATTERN_WORDS; w++) {
@@ -436,8 +445,11 @@ int pattern_search(const pattern *p, const unsigned char *data, size_t len)
             is_busy |= now.bits[w];
             ends |= now.bits[w] & p->last.bits[w];
         }
-        if (ends != 0 && (!p->is_line_end || i + 1 == len || data[i + 1] == '\n' || data[i + 1] == '\r'))
+        if (ends != 0 && (!p->is_line_end || i + 1 == len || data[i + 1] == '\n' || data[i + 1] == '\r')) {
+            *work -= done < most ? done : most;
             return 1;
+        }
     }
+    *work -= done < most ? done : most;
     return 0;
 }

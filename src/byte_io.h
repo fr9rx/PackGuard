@@ -84,10 +84,11 @@ void start_model_file(byte_writer *w, const char *magic);
 /*
  * Fills in the header of the file in w, which start_model_file() began: the
  * length of what follows it and its 64-bit FNV-1a checksum, which is also
- * stored in *checksum. Then writes the file to path, replacing any file there,
- * and frees w in every case.
+ * stored in *checksum. Then puts the file at path with replace_file(), and
+ * frees w in every case.
  * Returns 0 on success, -1 (with a message) when w has failed, the file is
- * larger than most bytes or it cannot be written.
+ * larger than most bytes or it cannot be written; a file that was at path is
+ * then as it was.
  */
 int finish_model_file(byte_writer *w, const char *path, uint64_t most, uint64_t *checksum);
 

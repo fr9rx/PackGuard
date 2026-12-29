@@ -96,6 +96,13 @@ Where rules can add something: rules on the same signs that the maps know gain a
 454 of them have an install command, which other checks see. Of the other 823, a good part shows nothing in its code at all: the package is a plain copy, a placeholder, or its harm sits in a dependency. No rule on code can catch
 those without flagging good packages too.
 
+**What 136 rules taught** (2026-12-30), on 5,673 malware and 26,100 harmless packages:
+
+- **An install command that only starts a file of the package** is not among the install commands a rule searches, because install tracing follows it. Rules about such commands look into `package.json` instead.
+- **Rules that ask for facts such as "no readme" do not hold.** Written on one half of the malware the maps miss, they found 16 of 207 there and 4 of 242 in the other half. The language has no word for facts, and needs none.
+- **Letting rules spend a fixed share of the false alarms** (`set_points.py --alarms`) is no better on the check set than one in 5,000 for each rule. The simpler way stays.
+- **80 packages were read without knowing what light mode had said about them:** 59 harmless check packages that it flags and 21 that it does not. 79 are harmless and 1 stayed unclear. So the false alarms are real ones, and no label was changed.
+
 **The company a package keeps** was tried and left out (`experiments/v21/scripts/company.py`): a dependency on a package that is known malware, or the author, repository or a file shared with one. It reaches 8 of the 112 newest malware
 packages that are missed, and flags 19 of 3,000 harmless ones, a third of all false alarms that are allowed. Only the dependency is free of false alarms, and it reaches 5 packages of both sets together.
 

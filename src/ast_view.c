@@ -4,6 +4,7 @@
 #include "jsparse.h"
 #include "normalise.h"
 #include "outbuf.h"
+#include "platform.h"
 #include "platform_names.h"
 
 #include <errno.h>
@@ -998,12 +999,16 @@ unsigned char *ast_js_ex(const unsigned char *data, size_t len, int decode, int 
     out_buffer out = {0};
     unsigned char *payload;
     size_t payload_len;
+    if (len > BIG_WORK_BYTES)
+        big_work_begin();
     if (decode && decode_payload(data, len, 1, &payload, &payload_len)) {
         write_program(&out, payload, payload_len, 0, fixed_names);
         free(payload);
     } else {
         write_program(&out, data, len, decode, fixed_names);
     }
+    if (len > BIG_WORK_BYTES)
+        big_work_end();
     unsigned char *stream = take_bytes(&out, out_len);
     if (stream == NULL)
         errno = ENOMEM;

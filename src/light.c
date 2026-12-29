@@ -182,7 +182,7 @@ int light_read(const light_model *model, package_text *out, const char *path, co
     return read_package_text(out, path, files, &view, model->has_maps, model->has_rules ? &model->rules : NULL);
 }
 
-/* Fills out with the rules of model that are true for text. Returns 0, or -1 when memory runs out. */
+/* Fills out with the rules of model that are true for text, and flags it when they took too long. Returns 0 or -1. */
 static int judge_rules(const light_model *model, const package_text *text, light_verdict *out)
 {
     const rule_set *rules = &model->rules;
@@ -194,7 +194,7 @@ static int judge_rules(const light_model *model, const package_text *text, light
         out->rules_flagged |= out->rules[i] && rules->items[i].is_strong;
         out->rule_points += out->rules[i] ? rules->items[i].points : 0;
     }
-    out->rules_flagged |= out->rule_points >= RULE_POINTS_LIMIT;
+    out->rules_flagged |= out->rule_points >= RULE_POINTS_LIMIT || rules_unfinished(&text->finds);
     return 0;
 }
 
@@ -494,6 +494,7 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .rule_points = v->rule_points,
             .rule_limit = RULE_POINTS_LIMIT,
             .rules_flagged = v->rules_flagged,
+            .rules_unfinished = rules_unfinished(&job->text.finds),
             .rules = rules,
             .rule_count = list_rules(model, v, &job->text.finds, rules),
             .has_trace = 1,
@@ -518,6 +519,18 @@ static int write_light(const light_scan *scan, const light_model *model, const l
     return rc;
 }
 
+/* Says that the rules took too long on the package of job, so that some may have been missed and it is flagged. */
+static void warn_unfinished(const light_scan *scan, const light_job *job)
+{
+    char text[LIGHT_WARNING_ROOM];
+    snprintf(text, sizeof text, "the rules took too long on %.200s and were given up, so it is flagged: filler can hide code from them",
+             job->path);
+    if (scan->jobs)
+        job_warning(text);
+    else
+        fprintf(stderr, "packguard: warning: %s\n", text);
+}
+
 /* Scans packages[0..n) together and writes their reports in order. Returns how many failed. */
 static int scan_together(const light_scan *scan, const light_model *model, thread_pool *pool, char **packages, size_t n)
 {
@@ -537,6 +550,8 @@ static int scan_together(const light_scan *scan, const light_model *model, threa
             if (scan->jobs)
                 job_unscanned(job->path, job->text.bundled);
         }
+        if (job != NULL && !job->failed && rules_unfinished(&job->text.finds))
+            warn_unfinished(scan, job);
         if (job == NULL || job->failed || write_light(scan, model, job) != 0) {
             const char *problem = job != NULL && job->problem != NULL && job->problem[0] != '\0' ? job->problem
                                                                                                   : "the scan failed";

@@ -4,6 +4,7 @@
 #include "count_model.h"
 #include "decide.h"
 #include "jobs.h"
+#include "keyed_hash.h"
 #include "light.h"
 #include "light_build.h"
 #include "message.h"
@@ -2657,6 +2658,7 @@ static int run_light_scan(const options *opt)
  */
 int main(int argc, char **argv)
 {
+    keyed_hash_start();
     if (argc > 1 && strcmp(argv[1], "calibrate") == 0)
         return run_calibrate(argc, argv);
     if (argc > 1 && strcmp(argv[1], "light") == 0)

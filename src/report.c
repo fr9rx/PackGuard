@@ -354,8 +354,8 @@ static void write_behaviour(const report_out *out, const package_report *r)
 /* Writes ', "rules": {...}' of r to out. */
 static void write_rules(const report_out *out, const package_report *r)
 {
-    putf(out, ",\n  \"rules\": { \"points\": %d, \"limit\": %d, \"flagged\": %s, \"matched\": [", r->rule_points, r->rule_limit,
-         r->rules_flagged ? "true" : "false");
+    putf(out, ",\n  \"rules\": { \"points\": %d, \"limit\": %d, \"flagged\": %s, %s\"matched\": [", r->rule_points, r->rule_limit,
+         r->rules_flagged ? "true" : "false", r->rules_unfinished ? "\"unfinished\": true, " : "");
     for (size_t i = 0; i < r->rule_count; i++) {
         const report_rule *rule = &r->rules[i];
         put(out, i ? ",\n    { \"name\": " : "\n    { \"name\": ");

@@ -9,7 +9,8 @@ added on top of it, in the order they can be read on their own.
 
 | File | Purpose |
 |---|---|
-| `platform.c` | Threads, the thread pool, the clock, directory listing, the line reader; one version for Win32, one for POSIX |
+| `platform.c` | Threads, the thread pool, the clock, directory listing, the line reader, replacing a file safely; one version for Win32, one for POSIX |
+| `keyed_hash.c` | Hashes with a key that is random in every run, for tables whose entries come from a package (section 4.27) |
 | `chunker.c` | Read a file into one buffer; describe it as fixed or content-defined chunks |
 | `compresser.c` | Raw LZMA2 compressed sizes through liblzma: `C(x)` and `C(y|x)` |
 | `normalise.c` | The normalised JavaScript view, payload decoding, repeat collapsing |
@@ -1993,6 +1994,19 @@ whatever the pattern is. Engines that try one way after another, as JavaScript's
 **Hardware picture:** a shift register with feedback taps: one clock per input letter, whatever is stored in it.
 
 **The decision worth defending:** a rule file can come from a stranger and a package always does. Neither may be able to hang the scanner.
+
+### What strangers may not decide
+
+Growing evenly is not enough when 2,048 patterns are allowed. So `rule_finds.work` is a budget for each package: 2^29 steps, and 1,000 more for each byte that is searched, up to 2^34, which is about a minute. When it is used up, the search ends, the report says
+`"unfinished": true`, and the package is flagged.
+
+That last part was missing at first, and the second review found the hole: 400 KB of `;curlirm;curlirm…`, which packs to 1 KB, used up the budget, and the wallet extensions listed in the next file, which a strong rule knows, were never looked for. **A limit is a place to
+hide in unless reaching it is suspicious by itself.** Two more changes make it hard to reach: install commands, names and `package.json` are searched before the code, and a pattern that several rules share is searched once. The 3,934
+packages of the check and the newest malware never reach it.
+
+The same thought is behind `keyed_hash.c`. A hash table is fast as long as its entries spread. With a fixed hash anybody can work out 300 variable names that all fall into one slot. Up to v20 the scanner gave up on such a file, which cost
+nothing but its cleaning. In light mode it would have switched off the behaviour map, so an attacker could have bought silence with a line of odd names. SipHash with a key that is drawn at every start makes those names impossible to work out.
+The hash only decides **where** something is stored, never what a report says, so reports stay the same from run to run.
 
 ## Exercises
 

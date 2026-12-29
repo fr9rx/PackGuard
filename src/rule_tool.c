@@ -225,7 +225,7 @@ static void write_try(const rule_set *rules, const try_job *job)
         fputs("}\n", stdout);
         return;
     }
-    int points = 0, is_flagged = 0;
+    int points = 0, is_flagged = rules_unfinished(&job->text.finds);
     const char *before = "";
     fputs(", \"matched\": [", stdout);
     for (size_t i = 0; i < rules->count; i++) {
@@ -247,7 +247,7 @@ static void write_try(const rule_set *rules, const try_job *job)
         write_json_string(stdout, behaviour_name(i));
         before = ", ";
     }
-    fputs("]}\n", stdout);
+    fputs(rules_unfinished(&job->text.finds) ? "], \"unfinished\": true}\n" : "]}\n", stdout);
 }
 
 /* Tries rules on every package of opt. Returns 0, or -1 (with a message) when one could not be read. */

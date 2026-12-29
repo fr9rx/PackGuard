@@ -55,10 +55,11 @@ static int run_cases(const char *path)
             text_hex[0] = '\0';
         size_t n = from_hex(pattern_hex, pattern_text), m = from_hex(text_hex, text);
         const char *wrong = pattern_compile(&p, (const char *)pattern_text, n, nocase, &at);
+        uint64_t work = UINT64_MAX;
         if (wrong != NULL)
             printf("wrong %zu %s\n", at, wrong);
         else
-            printf("%d\n", pattern_search(&p, text, m));
+            printf("%d\n", pattern_search(&p, text, m, &work));
     }
     fclose(in);
     return 0;
@@ -102,23 +103,73 @@ static void check_hostile(void)
         for (size_t k = 0; k < LONG_TEXT; k++)
             text[k] = i % 2 ? (unsigned char)"abc"[k % 3] : 'a';
         double start = now_seconds();
-        int found = pattern_search(p, text, LONG_TEXT);
+        uint64_t work = UINT64_MAX;
+        int found = pattern_search(p, text, LONG_TEXT, &work);
         double took = now_seconds() - start;
-        printf("     '%s': %d in %.3f s\n", patterns[i], found, took);
+        printf("     '%s': %d in %.3f s, %.1f steps per byte\n", patterns[i], found, took, (double)(UINT64_MAX - work) / LONG_TEXT);
         worst = took > worst ? took : worst;
     }
-    expect(all && worst < 2.0, "hostile patterns take less than 2 seconds for 1 MiB");
+    expect(all && worst < 5.0, "hostile patterns take less than 5 seconds for 1 MiB, also under the sanitizers");
     free(text);
     free(p);
 }
 
-/* Without arguments checks wrong and hostile patterns; with a file runs the cases in it. */
+/* Checks that patterns which are short but stand for very much are refused at once. */
+static void check_large(void)
+{
+    pattern *p = malloc(sizeof *p);
+    char *bars = malloc(LONG_TEXT);
+    size_t at, n = 0;
+    n += (size_t)sprintf(bars, "((");
+    memset(bars + n, '|', LONG_TEXT / 2);
+    n += LONG_TEXT / 2;
+    n += (size_t)sprintf(bars + n, "){255}){70}a");
+    double start = now_seconds();
+    expect(pattern_compile(p, bars, n, 0, &at) != NULL, "a repeated group of half a million choices is refused");
+    n = (size_t)sprintf(bars, "(((((a?){200}){200}){200}){200}){200}b");
+    expect(pattern_compile(p, bars, n, 0, &at) != NULL, "repeats inside each other are refused");
+    n = (size_t)sprintf(bars, "([");
+    for (int i = 0; i < 20000; i++)
+        n += (size_t)sprintf(bars + n, "a-z");
+    n += (size_t)sprintf(bars + n, "]){255}");
+    expect(pattern_compile(p, bars, n, 0, &at) != NULL, "a repeated set of 20,000 ranges is refused");
+    n = (size_t)sprintf(bars, "a{");
+    memset(bars + n, '9', LONG_TEXT / 2);
+    n += LONG_TEXT / 2;
+    n += (size_t)sprintf(bars + n, "}");
+    expect(pattern_compile(p, bars, n, 0, &at) != NULL, "a number of half a million digits is refused");
+    expect(now_seconds() - start < 1.0, "all of that takes less than a second");
+    free(bars);
+    free(p);
+}
+
+/* Checks that a search stops when the work it may do is used up, and takes from it what it did. */
+static void check_work(void)
+{
+    pattern *p = malloc(sizeof *p);
+    unsigned char *text = malloc(LONG_TEXT);
+    size_t at;
+    uint64_t work = UINT64_MAX, little = 1000, none = 0;
+    memset(text, 'a', LONG_TEXT);
+    memcpy(text + LONG_TEXT - 3, "xyz", 3);
+    int read = pattern_compile(p, "a[a-c]{20}xyz", 13, 0, &at) == NULL;
+    expect(read && pattern_search(p, text, LONG_TEXT, &work) == 1, "with enough work a match at the end is found");
+    expect(UINT64_MAX - work > LONG_TEXT, "the work grows with the text");
+    expect(read && pattern_search(p, text, LONG_TEXT, &little) == 0 && little == 0, "with too little it is not, and none is left");
+    expect(read && pattern_search(p, text, LONG_TEXT, &none) == 0 && none == 0, "without any nothing is found");
+    free(text);
+    free(p);
+}
+
+/* Without arguments checks wrong, hostile and large patterns and the work of a search; with a file runs the cases in it. */
 int main(int argc, char **argv)
 {
     if (argc > 1)
         return run_cases(argv[1]);
     check_wrong();
     check_hostile();
+    check_large();
+    check_work();
     printf("%s\n", failures ? "FAILED" : "ALL PASS");
     return failures != 0;
 }

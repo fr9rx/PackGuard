@@ -33,15 +33,22 @@ typedef struct {
  * set, letters stand for both cases.
  *
  * Returns NULL, or what is wrong with it, and stores in *at where. It is wrong
- * when it cannot be read, matches the empty text, or has more than
- * PATTERN_PLACES - 1 letters with all its repeats written out.
+ * when it cannot be read, matches the empty text, has more than
+ * PATTERN_PLACES - 1 letters with all its repeats written out, or takes more
+ * than a few thousand steps to read. So the time has a limit of a few
+ * milliseconds.
  */
 const char *pattern_compile(pattern *out, const char *text, size_t len, int nocase, size_t *at);
 
 /*
  * Returns 1 when p matches somewhere in the len bytes at data, otherwise 0. The
  * time is linear in len whatever the pattern and the data are.
+ *
+ * *work is how much may still be done, in units of a few nanoseconds: a quarter
+ * for a byte that no match can begin with, and one for each place that is
+ * followed otherwise. What was done is taken off it, and when it reaches 0 the
+ * search ends and 0 is returned.
  */
-int pattern_search(const pattern *p, const unsigned char *data, size_t len);
+int pattern_search(const pattern *p, const unsigned char *data, size_t len, uint64_t *work);
 
 #endif

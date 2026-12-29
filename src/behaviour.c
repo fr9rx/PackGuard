@@ -4,6 +4,7 @@
 #include "jsparse.h"
 #include "jsscope.h"
 #include "normalise.h"
+#include "platform.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -999,12 +1000,6 @@ static int add_slice(behaviour_map *map, const unsigned char *code, size_t len, 
         m->map = map;
         rc = js_names_find(code, &tree, &m->names);
     }
-    if (rc != 0 && m != NULL && m->names.collides) {
-        js_names_free(&m->names);
-        js_tree_free(&tree);
-        free(m);
-        return 0;
-    }
     if (rc == 0) {
         size_t nodes = (size_t)tree.count + 1, names = (size_t)m->names.binding_count + 1;
         m->flow = calloc(nodes, sizeof *m->flow);
@@ -1048,10 +1043,16 @@ static int add_slice(behaviour_map *map, const unsigned char *code, size_t len, 
 
 int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails)
 {
-    for (size_t at = 0; at < len; at += SLICE_MOST)
-        if (add_slice(map, code + at, len - at < SLICE_MOST ? len - at : SLICE_MOST, trails) != 0)
-            return -1;
-    return 0;
+    int rc = 0;
+    for (size_t at = 0; at < len && rc == 0; at += SLICE_MOST) {
+        size_t n = len - at < SLICE_MOST ? len - at : SLICE_MOST;
+        if (n > BIG_WORK_BYTES)
+            big_work_begin();
+        rc = add_slice(map, code + at, n, trails);
+        if (n > BIG_WORK_BYTES)
+            big_work_end();
+    }
+    return rc;
 }
 
 const char *behaviour_name(int i)

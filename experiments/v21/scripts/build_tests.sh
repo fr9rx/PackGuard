@@ -43,6 +43,12 @@ one behaviour_likeness_check tests/behaviour_likeness_test/behaviour_likeness_ch
 one package_facts_check tests/package_facts_test/package_facts_check.c &
 one manifest_filled_check tests/manifest_filled_test/manifest_filled_check.c &
 wait
+one pattern_search_check tests/pattern_search_test/pattern_search_check.c &
+one keyed_hash_check tests/keyed_hash_test/keyed_hash_check.c &
+wait
+mkdir -p "$out/run/replaced"
+gcc $flags -o "$out/run/replace_file_check" tests/replace_file_test/replace_file_check.c $parts "$xz/lib/liblzma.a" -lm
+if "$out/run/replace_file_check" "$out/run/replaced" > "$out/run/replace_file_check.txt" 2>&1; then echo "PASS replace_file_check"; else echo "FAIL replace_file_check"; grep -v ^PASS "$out/run/replace_file_check.txt" | head -5; fi
 for name in build_light_test run_rule_tool_test rules_parse_test scan_light_test; do
     if python3 "tests/$name/check.py" "$out/packguard" > "$out/run/$name.txt" 2>&1; then echo "PASS $name"; else echo "FAIL $name"; grep -v ^PASS "$out/run/$name.txt" | tail -5; fi
 done

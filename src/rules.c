@@ -10,6 +10,10 @@
 #define TEXT_MOST    1024u
 #define DEEPEST      32
 #define STEPS_MOST   256u
+#define WORK_LEAST    ((uint64_t)1 << 29)
+#define WORK_PER_BYTE 1000u
+#define WORK_MOST     ((uint64_t)1 << 34)
+#define BYTES_PER_STEP 4u
 #define DEFAULT_ABOUT ""
 #define DEFAULT_GROUP "other"
 
@@ -32,12 +36,15 @@ typedef struct {
     size_t end;
 } rule_token;
 
-/* A source being read: what was made of it so far, the token that comes next, and what is wrong. */
+/* A source being read: what was made of it so far, the token that comes next, lines up to an offset, and what is wrong. */
 typedef struct {
     rule_set *out;
     const char *s;
     size_t len;
     size_t at;
+    size_t lines;
+    size_t lines_to;
+    size_t pattern_count;
     rule_token now;
     rule_problem *problem;
     int failed;
@@ -315,7 +322,9 @@ static void read_pattern(rule_reader *r, rule_text *text)
         text->nocase = 1;
         next(r);
     }
-    text->regex = malloc(sizeof *text->regex);
+    if (++r->pattern_count > RULE_PATTERNS_MOST)
+        fail_at(r, start, "too many patterns in all rules together, 2,048 at most; a text in quotes has more room");
+    text->regex = r->failed ? NULL : malloc(sizeof *text->regex);
     if (text->regex == NULL) {
         fail_memory(r);
         return;
@@ -595,9 +604,9 @@ static void read_rule(rule_reader *r)
     size_t start = r->now.start;
     if (r->now.kind != T_WORD || memchr(r->s + start, '.', r->now.end - start) != NULL)
         fail(r, "the name of the rule is missing: letters, digits and _, not beginning with a digit");
-    for (size_t i = 0; i < start && i < r->len; i++)
-        item->line += r->s[i] == '\n';
-    item->line++;
+    for (; r->lines_to < start && r->lines_to < r->len; r->lines_to++)
+        r->lines += r->s[r->lines_to] == '\n';
+    item->line = r->lines + 1;
     if (r->failed)
         return;
     item->name = copy_text(r, r->s + start, r->now.end - start);
@@ -646,9 +655,38 @@ static size_t pair_bit(unsigned char a, unsigned char b)
     return (size_t)lower(a) << 8 | lower(b);
 }
 
+/* Returns 1 when a and b, texts of rules, are the same pattern, looked for in the same place, otherwise 0. */
+static int is_same_pattern(const rule_set *rules, const rule_text *a, const rule_text *b)
+{
+    size_t len = a->end - a->start;
+    return a->regex != NULL && b->regex != NULL && a->nocase == b->nocase && a->place == b->place && len == b->end - b->start
+           && memcmp(rules->source + a->start, rules->source + b->start, len) == 0;
+}
+
+/* Finds the patterns that several rules have, so that each is looked for once, and gives those that are followed one trail. */
+static void find_twins(rule_set *out)
+{
+    for (size_t i = 0; i < out->text_count; i++) {
+        rule_text *text = &out->texts[i];
+        text->twin = i;
+        for (size_t k = 0; text->regex != NULL && k < i; k++) {
+            const rule_text *other = &out->texts[k];
+            if (!is_same_pattern(out, text, other))
+                continue;
+            text->twin = other->twin;
+            if (text->trail >= 0 && other->trail < 0)
+                continue;
+            if (text->trail >= 0)
+                text->trail = other->trail;
+            break;
+        }
+    }
+}
+
 /* Lists the texts by their first letter, so that data is looked through once for all of them. Returns 0 or -1. */
 static int index_texts(rule_set *out)
 {
+    find_twins(out);
     out->next = calloc(out->text_count + 1, sizeof *out->next);
     if (out->next == NULL)
         return -1;
@@ -723,37 +761,63 @@ const char *rule_place_name(rule_place place)
     return place_names[place];
 }
 
-/* Returns 1 when text stands at the start of the left bytes at s, otherwise 0. */
-static int starts_with(const rule_text *text, const unsigned char *s, size_t left)
+/* Returns 1 when text stands at the start of the left bytes at s, otherwise 0. Adds the work of comparing them to *steps. */
+static int starts_with(const rule_text *text, const unsigned char *s, size_t left, uint64_t *steps)
 {
+    size_t i = 0;
     if (left < text->len)
         return 0;
-    if (!text->nocase)
-        return memcmp(s, text->bytes, text->len) == 0;
-    for (size_t i = 0; i < text->len; i++)
-        if (lower(s[i]) != lower(text->bytes[i]))
-            return 0;
-    return 1;
+    if (text->nocase)
+        while (i < text->len && lower(s[i]) == lower(text->bytes[i]))
+            i++;
+    else
+        while (i < text->len && s[i] == text->bytes[i])
+            i++;
+    *steps += i / BYTES_PER_STEP;
+    return i == text->len;
 }
 
-/* Returns the trails whose texts stand in the len bytes at s, the content of one string of code. */
-static uint64_t trails_in(const void *context, const unsigned char *s, size_t len)
+/* Allows finds the work for len more bytes, as long as a package has not been given all it can get. */
+static void give_work(rule_finds *finds, size_t len)
 {
-    const rule_set *rules = context;
+    uint64_t more = (uint64_t)len * WORK_PER_BYTE, room = WORK_MOST - finds->given;
+    more = more < room ? more : room;
+    finds->given += more;
+    finds->work += more;
+}
+
+/* Takes steps off the work that may still be done for finds. Returns 1, or 0 when it is used up. */
+static int spend(rule_finds *finds, uint64_t steps)
+{
+    finds->work -= steps < finds->work ? steps : finds->work;
+    return finds->work > 0;
+}
+
+/* Returns the trails whose texts stand in the len bytes at s, the content of one string of code. context is a rule_finds. */
+static uint64_t trails_in(void *context, const unsigned char *s, size_t len)
+{
+    rule_finds *finds = context;
+    const rule_set *rules = finds->rules;
     uint64_t found = 0;
-    for (size_t at = 0; at + 1 < len; at++) {
+    for (size_t at = 0; at + 1 < len && finds->work > 0; at++) {
         size_t bit = pair_bit(s[at], s[at + 1]);
         if (!(rules->pairs[bit / 8] >> bit % 8 & 1))
             continue;
-        for (uint32_t i = rules->starts[lower(s[at])]; i != 0; i = rules->next[i - 1]) {
+        uint64_t steps = 0;
+        for (uint32_t i = rules->starts[lower(s[at])]; i != 0; i = rules->next[i - 1], steps++) {
             const rule_text *text = &rules->texts[i - 1];
-            if (text->trail >= 0 && starts_with(text, s + at, len - at))
+            if (text->trail >= 0 && starts_with(text, s + at, len - at, &steps))
                 found |= UINT64_C(1) << text->trail;
         }
+        spend(finds, steps);
     }
-    for (size_t i = 0; i < rules->text_count; i++) {
+    uint64_t tried = 0;
+    for (size_t i = 0; rules->trail_count > 0 && i < rules->text_count && finds->work > 0; i++) {
         const rule_text *text = &rules->texts[i];
-        if (text->trail >= 0 && text->regex != NULL && pattern_search(text->regex, s, len))
+        if (text->trail < 0 || text->regex == NULL || tried >> text->trail & 1)
+            continue;
+        tried |= UINT64_C(1) << text->trail;
+        if (pattern_search(text->regex, s, len, &finds->work))
             found |= UINT64_C(1) << text->trail;
     }
     return found;
@@ -761,8 +825,8 @@ static uint64_t trails_in(const void *context, const unsigned char *s, size_t le
 
 int rule_finds_start(rule_finds *finds, const rule_set *rules)
 {
-    *finds = (rule_finds){.rules = rules, .files = calloc(rules->text_count + 1, sizeof *finds->files)};
-    finds->trails = (text_trails){.find = trails_in, .context = rules, .count = rules->trail_count};
+    *finds = (rule_finds){.rules = rules, .files = calloc(rules->text_count + 1, sizeof *finds->files), .work = WORK_LEAST};
+    finds->trails = (text_trails){.find = trails_in, .context = finds, .count = rules->trail_count};
     return finds->files != NULL ? 0 : -1;
 }
 
@@ -780,26 +844,37 @@ static int note_find(rule_finds *finds, size_t i, const char *name)
 int rules_search(rule_finds *finds, rule_place place, const char *name, const unsigned char *data, size_t len)
 {
     const rule_set *rules = finds->rules;
-    if (!rules->has_place[place])
+    if (!rules->has_place[place] || finds->work == 0)
         return 0;
+    give_work(finds, len);
     for (size_t at = 0; at + 1 < len; at++) {
         size_t bit = pair_bit(data[at], data[at + 1]);
         if (!(rules->pairs[bit / 8] >> bit % 8 & 1))
             continue;
-        for (uint32_t i = rules->starts[lower(data[at])]; i != 0; i = rules->next[i - 1]) {
+        uint64_t steps = 0;
+        for (uint32_t i = rules->starts[lower(data[at])]; i != 0; i = rules->next[i - 1], steps++) {
             const rule_text *text = &rules->texts[i - 1];
-            if (text->place == place && finds->files[i - 1] == NULL && starts_with(text, data + at, len - at)
+            if (text->place == place && finds->files[i - 1] == NULL && starts_with(text, data + at, len - at, &steps)
                 && note_find(finds, i - 1, name) != 0)
                 return -1;
         }
+        if (!spend(finds, steps))
+            return 0;
     }
     for (size_t i = 0; i < rules->text_count; i++) {
         const rule_text *text = &rules->texts[i];
-        if (text->regex != NULL && text->place == place && finds->files[i] == NULL && pattern_search(text->regex, data, len)
-            && note_find(finds, i, name) != 0)
+        if (text->regex == NULL || text->place != place || finds->files[i] != NULL)
+            continue;
+        int is_there = text->twin != i ? finds->files[text->twin] != NULL : pattern_search(text->regex, data, len, &finds->work);
+        if (is_there && note_find(finds, i, name) != 0)
             return -1;
     }
     return 0;
+}
+
+int rules_unfinished(const rule_finds *finds)
+{
+    return finds->rules != NULL && finds->work == 0;
 }
 
 int rule_matches(const rule_finds *finds, const behaviour_map *map, size_t i)

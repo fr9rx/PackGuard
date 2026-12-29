@@ -10,6 +10,8 @@ const MAX_STARTED: usize = 20;
 const MAX_WORDS: usize = 10;
 const MAX_WORD_LETTERS: usize = 60;
 const MAX_STEPS: usize = 8;
+const MAX_RULES: usize = 20;
+const MAX_RULE_LETTERS: usize = 300;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
@@ -166,6 +168,31 @@ pub struct BehaviourAnswer {
     pub steps: Vec<Step>,
 }
 
+/// One written rule that is true for a package: its name, what it says about itself, whether it flags alone, the points
+/// it adds otherwise, and the file with its first text, if any.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuleHit {
+    pub name: String,
+    pub about: String,
+    pub strong: bool,
+    pub points: i64,
+    pub file: Option<String>,
+}
+
+/// What the written rules of light mode say: the points of the weak ones that are true, how many flag, whether the rules
+/// flag the package, whether the search took too long and was given up, the true ones, strong first, and how many in all.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RulesAnswer {
+    pub points: i64,
+    pub limit: i64,
+    pub flagged: bool,
+    pub unfinished: bool,
+    pub matched: Vec<RuleHit>,
+    pub total: u64,
+}
+
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FlaggedChunk {
@@ -208,6 +235,8 @@ pub struct PackageResult {
     pub started_code: Option<StartedAnswer>,
     #[serde(default)]
     pub behaviour: Option<BehaviourAnswer>,
+    #[serde(default)]
+    pub rules: Option<RulesAnswer>,
     pub benign_vetoed: u64,
     pub low_confidence: bool,
     pub seconds: f64,
@@ -240,6 +269,7 @@ impl PackageResult {
             word_points: None,
             started_code: None,
             behaviour: None,
+            rules: None,
             benign_vetoed: 0,
             low_confidence: false,
             seconds: 0.0,
@@ -335,6 +365,7 @@ pub struct Report {
     word_points: Option<WordAnswer>,
     started_code: Option<StartedAnswer>,
     behaviour: Option<BehaviourAnswer>,
+    rules: Option<RulesAnswer>,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -530,6 +561,15 @@ impl Report {
             answer.steps.truncate(MAX_STEPS);
             answer
         });
+        result.rules = self.rules.clone().map(|mut answer| {
+            answer.total = answer.matched.len() as u64;
+            answer.matched.sort_by_key(|rule| !rule.strong);
+            answer.matched.truncate(MAX_RULES);
+            for rule in &mut answer.matched {
+                rule.about = rule.about.chars().take(MAX_RULE_LETTERS).collect();
+            }
+            answer
+        });
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;
@@ -669,11 +709,32 @@ mod tests {
         assert!(behaviour.steps[1].into.is_none());
         assert!(filled(json!({ "model": "x" })).model.is_none());
         let mut stored = serde_json::to_value(filled(json!({}))).unwrap();
-        for new in ["model", "started_code", "behaviour"] {
+        for new in ["model", "started_code", "behaviour", "rules"] {
             stored.as_object_mut().unwrap().remove(new);
         }
         let old: PackageResult = serde_json::from_value(stored).unwrap();
         assert!(old.model.is_none() && old.started_code.is_none() && old.behaviour.is_none());
+        assert!(old.rules.is_none());
+    }
+
+    #[test]
+    fn the_rules_that_are_true_are_read_strong_ones_first_and_counted() {
+        let weak = json!({ "name": "w", "group": "web", "about": "…".repeat(400), "strong": false, "points": 3 });
+        let strong = json!({
+            "name": "s", "group": "web", "about": "sends keys", "strong": true, "points": 0, "file": "index.js"
+        });
+        let mut matched = vec![weak; 30];
+        matched.push(strong);
+        let rules = json!({ "points": 90, "limit": 10, "flagged": true, "matched": matched });
+        let answer = filled(json!({ "rules": rules })).rules.unwrap();
+        assert!(answer.flagged && !answer.unfinished && answer.points == 90 && answer.limit == 10);
+        assert!(answer.total == 31 && answer.matched.len() == MAX_RULES);
+        assert!(answer.matched[0].strong && answer.matched[0].about == "sends keys");
+        assert_eq!(answer.matched[0].file.as_deref(), Some("index.js"));
+        assert_eq!(answer.matched[1].about.chars().count(), MAX_RULE_LETTERS);
+        let cut = json!({ "points": 0, "limit": 10, "flagged": false, "unfinished": true, "matched": [] });
+        assert!(filled(json!({ "rules": cut })).rules.unwrap().unfinished);
+        assert!(filled(json!({})).rules.is_none());
     }
 
     #[test]

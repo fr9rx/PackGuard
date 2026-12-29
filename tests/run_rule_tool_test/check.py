@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -142,6 +143,63 @@ def check_refused(program):
         check(run(program, "rules", *args).returncode == 2, "refused: rules " + " ".join(Path(str(a)).name for a in args))
 
 
+# Checks that rules made to be slow are given up in time, and that this is said wherever they are used.
+def check_slow(program):
+    package, model = MADE / "slow@1.0.0", MADE / "slow.model"
+    package.mkdir(exist_ok=True)
+    (package / "index.js").write_bytes(b"function a(b) {\n        return b + 1;\n}\n" * 12000)
+    texts = ["$a%d = /  [a-z ]{30}[a-z ]{0,90}%05d/" % (i, i) for i in range(2048)]
+    parts = [" ".join(texts[at:at + 200]) for at in range(0, len(texts), 200)]
+    source = "\n".join("rule r%d { strings: %s condition: any of them }" % (i, part) for i, part in enumerate(parts))
+    (MADE / "slow.txt").write_bytes(source.encode())
+    begin = time.monotonic()
+    done = run(program, "rules", "--check", MADE / "slow.txt", package)
+    answer = json.loads(done.stdout)
+    check(answer.get("unfinished") is True and answer["flagged"], "trying slow rules is given up, and flags the package")
+    check(run(program, "rules", "--model", MODELS / "few-malware.model", "--set", MADE / "slow.txt", "-o", model).returncode == 0,
+          "slow rules go into a malware file")
+    reports, _ = scan(program, model, [package])
+    report = reports[package.name]
+    check(report["rules"].get("unfinished") is True and report["rules"]["matched"] == [], "a report says that its rules were given up")
+    check(report["flagged"] and report["rules"]["flagged"], "and flags the package, because filler could hide something")
+    done = run(program, "scan", "--mode", "light", "--model", model, "--model", MODELS / "few-harmless.model", package)
+    check(done.returncode == 0 and b"the rules took too long" in done.stderr, "so does a scan on the command line")
+    check(time.monotonic() - begin < 300, "all of that within minutes, also under the sanitizers")
+    done = run(program, "rules", "--check", HERE / "rules.txt", package)
+    check("unfinished" not in json.loads(done.stdout), "ordinary rules are finished")
+    model.unlink()
+    check(not list(MADE.glob("*.part")), "no half-written file is left")
+
+
+# Checks packages that are full of what rules almost match: what stands beside the code is found before the rules are given up,
+# a pattern that many rules have costs as much as one, and comparing long texts is part of the work that is limited.
+def check_filler(program):
+    package = MADE / "filler@1.0.0"
+    package.mkdir(exist_ok=True)
+    (package / "package.json").write_bytes(b'{"name": "filler", "license": "none", "scripts": {"install": "echo example.invalid/setup"}}')
+    (package / "index.js").write_bytes(b"exports.a = '" + b"curlirm" * 28000 + b"';\n")
+    wanted = 'rule beside%d { strings: $a = "invalid/setup" in %s condition: $a }\n'
+    beside = "".join(wanted % (i, place) for i, place in enumerate(("commands", "manifest")))
+    slow = "strings: $a = /[a-z]{200}[0-9]/ condition: $a or $a -> web.send }\n"
+    begin = time.monotonic()
+    answers = {}
+    for name, source in (("same", "".join("rule r%d { %s" % (i, slow) for i in range(60))),
+                         ("different", "".join("rule r%d { %s" % (i, slow.replace("[0-9]", "%05d" % i)) for i in range(60)))):
+        (MADE / (name + ".txt")).write_bytes((source + beside).encode())
+        answers[name] = json.loads(run(program, "rules", "--check", MADE / (name + ".txt"), package).stdout)
+    check("unfinished" not in answers["same"], "a pattern that 60 rules have is looked for once")
+    check(answers["different"].get("unfinished") is True and answers["different"]["flagged"], "filler for many patterns is given up")
+    check(all(a["matched"] == ["beside0", "beside1"] for a in answers.values()), "commands and package.json are searched before that")
+    letters = MADE / "letters@1.0.0"
+    letters.mkdir(exist_ok=True)
+    (letters / "index.js").write_bytes(b"exports.a = '" + b"a" * 100000 + b"';\n")
+    texts = " ".join('$a%d = "%s%03d" nocase' % (i, "a" * 1000, i) for i in range(250))
+    (MADE / "long.txt").write_bytes("".join("rule r%d { strings: %s condition: any of them }\n" % (i, texts) for i in range(4)).encode())
+    done = run(program, "rules", "--check", MADE / "long.txt", letters)
+    check(json.loads(done.stdout).get("unfinished") is True, "long texts that almost match are given up")
+    check(time.monotonic() - begin < 300, "all of that within minutes, also under the sanitizers")
+
+
 # Runs all checks with the packguard program given as the only argument.
 def main():
     program = str(Path(sys.argv[1]).resolve())
@@ -149,6 +207,8 @@ def main():
     check_matches(program, folders, files)
     check_model(program, folders)
     check_refused(program)
+    check_slow(program)
+    check_filler(program)
     print("ALL PASS" if not failures else "%d FAILED" % len(failures))
     sys.exit(bool(failures))
 

@@ -1,10 +1,10 @@
 #include "byte_io.h"
 
 #include "message.h"
+#include "platform.h"
 
 #include <errno.h>
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -222,15 +222,12 @@ int finish_model_file(byte_writer *w, const char *path, uint64_t most, uint64_t 
         w->data[8 + i] = (unsigned char)(length >> (8 * i));
         w->data[16 + i] = (unsigned char)(*checksum >> (8 * i));
     }
-    FILE *f = fopen(path, "wb");
-    int ok = f != NULL && fwrite(w->data, 1, w->len, f) == w->len;
-    if (f != NULL && fclose(f) != 0)
-        ok = 0;
+    int rc = replace_file(path, w->data, w->len);
+    if (rc != 0)
+        complain("%s: %s", path, strerror(errno));
     free(w->data);
     *w = (byte_writer){0};
-    if (!ok)
-        complain("%s: %s", path, strerror(errno));
-    return ok ? 0 : -1;
+    return rc;
 }
 
 int open_model_file(byte_reader *r, const char *magic, uint64_t *checksum)

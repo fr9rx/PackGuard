@@ -133,7 +133,19 @@ def check_hostile(program):
     check(status == 0 and len(answer["rules"]) == 4096, "4,096 rules are read")
     status, answer, _ = ask(program, many + "\nrule one_more { condition: xor }", "many.txt")
     check(status == 1 and "too many rules" in answer["problem"]["what"], "4,097 are too many")
+    texts = ["$a%d = /a%d+/" % (i, i) for i in range(2049)]
+    for count, wanted in ((2048, 0), (2049, 1)):
+        parts = [" ".join(texts[at:min(at + 200, count)]) for at in range(0, count, 200)]
+        source = "\n".join("rule r%d { strings: %s condition: any of them }" % (i, part) for i, part in enumerate(parts))
+        status, answer, _ = ask(program, source, "many.txt")
+        check(status == wanted and (not wanted or "too many patterns" in answer["problem"]["what"]), "%d patterns" % count)
     begin = time.time()
+    status, answer, _ = ask(program, "/*" + "x\n" * 1900000 + "*/" + "\n".join("rule r%d{condition:xor}" % i for i in range(4096)),
+                            "large.txt")
+    check(status == 0 and answer["rules"][-1]["line"] == 1900000 + 4096, "4,096 rules behind 1.9 million lines have the right lines")
+    for name, text in (("choices", "((%s){255}){70}a" % ("|" * 1000000)), ("ranges", "([%s]){255}" % ("a-z" * 300000))):
+        status, answer, _ = ask(program, RULE % ("strings: $a = /%s/" % text, "$a"), "large.txt")
+        check(status == 1 and answer["problem"] is not None, "a pattern of 1 MB of %s is refused" % name)
     for size, source in (("4 MiB of brackets", "rule a { condition: " + "(" * (4 << 20)), ("4 MiB of slashes", "/" * (4 << 20)),
                          ("4 MiB of a comment", "/*" + "*" * ((4 << 20) - 2)), ("too much", " " * ((4 << 20) + 1)),
                          ("a zero byte", "rule a\0 { condition: xor }")):

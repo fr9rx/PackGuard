@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#define BIG_WORK_BYTES ((size_t)1 << 20)
+
 #ifdef _WIN32
 /* A worker thread started by thread_start(). */
 typedef struct {
@@ -105,6 +107,34 @@ uint64_t path_size(const char *path);
 
 /* Returns 1 when path itself is a symbolic link, or on Windows a junction, wherever it leads, otherwise 0. */
 int is_link(const char *path);
+
+/*
+ * Writes len bytes of data to the file at path so that whoever opens it finds
+ * the old file or the whole new one, also when the program is stopped or the
+ * disk is full: the bytes go to a new file beside it, path with a random number
+ * and ".part" behind it, which then takes the place of the old one. Only when the
+ * program is stopped in between does that file stay. A link or a device is
+ * written in place.
+ *
+ * Returns 0 on success. On failure returns -1 and sets errno, and a file that
+ * was at path is as it was.
+ */
+int replace_file(const char *path, const void *data, size_t len);
+
+/* Fills len bytes at out with random bytes that nobody outside this program can guess. */
+void random_bytes(void *out, size_t len);
+
+/*
+ * Waits until no other thread is between big_work_begin() and big_work_end(),
+ * so that only one at a time does work that needs a lot of memory: whatever makes
+ * a syntax tree of more than BIG_WORK_BYTES of code. The two must not be nested,
+ * so clean_js(), find_clean_payloads(), ast_js_ex(), find_loads() and
+ * behaviour_add(), which use them, must not be called in between.
+ */
+void big_work_begin(void);
+
+/* Lets the next thread that waits in big_work_begin() go on. */
+void big_work_end(void);
 
 /*
  * Lists the entries of the directory at path, without "." and "..", sorted

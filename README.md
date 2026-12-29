@@ -80,7 +80,8 @@ PackGuard/
 │   ├── jobs.c / .h             # The JSON lines of --jobs
 │   ├── message.c / .h          # Error messages and loading progress
 │   ├── report.c / .h           # JSON output per package
-│   ├── platform.c / .h         # Threads, directory walk, clock (POSIX and Win32)
+│   ├── platform.c / .h         # Threads, directory walk, clock, replacing a file safely (POSIX and Win32)
+│   ├── keyed_hash.c / .h       # Hashes with a random key, so that a package cannot make its names collide
 │   ├── packguard.manifest      # Windows: UTF-8 code page, long paths
 │   └── ai_filter.c / .h        # Stage 2 inference in C (planned; the CLI runs the Python filter)
 ├── training/

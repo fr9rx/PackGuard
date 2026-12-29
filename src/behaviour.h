@@ -33,8 +33,8 @@ typedef struct {
 
 /* Texts to follow through code: a function that says which of them a string holds, as bits, their number, and where each goes. */
 typedef struct {
-    uint64_t (*find)(const void *context, const unsigned char *s, size_t len);
-    const void *context;
+    uint64_t (*find)(void *context, const unsigned char *s, size_t len);
+    void *context;
     size_t count;
     uint64_t into[TRAILS_MOST];
 } text_trails;
@@ -54,8 +54,9 @@ typedef struct {
  * can mean several things, all of them count.
  *
  * code is best cleaned with clean_js() first. The time is linear in len.
- * Code that cannot be read adds what is found around it, and a file whose names
- * were chosen to collide in a hash table adds nothing.
+ * Code that cannot be read adds what is found around it. A tree needs about 70
+ * times as much memory as its code, so code of more than 1 MiB waits until no
+ * other thread works on such a piece, and more than 8 MiB is looked at in parts.
  *
  * With trails, unless that is NULL or empty, every string of the code, and what
  * it hides in base64 or hex, is shown to trails->find(), and the texts found are

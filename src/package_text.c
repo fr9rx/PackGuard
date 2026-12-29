@@ -225,8 +225,8 @@ static int map_package(package_text *out, const char *path, const archive *files
         size_t len = file->chunks.file_size;
         if (file->kind != FILE_JS || len == 0)
             continue;
-        if (behaviour_add(&out->map, text, len, finds->rules != NULL ? &finds->trails : NULL) != 0
-            || (finds->rules != NULL && rules_search(finds, IN_CODE, relative_to(file->path, path), text, len) != 0)) {
+        if ((finds->rules != NULL && rules_search(finds, IN_CODE, relative_to(file->path, path), text, len) != 0)
+            || behaviour_add(&out->map, text, len, finds->rules != NULL ? &finds->trails : NULL) != 0) {
             complain("%s: out of memory", path);
             rc = -1;
         }
@@ -320,15 +320,21 @@ static int look_at_manifest(package_text *out, const char *path, const archive *
     return rc;
 }
 
-/* Looks for the texts of the rules in out in commands, names and code as it was written. Returns 0, or -1 (with a message). */
-static int search_rest(package_text *out, const char *path, const archive *files, const name_list *names)
+/*
+ * Looks at everything but code: for the facts about the package with has_map, and for the texts of the rules in out, if it has
+ * some, in commands, names and package.json. Returns 0, or -1 (with a message).
+ */
+static int look_beside_code(package_text *out, const char *path, const archive *files, name_list *names, int has_map)
 {
-    const int *has_place = out->finds.rules->has_place;
-    int rc = rules_search(&out->finds, IN_COMMANDS, "install scripts", out->trace.commands, out->trace.commands_len);
-    if (rc == 0 && has_place[IN_ORIGINAL])
-        rc = search_original(out, path, files);
-    if (rc == 0 && has_place[IN_NAMES])
+    const rule_set *rules = out->finds.rules;
+    int rc = files == NULL && path_type(path) == PATH_DIR ? list_disk(names, path) : 0;
+    sort_names(names);
+    if (rc == 0 && rules != NULL)
+        rc = rules_search(&out->finds, IN_COMMANDS, "install scripts", out->trace.commands, out->trace.commands_len);
+    if (rc == 0 && rules != NULL && rules->has_place[IN_NAMES])
         rc = search_names(out, names);
+    if (rc == 0)
+        rc = look_at_manifest(out, path, files, names, has_map);
     if (rc != 0)
         complain("%s: out of memory", path);
     return rc;
@@ -361,18 +367,11 @@ int read_package_text(package_text *out, const char *path, const archive *files,
     if (rc == 0)
         rc = collect_started(&out->code, &out->trace.started, path, view);
     if (rc == 0 && (has_map || rules != NULL))
+        rc = look_beside_code(out, path, files, &names, has_map);
+    if (rc == 0 && (has_map || rules != NULL))
         rc = map_package(out, path, files);
-    if (rc == 0 && (has_map || rules != NULL)) {
-        if (files == NULL && path_type(path) == PATH_DIR)
-            rc = list_disk(&names, path);
-        sort_names(&names);
-        if (rc != 0 || look_at_manifest(out, path, files, &names, has_map) != 0) {
-            complain("%s: out of memory", path);
-            rc = -1;
-        }
-    }
-    if (rc == 0 && rules != NULL)
-        rc = search_rest(out, path, files, &names);
+    if (rc == 0 && rules != NULL && rules->has_place[IN_ORIGINAL] && (rc = search_original(out, path, files)) != 0)
+        complain("%s: out of memory", path);
     drop_scripts(&out->code);
     free_files(&scripts);
     archive_free(&own);

@@ -1,10 +1,13 @@
-#ifndef _WIN32
+#ifdef _WIN32
+#define _CRT_RAND_S
+#else
 #define _POSIX_C_SOURCE 200809L
 #endif
 
 #include "platform.h"
 
 #include <errno.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -258,6 +261,53 @@ static void make_binary(FILE *f)
     _setmode(_fileno(f), _O_BINARY);
 }
 
+/* Returns 1 when path names a device such as NUL, which Windows also finds behind the name of a folder, otherwise 0. */
+static int is_device(const char *path)
+{
+    char full[MAX_PATH];
+    DWORD n = GetFullPathNameA(path, sizeof full, full, NULL);
+    return n > 0 && n < sizeof full && strncmp(full, "\\\\.\\", 4) == 0;
+}
+
+/* Waits until what was written to f is on the disk. Returns 0 or -1. */
+static int reach_disk(FILE *f)
+{
+    return fflush(f) == 0 && _commit(_fileno(f)) == 0 ? 0 : -1;
+}
+
+/* Puts the file from in the place of to. Returns 0, or -1 with errno set. */
+static int move_over(const char *from, const char *to)
+{
+    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return 0;
+    errno = EACCES;
+    return -1;
+}
+
+/* Fills len bytes at out with random bytes of the system. Returns 0 or -1. */
+static int system_random(unsigned char *out, size_t len)
+{
+    for (size_t i = 0; i < len; i++) {
+        unsigned x;
+        if (rand_s(&x) != 0)
+            return -1;
+        out[i] = (unsigned char)x;
+    }
+    return 0;
+}
+
+static SRWLOCK big_work = SRWLOCK_INIT;
+
+void big_work_begin(void)
+{
+    AcquireSRWLockExclusive(&big_work);
+}
+
+void big_work_end(void)
+{
+    ReleaseSRWLockExclusive(&big_work);
+}
+
 #else
 
 size_t cpu_count(void)
@@ -399,7 +449,102 @@ static void make_binary(FILE *f)
     (void)f;
 }
 
+/* Returns 1 when path names a device or anything else that is no file and no folder, otherwise 0. */
+static int is_device(const char *path)
+{
+    return path_type(path) == PATH_OTHER;
+}
+
+/* Waits until what was written to f is on the disk. Returns 0 or -1. */
+static int reach_disk(FILE *f)
+{
+    return fflush(f) == 0 && fsync(fileno(f)) == 0 ? 0 : -1;
+}
+
+/* Puts the file from in the place of to. Returns 0, or -1 with errno set. */
+static int move_over(const char *from, const char *to)
+{
+    return rename(from, to);
+}
+
+/* Fills len bytes at out with random bytes of the system. Returns 0 or -1. */
+static int system_random(unsigned char *out, size_t len)
+{
+    FILE *f = fopen("/dev/urandom", "rb");
+    size_t n = f != NULL ? fread(out, 1, len, f) : 0;
+    if (f != NULL)
+        fclose(f);
+    return n == len ? 0 : -1;
+}
+
+static pthread_mutex_t big_work = PTHREAD_MUTEX_INITIALIZER;
+
+void big_work_begin(void)
+{
+    pthread_mutex_lock(&big_work);
+}
+
+void big_work_end(void)
+{
+    pthread_mutex_unlock(&big_work);
+}
+
 #endif
+
+/* Writes len bytes of data to path, with is_new to a file that must not exist yet, up to the disk. Returns 0, or -1 with errno. */
+static int write_whole(const char *path, const void *data, size_t len, int is_new)
+{
+    FILE *f = fopen(path, is_new ? "wbx" : "wb");
+    if (f == NULL)
+        return -1;
+    errno = 0;
+    int rc = fwrite(data, 1, len, f) == len && (!is_new || reach_disk(f) == 0) ? 0 : -1;
+    int problem = errno;
+    if (fclose(f) != 0 && rc == 0) {
+        problem = errno;
+        rc = -1;
+    }
+    errno = problem;
+    return rc;
+}
+
+int replace_file(const char *path, const void *data, size_t len)
+{
+    if (is_link(path) || is_device(path))
+        return write_whole(path, data, len, 0);
+    uint64_t number;
+    size_t room = strlen(path) + sizeof ".0123456789abcdef.part";
+    char *part = malloc(room);
+    if (part == NULL) {
+        errno = ENOMEM;
+        return -1;
+    }
+    random_bytes(&number, sizeof number);
+    snprintf(part, room, "%s.%016" PRIx64 ".part", path, number);
+    int rc = write_whole(part, data, len, 1);
+    int is_ours = rc == 0 || errno != EEXIST;
+    if (rc == 0)
+        rc = move_over(part, path);
+    if (rc != 0 && is_ours) {
+        int problem = errno;
+        remove(part);
+        errno = problem;
+    }
+    free(part);
+    return rc;
+}
+
+void random_bytes(void *out, size_t len)
+{
+    unsigned char *bytes = out;
+    if (system_random(bytes, len) == 0)
+        return;
+    uint64_t x = (uint64_t)(now_seconds() * 1e9) ^ (uint64_t)(uintptr_t)&x;
+    for (size_t i = 0; i < len; i++) {
+        x = (x ^ x >> 29) * UINT64_C(0x9e3779b97f4a7c15) + 1;
+        bytes[i] = (unsigned char)(x >> 56);
+    }
+}
 
 void stdout_binary(void)
 {

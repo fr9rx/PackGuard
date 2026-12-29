@@ -5,8 +5,8 @@ use gpui::{
     point, prelude::*, px, rgb, rgba, uniform_list,
 };
 use packguard_core::report::{
-    BehaviourAnswer, CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started,
-    StartedAnswer, Step, TellingWord, Verdict, View, WordAnswer,
+    BehaviourAnswer, CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, RuleHit,
+    RulesAnswer, Started, StartedAnswer, Step, TellingWord, Verdict, View, WordAnswer,
 };
 use packguard_glass::PanelStyle;
 
@@ -29,6 +29,7 @@ const SHAPE_LETTERS: usize = 130;
 const COMMAND_LETTERS: usize = 120;
 const STARTED_SHOWN: usize = 4;
 const STEPS_SHOWN: usize = 4;
+const RULES_SHOWN: usize = 4;
 const SHAPES_TITLE: &str = "What weighed most in the count model's score";
 const SHAPES_NOTE: &str = "Shapes of code and their weight. None of them is a reason on its own.";
 
@@ -298,6 +299,57 @@ fn behaviour_facts(answer: &BehaviourAnswer) -> Vec<(&'static str, String)> {
             .map(step_text)
             .collect();
         facts.push(("Most like malware", shown.join("; ")));
+    }
+    facts
+}
+
+/// Returns a written rule that is true for a package: its name, what it says about itself, and where its first text is.
+fn rule_hit_text(rule: &RuleHit) -> String {
+    let clean = packguard_core::packages::clean;
+    let about = if rule.about.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", clean(&rule.about))
+    };
+    let file = rule.file.as_ref();
+    let place = file.map(|file| format!(" (in {})", file_text(file)));
+    format!("{}{about}{}", clean(&rule.name), place.unwrap_or_default())
+}
+
+/// Returns the lines on the written rules: whether they flag the package and why, the true ones with what each says about
+/// itself, strong ones first, and whether the search for them was given up.
+fn rules_facts(answer: &RulesAnswer) -> Vec<(&'static str, String)> {
+    let (points, limit) = (answer.points, answer.limit);
+    let said = if answer.matched.iter().any(|rule| rule.strong) {
+        "flagged: a rule that is enough on its own is true".into()
+    } else if answer.flagged && answer.unfinished && points < limit {
+        "flagged: the search for them took too long, and filler can hide code that way".into()
+    } else if answer.flagged {
+        format!("flagged: the rules that are true have {points} points together (limit {limit})")
+    } else if answer.matched.is_empty() {
+        "did not flag: none is true".into()
+    } else {
+        format!("did not flag, {points} points (limit {limit})")
+    };
+    let mut facts = vec![("Written rules", said)];
+    if !answer.matched.is_empty() {
+        let shown: Vec<String> = answer
+            .matched
+            .iter()
+            .take(RULES_SHOWN)
+            .map(rule_hit_text)
+            .collect();
+        let hidden = answer.total.saturating_sub(shown.len() as u64);
+        let more = if hidden > 0 {
+            format!("; and {hidden} more")
+        } else {
+            String::new()
+        };
+        facts.push(("Rules that are true", format!("{}{more}", shown.join("; "))));
+    }
+    if answer.unfinished {
+        let text = "The search took too long and was given up, so true ones may be missing";
+        facts.push(("Rules not finished", text.into()));
     }
     facts
 }
@@ -655,8 +707,10 @@ impl PackGuard {
             .map_or(&[][..], |answer| &answer.shapes);
         let words = result.word_points.as_ref().map(word_facts);
         let behaviour = result.behaviour.as_ref().map(behaviour_facts);
+        let rules = result.rules.as_ref().map(rules_facts);
         let added_height = facts_height(&script_facts(result))
             + facts_height(&words.unwrap_or_default())
+            + facts_height(&rules.unwrap_or_default())
             + facts_height(&behaviour.unwrap_or_default());
         let scrolls = !shapes.is_empty() || added_height > 0.0;
         let tall = if result.chunks.is_empty() {
@@ -773,6 +827,7 @@ impl PackGuard {
         }
         facts.extend(result.word_points.iter().flat_map(word_facts));
         facts.extend(result.behaviour.iter().flat_map(behaviour_facts));
+        facts.extend(result.rules.iter().flat_map(rules_facts));
         if let Some(answer) = &result.stage2 {
             facts.push((
                 "Stage 2: probability of malware",
@@ -1085,6 +1140,52 @@ mod tests {
         assert!(facts.len() == 1 && facts[0].1.starts_with("did not flag"));
         answer.score = None;
         assert!(behaviour_facts(&answer).is_empty());
+    }
+
+    #[test]
+    fn the_written_rules_say_why_they_flag() {
+        let rule = |name: &str, strong: bool, file: Option<&str>| RuleHit {
+            name: name.into(),
+            about: "sends\u{202e} keys".into(),
+            strong,
+            points: 4,
+            file: file.map(String::from),
+        };
+        let mut answer = RulesAnswer {
+            points: 12,
+            limit: 10,
+            flagged: true,
+            unfinished: false,
+            matched: vec![rule("a_b", false, Some("index.js"))],
+            total: 3,
+        };
+        let facts = rules_facts(&answer);
+        assert_eq!(
+            facts[0].1,
+            "flagged: the rules that are true have 12 points together (limit 10)"
+        );
+        assert_eq!(
+            facts[1].1,
+            "a_b: sends\u{fffd} keys (in index.js); and 2 more"
+        );
+        answer.matched[0] = rule("c", true, None);
+        answer.total = 1;
+        let facts = rules_facts(&answer);
+        assert!(facts[0].1.contains("enough on its own") && facts[1].1 == "c: sends\u{fffd} keys");
+        answer = RulesAnswer {
+            limit: 10,
+            unfinished: true,
+            ..RulesAnswer::default()
+        };
+        let facts = rules_facts(&answer);
+        assert_eq!(facts[0].1, "did not flag: none is true");
+        assert!(facts.len() == 2 && facts[1].0 == "Rules not finished");
+        answer.flagged = true;
+        assert!(
+            rules_facts(&answer)[0]
+                .1
+                .starts_with("flagged: the search for them took too long")
+        );
     }
 
     #[test]

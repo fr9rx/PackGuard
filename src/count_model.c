@@ -8,12 +8,13 @@
 
 #define NO_WORD    UINT16_MAX
 #define SHAPE_ROOM 256u
+#define PROBES_MOST 512u
 
 /* One run of symbols: its number, how often each side held it, what followed it there and how many different ones. */
 typedef struct {
     uint64_t run;
     uint32_t count[2];
-    uint32_t followed[2];
+    uint64_t followed[2];
     uint32_t distinct[2];
 } run_node;
 
@@ -68,9 +69,32 @@ static int read_number(const count_model_data *data, size_t *at, uint64_t *out)
 }
 
 /*
+ * Returns 1 when node, the slot of run in m, is at most PROBES_MOST slots from
+ * where the search for it begins, otherwise 0. The table is at most half full,
+ * so only runs that were chosen to land in the same slots are further away.
+ */
+static int is_near(const count_model *m, const run_node *node, uint64_t run)
+{
+    return (((size_t)(node - m->nodes) - (size_t)mix(run)) & (m->cap - 1)) <= PROBES_MOST;
+}
+
+/*
+ * Returns 1 when at most PROBES_MOST slots of m in a row are in use, otherwise 0.
+ * The search for a run that m does not hold ends at the next empty slot, so this
+ * is how long it can take.
+ */
+static int has_gaps(const count_model *m)
+{
+    size_t in_a_row = 0;
+    for (size_t i = 0; i < m->cap + PROBES_MOST && in_a_row <= PROBES_MOST; i++)
+        in_a_row = m->nodes[i & (m->cap - 1)].run != 0 ? in_a_row + 1 : 0;
+    return in_a_row <= PROBES_MOST;
+}
+
+/*
  * Fills the empty nodes of m from its packed table. A run's context is the
  * run without its last symbol, which is shorter and so was read before.
- * Returns 0, or -1 when the table is damaged.
+ * Returns 0, or -1 when the table is damaged or was made to be slow.
  */
 static int unpack(count_model *m)
 {
@@ -84,6 +108,8 @@ static int unpack(count_model *m)
             return -1;
         run += step;
         run_node *node = find_run(m, run);
+        if (!is_near(m, node, run))
+            return -1;
         node->run = run;
         uint64_t before = run >> m->bits;
         run_node *context = before == 0 ? &m->start : find_run(m, before);
@@ -91,11 +117,11 @@ static int unpack(count_model *m)
             return -1;
         for (int side = 0; side < 2; side++) {
             node->count[side] = (uint32_t)count[side];
-            context->followed[side] += (uint32_t)count[side];
+            context->followed[side] += count[side];
             context->distinct[side] += count[side] > 0;
         }
     }
-    return at == m->data->table_bytes ? 0 : -1;
+    return at == m->data->table_bytes && has_gaps(m) ? 0 : -1;
 }
 
 count_model *count_model_open(const count_model_data *data)

@@ -3,6 +3,7 @@
 #include "jslex.h"
 #include "jsparse.h"
 #include "outbuf.h"
+#include "platform.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -187,7 +188,8 @@ static uint32_t source_of(const parsed_code *p, const js_node *node)
     return source;
 }
 
-int find_loads(const unsigned char *code, size_t len, load_list *out)
+/* Does what find_loads() promises, without waiting for other large files. */
+static int list_loads(const unsigned char *code, size_t len, load_list *out)
 {
     static const char *const module_words[] = {"require", NULL};
     static const char *const program_words[] = {"fork", "Worker", NULL};
@@ -214,6 +216,16 @@ int find_loads(const unsigned char *code, size_t len, load_list *out)
         }
     }
     js_tree_free(&tree);
+    return rc;
+}
+
+int find_loads(const unsigned char *code, size_t len, load_list *out)
+{
+    if (len > BIG_WORK_BYTES)
+        big_work_begin();
+    int rc = list_loads(code, len, out);
+    if (len > BIG_WORK_BYTES)
+        big_work_end();
     return rc;
 }
 

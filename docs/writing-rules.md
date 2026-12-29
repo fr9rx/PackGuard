@@ -58,6 +58,11 @@ A text needs at least 3 characters. In a text, `\"`, `\\`, `\n`, `\r`, `\t` and 
 `\d \w \s \D \W \S`, `^` at its start and `$` at its end for the start and end of a line. A pattern may stand for at most 255 letters when all its repeats are written out. Searching always takes a time that grows evenly with the size
 of a package, so no pattern and no package can make a scan hang.
 
+A file of rules holds at most 4 MiB, 4,096 rules, 16,384 texts and 2,048 patterns. Even within these limits thousands of slow patterns could take minutes on a large package. So the search has a budget for each package, which the rules that
+come with PackGuard use a small part of. When it is used up, the search ends, a warning says so, the report has `"unfinished": true` with the rules, and **the package is flagged**: somebody may have filled it with text that rules almost
+match, to hide the rest from them. If that happens with ordinary packages, your own rules are too slow. A pattern that begins with a rare letter is fast, one that begins with `.` or `[a-z]` and a long repeat is slow. A pattern that several
+rules share costs only once.
+
 **`condition`** says when the rule matches.
 
 | Write | True when |
@@ -96,7 +101,7 @@ packguard rules --model malware.model -o rules.txt           write the rules of 
 packguard rules --model malware.model --set rules.txt        put rules into it, in place of those it has
 ```
 
-`--set` replaces all rules, so to add one, write the rules to a text file first and add yours there. The limits in the malware file stay as they were measured. When you add many rules, measure them again with
+`--set` replaces all rules, so to add one, write the rules to a text file first and add yours there. The new file is written beside the old one and then takes its place, so stopping half-way leaves the old one whole. The limits in the malware file stay as they were measured. When you add many rules, measure them again with
 `packguard light --limits`, because packages that rules flag use up some of the false alarms that you allow.
 
 The same signs are found again in the report of a scan: every rule that matched, with its group, its sentence and the file.

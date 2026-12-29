@@ -1,6 +1,7 @@
 #include "clean_pass.h"
 
 #include "jslex.h"
+#include "keyed_hash.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -55,10 +56,7 @@ uint32_t clean_declaration(const clean_pass *c, uint32_t b)
 /* Returns the bucket that key of object belongs in. */
 static uint32_t bucket_of(const clean_pass *c, uint32_t object, const char *key)
 {
-    uint32_t h = UINT32_C(2166136261) ^ object * UINT32_C(2654435761);
-    for (const char *p = key; *p != '\0'; p++)
-        h = (h ^ (unsigned char)*p) * UINT32_C(16777619);
-    return (h ^ h >> 15) & c->bucket_mask;
+    return (uint32_t)keyed_hash(object, key, strlen(key)) & c->bucket_mask;
 }
 
 /* Returns the entry of object with this key, or 0; *crowded is set when the bucket is too full to tell. */
