@@ -1,5 +1,6 @@
 #include "package_text.h"
 
+#include "facts.h"
 #include "message.h"
 #include "platform.h"
 
@@ -251,15 +252,26 @@ static int search_original(package_text *out, const char *path, const archive *f
     return rc;
 }
 
-/* Looks for the texts of the rules in out in the names of the files of the package at path. Returns 0 or -1. */
-static int search_names(package_text *out, const char *path, const archive *files, const name_list *names)
+/* Lists the files of the package folder at path in names, with their sizes. Returns 0, or -1 when memory runs out. */
+static int list_disk(name_list *names, const char *path)
 {
-    name_list disk = {0};
-    size_t len = 0;
-    if (files == NULL && path_type(path) == PATH_DIR) {
-        list_package_folder(&disk, path);
-        names = &disk;
+    list_package_folder(names, path);
+    for (size_t i = 0; i < names->count && !names->failed; i++) {
+        size_t len = strlen(path) + strlen(names->items[i].name) + 2;
+        char *file = malloc(len);
+        if (file == NULL)
+            return -1;
+        snprintf(file, len, "%s/%s", path, names->items[i].name);
+        names->items[i].size = path_size(file);
+        free(file);
     }
+    return names->failed ? -1 : 0;
+}
+
+/* Looks for the texts of the rules in out in names, those of the files of the package. Returns 0 or -1. */
+static int search_names(package_text *out, const name_list *names)
+{
+    size_t len = 0;
     for (size_t i = 0; i < names->count; i++)
         len += strlen(names->items[i].name) + 1;
     char *text = malloc(len + 1);
@@ -274,33 +286,41 @@ static int search_names(package_text *out, const char *path, const archive *file
     if (rc == 0)
         rc = rules_search(&out->finds, IN_NAMES, "", (const unsigned char *)text, len);
     free(text);
-    free_name_list(&disk);
     return rc;
 }
 
-/* Looks for the texts of the rules in out in the package.json of the package at path. Returns 0 or -1. */
-static int search_manifest(package_text *out, const char *path, const archive *files)
+/* Looks at the package.json of the package at path: for facts with has_map, and for the texts of the rules in out. Returns 0 or -1. */
+static int look_at_manifest(package_text *out, const char *path, const archive *files, const name_list *names, int has_map)
 {
     static const char name[] = "package.json";
+    const unsigned char *text = NULL;
+    unsigned char *own = NULL;
+    size_t len = 0;
     if (files != NULL) {
         size_t at = archive_find(files, name);
-        return at == SIZE_MAX ? 0 : rules_search(&out->finds, IN_MANIFEST, name, files->files[at].data, files->files[at].size);
+        if (at != SIZE_MAX) {
+            text = files->files[at].data;
+            len = files->files[at].size;
+        }
+    } else if (path_type(path) == PATH_DIR) {
+        size_t room = strlen(path) + sizeof name + 1;
+        char *file = malloc(room);
+        if (file == NULL)
+            return -1;
+        snprintf(file, room, "%s/%s", path, name);
+        text = own = path_type(file) == PATH_FILE ? read_file(file, &len) : NULL;
+        free(file);
     }
-    if (path_type(path) != PATH_DIR)
-        return 0;
-    size_t len = strlen(path) + sizeof name + 1;
-    char *file = malloc(len);
-    if (file == NULL)
-        return -1;
-    snprintf(file, len, "%s/%s", path, name);
-    unsigned char *text = path_type(file) == PATH_FILE ? read_file(file, &len) : NULL;
-    int rc = text != NULL ? rules_search(&out->finds, IN_MANIFEST, name, text, len) : 0;
-    free(text);
-    free(file);
+    int rc = 0;
+    if (text != NULL && has_map)
+        rc = package_facts(&out->map.facts, text, len, names);
+    if (rc == 0 && text != NULL && out->finds.rules != NULL && out->finds.rules->has_place[IN_MANIFEST])
+        rc = rules_search(&out->finds, IN_MANIFEST, name, text, len);
+    free(own);
     return rc;
 }
 
-/* Looks for the texts of the rules in out everywhere but in cleaned JavaScript. Returns 0, or -1 (with a message). */
+/* Looks for the texts of the rules in out in commands, names and code as it was written. Returns 0, or -1 (with a message). */
 static int search_rest(package_text *out, const char *path, const archive *files, const name_list *names)
 {
     const int *has_place = out->finds.rules->has_place;
@@ -308,9 +328,7 @@ static int search_rest(package_text *out, const char *path, const archive *files
     if (rc == 0 && has_place[IN_ORIGINAL])
         rc = search_original(out, path, files);
     if (rc == 0 && has_place[IN_NAMES])
-        rc = search_names(out, path, files, names);
-    if (rc == 0 && has_place[IN_MANIFEST])
-        rc = search_manifest(out, path, files);
+        rc = search_names(out, names);
     if (rc != 0)
         complain("%s: out of memory", path);
     return rc;
@@ -344,6 +362,15 @@ int read_package_text(package_text *out, const char *path, const archive *files,
         rc = collect_started(&out->code, &out->trace.started, path, view);
     if (rc == 0 && (has_map || rules != NULL))
         rc = map_package(out, path, files);
+    if (rc == 0 && (has_map || rules != NULL)) {
+        if (files == NULL && path_type(path) == PATH_DIR)
+            rc = list_disk(&names, path);
+        sort_names(&names);
+        if (rc != 0 || look_at_manifest(out, path, files, &names, has_map) != 0) {
+            complain("%s: out of memory", path);
+            rc = -1;
+        }
+    }
     if (rc == 0 && rules != NULL)
         rc = search_rest(out, path, files, &names);
     drop_scripts(&out->code);

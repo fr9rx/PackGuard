@@ -9,14 +9,15 @@
 #define BEHAVIOUR_STEPS   8
 #define TRAILS_MOST       64
 
-/* What a package does, each a set of bits by action: all it does, what runs at load, and where the result of each goes. */
+/* What a package does, as bits by action: all of it, what runs at load, where each result goes; and bits of package_facts(). */
 typedef struct {
     uint64_t actions;
     uint64_t at_load;
+    uint64_t facts;
     uint64_t flows[BEHAVIOUR_ACTIONS];
 } behaviour_map;
 
-/* Part of a map: an action, the one its result goes into (below 0: the action alone), and the bits it speaks for malware. */
+/* Part of a map: an action or BEHAVIOUR_ACTIONS + a fact, what its result goes into (below 0: nothing), its bits for malware. */
 typedef struct {
     int action;
     int into;
@@ -69,7 +70,7 @@ int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len, tex
 /* Returns the name of action number i for reports and rules, such as "send" or "text.wallet", or NULL past the last one. */
 const char *behaviour_name(int i);
 
-/* Returns how many bits are set in map, which is 0 for a package that does nothing known. */
+/* Returns how many bits are set in map, which is 0 for a package that does nothing known and has no facts. */
 size_t behaviour_size(const behaviour_map *map);
 
 /* Adds a copy of map to list. Returns 0, or -1 when memory runs out. */
@@ -86,8 +87,8 @@ double behaviour_likeness(const behaviour_map *map, const behaviour_list *malwar
 
 /*
  * Finds what in map speaks most for malware, so that a report can say why the
- * package is flagged: the actions and flows that are more common among the maps
- * in malware than among those in harmless, the most telling one first. One that
+ * package is flagged: the actions, flows and facts that are more common among the
+ * maps in malware than among those in harmless, the most telling one first. One that
  * fewer than five of all maps hold is left out. out has room for
  * BEHAVIOUR_STEPS. Returns how many were stored.
  */

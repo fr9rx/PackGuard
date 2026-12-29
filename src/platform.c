@@ -181,6 +181,14 @@ path_kind path_type(const char *path)
     return PATH_FILE;
 }
 
+uint64_t path_size(const char *path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA found;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &found))
+        return 0;
+    return (uint64_t)found.nFileSizeHigh << 32 | found.nFileSizeLow;
+}
+
 int is_link(const char *path)
 {
     WIN32_FIND_DATAA found;
@@ -328,6 +336,12 @@ path_kind path_type(const char *path)
     if (S_ISDIR(st.st_mode))
         return PATH_DIR;
     return PATH_OTHER;
+}
+
+uint64_t path_size(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_size > 0 ? (uint64_t)st.st_size : 0;
 }
 
 int is_link(const char *path)

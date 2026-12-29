@@ -1,5 +1,6 @@
 #include "light.h"
 
+#include "facts.h"
 #include "jobs.h"
 #include "message.h"
 #include "normalise.h"
@@ -405,8 +406,11 @@ static size_t list_steps(const light_model *model, const light_verdict *v, const
 {
     behaviour_step steps[BEHAVIOUR_STEPS];
     size_t count = v->map_flagged ? behaviour_steps(map, &model->maps[MALWARE], &model->maps[HARMLESS], steps) : 0;
-    for (size_t i = 0; i < count; i++)
-        out[i] = (report_step){behaviour_name(steps[i].action), behaviour_name(steps[i].into), steps[i].points};
+    for (size_t i = 0; i < count; i++) {
+        int fact = steps[i].action - BEHAVIOUR_ACTIONS;
+        const char *name = fact < 0 ? behaviour_name(steps[i].action) : fact_name(fact);
+        out[i] = (report_step){name != NULL ? name : "", behaviour_name(steps[i].into), steps[i].points};
+    }
     return count;
 }
 
@@ -480,7 +484,7 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .started_code_flagged = v->started_flagged,
             .started_code_file = v->started_file,
             .has_behaviour = model->has_maps,
-            .behaviour_known = v->has_code && job->text.map.actions != 0,
+            .behaviour_known = v->has_code && (job->text.map.actions != 0 || job->text.map.facts != 0),
             .behaviour_score = v->map_score,
             .behaviour_threshold = map_limit(model, v->code.total),
             .behaviour_flagged = v->map_flagged,

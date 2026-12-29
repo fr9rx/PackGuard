@@ -800,10 +800,10 @@ static int count_words(word_users *users, const kept_package *package)
     return 0;
 }
 
-/* Adds the map of package to those of a side, unless it does nothing known. Returns 0, or -1 when memory runs out. */
+/* Adds the map of package to those of a side, unless nothing is in it. Returns 0, or -1 when memory runs out. */
 static int count_map(behaviour_list *maps, const kept_package *package)
 {
-    return package->map.actions != 0 ? behaviour_push(maps, &package->map) : 0;
+    return package->map.actions != 0 || package->map.facts != 0 ? behaviour_push(maps, &package->map) : 0;
 }
 
 /* Counts the texts of a harmless package that are new and that no malware holds, its words and its map. Returns 0 or -1. */

@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAGIC         "PGLIGHT5"
+#define MAGIC         "PGLIGHT6"
 #define HAS_WORDS     (1u << KINDS)
 #define HAS_MAPS      (1u << (KINDS + 1))
 #define HAS_RULES     (1u << (KINDS + 2))
@@ -76,7 +76,7 @@ static void put_limits(byte_writer *w, const light_limits *limits)
     put_fixed(w, limits->flagged, 4);
 }
 
-/* Appends maps to w: how many there are, and of each its actions, those at load, and the flows of each action it has. */
+/* Appends maps to w: how many there are, and of each its actions, those at load, its facts, and the flows of its actions. */
 static void put_maps(byte_writer *w, const behaviour_list *maps)
 {
     put_fixed(w, maps->count, 4);
@@ -84,6 +84,7 @@ static void put_maps(byte_writer *w, const behaviour_list *maps)
         const behaviour_map *map = &maps->items[i];
         put_fixed(w, map->actions, 8);
         put_fixed(w, map->at_load, 8);
+        put_fixed(w, map->facts, 8);
         for (int a = 0; a < BEHAVIOUR_ACTIONS; a++)
             if (map->actions >> a & 1)
                 put_number(w, map->flows[a]);
@@ -213,11 +214,14 @@ static void take_maps(byte_reader *r, behaviour_list *maps)
     size_t count = (size_t)take_fixed(r, 4);
     r->failed |= count == 0;
     for (size_t i = 0; i < count && !r->failed; i++) {
-        behaviour_map map = {.actions = take_fixed(r, 8), .at_load = take_fixed(r, 8)};
+        behaviour_map map = {0};
+        map.actions = take_fixed(r, 8);
+        map.at_load = take_fixed(r, 8);
+        map.facts = take_fixed(r, 8);
         for (int a = 0; a < BEHAVIOUR_ACTIONS; a++)
             if (map.actions >> a & 1)
                 map.flows[a] = take_number(r);
-        r->failed |= map.actions == 0 || (map.at_load & ~map.actions) != 0;
+        r->failed |= (map.actions == 0 && map.facts == 0) || (map.at_load & ~map.actions) != 0;
         if (!r->failed)
             r->failed |= behaviour_push(maps, &map) != 0;
     }

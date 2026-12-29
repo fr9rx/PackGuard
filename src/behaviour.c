@@ -1070,7 +1070,7 @@ static unsigned bits_in(uint64_t x)
 
 size_t behaviour_size(const behaviour_map *map)
 {
-    size_t size = bits_in(map->actions) + bits_in(map->at_load);
+    size_t size = bits_in(map->actions) + bits_in(map->at_load) + bits_in(map->facts);
     for (int a = 0; a < ACTION_COUNT; a++)
         size += bits_in(map->flows[a]);
     return size;
@@ -1093,7 +1093,7 @@ int behaviour_push(behaviour_list *list, const behaviour_map *map)
 /* Returns how many bits two maps share. */
 static size_t shared_bits(const behaviour_map *a, const behaviour_map *b)
 {
-    size_t n = bits_in(a->actions & b->actions) + bits_in(a->at_load & b->at_load);
+    size_t n = bits_in(a->actions & b->actions) + bits_in(a->at_load & b->at_load) + bits_in(a->facts & b->facts);
     for (uint64_t left = a->actions; left != 0; left &= left - 1) {
         unsigned i = bits_in((left & (0 - left)) - 1);
         n += bits_in(a->flows[i] & b->flows[i]);
@@ -1127,9 +1127,11 @@ double behaviour_likeness(const behaviour_map *map, const behaviour_list *malwar
     return nearest_in(map, size, malware) - nearest_in(map, size, harmless);
 }
 
-/* Returns 1 when map holds the step: an action alone, or with into the flow of its result into that one. */
+/* Returns 1 when map holds the step: a fact, an action alone, or with into the flow of its result into that one. */
 static int has_step(const behaviour_map *map, const behaviour_step *step)
 {
+    if (step->action >= BEHAVIOUR_ACTIONS)
+        return (map->facts >> (step->action - BEHAVIOUR_ACTIONS) & 1) != 0;
     uint64_t bits = step->into >= 0 ? map->flows[step->action] : map->actions;
     return (bits >> (step->into >= 0 ? step->into : step->action) & 1) != 0;
 }
@@ -1151,8 +1153,8 @@ size_t behaviour_steps(const behaviour_map *map, const behaviour_list *malware, 
                        behaviour_step out[BEHAVIOUR_STEPS])
 {
     size_t count = 0;
-    for (int a = 0; a < ACTION_COUNT; a++)
-        for (int into = -1; into < ACTION_COUNT; into++) {
+    for (int a = 0; a < BEHAVIOUR_ACTIONS + 64; a++)
+        for (int into = -1; into < (a < BEHAVIOUR_ACTIONS ? ACTION_COUNT : 0); into++) {
             behaviour_step step = {.action = a, .into = into};
             if (!has_step(map, &step))
                 continue;

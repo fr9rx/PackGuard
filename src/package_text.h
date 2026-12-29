@@ -76,9 +76,10 @@ int follow_scripts(install_trace *trace, const file_list *targets, const char *p
  * Unlike a raw view of a scan it reads install scripts only at the top of the
  * package, where npm and the reference sets keep them. With has_map set it also
  * makes the map of what the same JavaScript does, from code without the work of
- * obfuscators whatever the view is, and from the payloads encoded in it. With
- * rules, which may be NULL, it makes that map too and looks for the texts of the
- * rules in that code, in the install commands, in the names of the files and in
+ * obfuscators whatever the view is, and from the payloads encoded in it, with
+ * what package_facts() says about the package. With rules, which may be NULL, it
+ * makes that map too, without the facts, and looks for the texts of the rules in
+ * that code, in the install commands, in the names of the files and in
  * package.json; out->finds then belongs to rules. May run on several threads at
  * once, each with its own out.
  *

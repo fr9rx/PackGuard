@@ -81,12 +81,13 @@ typedef struct {
 /*
  * Writes f to a new file at path, replacing any file there, and stores its
  * checksum in f. The file has the header of model_file_write() with
- * "PGLIGHT5" in front. Each side is counted and written without looking at
+ * "PGLIGHT6" in front. Each side is counted and written without looking at
  * the other, so either can be made anew alone.
  *
  * The maps say what the packages of this side do, one map per package, without
- * names of packages: the set of actions, the set of those at load, and for
- * every action in it, in rising order, the set of actions its result goes into.
+ * names of packages: the set of actions, the set of those at load, the facts of
+ * package_facts(), and for every action in the first set, in rising order, the
+ * set of actions its result goes into.
  * The rules are the text that rules_parse() reads, which light_open_sides()
  * checks.
  *

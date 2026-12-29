@@ -74,11 +74,11 @@ def side_counts(r):
 
 
 def side_maps(r):
-    """Returns the maps that come next in r, each as the actions, those at load, and {action: the actions its result goes into}."""
+    """Returns the maps that come next in r, each as the actions, those at load, {action: what its result goes into} and the facts."""
     maps = []
     for _ in range(r.take("I")):
-        actions, at_load = r.take("Q"), r.take("Q")
-        maps.append((actions, at_load, {a: r.number() for a in range(64) if actions >> a & 1}))
+        actions, at_load, facts = r.take("Q"), r.take("Q"), r.take("Q")
+        maps.append((actions, at_load, {a: r.number() for a in range(64) if actions >> a & 1}, facts))
     return maps
 
 
@@ -86,7 +86,7 @@ def side_file(path):
     """Returns the side, the counts of code, the limits, the maps and the description of a file of one side."""
     with open(path, "rb") as f:
         r = Reader(f.read())
-    assert r.bytes(8) == b"PGLIGHT5"
+    assert r.bytes(8) == b"PGLIGHT6"
     r.bytes(16)
     side = ("malware", "harmless")[r.take("B")]
     r.bytes(5)

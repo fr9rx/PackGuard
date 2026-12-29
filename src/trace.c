@@ -173,8 +173,7 @@ void list_name(name_list *list, const char *name, uint64_t size)
     list->items[list->count++] = (listed_name){copy, size};
 }
 
-/* Sorts list with compare_listed() and keeps one of each name. */
-static void sort_names(name_list *list)
+void sort_names(name_list *list)
 {
     size_t kept = 0;
     if (list->count > 1)

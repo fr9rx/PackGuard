@@ -75,6 +75,9 @@ void list_name(name_list *list, const char *name, uint64_t size);
 /* Appends the files of the package folder at root to list, without links and node_modules folders. */
 void list_package_folder(name_list *list, const char *root);
 
+/* Sorts list without regard to the case of ASCII letters first, then exactly, and keeps the largest file of each name. */
+void sort_names(name_list *list);
+
 /* Frees the names in list and leaves it empty. */
 void free_name_list(name_list *list);
 

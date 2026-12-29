@@ -248,11 +248,12 @@ fn word_facts(answer: &WordAnswer) -> Vec<(&'static str, String)> {
     facts
 }
 
-/// Returns what a package does in words, such as "reads a file, then sends to the web". Names that this version of the app
-/// does not know are shown as they are.
+/// Returns what a package does or has in words, such as "reads a file, and the result is sent to the web" or "has no
+/// readme". Names that this version of the app does not know are shown as they are.
 fn step_text(step: &Step) -> String {
+    use packguard_core::actions::{fact_text, text};
     let said = |name: &str| {
-        let known = packguard_core::actions::text(name).map(String::from);
+        let known = text(name).or_else(|| fact_text(name)).map(String::from);
         known.unwrap_or_else(|| packguard_core::packages::clean(name))
     };
     let result = |into: &String| format!(", and the result {}", into_text(into, said(into)));
@@ -1056,7 +1057,7 @@ mod tests {
             steps: vec![
                 step("env.all", Some("web.send")),
                 step("file.list", Some("file.read")),
-                step("env.all", Some("pack")),
+                step("package.no_readme", None),
                 step("a new\u{202e} one", None),
                 step("dns", None),
             ],
@@ -1071,8 +1072,12 @@ mod tests {
             facts[1].1,
             "reads all environment variables, and the result is sent to the web; \
              lists a folder, and the result says which file it reads; \
-             reads all environment variables, and the result is used where it packs or unpacks files; \
+             has no readme; \
              a new\u{fffd} one"
+        );
+        assert_eq!(
+            step_text(&step("env.all", Some("pack"))),
+            "reads all environment variables, and the result is used where it packs or unpacks files"
         );
         answer.flagged = false;
         answer.steps.clear();

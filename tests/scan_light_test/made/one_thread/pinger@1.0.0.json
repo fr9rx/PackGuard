@@ -13,6 +13,6 @@
   "word_points": { "score": 0.0000, "threshold": 0.0000, "flagged": false, "words": [] },
   "started_code": { "score": null, "threshold": 0.0000, "flagged": false },
   "install_trace": { "flagged": false, "votes": false, "items": [] },
-  "seconds": 0.0007,
+  "seconds": 0.0003,
   "chunks": []
 }

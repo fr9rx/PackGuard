@@ -38,6 +38,16 @@ First measurement, 2026-12-29 (`experiments/v21/src/behaviour_trial.c`, `scripts
 Comparing whole maps is what works. Adding up points for single actions and flows gained nothing (82 to 83% and 54 to 55%). Single actions without flows gained about half as much as with them. How many near maps are used (1 to 10), and
 whether rare actions weigh more, moves the result by about 1 point on the check set and up to 3 on the newest malware, so the plain form with 5 is used.
 
+In the scanner itself (`src/behaviour.c`, in the model files since format 5), 2026-12-29: 530 of 596 check packages (88.9%) at 60 of 3,000 false alarms, where the limits were chosen, and **226 of 338 of the newest malware (66.9%)** with
+the same limits. 50 of those are caught by the maps alone. What else was learned:
+
+- a quarter of the malware maps gives the same result as all of them, so more maps of the same kind are not the way;
+- **more harmless maps are**: with 12, 25, 50 and 100% of the 13,649 harmless packages, 56.1, 58.4, 63.0 and 67.4% of the newest malware is caught at 2% false alarms, and 84.0, 84.9, 86.9 and 87.6% of the check set. That is 4 to 5 points
+  for every doubling, and it does not level off yet. A map takes little room, so the maps of all harmless packages that are collected go into the file, also of those whose code is not counted;
+- the map of the whole package beats looking at each file for itself;
+- a limit that rises with the size of a package makes no difference for maps;
+- the first trial let arguments beyond the parameters of a function flow into its whole body. The scanner does not, and is as good.
+
 ## Rules
 
 - **Written rules** in the style of YARA: name, group, a description, what to look for, and a condition. A rule can ask for texts, for patterns, for actions of the map and for flows between them.
@@ -47,6 +57,27 @@ whether rare actions weigh more, moves the result by about 1 point on the check 
 - **Where the shipped rules come from** (changed by the owner on 2026-12-29): what the model that builds this knows about attacks on npm, public reports from the web, and the malware that is counted. Every rule stays only
   if it holds on counted malware and counted harmless packages.
 - **Never from the check set or the locked test.** Rules describe behaviour, not the address or name of one attack.
+
+How they work now (`src/rules.h`, `src/pattern.h`, guide in [`docs/writing-rules.md`](../docs/writing-rules.md)): texts and patterns in the cleaned code, the code as written, install commands, file names and `package.json`;
+actions, actions at load, and flows; and **a text that goes into an action**, so an address that something is sent to is told apart from the same address in a message. Weak rules add up and flag from 10 points on. Patterns are searched
+in linear time by a small engine of our own, checked against Python's on 40,000 random cases. The limits are measured with the rules in place, so that all checks together stay within the false alarms that are allowed.
+
+**What the first 91 rules taught**, tried on 5,673 malware and 13,649 harmless packages (`experiments/v21/scripts/set_points.py`):
+
+- **Doing little else is the best sign of all.** False hits are nearly always large programs, which do 25 to 48 of the 64 kinds of things. So a condition can ask for it: `actions < 15`. "Sends the name of the machine away when loaded" fits
+  1,102 malware names and 2 harmless packages below 30 actions, but is no strong rule without that. Rules that are precise only for such packages are shipped twice: strong for those, weak for all.
+- **Weak rules must not be added up at full weight.** Signs of one package come together, so they are not independent. At full weight weak rules would flag 77 more harmless packages for 42 more hard malware ones, at half weight 23 for 15.
+- Rules alone flag 66% of the counted malware, 25% of the hard ones and 0.6% of the harmless packages.
+- **2 of the 13,649 harmless packages were malware that nobody had reported**: they send data about the machine away. 2 more were tests or placeholders of security researchers, and 1 stayed unclear. Rules matched them, then each was
+  read. All 5 are left out of the maps and of the counting of rules, and their names stay on the server.
+- **The rules hold on packages they were not weighed on:** they flag 75 of 9,397 harmless packages that were collected later (0.80%), against 0.62% of those they were weighed on.
+
+Where rules can add something: rules on the same signs that the maps know gain almost nothing on top of them. 1,277 of the 5,673 counted malware packages would be missed by the maps if no package of their own name had been counted.
+454 of them have an install command, which other checks see. Of the other 823, a good part shows nothing in its code at all: the package is a plain copy, a placeholder, or its harm sits in a dependency. No rule on code can catch
+those without flagging good packages too.
+
+**The company a package keeps** was tried and left out (`experiments/v21/scripts/company.py`): a dependency on a package that is known malware, or the author, repository or a file shared with one. It reaches 8 of the 112 newest malware
+packages that are missed, and flags 19 of 3,000 harmless ones, a third of all false alarms that are allowed. Only the dependency is free of false alarms, and it reaches 5 packages of both sets together.
 
 ## The editor
 

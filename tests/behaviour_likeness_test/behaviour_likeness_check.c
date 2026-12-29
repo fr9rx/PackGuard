@@ -33,7 +33,8 @@ static int is_like(const behaviour_map *map, const behaviour_list *malware, cons
 /*
  * behaviour_likeness_check: compares likeness with numbers worked out by hand.
  * steals has actions 5 and 8 and the flow between them, 3 bits; reads has
- * action 5 alone, 1 bit; other has nothing in common with either.
+ * action 5 alone, 1 bit; other has nothing in common with either; bare has
+ * action 5 and two facts.
  */
 int main(void)
 {
@@ -53,6 +54,13 @@ int main(void)
     failed += check(count == 2 && steps[0].points >= steps[1].points && steps[0].points > 0.0, "what malware does more often is listed, the action both do is not");
     failed += check(count == 2 && ((steps[0].action == 8 && steps[1].into == 8) || (steps[1].action == 8 && steps[0].into == 8)), "the action and the flow into it are found");
     failed += check(behaviour_steps(&steals, &one, &none, steps) == 0, "what fewer than five maps do says nothing");
+    behaviour_map bare = {.actions = 1u << 5, .facts = 1u << 3 | 1u << 9}, facts_alone = {.facts = 1u << 3};
+    behaviour_list tiny = copies(&bare, 6);
+    failed += check(behaviour_size(&bare) == 3 && is_like(&bare, &tiny, &good, 1.0 - 1.0 / 3.0), "facts count like actions");
+    failed += check(is_like(&facts_alone, &tiny, &good, 1.0 / 3.0), "a map may have facts alone");
+    count = behaviour_steps(&facts_alone, &tiny, &good, steps);
+    failed += check(count == 1 && steps[0].action == BEHAVIOUR_ACTIONS + 3 && steps[0].into < 0, "a fact is listed behind the actions");
+    behaviour_free(&tiny);
     behaviour_free(&one);
     behaviour_free(&six);
     behaviour_free(&good);

@@ -247,7 +247,7 @@ def merged(program, root):
     done = run(program, "light", "--merge", "-o", made("merged.model"), *files)
     a, b = side_file(whole), side_file(made("merged.model"))
     check(done.returncode == 0 and unpack(a["table"], a["words"], 1) == unpack(b["table"], b["words"], 1), "two merged parts have the counts of the whole set")
-    order = lambda maps: sorted((x, y, sorted(z.items())) for x, y, z in maps)
+    order = lambda maps: sorted((x, y, sorted(z.items()), facts) for x, y, z, facts in maps)
     check(len(a["maps"]) > 0 and order(a["maps"]) == order(b["maps"]), "two merged parts have the %d maps of the whole set" % len(a["maps"]))
     check(len(b["about"]["merged"]) == 2, "a merged file describes its parts")
     done = run(program, "light", "--merge", "-o", made("no.model"), files[0], pair("few")[0])

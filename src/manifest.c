@@ -389,6 +389,74 @@ done:
     return rc;
 }
 
+/* Returns 1 when the JSON value in p[0..len), which is valid, is something other than "", {}, [], 0, false or null. */
+static int has_content(const unsigned char *p, size_t len)
+{
+    cursor inside = {p + 1, p + len, 0};
+    if (*p == '"')
+        return len > 2;
+    if (*p == '{' || *p == '[') {
+        skip_ws(&inside);
+        return *inside.p != '}' && *inside.p != ']';
+    }
+    if (*p == '-' || (*p >= '0' && *p <= '9')) {
+        for (size_t i = 0; i < len && p[i] != 'e' && p[i] != 'E'; i++)
+            if (p[i] >= '1' && p[i] <= '9')
+                return 1;
+        return 0;
+    }
+    return *p == 't';
+}
+
+int manifest_filled(const unsigned char *json, size_t len, const char *const *names, size_t count, uint64_t *filled)
+{
+    *filled = 0;
+    if (count > 64)
+        return -1;
+    cursor c = {json, json + len, 0};
+    if (len >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF)
+        c.p += 3;
+    member_search s = {.names = names, .count = count};
+    uint64_t found = 0;
+    skip_ws(&c);
+    int is_open = c.p < c.end && *c.p == '{';
+    c.p += is_open;
+    skip_ws(&c);
+    int is_valid = is_open && c.p < c.end && *c.p == '}';
+    int more = is_open && !is_valid;
+    while (more) {
+        s.key.len = 0;
+        skip_ws(&c);
+        if (parse_string(&c, &s.key) != 0)
+            break;
+        skip_ws(&c);
+        if (c.p >= c.end || *c.p++ != ':')
+            break;
+        skip_ws(&c);
+        const unsigned char *value = c.p;
+        if (skip_value(&c, 2) != 0)
+            break;
+        size_t i = name_index(&s);
+        if (i < count)
+            found = (found & ~(UINT64_C(1) << i)) | (uint64_t)has_content(value, (size_t)(c.p - value)) << i;
+        skip_ws(&c);
+        is_valid = c.p < c.end && *c.p == '}';
+        more = c.p < c.end && *c.p == ',';
+        c.p += more;
+    }
+    free(s.key.data);
+    if (is_valid) {
+        c.p++;
+        skip_ws(&c);
+    }
+    if (c.oom)
+        return -1;
+    if (!is_valid || c.p != c.end)
+        return 1;
+    *filled = found;
+    return 0;
+}
+
 int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len, string_ends *ends)
 {
     static const char *const hooks[] = {"preinstall", "install", "postinstall"};

@@ -253,11 +253,11 @@ typedef struct {
  * behaviour (only when has_behaviour is set, in light mode with maps of what
  * packages do: {score, threshold, flagged, steps}, how much more the package does
  * what known malware does than what known harmless packages do, from -1 to 1,
- * null when behaviour_known is 0 because it does nothing known, the score above
- * which it is flagged, whether it is, and what it does that speaks most for
- * malware, in the given order, as {action, into, points}: an action, the action
- * its result goes into, left out when it is NULL, and the bits by which that is
- * more common among malware),
+ * null when behaviour_known is 0 because it has no code or nothing is known of
+ * it, the score above which it is flagged, whether it is, and what it does or has
+ * that speaks most for malware, in the given order, as {action, into, points}: an
+ * action or a fact about the package, the action its result goes into, left out
+ * when it is NULL, and the bits by which that is more common among malware),
  * rules (only when has_rules is set, in light mode with rules in the malware
  * file: {points, limit, flagged, matched}, the points of the weak rules that are
  * true for the package, how many of them flag it, whether the rules flag it, and

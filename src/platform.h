@@ -2,6 +2,7 @@
 #define PACKGUARD_PLATFORM_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #ifdef _WIN32
@@ -98,6 +99,9 @@ int line_reader_free(line_reader *reader);
 
 /* Returns what path names, following symbolic links. */
 path_kind path_type(const char *path);
+
+/* Returns how many bytes the file at path has, or 0 when that cannot be found out. */
+uint64_t path_size(const char *path);
 
 /* Returns 1 when path itself is a symbolic link, or on Windows a junction, wherever it leads, otherwise 0. */
 int is_link(const char *path);

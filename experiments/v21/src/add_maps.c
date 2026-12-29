@@ -12,7 +12,7 @@
 
 #define LINE_ROOM 4096u
 #define OLD_MAGIC "PGLIGHT3"
-#define NEW_MAGIC "PGLIGHT5"
+#define NEW_MAGIC "PGLIGHT6"
 
 /* One package: its path, its map, and whether it could be read. */
 typedef struct {
@@ -65,15 +65,16 @@ static int renew(const char *from, const char *to)
 }
 
 /*
- * add_maps <older file of one side> <new file> <threads>: reads lines "M path" or "H path" from standard input, the packages
- * that were counted for the file, and writes a file with the same counts and the maps of what those packages do.
+ * add_maps <file of one side> <new file> <threads>: reads lines "M path" or "H path" from standard input and writes a file with
+ * the same counts and the maps of what those packages do. An older file can hold no maps, so the packages are those that were
+ * counted for it. A file of today keeps the maps it has, and the packages are more of the same side.
  */
 int main(int argc, char **argv)
 {
     static char line[LINE_ROOM];
     map_batch batch = {0};
     side_file file;
-    if (argc != 4 || renew(argv[1], argv[2]) != 0 || side_file_read(argv[2], &file) != 0)
+    if (argc != 4 || (side_file_read(argv[1], &file) != 0 && (renew(argv[1], argv[2]) != 0 || side_file_read(argv[2], &file) != 0)))
         return 1;
     while (fgets(line, sizeof line, stdin) != NULL) {
         line[strcspn(line, "\r\n")] = '\0';
@@ -93,7 +94,8 @@ int main(int argc, char **argv)
     size_t failed = 0;
     for (size_t i = 0; i < batch.count; i++) {
         failed += (size_t)batch.jobs[i].failed;
-        if (!batch.jobs[i].failed && batch.jobs[i].map.actions != 0 && behaviour_push(&file.maps, &batch.jobs[i].map) != 0)
+        const behaviour_map *map = &batch.jobs[i].map;
+        if (!batch.jobs[i].failed && (map->actions != 0 || map->facts != 0) && behaviour_push(&file.maps, map) != 0)
             return 1;
     }
     printf("%zu packages, %zu could not be read, %zu maps\n", batch.count, failed, file.maps.count);

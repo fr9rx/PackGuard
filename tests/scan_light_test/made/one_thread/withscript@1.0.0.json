@@ -14,6 +14,6 @@
   "install_trace": { "flagged": false, "votes": false, "items": [
     { "name": "scripts/tables.js", "kind": "unread", "reason": "the package has no such file" }
   ] },
-  "seconds": 0.0006,
+  "seconds": 0.0003,
   "chunks": []
 }
