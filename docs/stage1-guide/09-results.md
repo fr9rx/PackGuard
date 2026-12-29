@@ -173,7 +173,7 @@ v20 was run on 1,000 names drawn at random from all of npm, of any size (`experi
 | over 1 MB | 66 of 137 (48.2%; 40.0–56.5%) |
 | **all** | **188 of 1,000 (18.8%; 16.5–21.3%)** |
 
-**This is the honest answer to "how many false alarms on real npm?": almost one in five, before Stage 2.** The 7.3% above holds only for small packages like the 600 test packages, which have at most 128 KiB of JavaScript. A large package has many chunks, and one that comes close is enough. v19 flags just as many (170 instead of 168 of the first 960), so this is not the price of v20. Nobody
+**This is the honest answer to "how many false alarms on real npm?": almost one in five, before Stage 2.** The 7.3% above holds only for small packages like the 600 test packages, which have at most 128 KiB of JavaScript. A large package has many chunks, and one that comes close is enough. On the 960 of up to 10 MB v19 flags just as many (170 instead of 168), so this is not the price of v20. On the 40 largest v19 was not run. Nobody
 checked the 188 one by one, and Stage 2 has not seen them.
 
 ## 9.5 The regimes in one table
