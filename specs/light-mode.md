@@ -66,6 +66,19 @@ as the mean of 20 random splits into a half that chooses the limits and a half t
 One point is 6 packages. Harmless code brought most of the gain, up to 4 to 1. Beyond that 2% stays flat and only stricter limits still gain. 63% more malware added 0.3 points at 2%, and 1.2 at 1%.
 **So more data of the same kind does not reach 95%.** A single split, which `halves.py` makes, moves by 2 points from chance alone and hid this at first.
 
+**The gap is malware without an install script.** Light mode catches 98% of what starts something at install, and about half of the rest. That holds for the check set and for 338 newer packages, reported from
+mid-October to December 2026 (`late.py`). Nothing was tuned on those, and they come from another source. All at 2% false alarms:
+
+| | Check set, spring 2026 | Newest malware |
+|---|---|---|
+| All | 83% of 596 | 53% of 338, and 55% with the 577 new packages counted too |
+| With an install script | 405 of 412 | 84 of 86 |
+| Without one | 92 of 184 | 111 of 252 |
+
+In spring 31% of the malware had no install script, in the newest 75%. So the total falls although no kind of malware got harder to catch. Work goes to code that acts when it is loaded or called. Precise signs from
+public reports are a first step (`tricks.py`): a dependency from a foreign web address, a chat webhook, a plain IP address and the address of cloud keys are in up to 29 of 143 missed newest packages and 11 of 3,000
+harmless ones, but in only 5 of the 99 that the check set misses.
+
 **What is counted is a choice** (added by the owner on 2026-12-29). `packguard light` takes the features a scan already has, and the file remembers them, so a scan with that file reads code
 in the same way:
 
