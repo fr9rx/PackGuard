@@ -50,19 +50,21 @@ false alarms.
 **The two sides grow at a fixed ratio.** More malware catches more and raises more false alarms; more harmless code does the opposite. The ratio of harmless to malware code that catches the most at 2% false
 alarms is measured on the check set (`experiments/v21/scripts/ratio.py`), and again at each step of growth, because it may move. When one side grows, the other grows with it at that ratio.
 
-**The ratio for now is 2 pieces of harmless code per piece of malware code** (owner, 2026-12-29). With 4.2 million harmless pieces, 1.9 to 1 caught 64.7% at 2% false alarms, 2.7 to 1 caught 64.0% and 4.1 to
-1 caught 61.6%; every lower ratio caught less as well. Those gaps are small, and the higher ratios were made by using less malware, so it is a starting point (`experiments/v21/results/ratio_first.json`,
-`ratio_high.json`). The whole old malware set has 29.6 million pieces, so it needs about 59 million harmless ones, roughly 400 MB of JavaScript.
+**The ratio is at least 4 pieces of harmless code per piece of malware code**, measured on 2026-12-29 on 596 malware and 3,000 harmless packages that no file counted. The owner had started at 2 to 1, the
+best one on the small old data (`experiments/v21/results/ratio_first.json`, `ratio_high.json`), and waited for the test at 4 to 1. Malware caught where the given share of harmless packages is really flagged,
+as the mean of 20 random splits into a half that chooses the limits and a half that is judged (`experiments/v21/scripts/curves.py`):
 
-Measured again on the new data with all 51 million malware pieces, limits from one half of the check set and results from the other, both ways round (596 malware and 3,000 harmless packages):
+| Malware pieces | Harmless pieces | Ratio | At 1% | At 1.5% | At 2% |
+|---|---|---|---|---|---|
+| 51 million | 53 million | 1.0 | 72.1% | 76.7% | 79.1% |
+| 51 million | 99 million | 1.9 | 71.8% | 77.6% | 80.7% |
+| 51 million | 203 million | 4.0 | 77.7% | 81.3% | 82.9% |
+| 51 million | 309 million | 6.1 | 79.0% | 81.7% | 82.8% |
+| 31 million | 53 million | 1.7 | 72.2% | 77.0% | 80.3% |
+| 31 million | 203 million | 6.5 | 76.5% | 80.6% | 82.6% |
 
-| Harmless pieces per malware piece | At 1% | At 2% |
-|---|---|---|
-| 1.0 (53 million) | 75.7% caught, 1.2% false alarms | 82.4% caught, 2.2% false alarms |
-| 1.9 (99 million) | 79.4% caught, 1.4% false alarms | 82.9% caught, 2.3% false alarms |
-| 3.3 (168 million) | 78.7% caught, 1.3% false alarms | 82.2% caught, 2.1% false alarms |
-
-So the data grows at 2 to 1 (owner, 2026-12-29). A test at about 4 to 1 is still to come; the ratio changes only if that one is clearly better.
+One point is 6 packages. Harmless code brought most of the gain, up to 4 to 1. Beyond that 2% stays flat and only stricter limits still gain. 63% more malware added 0.3 points at 2%, and 1.2 at 1%.
+**So more data of the same kind does not reach 95%.** A single split, which `halves.py` makes, moves by 2 points from chance alone and hid this at first.
 
 **What is counted is a choice** (added by the owner on 2026-12-29). `packguard light` takes the features a scan already has, and the file remembers them, so a scan with that file reads code
 in the same way:
