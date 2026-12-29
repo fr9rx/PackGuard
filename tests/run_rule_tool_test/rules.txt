@@ -15,6 +15,8 @@ rule manifest { strings: $a = "\"license\": \"none\"" in manifest condition: $a 
 rule two_of { strings: $a = "first word" $b = "second word" $c = "third word" condition: 2 of them }
 rule all_of { strings: $a = "first word" $b = "second word" $c = "third word" condition: all of them }
 rule both { strings: $a = "first word" condition: $a and env.all or file.read and $a }
+rule no_action { condition: actions < 1 }
+rule one_action { condition: actions < 2 and not actions < 1 }
 off rule never { condition: env.all or not env.all }
 rule weak_four { meta: points = 4 strings: $a = "first word" condition: $a }
 rule weak_six { meta: points = 6 strings: $a = "third word" condition: $a }

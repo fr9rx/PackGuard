@@ -523,6 +523,17 @@ static void read_part(rule_reader *r, rule *item)
         read_text_use(r, item);
     } else if (r->now.kind == T_NUMBER || is_word(r, "any") || is_word(r, "all")) {
         read_count(r, item);
+    } else if (is_word(r, "actions")) {
+        next(r);
+        take_sign(r, '<', "a < is missing here");
+        size_t n = r->now.end - r->now.start;
+        uint32_t most = 0;
+        for (size_t i = 0; r->now.kind == T_NUMBER && n <= 2 && i < n; i++)
+            most = most * 10 + (uint32_t)(r->s[r->now.start + i] - '0');
+        if (most < 1 || most > BEHAVIOUR_ACTIONS)
+            fail(r, "a number from 1 to 64 is missing here");
+        next(r);
+        add_step(r, item, (rule_step){STEP_FEWER, most, 0});
     } else {
         uint32_t action = take_action(r);
         if (r->now.kind == T_ARROW) {
@@ -811,6 +822,11 @@ int rule_matches(const rule_finds *finds, const behaviour_map *map, size_t i)
             break;
         case STEP_FLOW:
             stack[top++] = map->flows[step.a] >> step.b & 1;
+            break;
+        case STEP_FEWER:
+            for (uint64_t left = map->actions; left != 0; left &= left - 1)
+                n++;
+            stack[top++] = n < step.a;
             break;
         case STEP_TEXT:
             stack[top++] = finds->files[step.a] != NULL;

@@ -38,6 +38,7 @@ typedef enum {
     STEP_ACTION,
     STEP_AT_LOAD,
     STEP_FLOW,
+    STEP_FEWER,
     STEP_TEXT,
     STEP_TEXT_FLOW,
     STEP_COUNT,
@@ -46,7 +47,7 @@ typedef enum {
     STEP_NOT
 } rule_step_kind;
 
-/* One step of a condition behind its operands: actions or texts by number, or how many of the last b results must be true. */
+/* One step of a condition behind its operands: actions or texts by number, or how many actions or true results there may be. */
 typedef struct {
     rule_step_kind kind;
     uint32_t a;
@@ -135,7 +136,8 @@ typedef struct {
  * it; "action at load"; "action -> action", true when the result of one goes
  * into the other; "$text"; "$text -> action", true when a string of the code
  * with that text goes into the action; "any of them", "all of them", "2 of
- * them", "2 of ($a, $b*)"; and, or, not and brackets. Comments are those of C.
+ * them", "2 of ($a, $b*)"; "actions < 15", true when the package does fewer than
+ * 15 kinds of things; and, or, not and brackets. Comments are those of C.
  *
  * Returns 0, or -1 when something is wrong, which problem then says, or when
  * memory runs out; out is then empty.

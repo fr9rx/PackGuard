@@ -27,13 +27,13 @@ PACKAGES = {
 EXPECTED = {
     "sends@1.0.0": "does at_load flow text text_flow text_flow_pattern nocase nocase_pattern",
     "says@1.0.0": "does_not text nocase nocase_pattern",
-    "later@1.0.0": "does",
+    "later@1.0.0": "does one_action",
     "encoded@1.0.0": "does_not hidden",
-    "installs@1.0.0": "does_not command manifest",
-    "names@1.0.0": "does_not name",
-    "words@1.0.0": "does_not two_of weak_four",
-    "all_words@1.0.0": "does_not two_of all_of weak_four weak_six",
-    "empty@1.0.0": "does_not",
+    "installs@1.0.0": "does_not command manifest no_action",
+    "names@1.0.0": "does_not name no_action",
+    "words@1.0.0": "does_not two_of no_action weak_four",
+    "all_words@1.0.0": "does_not two_of all_of no_action weak_four weak_six",
+    "empty@1.0.0": "does_not no_action",
 }
 failures = []
 

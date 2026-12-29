@@ -69,6 +69,7 @@ of a package, so no pattern and no package can make a scan hang.
 | `$hook -> web.send` | The text goes into what is sent. The same address in a message does not count |
 | `any of them`, `all of them`, `2 of them` | So many of the texts of the rule were found |
 | `2 of ($a, $key*)` | The same for some texts; `*` stands for the rest of a name |
+| `actions < 15` | The package does fewer than 15 of the 64 kinds of things. Large programs do a bit of everything, so nearly every sign turns up in them somewhere. Malware mostly does little |
 | `and`, `or`, `not`, `( )` | As usual; `and` binds more closely than `or` |
 
 The names of all 64 actions, in words, are in the app. The command line lists them too:
@@ -81,6 +82,8 @@ packguard rules --model malware.model --json
 
 A strong rule has to be right alone. The rules that come with PackGuard are strong only when at most 1 of 5,000 harmless packages matches. Everything that good packages sometimes do as well should be weak: a package that is hard to
 read is suspicious, but not guilty.
+
+Many of the rules that ship come in two forms: one with points for every package, and a strong one with the same name and `_alone` at its end, for packages that do little else.
 
 Rules that describe what a package **does** last longer than rules with an address or a name in them. Attackers change addresses every day.
 
