@@ -9,16 +9,32 @@ This spec replaces parts of [`light-mode-data.md`](light-mode-data.md); see "Wha
 Scan a package without any malware samples on the computer. Full references cost 71 s of loading and 1.4 GB of memory on a laptop, and they put live malware on the user's disk. Light mode
 needs one model file instead: counts of what malware and harmless code look like.
 
-The owner wants this flexible. The model is **a file that PackGuard writes and reads**, not something built into the scanner, so anybody can make one from their own reference set.
+The owner wants this flexible. The model is **two files that PackGuard writes and reads**, not something built into the scanner, so anybody can make them from their own reference sets.
 
 ## How it works
 
+Changed by the owner on 2026-12-29, after the first version with one file worked: **one file for malware and one for harmless code, each trained without touching the other.** Known and New stay as they are, and
+Light is the third mode.
+
 | | |
 |---|---|
-| `packguard light <malware> -B <harmless> -o my.model` | Counts a reference set and writes one model file. Used like `packguard calibrate`: the same ways to name references, also `--ref-zip` and `--benign-zip` |
-| `packguard scan --mode light --model my.model <package>` | Scans with that file alone. No reference folder |
-| The app | Offers both, next to Calibrate |
-| The model that ships | Is such a file too. The tables compiled into the scanner today (`src/*_model_data.c`, `src/word_points_data.c`) leave it. Known mode reads the shipped file |
+| `packguard light --side malware <malware> -o malware.model` | Counts one side alone. The same with `--side harmless`. References are named as for `packguard calibrate`, also `--ref-zip` and `--benign-zip` |
+| `packguard light --limits --model malware.model --model harmless.model -B <harmless> <malware>` | Measures from which score on a package is flagged, on packages that neither file counted. The limits depend on both files, so this is run again after either was trained. It counts nothing anew |
+| `packguard light <malware> -B <harmless> -o my.model` | Makes both files in one go, with limits from packages it holds back |
+| `packguard light --merge -o all.model <part>...` | Adds up files of one side that were counted in parts, on several cores or machines |
+| `packguard scan --mode light --model malware.model --model harmless.model <package>` | Scans with the two files alone. No reference folder |
+| `--false-alarms <percent>` with a scan | The adjustable threshold: 0.1, 0.5, 1, 2, 3, 5 or 10. Lower is stricter. 2 is the usual one |
+| The app | Offers all of this, next to Calibrate |
+| The model that ships | Is not compiled into the scanner. Known mode reads its tables from `packguard.model`, a file with both sides in it |
+
+**The harmless file is the veto.** Every piece of code is scored by how much better the malware file predicts it than the harmless file does, so code that harmless packages hold too speaks for a package. The
+veto works on pieces, never on a whole package: a hijacked package is almost all harmless code. It is the main way to fewer false alarms, and is judged on two numbers together: false alarms and malware caught.
+
+**All techniques of Known and New are tried in light mode** as well (the behaviour rule, install tracing, fingerprints of known files, the calibrated limits), each kept only if it catches more at the same
+false alarms.
+
+**The two sides grow at a fixed ratio.** More malware catches more and raises more false alarms; more harmless code does the opposite. The ratio of harmless to malware code that catches the most at 2% false
+alarms is measured on the check set (`experiments/v21/scripts/ratio.py`), and again at each step of growth, because it may move. When one side grows, the other grows with it at that ratio.
 
 **What is counted is a choice** (added by the owner on 2026-12-29). `packguard light` takes the features a scan already has, and the file remembers them, so a scan with that file reads code
 in the same way:

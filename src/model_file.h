@@ -1,6 +1,7 @@
 #ifndef PACKGUARD_MODEL_FILE_H
 #define PACKGUARD_MODEL_FILE_H
 
+#include "byte_io.h"
 #include "count_model.h"
 #include "scanner.h"
 #include "word_points.h"
@@ -9,7 +10,6 @@
 #include <stdint.h>
 
 #define MODEL_FILE_MOST (UINT64_C(1) << 30)
-#define MODEL_WORD_MOST 255u
 
 /* A model file: how code is read, its parts (NULL without one), what it says it was made from (JSON), and its checksum. */
 typedef struct {
@@ -30,7 +30,9 @@ typedef struct {
  * written the same way on every system, so equal models give equal files. The
  * checksum finds damage. It does not say who made the file.
  *
- * code, commands and points are what packguard light counts. hidden and
+ * This is the file with both sides in one, which scans with references read.
+ * packguard light writes one file per side instead (see side_file.h), and
+ * side_files_join() makes one of these from two of them in memory. hidden and
  * grammar are for scans with references only, with --fixed-names 0 and with
  * --grammar 1: counts of syntax trees without readable names, and counts of
  * the rules of a grammar, which is the only part that may hold rules.
@@ -58,9 +60,6 @@ int model_file_read(const char *path, model_file *out);
  * the window of code. Without points it is 0.
  */
 double model_points_limit(const model_file *m, size_t total);
-
-/* Returns 1 when the n bytes at s can be a word of a model file, otherwise 0. */
-int is_model_word(const unsigned char *s, size_t n);
 
 /* Frees everything m holds and leaves it empty. */
 void model_file_free(model_file *m);

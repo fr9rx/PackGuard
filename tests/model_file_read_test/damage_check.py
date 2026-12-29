@@ -37,25 +37,26 @@ def damaged(model, number):
 
 def main():
     """
-    damage_check.py <packguard> <a model file> <a package> [how many]: scans the
-    package with many damaged copies of the model file. A copy that is cut or
-    does not fit its checksum must be refused with exit status 1. One that fits
-    may be used or refused, but the scanner must never end in another way.
+    damage_check.py <packguard> <a package> <how many> <a model file> [the other file of a pair]:
+    scans the package with many damaged copies of the model file, together with the other file as it is. A copy that is
+    cut or does not fit its checksum must be refused with exit status 1. One that fits may be used or refused, but the
+    scanner must never end in another way.
     """
-    program, model_path, package = (os.path.abspath(p) for p in sys.argv[1:4])
-    count = int(sys.argv[4]) if len(sys.argv) > 4 else 300
-    with open(model_path, "rb") as f:
+    program, package = (os.path.abspath(p) for p in sys.argv[1:3])
+    count = int(sys.argv[3])
+    other = ["--model", os.path.abspath(sys.argv[5])] if len(sys.argv) > 5 else []
+    label = os.path.basename(sys.argv[4]).rsplit(".", 1)[0]
+    with open(sys.argv[4], "rb") as f:
         model = f.read()
 
     def run(number):
         """Scans with damaged copy number and returns its kind and how the scanner ended."""
         kind, data = damaged(model, number)
-        path = os.path.join(HERE, "damaged_%d.model" % (number % 32))
-        path = path if number < 32 else path + ".%d" % number
+        path = os.path.join(HERE, "damaged_%s_%d.model" % (label, number))
         with open(path, "wb") as f:
             f.write(data)
-        done = subprocess.run([program, "scan", "--mode", "light", "--model", path, "-j", "1", package], capture_output=True)
-        if number >= 32:
+        done = subprocess.run([program, "scan", "--mode", "light", "--model", path, *other, "-j", "1", package], capture_output=True)
+        if number >= 8:
             os.remove(path)
         return kind, data == model, done.returncode
 

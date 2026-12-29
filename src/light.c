@@ -40,22 +40,91 @@ typedef struct {
     atomic_size_t next;
 } light_batch;
 
-int light_open(light_model *model, const char *path)
+/* Opens the counts of model->file for scoring. Returns 0, or -1 (with a message) and model is empty. */
+static int open_counts(light_model *model)
 {
-    *model = (light_model){0};
-    if (model_file_read(path, &model->file) != 0)
-        return -1;
     if (model->file.code != NULL)
         model->code = count_model_open(model->file.code);
     if (model->file.commands != NULL)
         model->commands = count_model_open(model->file.commands);
     if ((model->file.code != NULL && model->code == NULL) || (model->file.commands != NULL && model->commands == NULL)
-        || (model->file.view.normalise == 0) != (model->file.code != NULL && model->file.code->words == NULL)) {
+        || (model->file.code != NULL && (model->file.view.normalise == 0) != (model->file.code->words == NULL))) {
         light_close(model);
-        complain("%s: the counts in this model file make no sense, or memory ran out", path);
+        complain("the counts in the model make no sense, or memory ran out");
         return -1;
     }
     return 0;
+}
+
+int light_open_sides(light_model *model, const side_file *malware, const side_file *harmless, const light_limits *limits)
+{
+    *model = (light_model){0};
+    if (side_files_join(malware, harmless, limits, &model->file) != 0)
+        return -1;
+    snprintf(model->name, sizeof model->name, "%016" PRIx64 "+%016" PRIx64, malware->checksum, harmless->checksum);
+    return open_counts(model);
+}
+
+/* Returns the limits of file that alarms asks for, as light_open() describes. */
+static const light_limits *choose_level(const side_file *file, double alarms)
+{
+    if (alarms < 0)
+        return &file->limits[file->usual];
+    size_t i = file->limit_count - 1;
+    while (i > 0 && file->limits[i].alarms > alarms)
+        i--;
+    if (file->limits[i].alarms > alarms)
+        fprintf(stderr, "packguard: warning: the strictest limits measured allow %.4g%% false alarms, and those are used\n",
+                file->limits[i].alarms);
+    return &file->limits[i];
+}
+
+/* Opens the two files at paths as one model. Returns 0, or -1 (with a message) and model is empty. */
+static int open_pair(light_model *model, const char *const *paths, double alarms)
+{
+    side_file files[2] = {{0}, {0}};
+    int rc = side_file_read(paths[0], &files[0]) != 0 || side_file_read(paths[1], &files[1]) != 0 ? -1 : 0;
+    int bad = files[0].side == MALWARE ? 0 : 1;
+    const side_file *malware = &files[bad], *harmless = &files[1 - bad];
+    if (rc == 0 && malware->side == harmless->side) {
+        complain("%s and %s are both %s files: a scan needs one of each", paths[0], paths[1],
+                 harmless->side == MALWARE ? "malware" : "harmless");
+        rc = -1;
+    } else if (rc == 0 && malware->limit_count == 0) {
+        complain("%s has no limits yet: measure them with packguard light --limits", paths[bad]);
+        rc = -1;
+    }
+    if (rc == 0 && malware->partner != harmless->checksum)
+        fprintf(stderr, "packguard: warning: the limits in %s were measured with another harmless file, so false alarms may "
+                "differ: measure them again with packguard light --limits\n", paths[bad]);
+    if (rc == 0) {
+        const light_limits *limits = choose_level(malware, alarms);
+        fprintf(stderr, "packguard: limits for %.4g%% false alarms\n", limits->alarms);
+        rc = light_open_sides(model, malware, harmless, limits);
+    }
+    side_file_free(&files[0]);
+    side_file_free(&files[1]);
+    return rc;
+}
+
+int light_open(light_model *model, const char *const *paths, size_t count, double alarms)
+{
+    *model = (light_model){0};
+    if (count == 2)
+        return open_pair(model, paths, alarms);
+    if (is_side_file(paths[0])) {
+        complain("%s is only one side of a light model: name the malware file and the harmless file, each with --model",
+                 paths[0]);
+        return -1;
+    }
+    if (alarms >= 0) {
+        complain("%s has one set of limits, so --false-alarms needs a malware file and a harmless file", paths[0]);
+        return -1;
+    }
+    if (model_file_read(paths[0], &model->file) != 0)
+        return -1;
+    snprintf(model->name, sizeof model->name, "%016" PRIx64, model->file.checksum);
+    return open_counts(model);
 }
 
 void light_close(light_model *model)
@@ -247,7 +316,7 @@ static int write_light(const light_scan *scan, const light_model *model, const l
     const word_points_data *points = model->file.points;
     size_t ending = path_type(job->path) == PATH_FILE ? package_file_ending(job->path) : 0;
     size_t items = trace->count ? trace->count : 1;
-    char name[512], version[512], checksum[17];
+    char name[512], version[512];
     report_started *started = malloc(items * sizeof *started);
     char *hits = malloc(items * HITS_ROOM);
     telling_word *words = malloc((points != NULL ? points->count + 1 : 1) * sizeof *words);
@@ -257,12 +326,11 @@ static int write_light(const light_scan *scan, const light_model *model, const l
     if (rc == 0) {
         list_started(trace, started, hits);
         package_id(job->path, ending, name, version, sizeof name);
-        snprintf(checksum, sizeof checksum, "%016" PRIx64, model->file.checksum);
         package_report report = {
             .package = name,
             .version = version,
             .mode = "light",
-            .model = checksum,
+            .model = model->name,
             .flagged = is_flagged(v),
             .clean_mode = model->file.view.clean != CLEAN_OFF ? clean_names[model->file.view.clean] : NULL,
             .clean_changed = job->text.code.changed,
@@ -377,7 +445,7 @@ int scan_light(const light_scan *scan)
 {
     light_model model;
     double start = now_seconds();
-    if (light_open(&model, scan->model_path) != 0) {
+    if (light_open(&model, scan->model_paths, scan->model_count, scan->alarms) != 0) {
         if (scan->jobs)
             job_fatal(last_complaint());
         return -1;
@@ -390,8 +458,8 @@ int scan_light(const light_scan *scan)
             job_fatal(last_complaint());
         return -1;
     }
-    fprintf(stderr, "packguard: light mode, model %016" PRIx64 " opened in %.2f s on %zu threads\n", model.file.checksum,
-            now_seconds() - start, scan->nthreads);
+    fprintf(stderr, "packguard: light mode, model %s opened in %.2f s on %zu threads\n", model.name, now_seconds() - start,
+            scan->nthreads);
     int failures = 0;
     if (scan->jobs) {
         job_ready(now_seconds() - start, scan->nthreads, 0, 0);

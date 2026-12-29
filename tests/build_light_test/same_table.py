@@ -53,8 +53,31 @@ def model_file(path):
     return words, r.bytes(size), runs, order, about
 
 
-def unpack(table, words):
-    """Returns {run as a tuple of words: (malware, harmless)} of a packed table."""
+def side_file(path):
+    """Returns the side, the words, the table bytes, the runs, the order, the limits and the description of a file of one side."""
+    with open(path, "rb") as f:
+        r = Reader(f.read())
+    assert r.bytes(8) == b"PGLIGHT2"
+    r.bytes(16)
+    side = ("malware", "harmless")[r.take("B")]
+    r.bytes(5)
+    about = json.loads(r.bytes(r.take("I")))
+    partner, count, usual = r.take("Q"), r.take("B"), r.take("B")
+    fields = ("alarms", "code", "code_growth", "commands", "commands_growth", "points", "points_growth", "least_points")
+    limits = [dict([(name, r.take("d")) for name in fields] + [(name, r.take("I")) for name in ("malware", "caught", "harmless", "flagged")])
+              for _ in range(count)]
+    assert r.take("B") & 1, "the file has no counts of code"
+    order, has_words = r.take("B"), r.take("B")
+    r.take("I")
+    count = r.take("I")
+    words = [r.bytes(r.take("B")).decode() for _ in range(count)] if has_words else []
+    runs, size = r.take("Q"), r.take("Q")
+    return {"side": side, "words": words, "table": r.bytes(size), "runs": runs, "order": order, "limits": limits,
+            "usual": usual, "partner": partner, "about": about}
+
+
+def unpack(table, words, sides=2):
+    """Returns {run as a tuple of words: (malware, harmless)} of a packed table, or {run: (count,)} of a table of one side."""
     bits = 16 if len(words) > 253 else 8
     out, at, run = {}, 0, 0
 
@@ -72,7 +95,7 @@ def unpack(table, words):
 
     while at < len(table):
         run += number()
-        counts = number(), number()
+        counts = tuple(number() for _ in range(sides))
         parts, rest = [], run
         while rest:
             parts.append(words[(rest & ((1 << bits) - 1)) - 1])

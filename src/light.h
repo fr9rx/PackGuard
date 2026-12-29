@@ -4,14 +4,18 @@
 #include "count_model.h"
 #include "model_file.h"
 #include "package_text.h"
+#include "side_file.h"
 
 #include <stddef.h>
 
-/* A model file made ready for judging packages; a part that the file does not have is NULL. */
+#define LIGHT_NAME_ROOM 40u
+
+/* A model made ready for judging packages, a part that it does not have as NULL, and a name made of its files' checksums. */
 typedef struct {
     model_file file;
     count_model *code;
     count_model *commands;
+    char name[LIGHT_NAME_ROOM];
 } light_model;
 
 /* What the checks of a model say about one package: the best windows, where they are, the words found, and the verdicts. */
@@ -28,9 +32,11 @@ typedef struct {
     int words_flagged;
 } light_verdict;
 
-/* A scan in light mode: the model file, the packages (or --jobs), where reports go and how many threads work. */
+/* A scan in light mode: its model files, false alarms allowed (below 0: as measured), packages, where reports go, threads. */
 typedef struct {
-    const char *model_path;
+    const char *const *model_paths;
+    size_t model_count;
+    double alarms;
     char **packages;
     size_t package_count;
     const char *out_file;
@@ -39,8 +45,21 @@ typedef struct {
     size_t nthreads;
 } light_scan;
 
-/* Opens the model file at path. Returns 0, or -1 (with a message) when it cannot be used; model is then empty. */
-int light_open(light_model *model, const char *path);
+/*
+ * Opens a light model: a malware file and a harmless file in any order, or one
+ * model file with both sides in it. alarms chooses how strict it is: the
+ * limits in the malware file for the largest share of false alarms (percent)
+ * that is not above alarms, or below 0 those that the file was made for. A
+ * warning goes to stderr when the limits were measured with another harmless
+ * file, or when even the strictest ones allow more than alarms.
+ *
+ * Returns 0, or -1 (with a message) when the files cannot be used, are of the
+ * same side or have no limits yet; model is then empty.
+ */
+int light_open(light_model *model, const char *const *paths, size_t count, double alarms);
+
+/* Joins two files that are read already into a model with limits. Returns 0, or -1 (with a message); model is then empty. */
+int light_open_sides(light_model *model, const side_file *malware, const side_file *harmless, const light_limits *limits);
 
 /* Frees everything model holds and leaves it empty. */
 void light_close(light_model *model);
@@ -64,10 +83,10 @@ void free_light_verdict(light_verdict *verdict);
 view_options light_view(const light_model *model);
 
 /*
- * Scans packages with a model file alone, without any references, on
+ * Scans packages with model files alone, without any references, on
  * nthreads threads, a whole package on each. Reports are written in the order
  * of the packages, as a scan with references writes them, but with "mode" and
- * "model" (the checksum of the file) and without distances. The report of a
+ * "model" (the checksums of the files) and without distances. The report of a
  * flagged package lists its code in chunks, which stage 2 reads; that of any
  * other package lists none. With jobs the paths come from standard input as
  * --jobs describes.

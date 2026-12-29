@@ -1,8 +1,8 @@
 #include "light_build.h"
 
 #include "count_model.h"
+#include "light.h"
 #include "message.h"
-#include "model_file.h"
 #include "normalise.h"
 #include "package_text.h"
 #include "platform.h"
@@ -25,27 +25,17 @@
 #define BLOCK           512u
 #define COMMAND_ORDER   3
 #define COMMAND_WINDOW  64u
-#define WORDS_MOST      (UINT16_MAX - 2u)
-#define WORD_PACKAGES   5u
 #define GROWTH_STEPS    16
 #define POINT_CHOICES   3
 #define CHECKS          (2 + POINT_CHOICES)
+#define ALARM_LEVELS    7
 #define ODD_WORD        "?odd"
 #define UNFINISHED      ".part"
 
-typedef enum {
-    MALWARE,
-    HARMLESS,
-    SIDES
-} side_kind;
-
-typedef enum {
-    CODE,
-    COMMANDS,
-    KINDS
-} text_kind;
-
+static const char *const side_names[SIDES] = {"malware", "harmless"};
+static const char *const kind_names[KINDS] = {"code", "commands"};
 static const double least_points[POINT_CHOICES] = {0.0, 2.0, 4.0};
+static const double alarm_levels[ALARM_LEVELS] = {0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0};
 
 /* Keys with a number each, in slots found by hashing; key 0 marks an empty slot. values is NULL when only keys matter. */
 typedef struct {
@@ -191,18 +181,36 @@ typedef struct {
     int exists[CHECKS];
 } held_table;
 
-/* A limit: the score above which a package is flagged, and by how much it rises per doubling of the size. */
-typedef struct {
-    double threshold;
-    double growth;
-} size_limit;
-
 /* The limits chosen, which choice of points goes with them, and what they flag among the held-back packages. */
 typedef struct {
     size_limit limits[CHECKS];
     int points;
     size_t flagged[SIDES];
 } limit_choice;
+
+/* The limits for every share of false alarms, in rising order, and which of them is the usual one. */
+typedef struct {
+    light_limits items[ALARM_LEVELS + 1];
+    size_t count;
+    size_t usual;
+} limit_levels;
+
+/* One package to measure limits with: where it is, what every check says about it, and whether it could be read. */
+typedef struct {
+    const char *path;
+    archive files;
+    int in_memory;
+    held_score scores[CHECKS];
+    int failed;
+} measure_job;
+
+/* A batch of those that the threads work through, one package after another. */
+typedef struct {
+    const light_model *model;
+    measure_job *jobs;
+    size_t count;
+    atomic_size_t next;
+} measure_batch;
 
 /* Text being put together. */
 typedef struct {
@@ -389,7 +397,7 @@ static int drop_rare(run_table *t)
  * beginnings, and none is left without them, which a model needs.
  * Returns 0, or -1 when memory runs out.
  */
-static int count_symbols(run_table *t, const uint16_t *s, size_t n, side_kind side)
+static int count_symbols(run_table *t, const uint16_t *s, size_t n, model_side side)
 {
     size_t start = 0, most_new = (size_t)t->order + 1;
     for (size_t at = 0; at < n; at++) {
@@ -647,7 +655,7 @@ static size_t to_symbols(builder *b, text_kind kind, const unsigned char *text, 
             size = strlen(ODD_WORD);
         }
         size_t number = word_number(&b->words, word, size, hash_of(word, size));
-        if (number >= WORDS_MOST)
+        if (number >= SIDE_WORDS_MOST)
             return SIZE_MAX;
         out[count++] = (uint16_t)number;
     }
@@ -808,7 +816,7 @@ static int note_shared(builder *b, const kept_package *package)
  * Harmless packages are counted at once, unless they are held back.
  * Returns 0, or -1 when memory runs out.
  */
-static int take_package(builder *b, side_kind side, const read_job *job, int held)
+static int take_package(builder *b, model_side side, const read_job *job, int held)
 {
     kept_package package;
     if (keep_package(b, job, held, &package) != 0)
@@ -831,11 +839,10 @@ static int take_package(builder *b, side_kind side, const read_job *job, int hel
 }
 
 /* Reads all packages of one side, BATCH_PACKAGES at a time, and takes them in, in order. Returns 0 or -1. */
-static int read_side(builder *b, side_kind side)
+static int read_side(builder *b, model_side side)
 {
-    static const char *const names[SIDES] = {"malware", "harmless"};
     const package_set *set = &b->sets[side];
-    const char *root = side == MALWARE ? b->opt->ref_dir : b->opt->benign_dir;
+    const char *root = b->opt->dirs[side];
     double start = now_seconds();
     for (size_t at = 0; at < set->count; at += BATCH_PACKAGES) {
         size_t n = set->count - at < BATCH_PACKAGES ? set->count - at : BATCH_PACKAGES;
@@ -864,11 +871,11 @@ static int read_side(builder *b, side_kind side)
         }
         free(batch.jobs);
         if (rc != 0) {
-            complain("out of memory, or more than %u different words", (unsigned)WORDS_MOST);
+            complain("out of memory, or more than %u different words", (unsigned)SIDE_WORDS_MOST);
             return -1;
         }
         if ((at / BATCH_PACKAGES) % (PROGRESS_EVERY / BATCH_PACKAGES) == 0 || at + n == set->count)
-            fprintf(stderr, "packguard: %s: %zu of %zu packages, %zu different runs, %.0f s\n", names[side], at + n,
+            fprintf(stderr, "packguard: %s: %zu of %zu packages, %zu different runs, %.0f s\n", side_names[side], at + n,
                     set->count, b->runs[CODE].used, now_seconds() - start);
     }
     return 0;
@@ -1043,126 +1050,102 @@ static uint64_t renumber(uint64_t run, unsigned old_bits, const uint16_t *to, un
     return out;
 }
 
-/* Writes x to out in groups of 7 bits, low ones first, the high bit set on all but the last. Returns how many bytes. */
-static size_t pack_number(unsigned char *out, uint64_t x)
-{
-    size_t n = 0;
-    for (; x >= 0x80; x >>= 7)
-        out[n++] = (unsigned char)(x | 0x80);
-    out[n++] = (unsigned char)x;
-    return n;
-}
-
 /*
- * Returns the counts of t as a model of kind, with limit, or NULL when memory
- * runs out. to receives for each word of b its place among the words of the
- * model, when it has words. Runs counted fewer than least times are left out;
- * a run is counted at least as often as every longer one that starts with it,
- * so no run is left without its context.
+ * Returns what side counted of kind as the counts of a file, or NULL when
+ * memory runs out. to receives for each word of b its place among the words of
+ * the file, when it has words. Runs that both sides together counted fewer
+ * than least_count times are left out; a run is counted at least as often as
+ * every longer one that starts with it, so no run is left without its context.
  */
-static count_model_data *make_model(const builder *b, text_kind kind, size_limit limit, uint16_t *to)
+static side_counts *make_side(const builder *b, text_kind kind, model_side side, uint16_t *to)
 {
     const run_table *t = &b->runs[kind];
     int has_words = kind == CODE && b->opt->view.normalise;
     uint64_t least = kind == CODE && b->opt->least_count > 1 ? b->opt->least_count : 1;
-    count_model_data *data = calloc(1, sizeof *data);
-    run_count *runs = malloc((t->used + 1) * sizeof *runs);
-    unsigned char *bytes = NULL;
-    uint64_t *table = NULL;
-    size_t n = 0, len = 0;
-    if (data == NULL || runs == NULL || (has_words && (data->words = sort_words(&b->words, to)) == NULL))
-        goto fail;
-    data->word_count = has_words ? b->words.count : COUNT_MODEL_BYTES;
-    data->order = t->order;
-    data->window = kind == CODE ? b->opt->window : COMMAND_WINDOW;
-    data->threshold = limit.threshold;
-    data->growth = limit.growth;
-    data->fixed_names = has_words && b->opt->view.fixed_names;
-    unsigned bits = data->word_count > COUNT_MODEL_BYTE_WORDS ? 16 : 8;
-    for (size_t i = 0; i < t->cap; i++) {
-        const run_count *slot = &t->slots[i];
-        if (slot->run == 0 || both_counts(slot) < least)
-            continue;
-        runs[n] = *slot;
-        runs[n++].run = renumber(slot->run, t->bits, has_words ? to : NULL, bits);
+    size_t kept = 0, n = 0;
+    for (size_t i = 0; i < t->cap; i++)
+        kept += t->slots[i].count[side] > 0 && both_counts(&t->slots[i]) >= least;
+    side_counts *out = calloc(1, sizeof *out);
+    run_count *runs = malloc((kept + 1) * sizeof *runs);
+    byte_writer w = {0};
+    int ok = out != NULL && runs != NULL && (!has_words || (out->words = sort_words(&b->words, to)) != NULL);
+    if (ok) {
+        out->word_count = has_words ? b->words.count : COUNT_MODEL_BYTES;
+        out->order = t->order;
+        out->window = kind == CODE ? b->opt->window : COMMAND_WINDOW;
+        out->runs = kept;
+        unsigned bits = out->word_count > COUNT_MODEL_BYTE_WORDS ? 16 : 8;
+        for (size_t i = 0; i < t->cap; i++) {
+            if (t->slots[i].count[side] == 0 || both_counts(&t->slots[i]) < least)
+                continue;
+            runs[n] = t->slots[i];
+            runs[n++].run = renumber(t->slots[i].run, t->bits, has_words ? to : NULL, bits);
+        }
+        qsort(runs, n, sizeof *runs, compare_runs);
+        for (size_t i = 0; i < n; i++) {
+            put_number(&w, runs[i].run - (i > 0 ? runs[i - 1].run : 0));
+            put_number(&w, runs[i].count[side]);
+        }
+        if (w.data == NULL)
+            w.data = malloc(1);
+        ok = !w.failed && w.data != NULL;
     }
-    qsort(runs, n, sizeof *runs, compare_runs);
-    bytes = malloc(n * 20 + 1);
-    if (bytes == NULL)
-        goto fail;
-    for (size_t i = 0; i < n; i++) {
-        len += pack_number(bytes + len, runs[i].run - (i > 0 ? runs[i - 1].run : 0));
-        len += pack_number(bytes + len, runs[i].count[MALWARE]);
-        len += pack_number(bytes + len, runs[i].count[HARMLESS]);
+    free(runs);
+    if (!ok) {
+        free(w.data);
+        free_side_counts(out);
+        return NULL;
     }
-    table = calloc(len / 8 + 1, sizeof *table);
-    if (table == NULL)
-        goto fail;
-    for (size_t i = 0; i < len; i++)
-        table[i / 8] |= (uint64_t)bytes[i] << (i % 8 * 8);
-    data->table = table;
-    data->table_bytes = len;
-    data->runs = n;
-    free(bytes);
-    free(runs);
-    return data;
-
-fail:
-    free(bytes);
-    free(runs);
-    free_count_data(data);
-    return NULL;
+    out->table = w.data;
+    out->table_bytes = w.len;
+    return out;
 }
 
-/* Returns the points of telling word i of b: how many times as common it is in malware, as log2, or 0 when too few use it. */
+/* Returns how many packages of side use telling word i of b. */
+static size_t users_of(const builder *b, model_side side, size_t i)
+{
+    return i < b->users[side].cap ? b->users[side].users[i] : 0;
+}
+
+/* Returns the points of telling word i of b, as points_between() gives them. */
 static double points_of(const builder *b, size_t i)
 {
-    const word_users *bad = &b->users[MALWARE], *good = &b->users[HARMLESS];
-    size_t in_bad = i < bad->cap ? bad->users[i] : 0, in_good = i < good->cap ? good->users[i] : 0;
-    if (in_bad + in_good < WORD_PACKAGES)
-        return 0.0;
-    return log2(((double)in_bad + 0.5) / ((double)bad->packages + 1.0))
-           - log2(((double)in_good + 0.5) / ((double)good->packages + 1.0));
+    return points_between(users_of(b, MALWARE, i), b->users[MALWARE].packages, users_of(b, HARMLESS, i),
+                          b->users[HARMLESS].packages);
 }
 
-/* Returns the points of all telling words that have more than 0 and at least least, or NULL when memory runs out. */
-static word_points_data *make_points(const builder *b, double least, size_limit limit)
+/* Returns the telling words that packages of side use as the words of a file, or NULL when memory runs out. */
+static side_words *make_words(const builder *b, model_side side)
 {
-    word_list chosen = {0};
-    word_points_data *data = calloc(1, sizeof *data);
-    size_t *from = malloc((b->telling.count + 1) * sizeof *from);
-    double *points = NULL;
-    uint16_t *to = NULL;
-    int ok = data != NULL && from != NULL;
+    word_list used = {0};
+    side_words *out = calloc(1, sizeof *out);
+    uint16_t *to = malloc((b->telling.count + 1) * sizeof *to);
+    int ok = out != NULL && to != NULL && b->telling.count <= SIDE_WORDS_MOST;
     for (size_t i = 0; i < b->telling.count && ok; i++) {
-        double x = points_of(b, i);
         const char *word = b->telling.items[i];
-        if (x <= 0.0 || x < least || chosen.count >= WORDS_MOST)
-            continue;
-        from[chosen.count] = i;
-        ok = word_number(&chosen, word, strlen(word), hash_of(word, strlen(word))) != SIZE_MAX;
+        if (users_of(b, side, i) > 0)
+            ok = word_number(&used, word, strlen(word), hash_of(word, strlen(word))) != SIZE_MAX;
     }
     if (ok) {
-        points = malloc((chosen.count + 1) * sizeof *points);
-        to = malloc((chosen.count + 1) * sizeof *to);
-        ok = points != NULL && to != NULL && (data->words = sort_words(&chosen, to)) != NULL;
+        out->users = malloc((used.count + 1) * sizeof *out->users);
+        out->words = sort_words(&used, to);
+        ok = out->users != NULL && out->words != NULL;
     }
-    for (size_t i = 0; ok && i < chosen.count; i++)
-        points[to[i]] = points_of(b, from[i]);
+    for (size_t i = 0, n = 0; i < b->telling.count && ok; i++)
+        if (users_of(b, side, i) > 0)
+            out->users[to[n++]] = (uint32_t)users_of(b, side, i);
     if (ok) {
-        data->count = chosen.count;
-        data->points = points;
-        data->threshold = limit.threshold;
-        data->growth = limit.growth;
-    } else {
-        free(points);
-        free_point_data(data);
-        data = NULL;
+        out->count = used.count;
+        out->packages = b->users[side].packages;
+    } else if (out != NULL) {
+        free(out->words);
+        free(out->users);
+        free(out);
+        out = NULL;
     }
     free(to);
-    free(from);
-    words_free(&chosen);
-    return data;
+    words_free(&used);
+    return out;
 }
 
 /* Returns 1 when both sides have text of this kind, so that a model of it can be made, otherwise 0. */
@@ -1195,22 +1178,40 @@ static int score_texts(const count_model *model, const text_list *texts, const u
     return 0;
 }
 
+/*
+ * Fills file with what side counted: its counts, its telling words and how
+ * code was read. to receives the places of the words of b, when code has
+ * words. Returns 0, or -1 when memory runs out; free file in both cases.
+ */
+static int make_file(const builder *b, model_side side, uint16_t *to, side_file *file)
+{
+    *file = (side_file){.side = side, .view = b->opt->view};
+    for (int kind = 0; kind < KINDS; kind++)
+        if (b->totals[kind][side].symbols > 0 && (file->counts[kind] = make_side(b, kind, side, to)) == NULL)
+            return -1;
+    if (b->opt->view.fixed_names && b->users[side].packages > 0 && (file->words = make_words(b, side)) == NULL)
+        return -1;
+    return 0;
+}
+
 /* Scores every held-back package of both sides with every check, counted without them, into out. Returns 0 or -1. */
 static int score_held(const builder *b, held_table *out)
 {
-    const size_limit none = {0.0, 0.0};
-    count_model_data *data[KINDS] = {NULL};
-    count_model *models[KINDS] = {NULL};
+    const light_limits none = {0};
+    side_file files[SIDES] = {{0}, {0}};
+    light_model joined = {0};
     uint16_t *to = malloc((b->words.count + 1) * sizeof *to);
     int rc = to == NULL ? -1 : 0;
-    for (int kind = 0; kind < KINDS && rc == 0; kind++) {
-        out->exists[kind] = has_both(b, kind);
+    for (int side = 0; side < SIDES && rc == 0; side++)
+        rc = make_file(b, side, to, &files[side]);
+    if (rc == 0 && (has_both(b, CODE) || has_both(b, COMMANDS) || has_points(b)))
+        rc = light_open_sides(&joined, &files[MALWARE], &files[HARMLESS], &none);
+    for (int side = 0; side < SIDES; side++)
+        side_file_free(&files[side]);
+    const count_model *const models[KINDS] = {joined.code, joined.commands};
+    for (int kind = 0; kind < KINDS; kind++) {
+        out->exists[kind] = models[kind] != NULL;
         out->window[kind] = kind == CODE ? b->opt->window : COMMAND_WINDOW;
-        if (!out->exists[kind])
-            continue;
-        data[kind] = make_model(b, kind, none, to);
-        models[kind] = data[kind] != NULL ? count_model_open(data[kind]) : NULL;
-        rc = models[kind] == NULL ? -1 : 0;
     }
     for (int c = KINDS; c < CHECKS; c++) {
         out->exists[c] = has_points(b);
@@ -1244,10 +1245,7 @@ static int score_held(const builder *b, held_table *out)
             }
         }
     }
-    for (int kind = 0; kind < KINDS; kind++) {
-        count_model_free(models[kind]);
-        free_count_data(data[kind]);
-    }
+    light_close(&joined);
     free(to);
     return rc;
 }
@@ -1317,7 +1315,7 @@ static size_limit find_limit(const held_table *held, int c, size_t most, double 
 }
 
 /* Returns how many held-back packages of side the checks of choice flag together. */
-static size_t count_flagged(const held_table *held, const limit_choice *choice, side_kind side)
+static size_t count_flagged(const held_table *held, const limit_choice *choice, model_side side)
 {
     size_t n = 0;
     for (size_t i = 0; i < held->count[side]; i++) {
@@ -1382,55 +1380,98 @@ static int choose_limits(const held_table *held, double alarms, limit_choice *ou
     return 0;
 }
 
+/*
+ * Chooses the limits for each of alarm_levels and for alarms percent, which
+ * is the usual one. Returns 0, or -1 when memory runs out.
+ */
+static int choose_levels(const held_table *held, double alarms, limit_levels *out)
+{
+    *out = (limit_levels){0};
+    for (int i = 0, is_in = 0; i < ALARM_LEVELS || !is_in;) {
+        int is_next = !is_in && (i == ALARM_LEVELS || alarms <= alarm_levels[i]);
+        double level = is_next ? alarms : alarm_levels[i];
+        limit_choice choice;
+        if (choose_limits(held, level, &choice) != 0)
+            return -1;
+        i += !is_next || (i < ALARM_LEVELS && alarms == alarm_levels[i]);
+        is_in |= is_next;
+        out->usual = is_next ? out->count : out->usual;
+        out->items[out->count++] = (light_limits){
+            .alarms = level,
+            .checks = {choice.limits[CODE], choice.limits[COMMANDS]},
+            .points = choice.limits[KINDS + choice.points],
+            .least_points = least_points[choice.points],
+            .malware = (uint32_t)held->count[MALWARE],
+            .caught = (uint32_t)choice.flagged[MALWARE],
+            .harmless = (uint32_t)held->count[HARMLESS],
+            .flagged = (uint32_t)choice.flagged[HARMLESS],
+        };
+    }
+    return 0;
+}
+
+/* Prints the limits and what they do among the packages they were measured on to stderr. */
+static void print_levels(const held_table *held, const limit_levels *levels)
+{
+    for (size_t i = 0; i < levels->count; i++) {
+        const light_limits *at = &levels->items[i];
+        fprintf(stderr, "packguard: limits for %.4g%%%s: %" PRIu32 " of %" PRIu32 " malware packages caught, %" PRIu32 " of %"
+                PRIu32 " harmless ones flagged\n", at->alarms, i == levels->usual ? " (usual)" : "", at->caught, at->malware,
+                at->flagged, at->harmless);
+    }
+    for (int kind = 0; kind < KINDS; kind++)
+        if (held->exists[kind])
+            fprintf(stderr, "packguard: %s: usual limit %.4f, rising by %.2f per doubling\n", kind_names[kind],
+                    levels->items[levels->usual].checks[kind].threshold, levels->items[levels->usual].checks[kind].growth);
+        else
+            fprintf(stderr, "packguard: warning: %s: not on both sides, so there is no check for it\n", kind_names[kind]);
+    if (held->count[MALWARE] < FEW_HELD || held->count[HARMLESS] < FEW_HELD)
+        fprintf(stderr, "packguard: warning: the limits were measured on fewer than %u packages of a side, so they are a guess\n",
+                FEW_HELD);
+}
+
 /* Appends formatted text to w. */
 static void add_text(text_writer *w, const char *format, ...)
 {
-    char text[512];
-    va_list args;
+    va_list args, again;
     va_start(args, format);
-    int n = vsnprintf(text, sizeof text, format, args);
+    va_copy(again, args);
+    int n = vsnprintf(NULL, 0, format, args);
     va_end(args);
-    if (n < 0 || (size_t)n >= sizeof text || w->failed) {
-        w->failed = 1;
-        return;
-    }
-    if (w->len + (size_t)n + 1 > w->cap) {
+    if (n >= 0 && !w->failed && w->len + (size_t)n + 1 > w->cap) {
         size_t cap = (w->cap ? w->cap * 2 : 1024) + (size_t)n;
         char *more = realloc(w->text, cap);
-        if (more == NULL) {
+        if (more != NULL) {
+            w->text = more;
+            w->cap = cap;
+        } else {
             w->failed = 1;
-            return;
         }
-        w->text = more;
-        w->cap = cap;
     }
-    memcpy(w->text + w->len, text, (size_t)n + 1);
-    w->len += (size_t)n;
+    if (n < 0 || w->failed)
+        w->failed = 1;
+    else
+        w->len += (size_t)vsnprintf(w->text + w->len, w->cap - w->len, format, again);
+    va_end(again);
 }
 
-/* Returns what the model file says about itself as a malloc'd JSON object, or NULL when memory runs out. */
-static char *describe(const builder *b, const held_table *held, const limit_choice *choice)
+/* Returns what the file of side says about itself as a malloc'd JSON object, or NULL when memory runs out. */
+static char *describe(const builder *b, model_side side)
 {
     static const char *const views[] = {"raw", "normalised", "ast"}, *const cleans[] = {"off", "only", "both"};
-    static const char *const sides[SIDES] = {"malware", "harmless"}, *const kinds[KINDS] = {"code", "commands"};
     const light_build_options *opt = b->opt;
     text_writer w = {0};
-    add_text(&w, "{\"view\": \"%s\", \"fixed_names\": %d, \"clean\": \"%s\", \"order\": %d, \"window\": %zu, "
-             "\"least_count\": %zu, \"most_runs\": %zu, \"dropped_up_to\": %" PRIu64, views[opt->view.normalise],
+    add_text(&w, "{\"side\": \"%s\", \"together\": %d, \"view\": \"%s\", \"fixed_names\": %d, \"clean\": \"%s\", \"order\": %d, "
+             "\"window\": %zu, \"least_count\": %zu, \"most_runs\": %zu, \"dropped_up_to\": %" PRIu64 ", \"packages\": %zu",
+             side_names[side], opt->dirs[MALWARE] != NULL && opt->dirs[HARMLESS] != NULL, views[opt->view.normalise],
              opt->view.fixed_names, cleans[opt->view.clean], opt->order, opt->window, opt->least_count, opt->most_runs,
-             b->runs[CODE].dropped);
-    for (int side = 0; side < SIDES; side++) {
-        add_text(&w, ", \"%s\": {\"packages\": %zu", sides[side], b->sets[side].count);
-        for (int kind = 0; kind < KINDS; kind++) {
-            const side_total *t = &b->totals[kind][side];
-            add_text(&w, ", \"%s\": {\"packages\": %zu, \"texts\": %zu, \"symbols\": %" PRIu64 ", \"on_both_sides\": %zu}",
-                     kinds[kind], t->packages, t->texts, t->symbols, t->shared);
-        }
-        add_text(&w, "}");
+             b->runs[CODE].dropped, b->sets[side].count);
+    for (int kind = 0; kind < KINDS; kind++) {
+        const side_total *t = &b->totals[kind][side];
+        add_text(&w, ", \"%s\": {\"packages\": %zu, \"texts\": %zu, \"symbols\": %" PRIu64 ", \"on_both_sides\": %zu}",
+                 kind_names[kind], t->packages, t->texts, t->symbols, t->shared);
     }
-    add_text(&w, ", \"unreadable\": %zu, \"held_back\": {\"alarms_allowed\": %.4f, \"malware\": %zu, \"caught\": %zu, "
-             "\"harmless\": %zu, \"flagged\": %zu}}", b->unreadable, opt->alarms, held->count[MALWARE],
-             choice->flagged[MALWARE], held->count[HARMLESS], choice->flagged[HARMLESS]);
+    add_text(&w, ", \"unreadable\": %zu}", b->unreadable);
     if (w.failed) {
         free(w.text);
         return NULL;
@@ -1438,58 +1479,52 @@ static char *describe(const builder *b, const held_table *held, const limit_choi
     return w.text;
 }
 
-/* Prints what was counted, the limits and what they do among the held-back packages to stderr. */
-static void print_summary(const builder *b, const held_table *held, const limit_choice *choice, const model_file *file)
+/* Prints what was counted for file to stderr. */
+static void print_counts(const builder *b, const side_file *file)
 {
-    static const char *const kinds[KINDS] = {"code", "commands"};
     for (int kind = 0; kind < KINDS; kind++) {
-        const side_total *t = b->totals[kind];
-        const count_model_data *data = kind == CODE ? file->code : file->commands;
-        fprintf(stderr, "packguard: %s: malware %" PRIu64 " pieces of %zu packages, harmless %" PRIu64 " of %zu, "
-                "%zu files on both sides left out\n", kinds[kind], t[MALWARE].symbols, t[MALWARE].packages,
-                t[HARMLESS].symbols, t[HARMLESS].packages, t[MALWARE].shared);
+        const side_total *t = &b->totals[kind][file->side];
+        const side_counts *counts = file->counts[kind];
+        fprintf(stderr, "packguard: %s: %s: %" PRIu64 " pieces of %zu packages, %zu runs in %zu bytes, %zu files on both "
+                "sides left out\n", side_names[file->side], kind_names[kind], t->symbols, t->packages,
+                counts != NULL ? counts->runs : 0, counts != NULL ? counts->table_bytes : 0, t->shared);
         if (b->runs[kind].dropped > 0)
             fprintf(stderr, "packguard: %s: more than %zu different runs, so rare ones, seen up to %" PRIu64
-                    " times, were dropped on the way\n", kinds[kind], b->runs[kind].most, b->runs[kind].dropped);
-        if (data != NULL)
-            fprintf(stderr, "packguard: %s: %zu runs in %zu bytes, limit %.4f, rising by %.2f per doubling\n", kinds[kind],
-                    data->runs, data->table_bytes, data->threshold, data->growth);
-        else
-            fprintf(stderr, "packguard: warning: %s: not on both sides, so the model has no check for it\n", kinds[kind]);
+                    " times, were dropped on the way\n", kind_names[kind], b->runs[kind].most, b->runs[kind].dropped);
     }
-    if (file->points != NULL)
-        fprintf(stderr, "packguard: telling words: %zu, limit %.4f points, rising by %.2f per doubling\n", file->points->count,
-                file->points->threshold, file->points->growth);
-    fprintf(stderr, "packguard: held back: %zu of %zu malware packages caught, %zu of %zu harmless ones flagged\n",
-            choice->flagged[MALWARE], held->count[MALWARE], choice->flagged[HARMLESS], held->count[HARMLESS]);
-    if (held->count[MALWARE] < FEW_HELD || held->count[HARMLESS] < FEW_HELD)
-        fprintf(stderr, "packguard: warning: fewer than %u packages of a side were held back, so the limits are a guess\n",
-                FEW_HELD);
 }
 
-/* Lists the packages of both sides. Returns 0, or -1 (with a message) when a side cannot be read or is empty. */
+/* Lists the packages in dir, or in files below that name. Returns 0, or -1 (with a message) when there are none. */
+static int list_packages(package_set *set, const char *dir, const archive *files)
+{
+    set->files = files;
+    if (files != NULL ? list_zips(set, dir) != 0 : list_folder(set, dir, 1) < 0)
+        return -1;
+    if (set->count > 0)
+        return 0;
+    complain("%s: no packages found", dir);
+    return -1;
+}
+
+/* Lists the packages of the sides to count and, when that is both, holds some back. Returns 0, or -1 (with a message). */
 static int list_sides(builder *b)
 {
-    const char *const roots[SIDES] = {b->opt->ref_dir, b->opt->benign_dir};
-    const archive *const files[SIDES] = {b->opt->ref_files, b->opt->benign_files};
+    int is_pair = b->opt->dirs[MALWARE] != NULL && b->opt->dirs[HARMLESS] != NULL;
     for (int side = 0; side < SIDES; side++) {
         package_set *set = &b->sets[side];
-        set->files = files[side];
-        if (set->files != NULL ? list_zips(set, roots[side]) != 0 : list_folder(set, roots[side], 1) < 0)
+        if (b->opt->dirs[side] == NULL)
+            continue;
+        if (list_packages(set, b->opt->dirs[side], b->opt->files[side]) != 0)
             return -1;
-        if (set->count == 0) {
-            complain("%s: no packages found", roots[side]);
-            return -1;
-        }
         size_t one_in = set->count / HOLD_MOST > HOLD_ONE_IN ? set->count / HOLD_MOST : HOLD_ONE_IN;
         for (size_t i = 0; i < set->count; i++)
-            set->items[i].held = set->items[i].name % one_in == 0;
+            set->items[i].held = is_pair && set->items[i].name % one_in == 0;
     }
     return 0;
 }
 
 /* Counts both sides without the held-back packages, chooses the limits on those, and counts them too. Returns 0 or -1. */
-static int count_and_choose(builder *b, held_table *held, limit_choice *choice)
+static int count_and_choose(builder *b, held_table *held, limit_levels *levels)
 {
     if (read_side(b, MALWARE) != 0 || read_side(b, HARMLESS) != 0)
         return -1;
@@ -1497,7 +1532,7 @@ static int count_and_choose(builder *b, held_table *held, limit_choice *choice)
     if (rc == 0)
         rc = score_held(b, held);
     if (rc == 0)
-        rc = choose_limits(held, b->opt->alarms, choice);
+        rc = choose_levels(held, b->opt->alarms, levels);
     for (size_t p = 0; p < b->held.count && rc == 0; p++)
         rc = count_harmless(b, &b->held.items[p]);
     if (rc == 0)
@@ -1507,30 +1542,95 @@ static int count_and_choose(builder *b, held_table *held, limit_choice *choice)
     return rc;
 }
 
-/* Writes the counts of b with the limits of choice to the output file. Returns 0, or -1 (with a message) on failure. */
-static int write_model(const builder *b, const held_table *held, const limit_choice *choice)
+/* Counts the only side that b was given, all packages of it. Returns 0 or -1. */
+static int count_alone(builder *b)
 {
-    model_file file = {.view = b->opt->view, .about = describe(b, held, choice)};
-    uint16_t *to = malloc((b->words.count + 1) * sizeof *to);
-    int ok = to != NULL && file.about != NULL;
-    if (ok && has_both(b, CODE))
-        ok = (file.code = make_model(b, CODE, choice->limits[CODE], to)) != NULL;
-    if (ok && has_both(b, COMMANDS))
-        ok = (file.commands = make_model(b, COMMANDS, choice->limits[COMMANDS], NULL)) != NULL;
-    if (ok && has_points(b))
-        ok = (file.points = make_points(b, least_points[choice->points], choice->limits[KINDS + choice->points])) != NULL;
-    int rc = -1;
-    if (!ok)
+    if (b->opt->dirs[HARMLESS] != NULL)
+        return read_side(b, HARMLESS);
+    if (read_side(b, MALWARE) != 0)
+        return -1;
+    if (count_malware(b, 1) == 0)
+        return 0;
+    complain("out of memory");
+    return -1;
+}
+
+/* Puts copies of levels, measured with the harmless file of this checksum, into file. Returns 0, or -1 without memory. */
+static int set_limits(side_file *file, const limit_levels *levels, uint64_t harmless)
+{
+    light_limits *copy = malloc((levels->count + 1) * sizeof *copy);
+    if (copy == NULL) {
         complain("out of memory");
-    else if (file.code == NULL && file.commands == NULL && file.points == NULL)
+        return -1;
+    }
+    memcpy(copy, levels->items, levels->count * sizeof *copy);
+    free(file->limits);
+    file->limits = copy;
+    file->limit_count = levels->count;
+    file->usual = levels->usual;
+    file->partner = harmless;
+    return 0;
+}
+
+/*
+ * Writes the file of every side that was counted, the harmless one first,
+ * because the malware file names it next to its limits.
+ * Returns 0, or -1 (with a message) on failure.
+ */
+static int write_sides(const builder *b, const held_table *held, const limit_levels *levels)
+{
+    int is_pair = b->opt->dirs[MALWARE] != NULL && b->opt->dirs[HARMLESS] != NULL;
+    uint16_t *to = malloc((b->words.count + 1) * sizeof *to);
+    uint64_t harmless = 0;
+    int rc = 0;
+    if (is_pair && !has_both(b, CODE) && !has_both(b, COMMANDS) && !has_points(b)) {
         complain("the two sides have nothing to compare: no JavaScript and no install scripts on both");
-    else
-        rc = model_file_write(b->opt->out_file, &file);
-    if (rc == 0)
-        print_summary(b, held, choice, &file);
+        rc = -1;
+    }
+    for (int side = SIDES; side-- > 0 && rc == 0;) {
+        if (b->opt->dirs[side] == NULL)
+            continue;
+        side_file file = {0};
+        if (to == NULL || make_file(b, side, to, &file) != 0 || (file.about = describe(b, side)) == NULL) {
+            complain("out of memory");
+            rc = -1;
+        } else if (file.counts[CODE] == NULL && file.counts[COMMANDS] == NULL) {
+            complain("%s: no JavaScript and no install scripts in these packages", b->opt->dirs[side]);
+            rc = -1;
+        }
+        if (rc == 0 && is_pair && side == MALWARE)
+            rc = set_limits(&file, levels, harmless);
+        if (rc == 0)
+            rc = side_file_write(b->opt->out_files[side], &file);
+        if (rc == 0) {
+            print_counts(b, &file);
+            fprintf(stderr, "packguard: %s written\n", b->opt->out_files[side]);
+        }
+        harmless = file.checksum;
+        side_file_free(&file);
+    }
+    if (rc == 0 && is_pair)
+        print_levels(held, levels);
     free(to);
-    model_file_free(&file);
     return rc;
+}
+
+/* Frees the packages of set. */
+static void free_set(package_set *set)
+{
+    for (size_t i = 0; i < set->count; i++)
+        free(set->items[i].path);
+    free(set->items);
+    *set = (package_set){0};
+}
+
+/* Frees the scores in held. */
+static void free_held(held_table *held)
+{
+    for (int c = 0; c < CHECKS; c++)
+        for (int side = 0; side < SIDES; side++)
+            free(held->scores[c][side]);
+    *held = (held_table){0};
 }
 
 /* Frees everything b holds. */
@@ -1543,9 +1643,7 @@ static void free_builder(builder *b)
         free(lists[k]->items);
     }
     for (int side = 0; side < SIDES; side++) {
-        for (size_t i = 0; i < b->sets[side].count; i++)
-            free(b->sets[side].items[i].path);
-        free(b->sets[side].items);
+        free_set(&b->sets[side]);
         free(b->users[side].users);
     }
     for (int kind = 0; kind < KINDS; kind++) {
@@ -1564,20 +1662,196 @@ int build_light(const light_build_options *opt)
     double start = now_seconds();
     builder b = {.opt = opt, .pool = pool_create(opt->nthreads)};
     held_table held = {0};
-    limit_choice choice = {0};
-    int is_text = opt->view.normalise != 0;
+    limit_levels levels = {0};
+    int is_text = opt->view.normalise != 0, is_pair = opt->dirs[MALWARE] != NULL && opt->dirs[HARMLESS] != NULL;
     b.runs[CODE] = (run_table){.bits = is_text ? 16 : 8, .order = opt->order, .most = opt->most_runs};
     b.runs[COMMANDS] = (run_table){.bits = 8, .order = COMMAND_ORDER, .most = opt->most_runs};
     int rc = -1;
     if (b.pool == NULL)
         complain("the threads cannot be started");
-    else if (list_sides(&b) == 0 && count_and_choose(&b, &held, &choice) == 0)
-        rc = write_model(&b, &held, &choice);
+    else if (list_sides(&b) == 0 && (is_pair ? count_and_choose(&b, &held, &levels) : count_alone(&b)) == 0)
+        rc = write_sides(&b, &held, &levels);
     if (rc == 0)
-        fprintf(stderr, "packguard: %s written in %.1f s\n", opt->out_file, now_seconds() - start);
-    for (int c = 0; c < CHECKS; c++)
-        for (int side = 0; side < SIDES; side++)
-            free(held.scores[c][side]);
+        fprintf(stderr, "packguard: done in %.1f s\n", now_seconds() - start);
+    free_held(&held);
     free_builder(&b);
+    return rc;
+}
+
+/* Reads one package and stores what every check of model says about it in job. Returns 0 or -1. */
+static int measure_package(const light_model *model, measure_job *job)
+{
+    view_options view = light_view(model);
+    package_text text = {0};
+    light_verdict verdict = {0};
+    int rc = read_package_text(&text, job->path, job->in_memory ? &job->files : NULL, &view);
+    if (rc == 0)
+        rc = light_judge(model, &text, job->path, &verdict);
+    if (rc == 0) {
+        const word_points_data *points = model->file.points;
+        job->scores[CODE] = (held_score){verdict.code.score, verdict.code.total};
+        job->scores[COMMANDS] = (held_score){verdict.commands.score, verdict.commands.total};
+        for (int c = 0; c < POINT_CHOICES; c++) {
+            double sum = verdict.has_code ? 0.0 : -INFINITY;
+            for (size_t i = 0; points != NULL && i < points->count; i++)
+                sum += verdict.words[i] && points->points[i] >= least_points[c] ? points->points[i] : 0.0;
+            job->scores[KINDS + c] = (held_score){sum, verdict.code.total};
+        }
+    }
+    free_light_verdict(&verdict);
+    free_package_text(&text);
+    return rc;
+}
+
+/* Pool body: measures one package of the batch after another. */
+static void measure_worker(void *arg, size_t worker)
+{
+    measure_batch *batch = arg;
+    (void)worker;
+    for (size_t i; (i = atomic_fetch_add(&batch->next, 1)) < batch->count;)
+        if (!batch->jobs[i].failed)
+            batch->jobs[i].failed = measure_package(batch->model, &batch->jobs[i]) != 0;
+}
+
+/* Scores all packages of set, which are below root, with every check of model into held. Returns 0, or -1 (with a message). */
+static int measure_side(const light_model *model, thread_pool *pool, const package_set *set, const char *root, model_side side,
+                        held_table *held)
+{
+    for (int c = 0; c < CHECKS; c++)
+        if ((held->scores[c][side] = malloc((set->count + 1) * sizeof **held->scores[c])) == NULL) {
+            complain("out of memory");
+            return -1;
+        }
+    for (size_t at = 0; at < set->count; at += BATCH_PACKAGES) {
+        size_t n = set->count - at < BATCH_PACKAGES ? set->count - at : BATCH_PACKAGES;
+        measure_batch batch = {.model = model, .jobs = calloc(n, sizeof *batch.jobs), .count = n};
+        if (batch.jobs == NULL) {
+            complain("out of memory");
+            return -1;
+        }
+        for (size_t i = 0; i < n; i++) {
+            measure_job *job = &batch.jobs[i];
+            job->path = set->items[at + i].path;
+            job->in_memory = set->files != NULL;
+            if (job->in_memory)
+                job->failed = load_from_zip(set, &set->items[at + i], root, &job->files) != 0;
+        }
+        atomic_init(&batch.next, 0);
+        pool_run(pool, measure_worker, &batch);
+        for (size_t i = 0; i < n; i++) {
+            if (batch.jobs[i].failed)
+                fprintf(stderr, "packguard: warning: %s cannot be read and is left out\n", batch.jobs[i].path);
+            for (int c = 0; c < CHECKS && !batch.jobs[i].failed; c++)
+                held->scores[c][side][held->count[side]] = batch.jobs[i].scores[c];
+            held->count[side] += !batch.jobs[i].failed;
+            archive_free(&batch.jobs[i].files);
+        }
+        free(batch.jobs);
+        if ((at / BATCH_PACKAGES) % (PROGRESS_EVERY / BATCH_PACKAGES) == 0 || at + n == set->count)
+            fprintf(stderr, "packguard: %s: %zu of %zu packages measured\n", side_names[side], at + n, set->count);
+    }
+    return 0;
+}
+
+/* Measures the limits for the two files with the packages of opt. Returns 0, or -1 (with a message). */
+static int measure_levels(const light_limits_options *opt, const side_file files[SIDES], held_table *held, limit_levels *levels)
+{
+    const light_limits none = {0};
+    light_model model;
+    if (light_open_sides(&model, &files[MALWARE], &files[HARMLESS], &none) != 0)
+        return -1;
+    held->exists[CODE] = model.code != NULL;
+    held->exists[COMMANDS] = model.commands != NULL;
+    held->window[CODE] = model.code != NULL ? model.file.code->window : 1;
+    held->window[COMMANDS] = model.commands != NULL ? model.file.commands->window : 1;
+    for (int c = KINDS; c < CHECKS; c++) {
+        held->exists[c] = model.file.points != NULL;
+        held->window[c] = held->window[CODE];
+    }
+    thread_pool *pool = pool_create(opt->nthreads);
+    int rc = pool == NULL ? -1 : 0;
+    if (rc != 0)
+        complain("the threads cannot be started");
+    for (int side = 0; side < SIDES && rc == 0; side++) {
+        package_set set = {0};
+        rc = list_packages(&set, opt->dirs[side], opt->files[side]);
+        if (rc == 0)
+            rc = measure_side(&model, pool, &set, opt->dirs[side], side, held);
+        free_set(&set);
+    }
+    if (rc == 0 && (rc = choose_levels(held, opt->alarms, levels)) != 0)
+        complain("out of memory");
+    pool_free(pool);
+    light_close(&model);
+    return rc;
+}
+
+int measure_light(const light_limits_options *opt)
+{
+    side_file files[SIDES] = {{0}, {0}};
+    held_table held = {0};
+    limit_levels levels = {0};
+    int rc = 0, has[SIDES] = {0};
+    for (int i = 0; i < 2 && rc == 0; i++) {
+        side_file file;
+        rc = side_file_read(opt->models[i], &file);
+        if (rc != 0)
+            break;
+        if (has[file.side]) {
+            complain("%s and %s are both %s files: limits need one of each", opt->models[0], opt->models[1],
+                     side_names[file.side]);
+            side_file_free(&file);
+            rc = -1;
+            break;
+        }
+        has[file.side] = 1;
+        files[file.side] = file;
+    }
+    if (rc == 0)
+        rc = measure_levels(opt, files, &held, &levels);
+    if (rc == 0)
+        rc = set_limits(&files[MALWARE], &levels, files[HARMLESS].checksum);
+    if (rc == 0)
+        rc = side_file_write(opt->out_file, &files[MALWARE]);
+    if (rc == 0) {
+        print_levels(&held, &levels);
+        fprintf(stderr, "packguard: %s written\n", opt->out_file);
+    }
+    free_held(&held);
+    side_file_free(&files[MALWARE]);
+    side_file_free(&files[HARMLESS]);
+    return rc;
+}
+
+int merge_light(char *const *paths, size_t count, const char *out_file)
+{
+    side_file sum = {0};
+    text_writer about = {0};
+    int rc = side_file_read(paths[0], &sum);
+    add_text(&about, "{\"side\": \"%s\", \"merged\": [%s", side_names[sum.side], rc == 0 ? sum.about : "");
+    for (size_t i = 1; i < count && rc == 0; i++) {
+        side_file more;
+        rc = side_file_read(paths[i], &more);
+        if (rc != 0)
+            break;
+        rc = side_files_merge(&sum, &more);
+        add_text(&about, ", %s", more.about);
+        side_file_free(&more);
+    }
+    add_text(&about, "]}");
+    if (rc == 0 && about.failed) {
+        complain("out of memory");
+        rc = -1;
+    }
+    if (rc == 0) {
+        free(sum.about);
+        sum.about = about.text;
+        about.text = NULL;
+        rc = side_file_write(out_file, &sum);
+    }
+    if (rc == 0)
+        fprintf(stderr, "packguard: %s written, %zu files merged\n", out_file, count);
+    free(about.text);
+    side_file_free(&sum);
     return rc;
 }

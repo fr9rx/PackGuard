@@ -12,10 +12,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from same_table import model_file, unpack
+from same_table import side_file, unpack
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 WORK = os.path.join(HERE, "made")
+SIDES = ("malware", "harmless")
+BYTES = [str(i) for i in range(253)]
 failures = []
 
 
@@ -64,76 +66,165 @@ def make_sets(root, count, seed):
             write(os.path.join(folder, "package.json"), json.dumps({"name": "%s-%d" % (side, i), "scripts": {"install": script}}))
 
 
-def light(program, bad, good, out, *options):
-    """Builds a model file and returns the finished process."""
-    return subprocess.run([program, "light", *options, "-B", good, "-o", os.path.join(WORK, out), bad], capture_output=True, text=True)
+def made(name):
+    """Returns the path of a file or folder in the work folder."""
+    return os.path.join(WORK, name)
 
 
-def scan(program, model, *paths):
-    """Scans paths with the model file and returns {package folder: report}."""
-    done = subprocess.run([program, "scan", "--mode", "light", "--model", os.path.join(WORK, model), "--jobs"],
-                          input="".join(p + "\n" for p in paths), capture_output=True, text=True)
+def pair(name):
+    """Returns the paths of the malware file and the harmless file that light writes for -o name.model."""
+    return [made("%s-%s.model" % (name, side)) for side in SIDES]
+
+
+def run(*args, text=None):
+    """Runs a program and returns the finished process."""
+    return subprocess.run(args, input=text, capture_output=True, text=True)
+
+
+def light(program, bad, good, name, *options):
+    """Builds both files and returns the finished process."""
+    return run(program, "light", *options, "-B", good, "-o", made(name + ".model"), bad)
+
+
+def scan(program, models, paths, *options):
+    """Scans paths with the two files and returns {package folder: report}, and what went to stderr."""
+    names = [part for model in models for part in ("--model", model)]
+    done = run(program, "scan", "--mode", "light", *names, *options, "--jobs", text="".join(p + "\n" for p in paths))
     events = [json.loads(line) for line in done.stdout.splitlines()]
-    return {os.path.basename(e["path"]): e["report"] for e in events if e["event"] == "report"}
+    return {os.path.basename(e["path"]): e["report"] for e in events if e["event"] == "report"}, done.stderr
+
+
+def packages(root, side):
+    """Returns the paths of the packages of one side below root."""
+    return [e.path for e in sorted(os.scandir(os.path.join(root, side)), key=lambda e: e.name)]
+
+
+def flagged(reports, paths):
+    """Returns how many of the packages at paths are flagged."""
+    return sum(reports[os.path.basename(p)]["flagged"] for p in paths)
 
 
 def same(a, b):
-    """Returns whether two files in the work folder hold the same bytes."""
-    with open(os.path.join(WORK, a), "rb") as f, open(os.path.join(WORK, b), "rb") as g:
+    """Returns whether two files hold the same bytes."""
+    with open(a, "rb") as f, open(b, "rb") as g:
         return f.read() == g.read()
 
 
+def same_pair(a, b):
+    """Returns whether two pairs of files hold the same bytes."""
+    return all(same(x, y) for x, y in zip(pair(a), pair(b)))
+
+
 def by_hand(program):
-    """Counts two tiny packages in the raw view, where every count can be worked out by hand."""
-    root = os.path.join(WORK, "tiny")
+    """Counts tiny packages in the raw view, where every count can be worked out by hand."""
+    root = made("tiny")
     write(os.path.join(root, "bad", "a@1.0.0", "index.js"), "abab")
     write(os.path.join(root, "bad", "b@1.0.0", "index.js"), "abab")
     write(os.path.join(root, "bad", "b@1.0.0", "both.js"), "xyz")
     write(os.path.join(root, "good", "c@1.0.0", "index.js"), "aabb")
     write(os.path.join(root, "good", "d@1.0.0", "both.js"), "xyz")
-    done = light(program, os.path.join(root, "bad"), os.path.join(root, "good"), "tiny.model", "--view", "raw", "--order", "1")
-    check(done.returncode == 0, "two tiny sets make a model")
-    _, table, runs, order, about = model_file(os.path.join(WORK, "tiny.model"))
-    counted = unpack(table, [str(i) for i in range(253)])
-    total = [sum(v[side] for k, v in counted.items() if len(k) == 1) for side in (0, 1)]
-    pairs = [sum(v[side] for k, v in counted.items() if len(k) == 2) for side in (0, 1)]
-    check(total == [4, 4], "the copy and the file on both sides are left out: %s single bytes" % total)
+    raw = ("--view", "raw", "--order", "1")
+    check(light(program, os.path.join(root, "bad"), os.path.join(root, "good"), "tiny", *raw).returncode == 0, "two tiny sets make two files")
+    files = [side_file(path) for path in pair("tiny")]
+    check([f["side"] for f in files] == list(SIDES), "each file knows its side")
+    counts = [unpack(f["table"], BYTES, 1) for f in files]
+    ones, pairs = ([sum(v[0] for k, v in c.items() if len(k) == n) for c in counts] for n in (1, 2))
+    check(ones == [4, 4], "the copy and the file on both sides are left out: %s single bytes" % ones)
     check(pairs == [3, 3], "every pair of neighbours is counted once: %s" % pairs)
-    check(sorted(v for k, v in counted.items() if len(k) == 2) == [(0, 1), (0, 1), (1, 0), (2, 1)],
-          "ab is in malware twice and in harmless code once, ba only in malware, aa and bb only in harmless code")
-    check(runs == len(counted) == 6 and order == 1, "2 single bytes and 4 pairs")
-    check(about["malware"]["code"]["on_both_sides"] == 1, "the description names the file on both sides")
+    check([sorted(v[0] for k, v in c.items() if len(k) == 2) for c in counts] == [[1, 2], [1, 1, 1]],
+          "ab is twice and ba once in the malware file, aa, ab and bb once in the harmless file")
+    check([f["runs"] for f in files] == [4, 5] and all(f["order"] == 1 for f in files), "no file lists what only the other side has")
+    check(files[0]["about"]["code"]["on_both_sides"] == 1, "the description names the file on both sides")
+    alone = made("tiny-alone.model")
+    check(run(program, "light", "--side", "malware", *raw, "-o", alone, os.path.join(root, "bad")).returncode == 0, "one side alone makes a file")
+    f = side_file(alone)
+    check(sum(v[0] for k, v in unpack(f["table"], BYTES, 1).items() if len(k) == 1) == 7 and f["limits"] == [],
+          "alone, the malware side counts all its files and has no limits yet")
 
 
 def views(program, root):
-    """Builds a model in every view and scans packages that were not counted."""
-    bad, good = os.path.join(root, "bad"), os.path.join(root, "good")
-    fresh = os.path.join(WORK, "fresh")
-    make_sets(fresh, 20, "fresh")
-    paths = {side: [e.path for e in os.scandir(os.path.join(fresh, side))] for side in ("bad", "good")}
+    """Builds both files in every view and scans packages that were not counted."""
+    fresh = made("fresh")
+    bad, good = packages(fresh, "bad"), packages(fresh, "good")
     for view in ("raw", "normalised", "ast"):
-        done = light(program, bad, good, view + ".model", "--view", view)
-        check(done.returncode == 0, "%s: the model is made" % view)
-        about = model_file(os.path.join(WORK, view + ".model"))[4]
-        check(about["view"] == view, "%s: the file remembers its view" % view)
-        found = scan(program, view + ".model", *paths["bad"], *paths["good"])
-        caught = sum(found[os.path.basename(p)]["flagged"] for p in paths["bad"])
-        alarms = sum(found[os.path.basename(p)]["flagged"] for p in paths["good"])
-        check(caught >= 19 and alarms <= 1, "%s: %d of 20 new malware flagged, %d of 20 new harmless" % (view, caught, alarms))
-        check(all(r["mode"] == "light" and r["score"] is None for r in found.values()), "%s: reports name the mode" % view)
-        scripts = [found[os.path.basename(p)]["script_model"]["flagged"] for p in paths["bad"]]
-        check(sum(scripts) >= 19, "%s: install commands are judged too, %d of 20" % (view, sum(scripts)))
+        done = light(program, os.path.join(root, "bad"), os.path.join(root, "good"), view, "--view", view)
+        check(done.returncode == 0 and all(side_file(p)["about"]["view"] == view for p in pair(view)), "%s: both files are made and remember the view" % view)
+        found, _ = scan(program, pair(view), bad + good)
+        check(flagged(found, bad) >= 19 and flagged(found, good) <= 1,
+              "%s: %d of 20 new malware flagged, %d of 20 new harmless" % (view, flagged(found, bad), flagged(found, good)))
+        check(all(r["mode"] == "light" and r["score"] is None and len(r["model"]) == 33 for r in found.values()), "%s: reports name the mode and both files" % view)
+        scripts = sum(found[os.path.basename(p)]["script_model"]["flagged"] for p in bad)
+        check(scripts >= 19, "%s: install commands are judged too, %d of 20" % (view, scripts))
+    check(scan(program, pair("ast"), bad)[0].keys() == scan(program, pair("ast")[::-1], bad)[0].keys(), "the two files can be named in any order")
+    done = run(program, "scan", "--mode", "light", "--model", pair("ast")[0], "--model", pair("raw")[1], bad[0])
+    check(done.returncode == 1 and "different ways" in done.stderr, "files of different views are refused")
+
+
+def alone(program, root):
+    """Trains each side alone, measures the limits, and replaces one side without touching the other."""
+    fresh, held = made("fresh"), made("held")
+    bad, good = packages(fresh, "bad"), packages(fresh, "good")
+    malware, harmless = pair("alone")
+    for side, folder, out in (("malware", "bad", malware), ("harmless", "good", harmless)):
+        check(run(program, "light", "--side", side, "-o", out, os.path.join(root, folder)).returncode == 0, "%s is trained alone" % side)
+    done = run(program, "scan", "--mode", "light", "--model", malware, "--model", harmless, bad[0])
+    check(done.returncode == 1 and "no limits yet" in done.stderr, "without limits a scan is refused, not guessed")
+    before = shutil.copy(malware, made("before.model"))
+    limits = ("light", "--limits", "--model", malware, "--model", harmless, "-B", os.path.join(held, "good"))
+    done = run(program, *limits, os.path.join(held, "bad"))
+    check(done.returncode == 0, "the limits are measured without counting anew")
+    old, new = side_file(before), side_file(malware)
+    check(old["table"] == new["table"] and old["words"] == new["words"], "measuring limits leaves the counts as they are")
+    levels = [x["alarms"] for x in new["limits"]]
+    check(levels == [0.1, 0.5, 1, 2, 3, 5, 10] and new["usual"] == 3, "limits for %s percent, 2 is the usual one" % levels)
+    check(all(x["flagged"] <= x["harmless"] * x["alarms"] / 100 for x in new["limits"]), "no level flags more harmless packages than it may")
+    caught = [x["caught"] for x in new["limits"]]
+    check(caught == sorted(caught), "a looser level never catches less: %s" % caught)
+    found, text = scan(program, (malware, harmless), bad + good)
+    check(flagged(found, bad) >= 19 and flagged(found, good) <= 1 and "warning" not in text,
+          "trained apart: %d of 20 new malware flagged, %d of 20 new harmless" % (flagged(found, bad), flagged(found, good)))
+    strict, text = scan(program, (malware, harmless), bad + good, "--false-alarms", "0.1")
+    loose, _ = scan(program, (malware, harmless), bad + good, "--false-alarms", "10")
+    check("limits for 0.1%" in text, "--false-alarms 0.1 uses the strictest limits")
+    check(all(strict[k]["flagged"] <= loose[k]["flagged"] for k in strict), "what a strict scan flags, a loose one flags too")
+    _, text = scan(program, (malware, harmless), bad[:1], "--false-alarms", "4")
+    check("limits for 3%" in text, "a level between two uses the stricter one")
+    more = made("more-harmless.model")
+    run(program, "light", "--side", "harmless", "-o", more, os.path.join(held, "good"))
+    kept = shutil.copy(malware, made("kept.model"))
+    _, text = scan(program, (malware, more), bad[:1])
+    check("another harmless file" in text and same(malware, kept), "a new harmless file works with the old malware file, with a warning about the limits")
+    done = run(program, "light", "--limits", "--model", harmless, "--model", more, "-B", os.path.join(held, "good"), os.path.join(held, "bad"))
+    check(done.returncode == 1 and "both harmless" in done.stderr, "two files of one side are refused")
+
+
+def merged(program, root):
+    """Counts the harmless side in two parts and adds them up."""
+    parts = made("parts")
+    for i, path in enumerate(packages(root, "good")):
+        shutil.copytree(path, os.path.join(parts, str(i % 2), os.path.basename(path)))
+    files = [made("part-%d.model" % i) for i in range(2)]
+    for i, path in enumerate(files):
+        run(program, "light", "--side", "harmless", "-o", path, os.path.join(parts, str(i)))
+    whole = made("whole.model")
+    run(program, "light", "--side", "harmless", "-o", whole, os.path.join(root, "good"))
+    done = run(program, "light", "--merge", "-o", made("merged.model"), *files)
+    a, b = side_file(whole), side_file(made("merged.model"))
+    check(done.returncode == 0 and unpack(a["table"], a["words"], 1) == unpack(b["table"], b["words"], 1), "two merged parts have the counts of the whole set")
+    check(len(b["about"]["merged"]) == 2, "a merged file describes its parts")
+    done = run(program, "light", "--merge", "-o", made("no.model"), files[0], pair("few")[0])
+    check(done.returncode == 1 and "same side" in done.stderr, "malware and harmless files are not merged")
 
 
 def same_files(program):
-    """Checks that threads and the way packages are stored do not change the file."""
-    root = os.path.join(WORK, "few")
+    """Checks that threads and the way packages are stored do not change the files."""
+    root = made("few")
     make_sets(root, 20, "few")
     bad, good = os.path.join(root, "bad"), os.path.join(root, "good")
-    light(program, bad, good, "one.model", "-j", "1")
-    light(program, bad, good, "eight.model", "-j", "8")
-    check(same("one.model", "eight.model"), "1 thread and 8 threads write the same file")
-    packed = os.path.join(WORK, "packed")
+    light(program, bad, good, "few", "-j", "1")
+    light(program, bad, good, "eight", "-j", "8")
+    check(same_pair("few", "eight"), "1 thread and 8 threads write the same files")
+    packed = made("packed")
     for side in ("bad", "good"):
         os.makedirs(os.path.join(packed, side), exist_ok=True)
         with zipfile.ZipFile(os.path.join(packed, side + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
@@ -144,49 +235,57 @@ def same_files(program):
                     with open(os.path.join(folder, file), "rb") as f:
                         z.writestr(zipfile.ZipInfo("set/%s/%s" % (name, file)), f.read(), zipfile.ZIP_DEFLATED)
     write(os.path.join(packed, "good", "half@1.0.0.tgz.part"), "a download that still runs")
-    light(program, os.path.join(packed, "bad"), os.path.join(packed, "good"), "tgz.model")
-    check(same("one.model", "tgz.model"), "package files give the same file as folders, and .part files are left alone")
-    done = subprocess.run([program, "light", "--ref-zip", os.path.join(packed, "bad.zip"), "--benign-zip",
-                           os.path.join(packed, "good.zip"), "-o", os.path.join(WORK, "zip.model")], capture_output=True, text=True)
-    check(done.returncode == 0 and same("one.model", "zip.model"), "zips give the same file as folders")
+    light(program, os.path.join(packed, "bad"), os.path.join(packed, "good"), "tgz")
+    check(same_pair("few", "tgz"), "package files give the same files as folders, and .part files are left alone")
+    done = run(program, "light", "--ref-zip", os.path.join(packed, "bad.zip"), "--benign-zip", os.path.join(packed, "good.zip"), "-o", made("zip.model"))
+    check(done.returncode == 0 and same_pair("few", "zip"), "zips give the same files as folders")
 
 
 def run_limit(program, root):
-    """Checks that a small --max-runs keeps the table small and still makes a file that opens."""
-    bad, good = os.path.join(root, "bad"), os.path.join(root, "good")
-    done = light(program, bad, good, "few.model", "--view", "raw", "--max-runs", "3000")
-    _, table, runs, _, about = model_file(os.path.join(WORK, "few.model"))
-    check(done.returncode == 0 and runs <= 3000 and about["dropped_up_to"] > 0, "--max-runs 3000 keeps %d runs" % runs)
-    counted = unpack(table, [str(i) for i in range(253)])
-    check(all(k[1:] in counted for k in counted if len(k) > 1), "no run is left without its beginning")
-    package = os.path.join(bad, "bad-0@1.0.0")
-    check(len(scan(program, "few.model", package)) == 1, "the smaller file can be used")
+    """Checks that a small --max-runs keeps the tables small and still makes files that open."""
+    done = light(program, os.path.join(root, "bad"), os.path.join(root, "good"), "small", "--view", "raw", "--max-runs", "3000")
+    files = [side_file(path) for path in pair("small")]
+    check(done.returncode == 0 and all(f["runs"] <= 3000 and f["about"]["dropped_up_to"] > 0 for f in files),
+          "--max-runs 3000 keeps %s runs" % [f["runs"] for f in files])
+    for f in files:
+        counted = unpack(f["table"], BYTES, 1)
+        check(all(k[1:] in counted for k in counted if len(k) > 1), "%s: no run is left without its beginning" % f["side"])
+    check(len(scan(program, pair("small"), packages(root, "bad")[:1])[0]) == 1, "the smaller files can be used")
 
 
 def refused(program, root):
     """Checks what light and --mode light refuse."""
-    bad, good = os.path.join(root, "bad"), os.path.join(root, "good")
-    empty = os.path.join(WORK, "empty")
+    bad, good, empty = os.path.join(root, "bad"), os.path.join(root, "good"), made("empty")
     os.makedirs(empty, exist_ok=True)
+    malware, harmless = pair("few")
+    no = made("no.model")
     cases = {"light without harmless packages": (["light", bad], 2), "an unknown view": (["light", "--view", "act", "-B", good, bad], 2),
-             "order 4 of tokens": (["light", "--order", "4", "-B", good, bad], 2),
-             "an empty folder": (["light", "-B", empty, "-o", os.path.join(WORK, "no.model"), bad], 1),
-             "a folder that is not there": (["light", "-B", good, "-o", os.path.join(WORK, "no.model"), bad + "x"], 1),
-             "--model without --mode light": (["scan", "--model", os.path.join(WORK, "one.model"), bad, bad], 2),
-             "--mode light with references": (["scan", "--mode", "light", "--model", os.path.join(WORK, "one.model"), "-B", good, bad], 2),
+             "order 4 of tokens": (["light", "--order", "4", "-B", good, bad], 2), "an unknown side": (["light", "--side", "good", bad], 2),
+             "one side with packages of the other": (["light", "--side", "malware", "-B", good, bad], 2),
+             "--limits with one file": (["light", "--limits", "--model", malware, "-B", good, bad], 2),
+             "--merge without -o": (["light", "--merge", malware], 2),
+             "an empty folder": (["light", "-B", empty, "-o", no, bad], 1),
+             "a folder that is not there": (["light", "-B", good, "-o", no, bad + "x"], 1),
+             "--model without --mode light": (["scan", "--model", malware, bad, bad], 2),
+             "two files in known mode": (["scan", "--mode", "known", "--model", malware, "--model", harmless, bad, bad], 2),
+             "--false-alarms in known mode": (["scan", "--mode", "known", "--false-alarms", "1", bad, bad], 2),
+             "--mode light with references": (["scan", "--mode", "light", "--model", malware, "--model", harmless, "-B", good, bad], 2),
+             "three files": (["scan", "--mode", "light"] + ["--model", malware] * 3 + [bad], 2),
+             "the malware file alone": (["scan", "--mode", "light", "--model", malware, bad], 1),
+             "two malware files": (["scan", "--mode", "light", "--model", malware, "--model", malware, bad], 1),
              "a model that is no model": (["scan", "--mode", "light", "--model", os.path.abspath(__file__), bad], 1)}
     for what, (args, code_wanted) in cases.items():
-        done = subprocess.run([program, *args], capture_output=True, text=True)
+        done = run(program, *args)
         check(done.returncode == code_wanted and done.stderr != "", "refused with status %d: %s" % (code_wanted, what))
-    check(not os.path.exists(os.path.join(WORK, "no.model")), "nothing is written when it fails")
+    check(not any(os.path.exists(p) for p in [no] + pair("no")), "nothing is written when it fails")
     with tempfile.TemporaryDirectory() as folder:
         alone = shutil.copy(program, folder)
         for mode in ("light", "known"):
-            done = subprocess.run([alone, "scan", "--mode", mode] + [good] * (mode == "known") + [bad], capture_output=True, text=True)
+            done = run(alone, "scan", "--mode", mode, *[good] * (mode == "known"), bad)
             check(done.returncode == 1 and "packguard.model is missing" in done.stderr and done.stdout == "",
                   "%s mode stops when the shipped model file is missing" % mode)
-        shutil.copy(os.path.join(WORK, "one.model"), os.path.join(folder, "packguard.model"))
-        done = subprocess.run([alone, "scan", "--mode", "light", bad], capture_output=True, text=True)
+        shutil.copy(os.path.join(REPO, "models", "packguard.model"), folder)
+        done = run(alone, "scan", "--mode", "light", bad)
         check(done.returncode == 0 and '"mode": "light"' in done.stdout, "without --model the file next to the program is used")
 
 
@@ -194,12 +293,13 @@ def main():
     """check.py [packguard]: builds and uses model files on invented packages. Everything made stays in the folder "made"."""
     program = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "build", "packguard.exe"))
     shutil.rmtree(WORK, ignore_errors=True)
-    root = os.path.join(WORK, "sets")
+    root = made("sets")
     make_sets(root, 100, "counted")
+    make_sets(made("fresh"), 20, "fresh")
+    make_sets(made("held"), 60, "held")
     same_files(program)
-    with ThreadPoolExecutor(4) as pool:
-        for done in [pool.submit(by_hand, program), pool.submit(views, program, root), pool.submit(run_limit, program, root),
-                     pool.submit(refused, program, root)]:
+    with ThreadPoolExecutor(6) as pool:
+        for done in [pool.submit(by_hand, program)] + [pool.submit(f, program, root) for f in (views, alone, merged, run_limit, refused)]:
             done.result()
     print("%d failure(s)" % len(failures))
     print("FAILED" if failures else "ALL PASS")

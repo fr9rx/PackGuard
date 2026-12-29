@@ -41,7 +41,7 @@ def scan(program, model, paths, name, *options):
     """Scans paths in light mode and returns the reports, written to a folder called name."""
     folder = os.path.join(WORK, name)
     os.makedirs(folder)
-    done = run(program, "scan", "--mode", "light", "--model", model, "-d", folder, *options, *paths)
+    done = run(program, "scan", "--mode", "light", *model, "-d", folder, *options, *paths)
     check(done.returncode == 0, "%s: the scan succeeds" % name)
     return reports(folder)
 
@@ -60,9 +60,10 @@ def main():
     program = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "build", "packguard.exe"))
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK)
-    model = os.path.join(WORK, "lab.model")
+    model = ["--model", os.path.join(WORK, "lab-malware.model"), "--model", os.path.join(WORK, "lab-harmless.model")]
     refs, benign = os.path.join(LAB, "refs"), os.path.join(LAB, "benign")
-    check(run(program, "light", "-B", benign, "-o", model, refs).returncode == 0, "the lab references make a model")
+    check(run(program, "light", "-B", benign, "-o", os.path.join(WORK, "lab.model"), refs).returncode == 0,
+          "the lab references make a malware file and a harmless file")
     targets = [e.path for e in sorted(os.scandir(os.path.join(LAB, "targets")), key=lambda e: e.name)]
     one = scan(program, model, targets, "one_thread", "-j", "1")
     check(one == scan(program, model, targets, "eight_threads", "-j", "8"), "1 thread and 8 threads write the same reports")
@@ -73,13 +74,13 @@ def main():
     compared = reports(known)
     flagged = [name for name, r in one.items() if r["flagged"]]
     check(one["copy@1.0.0.json"]["flagged"] and not one["unrelated@1.0.0.json"]["flagged"], "a copy is flagged, unrelated code is not")
-    check(all(r["mode"] == "light" and len(r["model"]) == 16 and r["score"] is None for r in one.values()),
-          "every report names the mode and the model and has no distance")
+    check(all(r["mode"] == "light" and len(r["model"]) == 33 and r["score"] is None for r in one.values()),
+          "every report names the mode and both files and has no distance")
     check(all([{k: c[k] for k in FIELDS} for c in compared[n]["chunks"]] == one[n]["chunks"] for n in flagged),
           "the %d flagged packages list the same code as known mode, which stage 2 reads" % len(flagged))
     check(all(one[n]["chunks"] == [] for n in one if n not in flagged), "packages that are not flagged list no code")
 
-    lines = run(program, "scan", "--mode", "light", "--model", model, "--jobs",
+    lines = run(program, "scan", "--mode", "light", *model, "--jobs",
                 text="".join(p + "\n" for p in targets[:3] + [os.path.join(WORK, "missing")] + targets[3:]))
     events = [json.loads(line) for line in lines.stdout.splitlines()]
     check([e["event"] for e in events] == ["ready"] + 3 * ["report"] + ["failed"] + (len(targets) - 3) * ["report"],
@@ -96,7 +97,7 @@ def main():
     pack(copied, packed)
     check(scan(program, model, [packed], "packed")["copy@1.0.0.json"] == one["copy@1.0.0.json"], "a package file is judged like its folder")
     pack({"index.js": b"var a = 1", "node_modules/other/index.js": b"var a = 1"}, os.path.join(WORK, "bundle@1.0.0.tgz"))
-    done = run(program, "scan", "--mode", "light", "--model", model, "--jobs", text=os.path.join(WORK, "bundle@1.0.0.tgz") + "\n")
+    done = run(program, "scan", "--mode", "light", *model, "--jobs", text=os.path.join(WORK, "bundle@1.0.0.tgz") + "\n")
     check([json.loads(line)["event"] for line in done.stdout.splitlines()] == ["ready", "unscanned", "report"],
           "files bundled inside a package are said to be unscanned")
     print("%d failure(s)" % len(failures))

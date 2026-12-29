@@ -50,8 +50,10 @@
 #define VIEWS              3u
 #define HITS_ROOM          128u
 #define MODEL_NAME         "packguard.model"
-#define LIGHT_OUT          "light.model"
+#define MODEL_ENDING       ".model"
+#define LIGHT_OUT          "light" MODEL_ENDING
 #define LIGHT_ALARMS       2.0
+#define LIGHT_MODELS       2
 #define TOKEN_ORDER        3
 #define TOKEN_WINDOW       256u
 #define BYTE_ORDER_DEFAULT 5
@@ -63,6 +65,7 @@
 
 static const char *const clean_names[] = {"off", "only", "both"};
 static const char *const light_views[] = {"raw", "normalised", "ast"};
+static const char *const light_sides[SIDES] = {"malware", "harmless"};
 
 typedef enum {
     VIEW_RAW,
@@ -125,7 +128,9 @@ typedef struct {
     int ast_overrides;
     const char *calibration_file;
     int light;
-    const char *model_file;
+    const char *models[LIGHT_MODELS];
+    size_t model_count;
+    double alarms;
     calibration calibrated;
     const decision_rule *rule;
     const char *out_file;
@@ -160,9 +165,14 @@ static void usage(void)
             "                 [--clean off|only|both] [--false-alarms percent] [--order n]\n"
             "                 [--window pieces] [--least-count n] [--max-runs n] [-j threads]\n"
             "                 [-o light.model] [--ref-zip path]... [--benign-zip path]...\n"
-            "                 [--zip-password text]\n"
-            "                 <reference_dir>\n"
-            "       packguard scan --mode light [--model light.model] [-j threads]\n"
+            "                 [--zip-password text] <reference_dir>\n"
+            "       packguard light --side malware|harmless [-o file.model] ... <reference_dir>\n"
+            "       packguard light --limits --model malware.model --model harmless.model\n"
+            "                 -B benign_dir [--false-alarms percent] [-o malware.model]\n"
+            "                 <malware_dir>\n"
+            "       packguard light --merge -o all.model <part.model>...\n"
+            "       packguard scan --mode light [--model malware.model --model harmless.model]\n"
+            "                 [--false-alarms percent] [-j threads]\n"
             "                 [-o report.json | -d report_dir | --jobs] <package_path>...\n"
             "       packguard clean <file>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
@@ -277,20 +287,30 @@ static void usage(void)
             DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
     fprintf(stderr,
             "\n"
-            "  light counts what malware and harmless packages look like and writes one model\n"
-            "  file. --mode light scans with that file alone, without any references. The\n"
-            "  packages are folders, .tgz files, or folders or zips of them. The file remembers\n"
-            "  how code was read, so a scan reads it in the same way.\n"
-            "  --model             with scan: the model file. Without it, " MODEL_NAME " next to\n"
-            "                      the program. The count models of the other modes come from\n"
-            "                      that file too\n"
+            "  light counts what malware and harmless packages look like and writes two files,\n"
+            "  one of malware and one of harmless code. --mode light scans with those two\n"
+            "  alone, without any references: the malware file speaks against a package, the\n"
+            "  harmless file for it. The packages are folders, .tgz files, or folders or zips\n"
+            "  of them. The files remember how code was read, so a scan reads it the same way.\n"
+            "  --side              malware or harmless: make only that file, from one set of\n"
+            "                      packages, and leave the other as it is\n"
+            "  --limits            measure from which score on a package is flagged, for the\n"
+            "                      two files given with --model, and write that into the\n"
+            "                      malware file. Needed after either file was made alone. The\n"
+            "                      packages must be ones that neither file counted\n"
+            "  --merge             add up files of the same side, counted in parts\n"
+            "  --model             with scan: a model file; give it twice for light mode.\n"
+            "                      Without it, " MODEL_NAME " next to the program. The count\n"
+            "                      models of the other modes come from that file too\n"
             "  --view              what is counted of JavaScript: raw, its bytes; normalised,\n"
             "                      the tokens of the normalised view; ast (default), its\n"
             "                      syntax tree in one standard form\n"
             "  --fixed-names       0 or 1 (default), as for a scan; has no effect on raw\n"
             "  --clean             off (default), only or both, as for a scan\n"
             "  --false-alarms      percent of harmless packages that may be flagged (default\n"
-            "                      %.0f). The limits are chosen on packages that are held back\n"
+            "                      %.0f). The limits are chosen on packages that are held back.\n"
+            "                      With scan: less is stricter, more catches more; 0.1, 0.5,\n"
+            "                      1, 2, 3, 5 and 10 are measured, others use the next lower\n"
             "  --order             how many pieces before a piece are looked at (default %d, for\n"
             "                      raw %d)\n"
             "  --window            how many pieces are judged together (default %u, for raw %u)\n"
@@ -298,7 +318,8 @@ static void usage(void)
             "                      (default 1, everything)\n"
             "  --max-runs          how many different runs of pieces are kept in memory (default\n"
             "                      %u, about 400 MB); beyond that the rarest are dropped\n"
-            "  -o                  where to write the model (default %s)\n",
+            "  -o                  where to write (default %s). With both sides, -malware\n"
+            "                      and -harmless are put before the ending\n",
             LIGHT_ALARMS, TOKEN_ORDER, BYTE_ORDER_DEFAULT, TOKEN_WINDOW, BYTE_WINDOW, DEFAULT_RUNS, LIGHT_OUT);
 }
 
@@ -464,7 +485,8 @@ static options default_options(void)
                      .min_js_bytes = 256, .min_norm_bytes = 0, .drop_boilerplate = 1, .use_cdc = 0,
                      .normalised = 0, .decode = 1, .primitives = 0, .threshold = -1.0,
                      .script_threshold = 0.45, .norm_threshold = -1.0, .benign_candidates = -1,
-                     .ast_threshold = -1.0, .rule = &decision_rules[0], .zips = {.password = DEFAULT_PASSWORD}};
+                     .ast_threshold = -1.0, .alarms = -1.0, .rule = &decision_rules[0],
+                     .zips = {.password = DEFAULT_PASSWORD}};
 }
 
 /* Returns 1 when arg is --clean or starts with --clean=, otherwise 0. */
@@ -522,6 +544,21 @@ static int parse_switch(int argc, char **argv, int *i, options *opt)
 }
 
 /*
+ * Reads the whole of value as a number of percentage points from 0 to 100
+ * into *out. Returns 0 on success, -1 (with a message naming option)
+ * otherwise.
+ */
+static int parse_points(const char *option, const char *value, double *out)
+{
+    char *end;
+    *out = strtod(value, &end);
+    if (end != value && *end == '\0' && *out >= 0.0 && *out <= 100.0)
+        return 0;
+    fprintf(stderr, "packguard: %s needs a number from 0 to 100\n", option);
+    return -1;
+}
+
+/*
  * Parses argv into opt. Options may come in any order before the
  * positional arguments; "--" ends them. opt->ast_overrides is left set when
  * -a was given after the last -C, so that it wins over that file. A grammar
@@ -567,11 +604,17 @@ static int parse_args(int argc, char **argv, options *opt)
             continue;
         }
         if (strcmp(a, "--model") == 0 || strncmp(a, "--model=", 8) == 0) {
-            opt->model_file = a[7] == '=' ? a + 8 : (i + 1 < argc ? argv[++i] : NULL);
-            if (opt->model_file == NULL || opt->model_file[0] == '\0') {
-                fprintf(stderr, "packguard: --model needs a model file\n");
+            const char *value = a[7] == '=' ? a + 8 : (i + 1 < argc ? argv[++i] : NULL);
+            if (value == NULL || value[0] == '\0' || opt->model_count == LIGHT_MODELS) {
+                fprintf(stderr, "packguard: --model needs a model file, and at most %d can be given\n", LIGHT_MODELS);
                 return -1;
             }
+            opt->models[opt->model_count++] = value;
+            continue;
+        }
+        if (strcmp(a, "--false-alarms") == 0) {
+            if (i + 1 >= argc || parse_points(a, argv[++i], &opt->alarms) != 0)
+                return -1;
             continue;
         }
         if (is_clean_option(a)) {
@@ -708,8 +751,12 @@ static int parse_args(int argc, char **argv, options *opt)
         }
     }
     int has_zips = opt->zips.malware.count > 0;
-    if (opt->model_file != NULL && !opt->light && !opt->count_model && !opt->script_model && !opt->word_points) {
+    if (opt->model_count > 0 && !opt->light && !opt->count_model && !opt->script_model && !opt->word_points) {
         fprintf(stderr, "packguard: --model needs --mode light, --mode known or one of the count models\n");
+        return -1;
+    }
+    if (!opt->light && (opt->model_count > 1 || opt->alarms >= 0.0)) {
+        fprintf(stderr, "packguard: two model files and --false-alarms need --mode light\n");
         return -1;
     }
     if (opt->light && (has_zips || opt->zips.benign.count > 0 || opt->benign_dir != NULL || opt->calibration_file != NULL)) {
@@ -792,21 +839,6 @@ static int parse_count(const char *option, const char *value, unsigned long long
     if (*value >= '0' && *value <= '9' && *end == '\0' && errno == 0 && *out >= low && *out <= high)
         return 0;
     fprintf(stderr, "packguard: %s needs a whole number from %llu to %llu\n", option, low, high);
-    return -1;
-}
-
-/*
- * Reads the whole of value as a number of percentage points from 0 to 100
- * into *out. Returns 0 on success, -1 (with a message naming option)
- * otherwise.
- */
-static int parse_points(const char *option, const char *value, double *out)
-{
-    char *end;
-    *out = strtod(value, &end);
-    if (end != value && *end == '\0' && *out >= 0.0 && *out <= 100.0)
-        return 0;
-    fprintf(stderr, "packguard: %s needs a number from 0 to 100\n", option);
     return -1;
 }
 
@@ -980,15 +1012,91 @@ static int parse_view(const char *value, int *out)
     return -1;
 }
 
+/* Settings of "packguard light": what to count, where to write, the two files to measure limits for, and files to merge. */
+typedef struct {
+    light_build_options build;
+    const char *out_file;
+    char *made_names[SIDES];
+    int limits;
+    int merge;
+    int side;
+    const char *models[LIGHT_MODELS];
+    size_t model_count;
+    char **parts;
+    size_t part_count;
+} light_options;
+
+/*
+ * Checks which packages opt was given and puts them on their sides: opt->side
+ * names the only one, or is SIDES for both. rest[0..count) are the arguments
+ * after the options. Returns 0 on success, -1 on a usage error.
+ */
+static int place_packages(light_options *opt, const zip_options *zips, char **rest, int count)
+{
+    light_build_options *build = &opt->build;
+    int has_zips = zips->malware.count > 0, has_benign_zips = zips->benign.count > 0;
+    if (opt->side == HARMLESS) {
+        if (build->dirs[HARMLESS] != NULL || has_zips || count != !has_benign_zips)
+            return -1;
+        build->dirs[HARMLESS] = has_benign_zips ? BENIGN_ROOT : rest[0];
+        return 0;
+    }
+    if (count != !has_zips)
+        return -1;
+    build->dirs[MALWARE] = has_zips ? MALWARE_ROOT : rest[0];
+    if (opt->side == MALWARE)
+        return build->dirs[HARMLESS] != NULL || has_benign_zips ? -1 : 0;
+    if (has_benign_zips == (build->dirs[HARMLESS] != NULL)) {
+        fprintf(stderr, "packguard: light needs harmless packages: use -B or --benign-zip%s, or --side to make one file\n",
+                has_benign_zips ? ", not both" : "");
+        return -1;
+    }
+    if (has_benign_zips)
+        build->dirs[HARMLESS] = BENIGN_ROOT;
+    return 0;
+}
+
+/*
+ * Reads the options --side, --limits, --merge and --model of "light" at
+ * argv[*i], with their values in the next argument, which *i then moves to.
+ * Returns 1 when it was one of them, 0 when it was not, -1 (with a message)
+ * on a usage error.
+ */
+static int parse_light_job(int argc, char **argv, int *i, light_options *opt)
+{
+    const char *a = argv[*i];
+    if (strcmp(a, "--limits") == 0 || strcmp(a, "--merge") == 0) {
+        *(a[2] == 'l' ? &opt->limits : &opt->merge) = 1;
+        return 1;
+    }
+    int is_side = strcmp(a, "--side") == 0;
+    if (!is_side && strcmp(a, "--model") != 0)
+        return 0;
+    const char *value = *i + 1 < argc ? argv[++*i] : "";
+    if (!is_side && value[0] != '\0' && opt->model_count < LIGHT_MODELS) {
+        opt->models[opt->model_count++] = value;
+        return 1;
+    }
+    for (int side = 0; side < SIDES && is_side; side++)
+        if (strcmp(value, light_sides[side]) == 0) {
+            opt->side = side;
+            return 1;
+        }
+    fprintf(stderr, is_side ? "packguard: --side needs malware or harmless\n"
+                            : "packguard: --model needs a model file, and light takes two of them\n");
+    return -1;
+}
+
 /*
  * Parses the arguments after "light" into opt and zips. An order and a window
  * that are not given follow from the view.
  * Returns 0 on success, 1 after -h, -1 on a usage error.
  */
-static int parse_light_args(int argc, char **argv, light_build_options *opt, zip_options *zips)
+static int parse_light_args(int argc, char **argv, light_options *out, zip_options *zips)
 {
-    *opt = (light_build_options){.out_file = LIGHT_OUT, .nthreads = cpu_count(), .least_count = 1,
-                                 .most_runs = DEFAULT_RUNS, .alarms = LIGHT_ALARMS, .view = {.normalise = 2, .fixed_names = 1}};
+    *out = (light_options){.side = SIDES, .build = {.nthreads = cpu_count(), .least_count = 1, .most_runs = DEFAULT_RUNS,
+                                                    .alarms = LIGHT_ALARMS, .view = {.normalise = 2, .fixed_names = 1}}};
+    light_build_options *opt = &out->build;
     unsigned long long n, order = 0, window = 0;
     int i = 2;
     for (; i < argc && argv[i][0] == '-'; i++) {
@@ -1004,10 +1112,12 @@ static int parse_light_args(int argc, char **argv, light_build_options *opt, zip
                 return -1;
             continue;
         }
-        int is_zip = parse_zip_option(argc, argv, &i, zips);
-        if (is_zip < 0)
+        int is_known = parse_zip_option(argc, argv, &i, zips);
+        if (is_known == 0)
+            is_known = parse_light_job(argc, argv, &i, out);
+        if (is_known < 0)
             return -1;
-        if (is_zip)
+        if (is_known)
             continue;
         if (i + 1 >= argc) {
             fprintf(stderr, "packguard: bad option %s\n", a);
@@ -1016,9 +1126,9 @@ static int parse_light_args(int argc, char **argv, light_build_options *opt, zip
         const char *value = argv[++i];
         int rc = 0;
         if (strcmp(a, "-B") == 0) {
-            opt->benign_dir = value;
+            opt->dirs[HARMLESS] = value;
         } else if (strcmp(a, "-o") == 0) {
-            opt->out_file = value;
+            out->out_file = value;
         } else if (strcmp(a, "-j") == 0) {
             rc = parse_count(a, value, 1, MAX_THREADS, &n);
             opt->nthreads = (size_t)n;
@@ -1046,17 +1156,21 @@ static int parse_light_args(int argc, char **argv, light_build_options *opt, zip
         if (rc != 0)
             return -1;
     }
-    int has_zips = zips->malware.count > 0, is_raw = opt->view.normalise == 0;
-    if (argc - i != !has_zips)
-        return -1;
-    opt->ref_dir = has_zips ? MALWARE_ROOT : argv[i];
-    if ((zips->benign.count > 0) == (opt->benign_dir != NULL)) {
-        fprintf(stderr, "packguard: light needs harmless packages: use -B or --benign-zip%s\n",
-                opt->benign_dir != NULL ? ", not both" : "");
+    int is_raw = opt->view.normalise == 0;
+    if (out->merge) {
+        out->parts = argv + i;
+        out->part_count = (size_t)(argc - i);
+        if (out->part_count > 0 && out->out_file != NULL && !out->limits && out->side == SIDES && out->model_count == 0)
+            return 0;
+        fprintf(stderr, "packguard: --merge needs -o and the files to add up, and nothing else\n");
         return -1;
     }
-    if (zips->benign.count > 0)
-        opt->benign_dir = BENIGN_ROOT;
+    if (out->limits != (out->model_count == LIGHT_MODELS) || (out->limits && out->side != SIDES)) {
+        fprintf(stderr, "packguard: --limits needs --model twice, for the malware file and the harmless file, and no --side\n");
+        return -1;
+    }
+    if (place_packages(out, zips, argv + i, argc - i) != 0)
+        return -1;
     if (!is_raw && order > TOKEN_ORDER) {
         fprintf(stderr, "packguard: --order above %d needs --view raw\n", TOKEN_ORDER);
         return -1;
@@ -2044,13 +2158,63 @@ static int run_calibrate(int argc, char **argv)
 }
 
 /*
- * Runs "packguard light" on argv: counts two reference sets and writes a model
- * file (see build_light()). Returns the exit status: 0 on success, 1 on
- * failure, 2 on a usage error.
+ * Names the files that opt writes: the one given with -o as it is for one
+ * side, otherwise that name with the side before its ending.
+ * Returns 0 on success, -1 (with a message) when memory runs out.
+ */
+static int name_sides(light_options *opt)
+{
+    const char *base = opt->out_file != NULL ? opt->out_file : LIGHT_OUT;
+    size_t len = strlen(base), ending = strlen(MODEL_ENDING);
+    size_t stem = len > ending && strcmp(base + len - ending, MODEL_ENDING) == 0 ? len - ending : len;
+    for (int side = 0; side < SIDES; side++) {
+        if (opt->side != SIDES && opt->out_file != NULL) {
+            opt->build.out_files[side] = opt->out_file;
+            continue;
+        }
+        size_t room = stem + strlen(light_sides[side]) + ending + 2;
+        opt->made_names[side] = malloc(room);
+        if (opt->made_names[side] == NULL) {
+            complain("out of memory");
+            return -1;
+        }
+        snprintf(opt->made_names[side], room, "%.*s-%s" MODEL_ENDING, (int)stem, base, light_sides[side]);
+        opt->build.out_files[side] = opt->made_names[side];
+    }
+    return 0;
+}
+
+/*
+ * Measures the limits for the two files of opt and writes them into the
+ * malware file, or a copy of it when -o was given. Returns 0 or -1.
+ */
+static int run_light_limits(const light_options *opt)
+{
+    side_file first;
+    if (side_file_read(opt->models[0], &first) != 0)
+        return -1;
+    const char *malware = opt->models[first.side == MALWARE ? 0 : 1];
+    side_file_free(&first);
+    const light_limits_options limits = {
+        .models = {opt->models[0], opt->models[1]},
+        .dirs = {opt->build.dirs[MALWARE], opt->build.dirs[HARMLESS]},
+        .files = {opt->build.files[MALWARE], opt->build.files[HARMLESS]},
+        .out_file = opt->out_file != NULL ? opt->out_file : malware,
+        .nthreads = opt->build.nthreads,
+        .alarms = opt->build.alarms,
+    };
+    return measure_light(&limits);
+}
+
+/*
+ * Runs "packguard light" on argv: counts reference sets and writes a malware
+ * file, a harmless file or both (see build_light()), measures the limits of
+ * two files, or merges files of one side. Returns the exit status: 0 on
+ * success, 1 on failure, 2 on a usage error.
  */
 static int run_light(int argc, char **argv)
 {
-    light_build_options opt;
+    light_options opt;
     zip_options zips = {.password = DEFAULT_PASSWORD};
     int rc = parse_light_args(argc, argv, &opt, &zips);
     if (rc != 0) {
@@ -2062,9 +2226,16 @@ static int run_light(int argc, char **argv)
         close_zips(&zips);
         return 1;
     }
-    opt.ref_files = zips.malware.count > 0 ? &zips.malware_files : NULL;
-    opt.benign_files = zips.benign.count > 0 ? &zips.benign_files : NULL;
-    rc = build_light(&opt);
+    opt.build.files[MALWARE] = zips.malware.count > 0 ? &zips.malware_files : NULL;
+    opt.build.files[HARMLESS] = zips.benign.count > 0 ? &zips.benign_files : NULL;
+    if (opt.merge)
+        rc = merge_light(opt.parts, opt.part_count, opt.out_file);
+    else if (opt.limits)
+        rc = run_light_limits(&opt);
+    else if ((rc = name_sides(&opt)) == 0)
+        rc = build_light(&opt.build);
+    free(opt.made_names[MALWARE]);
+    free(opt.made_names[HARMLESS]);
     close_zips(&zips);
     return rc == 0 ? 0 : 1;
 }
@@ -2278,8 +2449,8 @@ static int run_jobs(const scan_view *views, const options *opt)
  */
 static const char *choose_model_file(const options *opt, char **beside)
 {
-    if (opt->model_file != NULL)
-        return opt->model_file;
+    if (opt->model_count > 0)
+        return opt->models[0];
     *beside = path_beside_program(MODEL_NAME);
     if (*beside != NULL && path_type(*beside) == PATH_FILE)
         return *beside;
@@ -2331,12 +2502,14 @@ static int load_models(options *opt)
 static int run_light_scan(const options *opt)
 {
     char *beside = NULL;
-    const light_scan light = {.model_path = choose_model_file(opt, &beside), .packages = opt->packages,
-                              .package_count = opt->package_count, .out_file = opt->out_file, .out_dir = opt->out_dir,
-                              .jobs = opt->jobs, .nthreads = opt->nthreads};
-    if (light.model_path == NULL && opt->jobs)
+    const char *const paths[LIGHT_MODELS] = {choose_model_file(opt, &beside), opt->models[1]};
+    const light_scan light = {.model_paths = paths, .model_count = opt->model_count > 1 ? opt->model_count : 1,
+                              .alarms = opt->alarms, .packages = opt->packages, .package_count = opt->package_count,
+                              .out_file = opt->out_file, .out_dir = opt->out_dir, .jobs = opt->jobs,
+                              .nthreads = opt->nthreads};
+    if (paths[0] == NULL && opt->jobs)
         job_fatal(last_complaint());
-    int failures = light.model_path != NULL ? scan_light(&light) : -1;
+    int failures = paths[0] != NULL ? scan_light(&light) : -1;
     free(beside);
     return failures != 0;
 }

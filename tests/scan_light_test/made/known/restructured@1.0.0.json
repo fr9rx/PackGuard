@@ -19,7 +19,7 @@
   "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
   "install_trace": { "flagged": false, "votes": false, "items": [] },
   "benign_vetoed": 0,
-  "seconds": 0.0037,
+  "seconds": 0.0035,
   "matched_packages": [
     { "package": "invoice@1.0.0", "group": "groupA", "ncd": 0.6297, "chunks": 1 }
   ],

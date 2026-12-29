@@ -4,112 +4,16 @@
 #include "message.h"
 
 #include <errno.h>
-#include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define HEADER_BYTES 24u
 #define HAS_CODE     1u
 #define HAS_COMMANDS 2u
 #define HAS_POINTS   4u
 #define HAS_HIDDEN   8u
 #define HAS_GRAMMAR  16u
 #define ALL_PARTS    31u
-
-static const char magic[8] = {'P', 'G', 'L', 'I', 'G', 'H', 'T', '1'};
-
-/* Bytes being put together, and whether something went wrong on the way. */
-typedef struct {
-    unsigned char *data;
-    size_t len;
-    size_t cap;
-    int failed;
-} byte_writer;
-
-/* Bytes being taken apart, how far that is, and whether they ended early or held something impossible. */
-typedef struct {
-    const unsigned char *data;
-    size_t len;
-    size_t at;
-    int failed;
-} byte_reader;
-
-/* Returns the 64-bit FNV-1a hash of len bytes of data. */
-static uint64_t checksum_of(const unsigned char *data, size_t len)
-{
-    uint64_t h = UINT64_C(0xcbf29ce484222325);
-    for (size_t i = 0; i < len; i++)
-        h = (h ^ data[i]) * UINT64_C(0x100000001b3);
-    return h;
-}
-
-/* Appends n bytes of s to w. */
-static void put_bytes(byte_writer *w, const void *s, size_t n)
-{
-    if (w->failed || n == 0)
-        return;
-    if (n > w->cap - w->len) {
-        size_t cap = w->cap ? w->cap : 4096;
-        while (cap - w->len < n)
-            cap *= 2;
-        unsigned char *more = realloc(w->data, cap);
-        if (more == NULL) {
-            w->failed = 1;
-            return;
-        }
-        w->data = more;
-        w->cap = cap;
-    }
-    memcpy(w->data + w->len, s, n);
-    w->len += n;
-}
-
-/* Appends the low n bytes of x to w, lowest first. */
-static void put_fixed(byte_writer *w, uint64_t x, size_t n)
-{
-    unsigned char bytes[8];
-    for (size_t i = 0; i < n; i++)
-        bytes[i] = (unsigned char)(x >> (8 * i));
-    put_bytes(w, bytes, n);
-}
-
-/* Appends the 64 bits of x to w. */
-static void put_double(byte_writer *w, double x)
-{
-    uint64_t bits;
-    memcpy(&bits, &x, sizeof bits);
-    put_fixed(w, bits, 8);
-}
-
-/* Appends the text s with its length in front to w. */
-static void put_text(byte_writer *w, const char *s)
-{
-    size_t n = strlen(s);
-    put_fixed(w, n, 4);
-    put_bytes(w, s, n);
-}
-
-int is_model_word(const unsigned char *s, size_t n)
-{
-    if (n == 0 || n > MODEL_WORD_MOST)
-        return 0;
-    for (size_t i = 0; i < n; i++)
-        if (s[i] <= ' ' || s[i] > '~')
-            return 0;
-    return 1;
-}
-
-/* Appends count words to w, each with its length in front. */
-static void put_words(byte_writer *w, const char *const *words, size_t count)
-{
-    for (size_t i = 0; i < count; i++) {
-        size_t n = strlen(words[i]);
-        w->failed |= !is_model_word((const unsigned char *)words[i], n);
-        put_fixed(w, n, 1);
-        put_bytes(w, words[i], n);
-    }
-}
+#define MAGIC        "PGLIGHT1"
 
 /* Appends a count model without its rules to w. */
 static void put_counts(byte_writer *w, const count_model_data *data)
@@ -152,14 +56,9 @@ static void put_points(byte_writer *w, const word_points_data *data)
 int model_file_write(const char *path, const model_file *m)
 {
     byte_writer w = {0};
-    put_bytes(&w, magic, sizeof magic);
-    put_fixed(&w, 0, 8);
-    put_fixed(&w, 0, 8);
-    put_fixed(&w, (uint64_t)m->view.normalise, 1);
-    put_fixed(&w, (uint64_t)m->view.decode, 1);
-    put_fixed(&w, (uint64_t)m->view.collapse, 1);
-    put_fixed(&w, (uint64_t)m->view.clean, 1);
-    put_fixed(&w, (uint64_t)m->view.fixed_names, 1);
+    uint64_t checksum;
+    start_model_file(&w, MAGIC);
+    put_view(&w, &m->view);
     put_text(&w, m->about != NULL ? m->about : "{}");
     put_fixed(&w, (m->code != NULL ? HAS_CODE : 0) | (m->commands != NULL ? HAS_COMMANDS : 0)
                   | (m->points != NULL ? HAS_POINTS : 0) | (m->hidden != NULL ? HAS_HIDDEN : 0)
@@ -176,96 +75,7 @@ int model_file_write(const char *path, const model_file *m)
         put_counts(&w, m->grammar);
         put_rules(&w, m->grammar);
     }
-    if (w.failed || w.len > MODEL_FILE_MOST) {
-        free(w.data);
-        complain("%s: the model cannot be written: it is too large, holds an odd word, or memory ran out", path);
-        return -1;
-    }
-    uint64_t length = w.len - HEADER_BYTES, sum = checksum_of(w.data + HEADER_BYTES, w.len - HEADER_BYTES);
-    for (size_t i = 0; i < 8; i++) {
-        w.data[8 + i] = (unsigned char)(length >> (8 * i));
-        w.data[16 + i] = (unsigned char)(sum >> (8 * i));
-    }
-    FILE *f = fopen(path, "wb");
-    int ok = f != NULL && fwrite(w.data, 1, w.len, f) == w.len;
-    if (f != NULL && fclose(f) != 0)
-        ok = 0;
-    free(w.data);
-    if (!ok)
-        complain("%s: %s", path, strerror(errno));
-    return ok ? 0 : -1;
-}
-
-/* Returns the next n bytes of r and moves past them, or NULL when there are fewer. */
-static const unsigned char *take_bytes(byte_reader *r, size_t n)
-{
-    if (r->failed || n > r->len - r->at) {
-        r->failed = 1;
-        return NULL;
-    }
-    r->at += n;
-    return r->data + r->at - n;
-}
-
-/* Returns the next number of n bytes, lowest first, or 0 when r ends before. */
-static uint64_t take_fixed(byte_reader *r, size_t n)
-{
-    const unsigned char *s = take_bytes(r, n);
-    uint64_t x = 0;
-    for (size_t i = 0; s != NULL && i < n; i++)
-        x |= (uint64_t)s[i] << (8 * i);
-    return x;
-}
-
-/* Returns the next number of n bytes when it is at most most; otherwise r has failed and the result is 0. */
-static uint64_t take_up_to(byte_reader *r, size_t n, uint64_t most)
-{
-    uint64_t x = take_fixed(r, n);
-    r->failed |= x > most;
-    return r->failed ? 0 : x;
-}
-
-/* Returns the next double, which must be a finite number. */
-static double take_double(byte_reader *r)
-{
-    uint64_t bits = take_fixed(r, 8);
-    double x;
-    memcpy(&x, &bits, sizeof x);
-    r->failed |= !isfinite(x);
-    return r->failed ? 0.0 : x;
-}
-
-/*
- * Returns count words of r in one allocation: the pointers and behind them the
- * text. The words must be in rising strcmp() order. Returns NULL, and r has
- * failed, when they are not, r ends before or memory runs out.
- */
-static const char **take_words(byte_reader *r, size_t count)
-{
-    byte_reader ahead = *r;
-    size_t text = 0;
-    for (size_t i = 0; i < count && !ahead.failed; i++) {
-        size_t n = (size_t)take_fixed(&ahead, 1);
-        const unsigned char *s = take_bytes(&ahead, n);
-        ahead.failed |= s == NULL || !is_model_word(s, n);
-        text += n + 1;
-    }
-    const char **words = ahead.failed ? NULL : malloc(count * sizeof *words + text + 1);
-    r->failed |= words == NULL;
-    char *to = words != NULL ? (char *)(words + count) : NULL;
-    for (size_t i = 0; i < count && !r->failed; i++) {
-        size_t n = (size_t)take_fixed(r, 1);
-        memcpy(to, take_bytes(r, n), n);
-        to[n] = '\0';
-        words[i] = to;
-        to += n + 1;
-        r->failed |= i > 0 && strcmp(words[i - 1], words[i]) >= 0;
-    }
-    if (r->failed) {
-        free(words);
-        return NULL;
-    }
-    return words;
+    return finish_model_file(&w, path, MODEL_FILE_MOST, &checksum);
 }
 
 /* Returns the count model that comes next in r, or NULL, and r has failed. */
@@ -344,25 +154,10 @@ static word_points_data *take_points(byte_reader *r)
 static int parse_file(const unsigned char *data, size_t len, model_file *out)
 {
     byte_reader r = {data, len, 0, 0};
-    const unsigned char *start = take_bytes(&r, sizeof magic);
-    if (start == NULL || memcmp(start, magic, sizeof magic) != 0)
+    if (open_model_file(&r, MAGIC, &out->checksum) != 0)
         return -1;
-    uint64_t length = take_fixed(&r, 8);
-    out->checksum = take_fixed(&r, 8);
-    if (r.failed || length != len - HEADER_BYTES || checksum_of(data + HEADER_BYTES, len - HEADER_BYTES) != out->checksum)
-        return -1;
-    out->view.normalise = (int)take_up_to(&r, 1, 2);
-    out->view.decode = (int)take_up_to(&r, 1, 2);
-    out->view.collapse = (int)take_up_to(&r, 1, 1);
-    out->view.clean = (int)take_up_to(&r, 1, CLEAN_BOTH);
-    out->view.fixed_names = (int)take_up_to(&r, 1, 1);
-    size_t n = (size_t)take_fixed(&r, 4);
-    const unsigned char *about = take_bytes(&r, n);
-    out->about = about != NULL ? malloc(n + 1) : NULL;
-    if (out->about == NULL)
-        return -1;
-    memcpy(out->about, about, n);
-    out->about[n] = '\0';
+    out->view = take_view(&r);
+    out->about = take_text(&r);
     unsigned parts = (unsigned)take_up_to(&r, 1, ALL_PARTS);
     if (!r.failed && (parts & HAS_CODE)) {
         out->code = take_counts(&r);

