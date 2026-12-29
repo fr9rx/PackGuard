@@ -37,6 +37,8 @@ Learn all three together. The first alone invites the question the second one an
 **The last row went up with v20, from 34 to 44.** Known mode no longer hides names that nobody can rename (chapter 5, section 5.22). That is the more honest view of the code, and on these sets it costs ten false alarms and catches nothing new. `--fixed-names 0` gives the old numbers. Whether to keep it that way is
 your decision; section 9.10 has an answer for the fair.
 
+**And the last row holds for small packages only.** Of 1,000 random npm packages of any size 18.8% are flagged (section 9.4).
+
 Two things the last row does not show. The 600 benign packages hold **no install scripts**, so they cannot catch a false alarm on install commands;
 that was measured separately: the model of install commands flags 2 of 333 benign packages that have one and were never counted (0.6%, `experiments/v19/README.md`).
 And they are capped at 128 KiB of JavaScript.
@@ -99,13 +101,13 @@ before `-M 256`: T1 99.4%, T2 97.4%, T3 97.4%, T4 98.3%, 98.1% over all tiers (2
 
 ### Code rewritten by real tools
 
-200 known malware packages and 200 benign ones, rewritten and scanned with the defaults of v17 (`experiments/v17/README.md`):
+200 known malware packages and 200 benign ones, rewritten and scanned as v20 ships (`experiments/v20/README.md`):
 
 | Rewritten by | Malware caught | Benign flagged |
 |---|---|---|
-| nothing | 200 | 6 |
-| `terser` (minifier) | 199 | 12 |
-| `esbuild` (minifier) | 199 | 10 |
+| nothing | 200 | 8 |
+| `terser` (minifier) | 198 | 11 |
+| `esbuild` (minifier) | 198 | 8 |
 | `javascript-obfuscator`, default | 200 | **200** |
 | `javascript-obfuscator`, high preset | 200 | **200** |
 
@@ -158,8 +160,21 @@ The Stage 2 team ran both stages on 87,907 npm packages drawn at random from the
 | Stage 1 and then Stage 2 (v8.2) | 450 (0.51%) |
 
 **Read the small print.** Stage 1 was an earlier version ("v6") with cheaper settings (`-p 32 -q 16`), and nobody checked the 9,401 one by one, so some of
-them may be real malware. Today's version was not run on live npm. v6 also flagged 11.5% of the 600 benign test packages, so for that version the test set
-and the live registry agree well. That is a good sign for today's 7.3%, but not a measurement of it. It is the only run on packages nobody selected.
+them may be real malware.
+
+### 1,000 random packages, today's version
+
+v20 was run on 1,000 names drawn at random from all of npm, of any size (`experiments/v20/README.md`):
+
+| Unpacked size | Flagged |
+|---|---|
+| up to 128 KiB | 70 of 678 (10.3%; 8.3–12.8%) |
+| 128 KiB to 1 MB | 52 of 185 (28.1%; 22.1–35.0%) |
+| over 1 MB | 66 of 137 (48.2%; 40.0–56.5%) |
+| **all** | **188 of 1,000 (18.8%; 16.5–21.3%)** |
+
+**This is the honest answer to "how many false alarms on real npm?": almost one in five, before Stage 2.** The 7.3% above holds only for small packages like the 600 test packages, which have at most 128 KiB of JavaScript. A large package has many chunks, and one that comes close is enough. v19 flags just as many (170 instead of 168 of the first 960), so this is not the price of v20. Nobody
+checked the 188 one by one, and Stage 2 has not seen them.
 
 ## 9.5 The regimes in one table
 
@@ -169,6 +184,7 @@ and the live registry agree well. That is a good sign for today's 7.3%, but not 
 | Today's malware collection, all references | v20, all 1,846 | 98.7% | 7.3% |
 | The same, nothing shared with the references | v20, 662 packages | 97.1% | 7.3% |
 | Own name hidden from the references | v20, calibrate sample | 87.7% | 7.8% (1,949 references) |
+| Random packages from npm, any size | v20, 1,000 packages | – | **18.8%** |
 | New campaign (time split) | v5 new mode (rules selected on this data) / v6 known mode | 75.0% / 50.0% | 16.6% / 2.4% |
 | Family with no reference at all | v1 leave-family-out | 24% at 0.19 | 0% at 0.19 (75 benign) |
 
@@ -190,7 +206,7 @@ Read it from top to bottom: the less the references know, the less Stage 1 finds
 All of it on CPUs, with one statically linked C program and no GPU. `packguard.exe` has 2,335 KB (`experiments/v20/README.md`), and about 1.5 MB of that
 are the four built-in count tables. With v19 it was 1,388 KB; the tables for visible names take the most room.
 
-Install tracing and the model of install commands (v19) cost about 2 ms more on packages that start a file, less than two runs of the same scan differ (`experiments/v19/README.md`).
+Install tracing and the model of install commands (v19) cost about 2 ms more on packages that start a file, less than two runs of the same scan differ (`experiments/v19/README.md`). The visible names of v20 cost no time that could be measured (143 ms per package against 151 ms for v19, `experiments/v20/README.md`).
 
 **Loading is the slow part.** For a single package a user waits over a minute for the full references and a second or two for the scan. The app loads
 them once and keeps the scanner running (`--jobs`). A mode without references would remove the wait (chapter 10, section 10.3).
@@ -246,8 +262,8 @@ been looked at one by one, on purpose: whoever designs a feature from the misses
 2. **The test sets overlap with the references** (section 9.3), and they are not a time split. A time-split measurement of the whole of today's Stage 1
    has not been done.
 3. **The test sets are nearly full.** With 24 misses left, they cannot show much improvement any more. v13, v17 and v18 gained nothing there and v19 one package, partly for this reason.
-4. **One seed, 600 benign packages.** The interval is wide (5.5% to 9.7%). Benign packages are capped at
-   128 KiB of JavaScript; larger packages have more chunks and more chances to be flagged. None has an install script.
+4. **The 600 benign packages are small.** They are capped at 128 KiB of JavaScript, and none has an install script. On 1,000 random npm packages of any size
+   18.8% are flagged, and about every second one over 1 MB (section 9.4). The interval of the 600 is wide too (5.5% to 9.7%, one seed).
 5. **Obfuscated harmless code is flagged** (section 9.7).
 6. **Thresholds partly chosen with test data in view.** v6 changed its selection rule after one look at the
    test; v11's floor was chosen by a fixed rule but on the test reports. Since v12 settings come from the references alone, but what is on by
@@ -264,7 +280,7 @@ been looked at one by one, on purpose: whoever designs a feature from the misses
 12. **JavaScript that an install script starts** is compared and counted, also under another name. But the keyword rule on it failed its test, so new malware that moves its
     command into a `.js` file still has to look like known malware to be found.
 13. **No comparison with another tool.** GuardDog on the same packages is planned and not done.
-14. **More false alarms since v20.** The views show names that nobody can rename, but the limits for distances still come from v6, when those names were hidden. They were not chosen again.
+14. **More false alarms since v20.** The views show names that nobody can rename, but the limits for distances still come from v6, when those names were hidden. They were not chosen again. On 960 random npm packages there was no rise (168 against 170), so how large it is depends on the packages.
 
 ## 9.10 Questions you will be asked
 
@@ -298,7 +314,7 @@ The normalised view replaces the names, strings and numbers an author can choose
 its original at exactly 0. On the benchmark, renaming (T2) is caught at 94.2%, measured with v6. What stays visible since v20 are names such as `execSync`, and whoever renames those has a program that no longer runs.
 
 **"Your last version has more false alarms. Why did you keep it?"**
-Because the old view was wrong: it hid `os.hostname()` as if an attacker could rename it. I fixed the rule for keeping the change before I saw a number: at most 19 more false alarms on 1,949 harmless packages. It cost 18, and it caught 36 more of 2,000 malware packages. On my test sets it cost ten and caught none, and I say that too.
+Because the old view was wrong: it hid `os.hostname()` as if an attacker could rename it. I fixed the rule for keeping the change before I saw a number: at most 19 more false alarms on 1,949 harmless packages. It cost 18, and it caught 36 more of 2,000 malware packages. On my test sets it cost ten and caught none, and I say that too. On 960 random npm packages it cost nothing: 168 flagged instead of 170.
 The next step is to choose the distance limits again for the new text, on the references and not on the test sets.
 
 **"What if they encode it?"**
@@ -353,8 +369,12 @@ Speed and control: one static binary with one dependency (liblzma), a thread poo
 reports byte-identical on Windows and Linux. It has been checked with AddressSanitizer, ThreadSanitizer and, for the earlier versions, Valgrind
 (`docs/memory-safety.md`).
 
+**"How many false alarms on real npm?"**
+Almost one package in five before the second stage: 188 of 1,000 drawn at random. For small packages it is one in ten, for those over 1 MB every second one, because a large package has many pieces and one that comes close is enough.
+An older version was run on 87,907 packages, and there the second stage cleared 95% of what the first had flagged.
+
 **"What is its weakest point?"**
-Pick one and say it calmly: harmless obfuscated code, or families without a relative. Both are measured, and you know the numbers.
+Pick one and say it calmly: large harmless packages, harmless obfuscated code, or families without a relative. All three are measured, and you know the numbers.
 
 ## 9.11 The results in two minutes
 
@@ -370,9 +390,9 @@ A script to practise aloud. Every number in it is in this chapter.
 > a command that npm runs at install, looks more like malware or like harmless code.
 >
 > On 1,846 real malicious packages it flags 98.7%. Many of those have relatives in our references, so we also count the 662
-> that share no name and no file with them: 97.1%. Of 600 ordinary packages it flags 7.3%, and a second stage reviews those.
+> that share no name and no file with them: 97.1%. Of 600 small ordinary packages it flags 7.3%, of 1,000 random ones of any size 18.8%, and a second stage reviews those.
 >
-> It has two weak points. It finds relatives of what it knows, so a completely new family is often missed. And harmless code that
+> It has three weak points. Large packages are flagged too often. It finds relatives of what it knows, so a completely new family is often missed. And harmless code that
 > went through an obfuscator looks like malware to it: we tested 200 such packages, and it flagged all of them. We built a de-obfuscator. With it,
 > each of our checks flags fewer than one in ten of them at the tool's default settings, but it is not on by default.
 >

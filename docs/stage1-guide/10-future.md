@@ -206,7 +206,8 @@ covers common JavaScript boilerplate, which might reduce accidental matches on s
 | **Robustness against an attacker who knows the design** | The attacks in chapter 9, section 9.9 are untested |
 | **Bundled code** (webpack, `esbuild --bundle`) | Never tested |
 | **GuardDog on the same packages** | Judges will ask how PackGuard compares. There is no answer yet |
-| **A run of today's version on live npm** | The 10.69% of chapter 9 belongs to an older Stage 1 |
+| **The false alarms of large packages** | v20 flags 188 of 1,000 random npm packages, and 66 of the 137 over 1 MB (chapter 9, section 9.4). One close chunk is enough to flag a package, however many it has. A limit that grows with the number of chunks is the obvious thing to try |
+| **Stage 2 on those 188** | Nobody knows yet how many of them it clears; the 95% of chapter 9 belong to an older Stage 1 |
 
 Two small items would help most **for the fair**, and neither needs new detection code: the GuardDog comparison, because the question is likely to come up, and the original of `debug` (and other
 copied libraries) among the benign references, because a live scan of a visitor's project is likely to hit it.

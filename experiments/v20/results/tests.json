@@ -1,5 +1,63 @@
 {
  "all malware": {
+  "old": {
+   "flagged": {
+    "count": 1822,
+    "of": 1846,
+    "share": [
+     0.987,
+     0.9807,
+     0.9912
+    ]
+   },
+   "by_check": {
+    "distance": 1802,
+    "count_model": 160,
+    "script_model": 173,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 1525,
+    "count_model": 0,
+    "script_model": 20,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 1657,
+      "of": 1681,
+      "share": [
+       0.9857,
+       0.9788,
+       0.9904
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 165,
+      "of": 165,
+      "share": [
+       1.0,
+       0.9772,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 1822,
@@ -23,6 +81,8 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [],
+   "lost": [],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -120,6 +180,64 @@
   }
  },
  "benign": {
+  "old": {
+   "flagged": {
+    "count": 34,
+    "of": 600,
+    "share": [
+     0.0567,
+     0.0408,
+     0.0781
+    ]
+   },
+   "by_check": {
+    "distance": 33,
+    "count_model": 2,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 32,
+    "count_model": 1,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 9,
+      "of": 304,
+      "share": [
+       0.0296,
+       0.0157,
+       0.0553
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 25,
+      "of": 296,
+      "share": [
+       0.0845,
+       0.0579,
+       0.1217
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 44,
@@ -143,6 +261,22 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [
+    "ansi-art@1.3.0",
+    "breaklimit@1.0.0",
+    "byu-jwt@3.1.2",
+    "chion@0.3.0",
+    "color-spinner@1.0.9",
+    "jwt-forge-mcp@1.0.4",
+    "mozjpeg@8.0.0",
+    "panta82-emoji-mart@3.0.1004",
+    "pick-random-cli@2.0.0",
+    "prettier-diff@0.0.16",
+    "trace-log-mcp@1.8.1"
+   ],
+   "lost": [
+    "@hey-api_openapi-ts@0.99.0"
+   ],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -201,8 +335,22 @@
     "word_points": 0
    },
    "not_explained": 0,
-   "gained": [],
-   "lost": [],
+   "gained": [
+    "ansi-art@1.3.0",
+    "breaklimit@1.0.0",
+    "byu-jwt@3.1.2",
+    "chion@0.3.0",
+    "color-spinner@1.0.9",
+    "jwt-forge-mcp@1.0.4",
+    "mozjpeg@8.0.0",
+    "panta82-emoji-mart@3.0.1004",
+    "pick-random-cli@2.0.0",
+    "prettier-diff@0.0.16",
+    "trace-log-mcp@1.8.1"
+   ],
+   "lost": [
+    "@hey-api_openapi-ts@0.99.0"
+   ],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -240,6 +388,64 @@
   }
  },
  "known_mal_newname": {
+  "old": {
+   "flagged": {
+    "count": 499,
+    "of": 500,
+    "share": [
+     0.998,
+     0.9888,
+     0.9996
+    ]
+   },
+   "by_check": {
+    "distance": 481,
+    "count_model": 8,
+    "script_model": 115,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 376,
+    "count_model": 0,
+    "script_model": 18,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 454,
+      "of": 455,
+      "share": [
+       0.9978,
+       0.9877,
+       0.9996
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 45,
+      "of": 45,
+      "share": [
+       1.0,
+       0.9213,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 499,
@@ -263,6 +469,8 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [],
+   "lost": [],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -360,6 +568,64 @@
   }
  },
  "malware sharing nothing": {
+  "old": {
+   "flagged": {
+    "count": 643,
+    "of": 662,
+    "share": [
+     0.9713,
+     0.9556,
+     0.9816
+    ]
+   },
+   "by_check": {
+    "distance": 623,
+    "count_model": 14,
+    "script_model": 110,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 519,
+    "count_model": 0,
+    "script_model": 20,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 640,
+      "of": 659,
+      "share": [
+       0.9712,
+       0.9554,
+       0.9815
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 3,
+      "of": 3,
+      "share": [
+       1.0,
+       0.4385,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 643,
@@ -383,6 +649,8 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [],
+   "lost": [],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -480,6 +748,64 @@
   }
  },
  "new_mal_encoded": {
+  "old": {
+   "flagged": {
+    "count": 335,
+    "of": 336,
+    "share": [
+     0.997,
+     0.9833,
+     0.9995
+    ]
+   },
+   "by_check": {
+    "distance": 335,
+    "count_model": 105,
+    "script_model": 40,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 219,
+    "count_model": 0,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 254,
+      "of": 255,
+      "share": [
+       0.9961,
+       0.9781,
+       0.9993
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 81,
+      "of": 81,
+      "share": [
+       1.0,
+       0.9547,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 335,
@@ -503,6 +829,8 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [],
+   "lost": [],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -600,6 +928,64 @@
   }
  },
  "new_mal_scripts": {
+  "old": {
+   "flagged": {
+    "count": 280,
+    "of": 285,
+    "share": [
+     0.9825,
+     0.9596,
+     0.9925
+    ]
+   },
+   "by_check": {
+    "distance": 280,
+    "count_model": 9,
+    "script_model": 3,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 271,
+    "count_model": 0,
+    "script_model": 0,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 273,
+      "of": 278,
+      "share": [
+       0.982,
+       0.9586,
+       0.9923
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 7,
+      "of": 7,
+      "share": [
+       1.0,
+       0.6457,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 280,
@@ -623,6 +1009,8 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [],
+   "lost": [],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -720,6 +1108,64 @@
   }
  },
  "new_mal_shape": {
+  "old": {
+   "flagged": {
+    "count": 215,
+    "of": 225,
+    "share": [
+     0.9556,
+     0.9201,
+     0.9757
+    ]
+   },
+   "by_check": {
+    "distance": 214,
+    "count_model": 25,
+    "script_model": 12,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 180,
+    "count_model": 0,
+    "script_model": 1,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 192,
+      "of": 202,
+      "share": [
+       0.9505,
+       0.9113,
+       0.9729
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 23,
+      "of": 23,
+      "share": [
+       1.0,
+       0.8569,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 215,
@@ -743,6 +1189,8 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [],
+   "lost": [],
    "by_size": {
     "up to 10 KB": {
      "flagged": {
@@ -840,6 +1288,64 @@
   }
  },
  "new_mal_stream": {
+  "old": {
+   "flagged": {
+    "count": 493,
+    "of": 500,
+    "share": [
+     0.986,
+     0.9714,
+     0.9932
+    ]
+   },
+   "by_check": {
+    "distance": 492,
+    "count_model": 13,
+    "script_model": 3,
+    "word_points": 0
+   },
+   "only_by": {
+    "distance": 479,
+    "count_model": 0,
+    "script_model": 1,
+    "word_points": 0
+   },
+   "not_explained": 0,
+   "by_size": {
+    "up to 10 KB": {
+     "flagged": {
+      "count": 484,
+      "of": 491,
+      "share": [
+       0.9857,
+       0.9709,
+       0.9931
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 128 KiB, as the references": {
+     "flagged": {
+      "count": 9,
+      "of": 9,
+      "share": [
+       1.0,
+       0.7009,
+       1.0
+      ]
+     },
+     "word_points": 0
+    },
+    "up to 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    },
+    "over 1 MB": {
+     "flagged": null,
+     "word_points": 0
+    }
+   }
+  },
   "new": {
    "flagged": {
     "count": 493,
@@ -863,6 +1369,8 @@
     "word_points": 0
    },
    "not_explained": 0,
+   "gained": [],
+   "lost": [],
    "by_size": {
     "up to 10 KB": {
      "flagged": {

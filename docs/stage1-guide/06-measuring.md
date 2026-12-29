@@ -50,7 +50,7 @@ is false. The sensor did not get worse; the event is rare.
 **Software reality.** The fair answer to "how many false alarms would you get on npm?" is: the
 false-alarm rate times the number of benign packages scanned, which is large, so Stage 2 and
 further reductions matter. Stage 1's measured 7.3% on 600 benign packages
-(44 of 600, `experiments/v20/README.md`) is the starting point of that estimate, not a final answer. On 87,907 packages drawn from the live
+(44 of 600, `experiments/v20/README.md`) is the starting point of that estimate, not a final answer: those packages are small, and on 1,000 random ones of any size it is 18.8% (chapter 9, section 9.4). On 87,907 packages drawn from the live
 registry an older Stage 1 flagged 10.69%, and 0.51% were left after Stage 2 (chapter 9, section 9.4).
 
 ## 6.3 Package-level verdicts

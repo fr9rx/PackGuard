@@ -190,6 +190,73 @@ The two count models and the points never look at a reference. This was not plan
 **This is the largest effect of this version, and today's scanner does not profit from it**, because the distances find these packages too. It matters for a mode without references. Three warnings: the counts come from all references, so quote only the column of the 662; these sets are no time split, and how much of it holds for
 malware that is newer than everything counted has not been measured; and the 600 harmless packages are kind to these checks, because they hold no install scripts and at most 128 KiB of JavaScript. Of the 591 packages that start a file at install the points alone flag 26. It also explains why the points fail as an addition: of the 856 packages they flag, other checks flag every single one.
 
+## New harmless packages from npm
+
+1,000 names drawn at random from all of npm, of any size, scanned by the old and the new scanner ([`new.json`](results/new.json)). The size is that of all files unpacked:
+
+| Unpacked | Packages | Flagged, v19 | Flagged, v20 as shipped | Points alone (off) |
+|---|---|---|---|---|
+| up to 10 KB | 285 | 22 (7.7%) | 22 (7.7%; 5.2–11.4%) | 1 |
+| up to 128 KiB | 393 | 46 (11.7%) | 48 (12.2%; 9.3–15.8%) | 4 |
+| up to 1 MB | 185 | 57 (30.8%) | 52 (28.1%; 22.1–35.0%) | 1 |
+| up to 10 MB | 97 | 45 (46.4%) | 46 (47.4%; 37.8–57.3%) | 5 |
+| **together** | **960** | **170 (17.7%)** | **168 (17.5%; 15.2–20.0%)** | 11 |
+| over 10 MB | 40 | still running | 20 (50.0%; 35.2–64.8%) | 6 |
+
+- **Here the visible names do not raise the false alarms:** 15 packages are newly flagged and 17 no longer are (p = 0.86). On the calibrate sample and on the 600 there was a rise, so the three sets do not agree. All 1,000 have any size, and most of what changed for the better is above 128 KiB. A small rise for small packages is still likely.
+- **The false-alarm rate on npm is far higher than on the 600 test packages.** Of all 1,000 the new scanner flags 188 (18.8%; 16.5–21.3%), and of the 137 over 1 MB nearly every second one (66). That is no matter of v20: v19 flags as many. The 600 hold at most 128 KiB of JavaScript, and up to 128 KiB unpacked it is 70 of 678 (10.3%; 8.3–12.8%).
+  A large package has more chunks, and a single close one is enough.
+- Nobody looked at the flagged packages one by one, so "harmless" is what npm's names promise, not something that was checked.
+- The points alone would add 4 packages to the 188.
+
+## Renamed malware
+
+300 malware packages whose own variables `terser` renamed, with the originals among the references ([`new.json`](results/new.json)): **292 of 300 before and after** (97.3%; 94.8–98.6%), the same packages, all by distance. The count model alone recognises 138 of them instead of 68, because the names that matter cannot be renamed. The points would add 2.
+
+## Rewritten by real tools
+
+v13's 200 malware and 200 harmless packages, as shipped ([`tools.json`](results/tools.json)). v19 was not run on them, so the comparison is with v17, and what v19 added counts in:
+
+| Rewritten by | Malware caught, v17 | v20 | Harmless flagged, v17 | v20 |
+|---|---|---|---|---|
+| nothing | 200 | 200 | 6 | 8 |
+| `terser` | 199 | 198 | 12 | 11 |
+| `esbuild` | 199 | 198 | 10 | 8 |
+| `javascript-obfuscator`, default | 200 | 200 | **200** | **200** |
+| `javascript-obfuscator`, high preset | 200 | 200 | **200** | **200** |
+
+Nothing here moves by more than chance. **Harmless code from the obfuscator is still flagged every time**, and the count model does it alone: 200 of 200 in both presets.
+
+## Cost
+
+On the server ([`cost.json`](results/cost.json)). With one tiny reference and one thread, only reading and judging a package counts; with all references and three threads, comparing it counts too:
+
+| | 200 packages, one tiny reference | Peak memory | 40 packages, all references | Peak memory |
+|---|---|---|---|---|
+| v19 | 151 ms each | 98 MiB | 7.9 s each | 1,580 MiB |
+| Both off | 145 ms | 98 MiB | 7.3 s | 1,576 MiB |
+| **Visible names (as shipped)** | **143 ms** | 98 MiB | **7.3 s** | 1,636 MiB |
+| Points | 149 ms | 99 MiB | | |
+| Both on | 144 ms | 99 MiB | 7.7 s | 1,589 MiB |
+
+Two rounds of the same setting differ by up to 26%, more than the settings differ from each other. So neither part has a cost that this could measure. **The program grows a lot**: from 1,218 KB to 2,240 KB on Linux and from 1,388 KB to 2,335 KB on Windows, nearly all of it the second count table.
+
+## How it was checked
+
+On the scanner that ships ([`checks.sh`](scripts/checks.sh)):
+
+| | |
+|---|---|
+| New tests | kept names, kinds of strings, points, the count model against a calculation of its own, calibrations of the other view: all pass on Linux under AddressSanitizer and UBSan, and on Windows with traps, except `count_model_score_check`, which needs a function that only Linux has |
+| Old text from the new | 1,206 texts, whole and damaged, three times: hiding the names again gives exactly the old text |
+| Older tests | all pass on both systems. In an earlier round, next to other work, four time limits were exceeded under the sanitizers, and in the last round none |
+| Hostile packages | 22 packages made to keep the new parts busy: at most 2.0 s and 45 MiB each |
+| Real packages | 143 reports each under ASan with UBSan, the same with `--clean both`, and under ThreadSanitizer: nothing found |
+| Both switches off | 60 of 60 reports identical to v19's against all references, apart from `seconds` ([`same_both_off.json`](results/same_both_off.json)) |
+| Scanner against the counting tools | 247 packages, the same score of the count model and the same points for each |
+| Windows app | builds and is installed; its tests pass, among them eleven that compare pictures of the window |
+| Review | one independent review against the spec, three rounds. Its last findings are fixed; the two known gaps above stay |
+
 ## Found by the review
 
 An independent review read the code against the spec before any result was known, and once more afterwards. Six findings came first:
@@ -209,7 +276,8 @@ incomplete statements, among them that the 4 of 600 above needed their warning.
 
 ## Limits
 
-- **More false alarms** with visible names: 152 instead of 134 of 1,949, one below the limit, and 44 instead of 34 of the 600 harmless test packages. The limits for distances were not chosen again for the new text.
+- **More false alarms** with visible names: 152 instead of 134 of 1,949, one below the limit, and 44 instead of 34 of the 600 harmless test packages. On 960 random packages from npm there was no rise. The limits for distances were not chosen again for the new text.
+- **Large packages are flagged far too often**, with v19 as with v20: about every second one over 1 MB.
 - Both gaps of the normalised view above.
 - A variable that shares its name with a global (`const crypto = require('crypto')`) stays visible although it can be renamed, and so does a method that an author calls `exec` or `connect` in a class of their own.
 - **Hidden names show up only after `--clean`**: `os['host' + 'name']` and names from an obfuscator's table. `--clean` is off by default.

@@ -491,7 +491,7 @@ settings to try and limits were on GitHub before the first score.
 | Visible names | 1,753 of 2,000 (needed 1,697; v19 had 1,717) | 152 of 1,949 (at most 153; v19 had 134) | passed by one package, on |
 | Points for telling words | 13 of the 247 packages that everything else misses (needed 20) | 9 more of 1,949, and 26 of 591 that start a file at install | failed, off |
 
-On the six test sets the malware is the same to the package, 1,822 of 1,846, but **44 instead of 34 of 600** harmless packages are flagged. Those sets decide nothing by the rules, and they say plainly what the correction costs.
+On the six test sets the malware is the same to the package, 1,822 of 1,846, but **44 instead of 34 of 600** harmless packages are flagged. Those sets decide nothing by the rules, and they say plainly what the correction costs there. On 960 random npm packages of any size it cost nothing: 168 flagged instead of 170. That run showed something else, though: 18.8% of all 1,000 are flagged, and about every second one over 1 MB, by the old version as by the new one.
 
 **The surprise** was somewhere else. The count model of JavaScript, by itself, now finds 335 of the 662 test packages that share nothing with the references. With hidden names it was 14. Today's scanner gains nothing from that, because the distances find them too. A light mode without references would (chapter 10, section 10.3).
 
