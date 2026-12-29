@@ -55,7 +55,7 @@ verify)
     capped 700M python3 -I "$scripts/verify_light.py" "$base"
     ;;
 count)
-    capped 700M python3 -I "$scripts/collect.py" --total-gb "$total"
+    capped 1000M python3 -I "$scripts/collect.py" --total-gb "$total"
     ;;
 chain)
     steps="fetch lists parts verify count"

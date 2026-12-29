@@ -38,6 +38,10 @@ speak only against malware, cutting the weight of single tokens, and counting te
 is enough. The check looks at the files that install tracing says are started, and divides by the tokens a short file has. The other limits hold for every package, so adding a harmless install script hides
 nothing.
 
+**The text inside strings has no check of its own.** The code check only sees that there is a string. A check of the texts was built into the scanner on 2026-12-29, counting runs of four characters, and caught
+495 instead of 494 of 596 malware packages at 2% while flagging 80 instead of 68 of 3,000 harmless ones, so it was taken out again. In a trial that counts whole words and pairs of them, once per package name,
+strings gain about 1 point at the same real false alarms (`experiments/v21/scripts/strings_trial.py`, `checks.py`). That is within what chance can do with 596 packages, and is worth another look with more data.
+
 **The limits share the allowed false alarms.** They begin with the same number of harmless packages for every check and move numbers from one check to another as long as more malware is caught.
 
 **All techniques of Known and New are tried in light mode** as well (the behaviour rule, install tracing, fingerprints of known files, the calibrated limits), each kept only if it catches more at the same
@@ -49,6 +53,16 @@ alarms is measured on the check set (`experiments/v21/scripts/ratio.py`), and ag
 **The ratio for now is 2 pieces of harmless code per piece of malware code** (owner, 2026-12-29). With 4.2 million harmless pieces, 1.9 to 1 caught 64.7% at 2% false alarms, 2.7 to 1 caught 64.0% and 4.1 to
 1 caught 61.6%; every lower ratio caught less as well. Those gaps are small, and the higher ratios were made by using less malware, so it is a starting point (`experiments/v21/results/ratio_first.json`,
 `ratio_high.json`). The whole old malware set has 29.6 million pieces, so it needs about 59 million harmless ones, roughly 400 MB of JavaScript.
+
+Measured again on the new data with all 51 million malware pieces, limits from one half of the check set and results from the other, both ways round (596 malware and 3,000 harmless packages):
+
+| Harmless pieces per malware piece | At 1% | At 2% |
+|---|---|---|
+| 1.0 (53 million) | 75.7% caught, 1.2% false alarms | 82.4% caught, 2.2% false alarms |
+| 1.9 (99 million) | 79.4% caught, 1.4% false alarms | 82.9% caught, 2.3% false alarms |
+| 3.3 (168 million) | 78.7% caught, 1.3% false alarms | 82.2% caught, 2.1% false alarms |
+
+So the data grows at 2 to 1 (owner, 2026-12-29). A test at about 4 to 1 is still to come; the ratio changes only if that one is clearly better.
 
 **What is counted is a choice** (added by the owner on 2026-12-29). `packguard light` takes the features a scan already has, and the file remembers them, so a scan with that file reads code
 in the same way:

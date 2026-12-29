@@ -35,3 +35,6 @@ one word_points_find_check tests/word_points_find_test/word_points_find_check.c 
 one crc32_bytes_check tests/crc32_bytes_test/crc32_bytes_check.c &
 one side_files_join_check tests/side_files_join_test/side_files_join_check.c &
 wait
+one ast_js_ex_check tests/ast_js_ex_test/ast_js_ex_check.c &
+one string_token_check tests/string_token_test/string_token_check.c &
+wait

@@ -56,18 +56,20 @@ def main():
         for level in given.at:
             start = time.time()
             for side in ("malware", "harmless"):
-                paths = [os.path.join(folders[side, 1 - half], name) for name in sorted(os.listdir(folders[side, 1 - half]))]
-                done = subprocess.run([program, "scan", "--mode", "light", "--model", model, "--model", given.harmless_model,
-                                       "--false-alarms", level, "-j", given.threads, "--jobs"],
-                                      input="".join(p + "\n" for p in paths), capture_output=True, text=True)
-                for line in filter(None, done.stdout.split("\n")):
-                    event = json.loads(line)
-                    if event["event"] == "failed":
-                        failed += 1
-                    elif event["event"] == "report":
-                        seen[side, level] += 1
-                        if event["report"]["flagged"]:
-                            flagged[side, level][os.path.basename(event["path"])] = flagged_by(event["report"])
+                listed = os.path.join(given.work, "paths.txt")
+                with open(listed, "w") as f:
+                    f.writelines(os.path.join(folders[side, 1 - half], name) + "\n" for name in sorted(os.listdir(folders[side, 1 - half])))
+                with open(listed) as paths, subprocess.Popen(
+                        [program, "scan", "--mode", "light", "--model", model, "--model", given.harmless_model, "--false-alarms", level,
+                         "-j", given.threads, "--jobs"], stdin=paths, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as scanner:
+                    for line in scanner.stdout:
+                        event = json.loads(line)
+                        if event["event"] == "failed":
+                            failed += 1
+                        elif event["event"] == "report":
+                            seen[side, level] += 1
+                            if event["report"]["flagged"]:
+                                flagged[side, level][os.path.basename(event["path"])] = flagged_by(event["report"])
             print("half %d scanned at %s%% in %.0f s" % (1 - half, level, time.time() - start), flush=True)
     for level in given.at:
         for side in ("malware", "harmless"):
