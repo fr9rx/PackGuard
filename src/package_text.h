@@ -2,15 +2,19 @@
 #define PACKGUARD_PACKAGE_TEXT_H
 
 #include "archive.h"
+#include "behaviour.h"
+#include "rules.h"
 #include "scanner.h"
 #include "trace.h"
 
 #include <stddef.h>
 
-/* What counts read of a package: its install commands and what they start, its JavaScript, and files bundled inside it. */
+/* What is read of a package: install commands and what they start, JavaScript, what it does, finds for rules, bundled files. */
 typedef struct {
     install_trace trace;
     file_list code;
+    behaviour_map map;
+    rule_finds finds;
     size_t bundled;
 } package_text;
 
@@ -70,13 +74,19 @@ int follow_scripts(install_trace *trace, const file_list *targets, const char *p
  * path is a folder, a file or an npm package file. With files, which is then
  * sorted, the package is the content of that archive and path only its name.
  * Unlike a raw view of a scan it reads install scripts only at the top of the
- * package, where npm and the reference sets keep them. May run on several
- * threads at once, each with its own out.
+ * package, where npm and the reference sets keep them. With has_map set it also
+ * makes the map of what the same JavaScript does, from code without the work of
+ * obfuscators whatever the view is, and from the payloads encoded in it. With
+ * rules, which may be NULL, it makes that map too and looks for the texts of the
+ * rules in that code, in the install commands, in the names of the files and in
+ * package.json; out->finds then belongs to rules. May run on several threads at
+ * once, each with its own out.
  *
  * Returns 0 on success, -1 (with a message) on failure; free out with
  * free_package_text() in both cases.
  */
-int read_package_text(package_text *out, const char *path, const archive *files, const view_options *view);
+int read_package_text(package_text *out, const char *path, const archive *files, const view_options *view, int has_map,
+                      const rule_set *rules);
 
 /*
  * Reads the code of the package at path as it is into out: install scripts,

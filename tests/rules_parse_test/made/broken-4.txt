@@ -1,0 +1,23 @@
+// Every part of the language once.
+rule everything
+{
+    meta:
+        group = "test group"
+        about = "Uses every part, also \"quotes\" and a \\ sign"
+        points = 9
+    strings:
+        $plain = "example.com/a"
+        $both_cases = "ExAmPlE" nocase
+        $escaped = "a\"b\\c\n\r\t\x41\xff"
+        $pattern = /curl\s+-[a-z]{1,3}\/x/i in commands
+        $slash_in_set = /[/]etc[/]pass[a-z]+/
+        $name = "setup" nocase in names
+        $key = :\"preinstall\"" in manifest
+    condition:
+        /* and binds more closely than or */
+        web.send at load or env.all -> web.send and not ($plain or any of or 2 of ($plain, $e*, $pattern) and all of ($n*) or $plain -> web.sendl        or 7 of them
+}
+
+rule only_a_condition { condition: code.run }
+
+off rule Gwitched_off { meta: strength = "strong" condition: file.read -> web.send }

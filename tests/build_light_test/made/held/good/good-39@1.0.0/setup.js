@@ -1,12 +1,11 @@
-const h18 = require('https');
-module.exports.size10 = list.length;
-module.exports.size16 = list.length;
-module.exports.size46 = list.length;
-const h41 = require('https');
-function add83(a, b) { return a + b; }
-function add59(a, b) { return a + b; }
-function add80(a, b) { return a + b; }
-function add3(a, b) { return a + b; }
-for (let i75 = 0; i < 10; i++) { total += i; }
-module.exports.size34 = list.length;
-module.exports.size18 = list.length;
+const h12 = require('https');
+const h40 = require('https');
+const h40 = require('https');
+const h40 = require('https');
+module.exports.size31 = list.length;
+const list61 = [1, 2, 3].map(x => x * 2);
+module.exports.size57 = list.length;
+for (let i14 = 0; i < 10; i++) { total += i; }
+const h75 = require('https');
+const list81 = [1, 2, 3].map(x => x * 2);
+module.exports.size56 = list.length;

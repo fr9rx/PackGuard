@@ -206,13 +206,109 @@ static void list_archive(name_list *names, const archive *files)
         list_name(names, files->files[i].path, files->files[i].size);
 }
 
-int read_package_text(package_text *out, const char *path, const archive *files, const view_options *view)
+/*
+ * Adds what the JavaScript of the package at path, or in files, does to the map in out, also the JavaScript that only its
+ * install scripts start, and looks for the texts of its rules there, when it has some. Returns 0 or -1 (with a message).
+ */
+static int map_package(package_text *out, const char *path, const archive *files)
+{
+    const view_options cleaned = {.decode = 2, .clean = CLEAN_ONLY};
+    rule_finds *finds = &out->finds;
+    file_list code = {0};
+    int rc = files != NULL ? collect_archive(&code, files, path, &cleaned) : collect_files_ex(&code, path, &cleaned);
+    if (rc == 0)
+        rc = collect_started(&code, &out->trace.started, path, &cleaned);
+    for (size_t i = 0; i < code.count && rc == 0; i++) {
+        const loaded_file *file = &code.items[i];
+        const unsigned char *text = file->chunks.buffer;
+        size_t len = file->chunks.file_size;
+        if (file->kind != FILE_JS || len == 0)
+            continue;
+        if (behaviour_add(&out->map, text, len, finds->rules != NULL ? &finds->trails : NULL) != 0
+            || (finds->rules != NULL && rules_search(finds, IN_CODE, relative_to(file->path, path), text, len) != 0)) {
+            complain("%s: out of memory", path);
+            rc = -1;
+        }
+    }
+    free_files(&code);
+    return rc;
+}
+
+/* Looks for the texts of the rules in out in the names of the files of the package at path. Returns 0 or -1. */
+static int search_names(package_text *out, const char *path, const archive *files, const name_list *names)
+{
+    name_list disk = {0};
+    size_t len = 0;
+    if (files == NULL && path_type(path) == PATH_DIR) {
+        list_package_folder(&disk, path);
+        names = &disk;
+    }
+    for (size_t i = 0; i < names->count; i++)
+        len += strlen(names->items[i].name) + 1;
+    char *text = malloc(len + 1);
+    int rc = text == NULL || names->failed ? -1 : 0;
+    len = 0;
+    for (size_t i = 0; i < names->count && rc == 0; i++) {
+        size_t n = strlen(names->items[i].name);
+        memcpy(text + len, names->items[i].name, n);
+        text[len + n] = '\n';
+        len += n + 1;
+    }
+    if (rc == 0)
+        rc = rules_search(&out->finds, IN_NAMES, "", (const unsigned char *)text, len);
+    free(text);
+    free_name_list(&disk);
+    return rc;
+}
+
+/* Looks for the texts of the rules in out in the package.json of the package at path. Returns 0 or -1. */
+static int search_manifest(package_text *out, const char *path, const archive *files)
+{
+    static const char name[] = "package.json";
+    if (files != NULL) {
+        size_t at = archive_find(files, name);
+        return at == SIZE_MAX ? 0 : rules_search(&out->finds, IN_MANIFEST, name, files->files[at].data, files->files[at].size);
+    }
+    if (path_type(path) != PATH_DIR)
+        return 0;
+    size_t len = strlen(path) + sizeof name + 1;
+    char *file = malloc(len);
+    if (file == NULL)
+        return -1;
+    snprintf(file, len, "%s/%s", path, name);
+    unsigned char *text = path_type(file) == PATH_FILE ? read_file(file, &len) : NULL;
+    int rc = text != NULL ? rules_search(&out->finds, IN_MANIFEST, name, text, len) : 0;
+    free(text);
+    free(file);
+    return rc;
+}
+
+/* Looks for the texts of the rules in out everywhere but in JavaScript. Returns 0, or -1 (with a message) without memory. */
+static int search_rest(package_text *out, const char *path, const archive *files, const name_list *names)
+{
+    const int *has_place = out->finds.rules->has_place;
+    int rc = rules_search(&out->finds, IN_COMMANDS, "install scripts", out->trace.commands, out->trace.commands_len);
+    if (rc == 0 && has_place[IN_NAMES])
+        rc = search_names(out, path, files, names);
+    if (rc == 0 && has_place[IN_MANIFEST])
+        rc = search_manifest(out, path, files);
+    if (rc != 0)
+        complain("%s: out of memory", path);
+    return rc;
+}
+
+int read_package_text(package_text *out, const char *path, const archive *files, const view_options *view, int has_map,
+                      const rule_set *rules)
 {
     *out = (package_text){0};
     archive own = {0};
     name_list names = {0};
     file_list scripts = {0};
     int rc = 0;
+    if (rules != NULL && rule_finds_start(&out->finds, rules) != 0) {
+        complain("%s: out of memory", path);
+        return -1;
+    }
     if (files != NULL) {
         list_archive(&names, files);
     } else if (path_type(path) == PATH_FILE && package_file_ending(path) > 0) {
@@ -227,6 +323,10 @@ int read_package_text(package_text *out, const char *path, const archive *files,
         rc = files != NULL ? collect_archive(&out->code, files, path, view) : collect_files_ex(&out->code, path, view);
     if (rc == 0)
         rc = collect_started(&out->code, &out->trace.started, path, view);
+    if (rc == 0 && (has_map || rules != NULL))
+        rc = map_package(out, path, files);
+    if (rc == 0 && rules != NULL)
+        rc = search_rest(out, path, files, &names);
     drop_scripts(&out->code);
     free_files(&scripts);
     archive_free(&own);
@@ -260,5 +360,6 @@ void free_package_text(package_text *text)
 {
     free_trace(&text->trace);
     free_files(&text->code);
+    rule_finds_free(&text->finds);
     *text = (package_text){0};
 }

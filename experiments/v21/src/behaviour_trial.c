@@ -52,7 +52,7 @@ static int say_map(map_job *job, const unsigned char *code, size_t len, int hidd
 {
     behaviour_map map = {0};
     char part[96];
-    if (behaviour_add(&map, code, len) != 0)
+    if (behaviour_add(&map, code, len, NULL) != 0)
         return -1;
     if (map.actions == 0)
         return 0;

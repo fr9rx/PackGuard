@@ -72,6 +72,9 @@ typedef struct {
 /* Appends the file called name, of size bytes, to list, which stops growing at TRACE_MAX_NAMES bytes. */
 void list_name(name_list *list, const char *name, uint64_t size);
 
+/* Appends the files of the package folder at root to list, without links and node_modules folders. */
+void list_package_folder(name_list *list, const char *root);
+
 /* Frees the names in list and leaves it empty. */
 void free_name_list(name_list *list);
 

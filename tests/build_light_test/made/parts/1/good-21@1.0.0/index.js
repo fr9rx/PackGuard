@@ -1,10 +1,11 @@
-module.exports.size0 = list.length;
-const h91 = require('https');
-const h17 = require('https');
-for (let i94 = 0; i < 10; i++) { total += i; }
-function add29(a, b) { return a + b; }
-function add88(a, b) { return a + b; }
-function add20(a, b) { return a + b; }
-function add93(a, b) { return a + b; }
-function add11(a, b) { return a + b; }
-function add34(a, b) { return a + b; }
+const text34 = require('fs').readFileSync('README.md', 'utf8');
+for (let i89 = 0; i < 10; i++) { total += i; }
+for (let i4 = 0; i < 10; i++) { total += i; }
+const list73 = [1, 2, 3].map(x => x * 2);
+const list9 = [1, 2, 3].map(x => x * 2);
+const text96 = require('fs').readFileSync('README.md', 'utf8');
+for (let i54 = 0; i < 10; i++) { total += i; }
+const h25 = require('https');
+function add51(a, b) { return a + b; }
+function add28(a, b) { return a + b; }
+module.exports.size27 = list.length;

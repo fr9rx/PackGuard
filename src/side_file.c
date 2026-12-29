@@ -10,9 +10,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAGIC         "PGLIGHT3"
+#define MAGIC         "PGLIGHT5"
 #define HAS_WORDS     (1u << KINDS)
-#define ALL_PARTS     ((1u << (KINDS + 1)) - 1)
+#define HAS_MAPS      (1u << (KINDS + 1))
+#define HAS_RULES     (1u << (KINDS + 2))
+#define ALL_PARTS     ((1u << (KINDS + 3)) - 1)
 #define LIMITS_MOST   64u
 #define WORD_PACKAGES 5u
 #define NO_MORE_RUNS  UINT64_MAX
@@ -66,16 +68,32 @@ static void put_limits(byte_writer *w, const light_limits *limits)
     put_double(w, limits->least_points);
     put_double(w, limits->started.threshold);
     put_double(w, limits->started.growth);
+    put_double(w, limits->map.threshold);
+    put_double(w, limits->map.growth);
     put_fixed(w, limits->malware, 4);
     put_fixed(w, limits->caught, 4);
     put_fixed(w, limits->harmless, 4);
     put_fixed(w, limits->flagged, 4);
 }
 
+/* Appends maps to w: how many there are, and of each its actions, those at load, and the flows of each action it has. */
+static void put_maps(byte_writer *w, const behaviour_list *maps)
+{
+    put_fixed(w, maps->count, 4);
+    for (size_t i = 0; i < maps->count; i++) {
+        const behaviour_map *map = &maps->items[i];
+        put_fixed(w, map->actions, 8);
+        put_fixed(w, map->at_load, 8);
+        for (int a = 0; a < BEHAVIOUR_ACTIONS; a++)
+            if (map->actions >> a & 1)
+                put_number(w, map->flows[a]);
+    }
+}
+
 int side_file_write(const char *path, side_file *f)
 {
     byte_writer w = {0};
-    unsigned parts = f->words != NULL ? HAS_WORDS : 0;
+    unsigned parts = (f->words != NULL ? HAS_WORDS : 0) | (f->maps.count > 0 ? HAS_MAPS : 0) | (f->rules != NULL ? HAS_RULES : 0);
     for (int kind = 0; kind < KINDS; kind++)
         parts |= f->counts[kind] != NULL ? 1u << kind : 0;
     start_model_file(&w, MAGIC);
@@ -98,6 +116,10 @@ int side_file_write(const char *path, side_file *f)
         for (size_t i = 0; i < f->words->count; i++)
             put_fixed(&w, f->words->users[i], 4);
     }
+    if (f->maps.count > 0)
+        put_maps(&w, &f->maps);
+    if (f->rules != NULL)
+        put_text(&w, f->rules);
     return finish_model_file(&w, path, SIDE_FILE_MOST, &f->checksum);
 }
 
@@ -144,6 +166,8 @@ static light_limits take_limits(byte_reader *r)
     limits.least_points = take_double(r);
     limits.started.threshold = take_double(r);
     limits.started.growth = take_double(r);
+    limits.map.threshold = take_double(r);
+    limits.map.growth = take_double(r);
     limits.malware = (uint32_t)take_fixed(r, 4);
     limits.caught = (uint32_t)take_fixed(r, 4);
     limits.harmless = (uint32_t)take_fixed(r, 4);
@@ -183,6 +207,22 @@ static side_words *take_side_words(byte_reader *r)
     return out;
 }
 
+/* Fills maps with those that come next in r, which has failed when there is none, a map cannot be, or memory runs out. */
+static void take_maps(byte_reader *r, behaviour_list *maps)
+{
+    size_t count = (size_t)take_fixed(r, 4);
+    r->failed |= count == 0;
+    for (size_t i = 0; i < count && !r->failed; i++) {
+        behaviour_map map = {.actions = take_fixed(r, 8), .at_load = take_fixed(r, 8)};
+        for (int a = 0; a < BEHAVIOUR_ACTIONS; a++)
+            if (map.actions >> a & 1)
+                map.flows[a] = take_number(r);
+        r->failed |= map.actions == 0 || (map.at_load & ~map.actions) != 0;
+        if (!r->failed)
+            r->failed |= behaviour_push(maps, &map) != 0;
+    }
+}
+
 /* Fills out from the len bytes at data, the whole file. Returns 0, or -1 when they are no intact file of one side. */
 static int parse_side(const unsigned char *data, size_t len, side_file *out)
 {
@@ -208,6 +248,10 @@ static int parse_side(const unsigned char *data, size_t len, side_file *out)
             out->counts[kind] = take_side_counts(&r);
     if (!r.failed && (parts & HAS_WORDS))
         out->words = take_side_words(&r);
+    if (!r.failed && (parts & HAS_MAPS))
+        take_maps(&r, &out->maps);
+    if (!r.failed && (parts & HAS_RULES))
+        out->rules = take_text(&r);
     return r.failed || parts == 0 || r.at != r.len ? -1 : 0;
 }
 
@@ -253,6 +297,8 @@ void side_file_free(side_file *f)
     for (int kind = 0; kind < KINDS; kind++)
         free_side_counts(f->counts[kind]);
     free_side_words(f->words);
+    behaviour_free(&f->maps);
+    free(f->rules);
     free(f->limits);
     free(f->about);
     *f = (side_file){0};
@@ -642,6 +688,20 @@ int side_files_merge(side_file *f, const side_file *more)
         }
         free_side_words(f->words);
         f->words = sum;
+    }
+    for (size_t i = 0; i < more->maps.count; i++)
+        if (behaviour_push(&f->maps, &more->maps.items[i]) != 0) {
+            complain("out of memory");
+            return -1;
+        }
+    if (f->rules == NULL && more->rules != NULL) {
+        size_t len = strlen(more->rules) + 1;
+        f->rules = malloc(len);
+        if (f->rules == NULL) {
+            complain("out of memory");
+            return -1;
+        }
+        memcpy(f->rules, more->rules, len);
     }
     f->limit_count = f->usual = 0;
     f->partner = 0;

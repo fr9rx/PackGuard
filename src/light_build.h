@@ -80,7 +80,8 @@ int build_light(const light_build_options *opt);
  * opt->alarms (percent) is the usual one. In each set the limits are the ones
  * that catch the most malware while all checks together flag at most that
  * share of the harmless packages. Each check gets the same share of the false
- * alarms, and its limit may rise with the size of a package.
+ * alarms, and its limit may rise with the size of a package. Harmless packages
+ * that the rules of the malware file flag use up some of that share.
  *
  * Returns 0 on success, -1 (with a message) on failure.
  */

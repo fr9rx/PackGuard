@@ -1,13 +1,19 @@
-const h74 = require('https');
-module.exports.size46 = list.length;
-for (let i27 = 0; i < 10; i++) { total += i; }
-module.exports.size59 = list.length;
-module.exports.size22 = list.length;
-module.exports.size56 = list.length;
-const list36 = [1, 2, 3].map(x => x * 2);
-for (let i35 = 0; i < 10; i++) { total += i; }
-const h91 = require('https');
-function add52(a, b) { return a + b; }
-function add74(a, b) { return a + b; }
-module.exports.size44 = list.length;
-for (let i16 = 0; i < 10; i++) { total += i; }
+function add57(a, b) { return a + b; }
+const text62 = require('fs').readFileSync('README.md', 'utf8');
+for (let i12 = 0; i < 10; i++) { total += i; }
+for (let i85 = 0; i < 10; i++) { total += i; }
+module.exports.size66 = list.length;
+function add48(a, b) { return a + b; }
+for (let i55 = 0; i < 10; i++) { total += i; }
+module.exports.size86 = list.length;
+module.exports.size82 = list.length;
+const h46 = require('https');
+const text77 = require('fs').readFileSync('README.md', 'utf8');
+const h33 = require('https');
+function add76(a, b) { return a + b; }
+const text58 = require('fs').readFileSync('README.md', 'utf8');
+const h81 = require('https');
+const text75 = require('fs').readFileSync('README.md', 'utf8');
+const h10 = require('https');
+const text27 = require('fs').readFileSync('README.md', 'utf8');
+module.exports.size63 = list.length;

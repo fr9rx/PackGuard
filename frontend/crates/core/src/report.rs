@@ -9,6 +9,7 @@ const MAX_SHAPE_LETTERS: usize = 200;
 const MAX_STARTED: usize = 20;
 const MAX_WORDS: usize = 10;
 const MAX_WORD_LETTERS: usize = 60;
+const MAX_STEPS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
@@ -145,6 +146,26 @@ pub struct StartedAnswer {
     pub file: String,
 }
 
+/// One thing a package does that speaks for malware: an action, the action its result goes into, if any, and its points.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    pub action: String,
+    pub into: Option<String>,
+    pub points: f64,
+}
+
+/// What light mode says about what the whole package does: how much more it is like known malware than like known harmless
+/// packages (`None` when it does nothing known), the limit, whether that flags it, and what speaks most for malware.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BehaviourAnswer {
+    pub score: Option<f64>,
+    pub threshold: f64,
+    pub flagged: bool,
+    pub steps: Vec<Step>,
+}
+
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FlaggedChunk {
@@ -185,6 +206,8 @@ pub struct PackageResult {
     pub word_points: Option<WordAnswer>,
     #[serde(default)]
     pub started_code: Option<StartedAnswer>,
+    #[serde(default)]
+    pub behaviour: Option<BehaviourAnswer>,
     pub benign_vetoed: u64,
     pub low_confidence: bool,
     pub seconds: f64,
@@ -216,6 +239,7 @@ impl PackageResult {
             install_trace: None,
             word_points: None,
             started_code: None,
+            behaviour: None,
             benign_vetoed: 0,
             low_confidence: false,
             seconds: 0.0,
@@ -310,6 +334,7 @@ pub struct Report {
     install_trace: Option<InstallTrace>,
     word_points: Option<WordAnswer>,
     started_code: Option<StartedAnswer>,
+    behaviour: Option<BehaviourAnswer>,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -501,6 +526,10 @@ impl Report {
         result.install_trace = self.trace();
         result.word_points = self.words();
         result.started_code = self.started_code.clone();
+        result.behaviour = self.behaviour.clone().map(|mut answer| {
+            answer.steps.truncate(MAX_STEPS);
+            answer
+        });
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;
@@ -612,6 +641,9 @@ mod tests {
             "count_match": { "file": "index.js", "token": 0, "tokens": 208 },
             "word_points": { "score": 0.0, "threshold": 0.0, "flagged": false, "words": [] },
             "started_code": { "score": 0.81, "threshold": 0.35, "flagged": true, "file": "setup.js" },
+            "behaviour": { "score": 0.21, "threshold": 0.08, "flagged": true, "steps": [
+                { "action": "env.all", "into": "web.send", "points": 5.5 }, { "action": "web.send", "points": 3.25 }
+            ] },
             "install_trace": { "flagged": false, "votes": false, "items": [] }, "seconds": 0.0004, "chunks": []
         });
         let read: Report = serde_json::from_value(report.clone()).unwrap();
@@ -631,13 +663,17 @@ mod tests {
             .started_code
             .unwrap();
         assert!(started.score.is_none() && started.file.is_empty());
+        let behaviour = result.behaviour.unwrap();
+        assert!(behaviour.flagged && behaviour.score == Some(0.21) && behaviour.steps.len() == 2);
+        assert_eq!(behaviour.steps[0].into.as_deref(), Some("web.send"));
+        assert!(behaviour.steps[1].into.is_none());
         assert!(filled(json!({ "model": "x" })).model.is_none());
         let mut stored = serde_json::to_value(filled(json!({}))).unwrap();
-        for new in ["model", "started_code"] {
+        for new in ["model", "started_code", "behaviour"] {
             stored.as_object_mut().unwrap().remove(new);
         }
         let old: PackageResult = serde_json::from_value(stored).unwrap();
-        assert!(old.model.is_none() && old.started_code.is_none());
+        assert!(old.model.is_none() && old.started_code.is_none() && old.behaviour.is_none());
     }
 
     #[test]

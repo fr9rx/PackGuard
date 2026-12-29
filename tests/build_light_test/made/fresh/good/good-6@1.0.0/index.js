@@ -1,12 +1,16 @@
+module.exports.size51 = list.length;
+function add84(a, b) { return a + b; }
+module.exports.size21 = list.length;
+for (let i73 = 0; i < 10; i++) { total += i; }
+for (let i39 = 0; i < 10; i++) { total += i; }
+const h63 = require('https');
+function add26(a, b) { return a + b; }
+module.exports.size86 = list.length;
+for (let i49 = 0; i < 10; i++) { total += i; }
+const text49 = require('fs').readFileSync('README.md', 'utf8');
+const text80 = require('fs').readFileSync('README.md', 'utf8');
+const text17 = require('fs').readFileSync('README.md', 'utf8');
+function add72(a, b) { return a + b; }
+module.exports.size54 = list.length;
+const h61 = require('https');
 module.exports.size33 = list.length;
-module.exports.size3 = list.length;
-module.exports.size62 = list.length;
-for (let i80 = 0; i < 10; i++) { total += i; }
-for (let i10 = 0; i < 10; i++) { total += i; }
-function add52(a, b) { return a + b; }
-module.exports.size62 = list.length;
-module.exports.size3 = list.length;
-for (let i65 = 0; i < 10; i++) { total += i; }
-function add92(a, b) { return a + b; }
-for (let i16 = 0; i < 10; i++) { total += i; }
-for (let i22 = 0; i < 10; i++) { total += i; }

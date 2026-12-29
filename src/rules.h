@@ -1,0 +1,168 @@
+#ifndef PACKGUARD_RULES_H
+#define PACKGUARD_RULES_H
+
+#include "behaviour.h"
+#include "pattern.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define RULES_MOST        4096u
+#define RULE_TEXTS_MOST   16384u
+#define RULE_BYTES_MOST   ((size_t)4 << 20)
+#define RULE_POINTS_LIMIT 10
+
+typedef enum {
+    IN_CODE,
+    IN_COMMANDS,
+    IN_NAMES,
+    IN_MANIFEST,
+    RULE_PLACES
+} rule_place;
+
+/* A text a rule looks for: name, bytes or pattern and where the source has them, how, where, and its trail (below 0: none). */
+typedef struct {
+    char *name;
+    unsigned char *bytes;
+    size_t len;
+    pattern *regex;
+    size_t start;
+    size_t end;
+    int nocase;
+    rule_place place;
+    int trail;
+} rule_text;
+
+typedef enum {
+    STEP_ACTION,
+    STEP_AT_LOAD,
+    STEP_FLOW,
+    STEP_TEXT,
+    STEP_TEXT_FLOW,
+    STEP_COUNT,
+    STEP_AND,
+    STEP_OR,
+    STEP_NOT
+} rule_step_kind;
+
+/* One step of a condition behind its operands: actions or texts by number, or how many of the last b results must be true. */
+typedef struct {
+    rule_step_kind kind;
+    uint32_t a;
+    uint32_t b;
+} rule_step;
+
+/* One rule: what it says about itself, its points when weak, its texts and steps, and where it stands in the source. */
+typedef struct {
+    char *name;
+    char *group;
+    char *about;
+    int is_strong;
+    int points;
+    int is_off;
+    size_t first_text;
+    size_t text_count;
+    size_t first_step;
+    size_t step_count;
+    size_t condition_start;
+    size_t condition_end;
+    size_t start;
+    size_t end;
+    size_t line;
+} rule;
+
+/* Rules that were read: their source, themselves, and the texts and steps of all of them. */
+typedef struct {
+    char *source;
+    size_t source_len;
+    rule *items;
+    size_t count;
+    rule_text *texts;
+    size_t text_count;
+    rule_step *steps;
+    size_t step_count;
+    uint32_t *next;
+    uint32_t starts[256];
+    unsigned char pairs[8192];
+    int has_place[RULE_PLACES];
+    size_t trail_count;
+} rule_set;
+
+/* What is wrong with the source of rules, and where: line and column count from 1. */
+typedef struct {
+    size_t line;
+    size_t column;
+    char what[200];
+} rule_problem;
+
+/* What was found of a package: for each text the file with it first or NULL, and where the followed texts go. */
+typedef struct {
+    const rule_set *rules;
+    char **files;
+    text_trails trails;
+} rule_finds;
+
+/*
+ * Reads the len bytes of source into out. A rule looks like one of YARA:
+ *
+ *   rule environment_to_chat {
+ *     meta:
+ *       group = "exfiltration"
+ *       about = "Sends all environment variables to a chat"
+ *       points = 4
+ *     strings:
+ *       $hook = "discord.com/api/webhooks" nocase
+ *       $curl = /curl\s+-d/ in commands
+ *     condition:
+ *       env.all -> web.send and any of them
+ *   }
+ *
+ * "off" in front of rule keeps it without using it. meta and strings may be left
+ * out. strength = "strong", which is also what a rule without points is, flags a
+ * package alone; points from 1 to 9 make a weak rule, and weak rules flag a
+ * package together from RULE_POINTS_LIMIT points on.
+ *
+ * A string is a text in quotes, with \" \\ \n \r \t \xHH, or a pattern between
+ * slashes as pattern_compile() reads it, with an i behind it for both cases.
+ * "nocase" does that for a text. It is looked for in the package's JavaScript,
+ * cleaned of the work of obfuscators and with what is encoded in it, or with
+ * "in commands" in what install scripts run, "in names" in the names of all its
+ * files, one per line, and "in manifest" in package.json as it is.
+ *
+ * A condition has: an action of behaviour_name(), true when the package does
+ * it; "action at load"; "action -> action", true when the result of one goes
+ * into the other; "$text"; "$text -> action", true when a string of the code
+ * with that text goes into the action; "any of them", "all of them", "2 of
+ * them", "2 of ($a, $b*)"; and, or, not and brackets. Comments are those of C.
+ *
+ * Returns 0, or -1 when something is wrong, which problem then says, or when
+ * memory runs out; out is then empty.
+ */
+int rules_parse(rule_set *out, const char *source, size_t len, rule_problem *problem);
+
+/* Frees everything rules holds and leaves it empty. */
+void rules_free(rule_set *rules);
+
+/* Returns the word a source has for place, such as "commands". */
+const char *rule_place_name(rule_place place);
+
+/* Makes finds ready for one package. Returns 0, or -1 when memory runs out. */
+int rule_finds_start(rule_finds *finds, const rule_set *rules);
+
+/*
+ * Looks for the texts of a place in the len bytes at data, which come from the
+ * file called name. The time is linear in len for every rule.
+ * Returns 0, or -1 when memory runs out.
+ */
+int rules_search(rule_finds *finds, rule_place place, const char *name, const unsigned char *data, size_t len);
+
+/* Returns 1 when rule number i, unless it is off, is true for a package with these finds and this map, otherwise 0. */
+int rule_matches(const rule_finds *finds, const behaviour_map *map, size_t i);
+
+/* Returns the file with the first text of rule number i that was found, or NULL when none was. */
+const char *rule_file(const rule_finds *finds, size_t i);
+
+/* Frees what finds holds and leaves it empty. */
+void rule_finds_free(rule_finds *finds);
+
+#endif

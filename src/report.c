@@ -329,6 +329,51 @@ static void write_started_code(const report_out *out, const package_report *r)
     put(out, " }");
 }
 
+/* Writes ', "behaviour": {...}' of r to out. */
+static void write_behaviour(const report_out *out, const package_report *r)
+{
+    put(out, ",\n  \"behaviour\": { \"score\": ");
+    put_number(out, r->behaviour_known ? r->behaviour_score : NAN);
+    put(out, ", \"threshold\": ");
+    put_number(out, r->behaviour_threshold);
+    putf(out, ", \"flagged\": %s, \"steps\": [", r->behaviour_flagged ? "true" : "false");
+    for (size_t i = 0; i < r->step_count; i++) {
+        put(out, i ? ",\n    { \"action\": " : "\n    { \"action\": ");
+        put_string(out, r->steps[i].action);
+        if (r->steps[i].into != NULL) {
+            put(out, ", \"into\": ");
+            put_string(out, r->steps[i].into);
+        }
+        put(out, ", \"points\": ");
+        put_number(out, r->steps[i].points);
+        put(out, " }");
+    }
+    put(out, r->step_count ? "\n  ] }" : "] }");
+}
+
+/* Writes ', "rules": {...}' of r to out. */
+static void write_rules(const report_out *out, const package_report *r)
+{
+    putf(out, ",\n  \"rules\": { \"points\": %d, \"limit\": %d, \"flagged\": %s, \"matched\": [", r->rule_points, r->rule_limit,
+         r->rules_flagged ? "true" : "false");
+    for (size_t i = 0; i < r->rule_count; i++) {
+        const report_rule *rule = &r->rules[i];
+        put(out, i ? ",\n    { \"name\": " : "\n    { \"name\": ");
+        put_string(out, rule->name);
+        put(out, ", \"group\": ");
+        put_string(out, rule->group);
+        put(out, ", \"about\": ");
+        put_string(out, rule->about);
+        putf(out, ", \"strong\": %s, \"points\": %d", rule->is_strong ? "true" : "false", rule->points);
+        if (rule->file != NULL) {
+            put(out, ", \"file\": ");
+            put_string(out, rule->file);
+        }
+        put(out, " }");
+    }
+    put(out, r->rule_count ? "\n  ] }" : "] }");
+}
+
 /* Writes ', "install_trace": {...}' of r to out. */
 static void write_trace(const report_out *out, const package_report *r)
 {
@@ -363,6 +408,7 @@ static int write_to(const report_out *out, const package_report *r)
 {
     if (out->file == NULL || r == NULL || (r->chunks == NULL && r->count > 0)
         || (r->started == NULL && r->started_count > 0) || (r->words == NULL && r->word_count > 0)
+        || (r->steps == NULL && r->step_count > 0) || (r->rules == NULL && r->rule_count > 0)
         || (r->matched == NULL && r->matched_count > 0) || (r->norm_chunks == NULL && r->norm_count > 0)
         || (r->ast_chunks == NULL && r->ast_count > 0) || (r->count_shapes == NULL && r->count_shape_count > 0))
         return -1;
@@ -465,6 +511,10 @@ static int write_to(const report_out *out, const package_report *r)
         write_script_model(out, r);
     if (r->has_started_code)
         write_started_code(out, r);
+    if (r->has_behaviour)
+        write_behaviour(out, r);
+    if (r->has_rules)
+        write_rules(out, r);
     if (r->has_trace)
         write_trace(out, r);
     if (r->has_benign)

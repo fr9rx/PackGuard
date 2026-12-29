@@ -1,28 +1,25 @@
-module.exports.size29 = list.length;
-module.exports.size32 = list.length;
-for (let i65 = 0; i < 10; i++) { total += i; }
-const h39 = require('https');
-module.exports.size28 = list.length;
-const h2 = require('https');
-const list94 = [1, 2, 3].map(x => x * 2);
+module.exports.size39 = list.length;
+function add70(a, b) { return a + b; }
 const h42 = require('https');
-function add41(a, b) { return a + b; }
-for (let i52 = 0; i < 10; i++) { total += i; }
-const h40 = require('https');
-const list31 = [1, 2, 3].map(x => x * 2);
+function add51(a, b) { return a + b; }
+const list37 = [1, 2, 3].map(x => x * 2);
+const text37 = require('fs').readFileSync('README.md', 'utf8');
+module.exports.size35 = list.length;
+module.exports.size26 = list.length;
+const h23 = require('https');
+function add63(a, b) { return a + b; }
+module.exports.size20 = list.length;
+function add40(a, b) { return a + b; }
+const text61 = require('fs').readFileSync('README.md', 'utf8');
+for (let i81 = 0; i < 10; i++) { total += i; }
+const h11 = require('https');
+module.exports.size9 = list.length;
+const h32 = require('https');
 const h72 = require('https');
-module.exports.size71 = list.length;
-const list14 = [1, 2, 3].map(x => x * 2);
-const list74 = [1, 2, 3].map(x => x * 2);
-const list6 = [1, 2, 3].map(x => x * 2);
-for (let i51 = 0; i < 10; i++) { total += i; }
-function add19(a, b) { return a + b; }
-const h34 = require('https');
-module.exports.size36 = list.length;
-const list48 = [1, 2, 3].map(x => x * 2);
-function add69(a, b) { return a + b; }
-const list71 = [1, 2, 3].map(x => x * 2);
-const list25 = [1, 2, 3].map(x => x * 2);
-const h92 = require('https');
-const h98 = require('https');
-function add95(a, b) { return a + b; }
+const h27 = require('https');
+const h91 = require('https');
+module.exports.size90 = list.length;
+const text83 = require('fs').readFileSync('README.md', 'utf8');
+const list73 = [1, 2, 3].map(x => x * 2);
+const text29 = require('fs').readFileSync('README.md', 'utf8');
+function add58(a, b) { return a + b; }

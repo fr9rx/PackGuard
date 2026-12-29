@@ -1,7 +1,7 @@
-const h66 = require('https');
+const text66 = require('fs').readFileSync('README.md', 'utf8');
 for (let i10 = 0; i < 10; i++) { total += i; }
-for (let i37 = 0; i < 10; i++) { total += i; }
-function add71(a, b) { return a + b; }
-for (let i48 = 0; i < 10; i++) { total += i; }
-const list56 = [1, 2, 3].map(x => x * 2);
-const h83 = require('https');
+const h36 = require('https');
+for (let i9 = 0; i < 10; i++) { total += i; }
+const text44 = require('fs').readFileSync('README.md', 'utf8');
+module.exports.size26 = list.length;
+module.exports.size78 = list.length;

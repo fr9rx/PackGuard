@@ -235,6 +235,11 @@ static void list_folder(name_list *list, const char *root, const char *folder, i
     free(path);
 }
 
+void list_package_folder(name_list *list, const char *root)
+{
+    list_folder(list, root, "", 0);
+}
+
 /* Returns 1 when path names node_modules, whatever the case of its letters, otherwise 0. */
 static int names_modules(const char *path)
 {

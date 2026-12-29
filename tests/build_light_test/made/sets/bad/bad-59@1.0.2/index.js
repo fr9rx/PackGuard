@@ -1,28 +1,27 @@
-const list16 = [1, 2, 3].map(x => x * 2);
-function add97(a, b) { return a + b; }
-const h63 = require('https');
-for (let i10 = 0; i < 10; i++) { total += i; }
-const list80 = [1, 2, 3].map(x => x * 2);
-module.exports.size31 = list.length;
-for (let i25 = 0; i < 10; i++) { total += i; }
-module.exports.size0 = list.length;
-const h7 = require('https');
-const list64 = [1, 2, 3].map(x => x * 2);
-function add18(a, b) { return a + b; }
-module.exports.size79 = list.length;
-for (let i74 = 0; i < 10; i++) { total += i; }
-const h85 = require('https');
-module.exports.size78 = list.length;
-function add28(a, b) { return a + b; }
-const list3 = [1, 2, 3].map(x => x * 2);
-for (let i11 = 0; i < 10; i++) { total += i; }
-for (let i7 = 0; i < 10; i++) { total += i; }
-const list68 = [1, 2, 3].map(x => x * 2);
-function add75(a, b) { return a + b; }
-const list6 = [1, 2, 3].map(x => x * 2);
-for (let i76 = 0; i < 10; i++) { total += i; }
-module.exports.size48 = list.length;
-const list92 = [1, 2, 3].map(x => x * 2);
-const h47 = require('https');
-const list23 = [1, 2, 3].map(x => x * 2);
+for (let i52 = 0; i < 10; i++) { total += i; }
+module.exports.size74 = list.length;
+for (let i16 = 0; i < 10; i++) { total += i; }
 function add88(a, b) { return a + b; }
+function add69(a, b) { return a + b; }
+const list61 = [1, 2, 3].map(x => x * 2);
+function add15(a, b) { return a + b; }
+const list0 = [1, 2, 3].map(x => x * 2);
+function add66(a, b) { return a + b; }
+function add14(a, b) { return a + b; }
+const list65 = [1, 2, 3].map(x => x * 2);
+const list90 = [1, 2, 3].map(x => x * 2);
+for (let i66 = 0; i < 10; i++) { total += i; }
+function add85(a, b) { return a + b; }
+module.exports.size10 = list.length;
+function add80(a, b) { return a + b; }
+function add86(a, b) { return a + b; }
+const list56 = [1, 2, 3].map(x => x * 2);
+const list4 = [1, 2, 3].map(x => x * 2);
+for (let i41 = 0; i < 10; i++) { total += i; }
+const text0 = require('fs').readFileSync('README.md', 'utf8');
+module.exports.size25 = list.length;
+for (let i68 = 0; i < 10; i++) { total += i; }
+function add20(a, b) { return a + b; }
+module.exports.size32 = list.length;
+module.exports.size82 = list.length;
+const list0 = [1, 2, 3].map(x => x * 2);

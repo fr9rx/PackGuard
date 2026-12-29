@@ -6,6 +6,7 @@
 #include "normalise.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,7 @@
 #define PASSES      5
 #define DEEPEST     12
 #define PROPS       1024u
+#define STEP_LEAST  5u
 #define COUNT(list) (sizeof(list) / sizeof *(list))
 #define BIT(a)      (UINT64_C(1) << (a))
 
@@ -178,12 +180,14 @@ typedef struct {
     size_t key_len;
 } thing;
 
-/* One file: its tree and names, what flows through nodes, names, functions and this.x, known texts by first letter, its map. */
+/* One file: tree, names, what flows through nodes, names, functions and this.x, its map, and when texts are followed the first flows. */
 typedef struct {
     const unsigned char *src;
     const js_node *nodes;
     js_names names;
     uint64_t *flow;
+    uint64_t *first_flow;
+    text_trails *trails;
     uint64_t *texts;
     uint64_t *returned;
     uint64_t *poured;
@@ -309,7 +313,7 @@ static uint64_t kinds_of_text(const file_state *m, const unsigned char *s, size_
     return kinds;
 }
 
-/* Returns the kinds of text of the string or template piece at node n, also of what it hides in base64 or hex. */
+/* Returns the kinds of text, or the followed texts, of the string or template piece at node n and of what it hides in it. */
 static uint64_t text_at(const file_state *m, uint32_t n)
 {
     const js_node *node = &m->nodes[n];
@@ -318,11 +322,13 @@ static uint64_t text_at(const file_state *m, uint32_t n)
         return 0;
     const unsigned char *s = m->src + node->start + cut;
     len -= 2 * cut;
-    uint64_t kinds = kinds_of_text(m, s, len);
+    int is_trail = m->first_flow != NULL;
+    uint64_t kinds = is_trail ? m->trails->find(m->trails->context, s, len) : kinds_of_text(m, s, len);
     unsigned char *hidden;
     size_t hidden_len;
     if (len >= 16 && decode_payload(s, len, 0, &hidden, &hidden_len)) {
-        kinds |= BIT(T_HIDDEN) | kinds_of_text(m, hidden, hidden_len);
+        kinds |= is_trail ? m->trails->find(m->trails->context, hidden, hidden_len)
+                          : BIT(T_HIDDEN) | kinds_of_text(m, hidden, hidden_len);
         free(hidden);
     }
     return kinds;
@@ -521,12 +527,23 @@ static int runs_at_load(const file_state *m, uint32_t n)
     return m->around[n] == 0 || m->loaded[m->around[n]];
 }
 
-/* Notes that every action in from has a result that goes into all of what. */
-static void add_flows(behaviour_map *map, uint64_t from, uint64_t what)
+/* Notes that every action in from, or every followed text in it, has a result that goes into all of what. */
+static void add_flows(file_state *m, uint64_t from, uint64_t what)
 {
-    for (int a = 0; from != 0; a++, from >>= 1)
-        if (from & 1)
-            map->flows[a] |= what & ~BIT(a);
+    for (int a = 0; from != 0; a++, from >>= 1) {
+        if (!(from & 1))
+            continue;
+        if (m->first_flow != NULL)
+            m->trails->into[a] |= what;
+        else
+            m->map->flows[a] |= what & ~BIT(a);
+    }
+}
+
+/* Returns what flows on from actions: the actions themselves, or nothing when texts are followed. */
+static uint64_t carried(const file_state *m, uint64_t actions)
+{
+    return m->first_flow != NULL ? 0 : actions;
 }
 
 /* Notes that node n does every action of what, and that everything in flow goes into it. */
@@ -534,10 +551,10 @@ static void act(file_state *m, uint32_t n, uint64_t what, uint64_t flow)
 {
     if (what == 0)
         return;
-    m->map->actions |= what;
+    m->map->actions |= carried(m, what);
     if (runs_at_load(m, n))
-        m->map->at_load |= what;
-    add_flows(m->map, flow, what);
+        m->map->at_load |= carried(m, what);
+    add_flows(m, flow, what);
 }
 
 /* Returns the node at the bottom of a chain of members such as a.b.c, or 0. */
@@ -732,6 +749,7 @@ static uint64_t flow_of_call(file_state *m, uint32_t n)
     for (uint32_t a = m->nodes[callee].next; a != 0; a = m->nodes[a].next)
         args |= m->flow[a];
     act(m, n, own, args | object);
+    uint64_t all = carried(m, own) | args | object, object_actions = m->first_flow != NULL ? m->first_flow[callee] : object;
     if (f != 0) {
         param = m->nodes[f].flags & JS_HAS_NAME ? m->nodes[m->nodes[f].first].next : m->nodes[f].first;
         back = m->returned[f];
@@ -741,14 +759,14 @@ static uint64_t flow_of_call(file_state *m, uint32_t n)
         uint32_t g = function_at(m, a);
         if (param != 0 && m->nodes[param].next != 0) {
             pour_names(m, param, m->flow[a]);
-            param = m->nodes[param].next;
+            param = m->nodes[param].type != JS_REST_ELEMENT ? m->nodes[param].next : param;
         }
         if (g == 0)
             continue;
-        if ((own | args | object) & ~m->poured[g]) {
-            m->poured[g] |= own | args | object;
+        if (all & ~m->poured[g]) {
+            m->poured[g] |= all;
             for (uint32_t p = m->nodes[g].first; p != 0 && m->nodes[p].next != 0; p = m->nodes[p].next)
-                pour_names(m, p, own | args | object);
+                pour_names(m, p, all);
         }
         call_function(m, g, now);
         back |= m->returned[g];
@@ -757,11 +775,11 @@ static uint64_t flow_of_call(file_state *m, uint32_t n)
     size_t len = m->nodes[callee].type == JS_MEMBER_EXPRESSION ? name_at(m, m->nodes[callee].last, &key) : 0;
     if (len != 0 && has_word(key, len, fillers, 1)) {
         uint32_t bottom = bottom_of(m, callee);
-        add_flows(m->map, args, object & SINKS);
+        add_flows(m, args, object_actions & SINKS);
         if (m->nodes[bottom].type == JS_IDENTIFIER && m->names.binding[bottom] != 0)
             pour(m, &m->held[m->names.binding[bottom]], args);
     }
-    return own | args | object | back;
+    return all | back;
 }
 
 /* Works out the assignment at node n and returns what flows through it. */
@@ -771,7 +789,7 @@ static uint64_t flow_of_assignment(file_state *m, uint32_t n)
     uint64_t flow = m->flow[right];
     if (m->nodes[n].op == P_BIT_XOR_ASSIGN) {
         act(m, n, BIT(XOR), flow | m->flow[left]);
-        flow |= BIT(XOR);
+        flow |= carried(m, BIT(XOR));
     }
     if (m->nodes[left].type != JS_MEMBER_EXPRESSION) {
         pour_names(m, left, flow);
@@ -818,7 +836,7 @@ static uint64_t flow_of_member(file_state *m, uint32_t n, uint64_t all)
         return 0;
     if (m->nodes[node->first].type == JS_THIS_EXPRESSION)
         all |= *prop_at(m, node->last);
-    return own | all;
+    return carried(m, own) | all;
 }
 
 /* Returns what flows out of node n, whose children are done, and notes what it does. */
@@ -838,7 +856,7 @@ static uint64_t flow_of(file_state *m, uint32_t n)
             return 0;
         own = actions_of_name(m, n);
         act(m, n, own, 0);
-        return own | m->held[m->names.binding[n]];
+        return carried(m, own) | m->held[m->names.binding[n]];
     case JS_MEMBER_EXPRESSION:
         return flow_of_member(m, n, all);
     case JS_CALL_EXPRESSION:
@@ -847,7 +865,7 @@ static uint64_t flow_of(file_state *m, uint32_t n)
     case JS_IMPORT_EXPRESSION:
         own = action_of_require(m, node->first);
         act(m, n, own, all);
-        return own | all;
+        return carried(m, own) | all;
     case JS_ASSIGNMENT_EXPRESSION:
         return node->first != node->last ? flow_of_assignment(m, n) : 0;
     case JS_VARIABLE_DECLARATOR:
@@ -861,7 +879,7 @@ static uint64_t flow_of(file_state *m, uint32_t n)
     case JS_BINARY_EXPRESSION:
         if (node->op == P_BIT_XOR) {
             act(m, n, BIT(XOR), all);
-            return all | BIT(XOR);
+            return all | carried(m, BIT(XOR));
         }
         return node->op == P_ADD ? all : 0;
     case JS_RETURN_STATEMENT:
@@ -894,15 +912,21 @@ static uint64_t flow_of(file_state *m, uint32_t n)
     }
 }
 
-/* Follows the data through the tree in m until nothing new flows, at most PASSES times. */
-static void follow_data(file_state *m, uint32_t nodes)
+/* Looks at every string of the tree in m, which has so many nodes. Returns 1 when there is something in one, otherwise 0. */
+static int look_at_texts(file_state *m, uint32_t nodes)
 {
-    index_texts(m);
+    uint64_t found = 0;
     for (uint32_t n = 1; n < nodes; n++)
-        if (m->nodes[n].type == JS_TEMPLATE_ELEMENT || (m->nodes[n].type == JS_LITERAL && m->nodes[n].op == JS_LIT_STRING))
+        if (m->nodes[n].type == JS_TEMPLATE_ELEMENT || (m->nodes[n].type == JS_LITERAL && m->nodes[n].op == JS_LIT_STRING)) {
             m->texts[n] = text_at(m, n);
-    find_functions(m);
-    find_meanings(m);
+            found |= m->texts[n];
+        }
+    return found != 0;
+}
+
+/* Follows the data through the tree in m until nothing new flows, at most PASSES times. */
+static void follow_data(file_state *m)
+{
     m->changed = 1;
     for (int pass = 0; pass < PASSES && m->changed; pass++) {
         m->changed = 0;
@@ -914,8 +938,28 @@ static void follow_data(file_state *m, uint32_t nodes)
     }
 }
 
-/* Adds what len bytes of code do to map, looking at all of them together. Returns 0, or -1 when memory runs out. */
-static int add_slice(behaviour_map *map, const unsigned char *code, size_t len)
+/* Follows the texts of trails through the tree in m, whose actions are known by now. Returns 0, or -1 when memory runs out. */
+static int follow_texts(file_state *m, uint32_t nodes, text_trails *trails)
+{
+    m->trails = trails;
+    m->first_flow = m->flow;
+    if (!look_at_texts(m, nodes))
+        return 0;
+    m->flow = calloc((size_t)nodes + 1, sizeof *m->flow);
+    if (m->flow == NULL)
+        return -1;
+    memset(m->returned, 0, ((size_t)nodes + 1) * sizeof *m->returned);
+    memset(m->poured, 0, ((size_t)nodes + 1) * sizeof *m->poured);
+    memset(m->held, 0, ((size_t)m->names.binding_count + 1) * sizeof *m->held);
+    memset(m->props, 0, sizeof m->props);
+    follow_data(m);
+    free(m->flow);
+    m->flow = m->first_flow;
+    return 0;
+}
+
+/* Adds what len bytes of code do to map and trails, looking at all of them together. Returns 0, or -1 without memory. */
+static int add_slice(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails)
 {
     js_tree tree;
     if (js_parse(code, len, &tree) != 0)
@@ -948,11 +992,18 @@ static int add_slice(behaviour_map *map, const unsigned char *code, size_t len)
         if (m->flow == NULL || m->texts == NULL || m->returned == NULL || m->poured == NULL || m->around == NULL || m->loaded == NULL
             || m->held == NULL || m->means == NULL || m->function == NULL)
             rc = -1;
-        else
-            follow_data(m, tree.count);
+    }
+    if (rc == 0) {
+        index_texts(m);
+        look_at_texts(m, tree.count);
+        find_functions(m);
+        find_meanings(m);
+        follow_data(m);
+        if (trails != NULL && trails->count > 0)
+            rc = follow_texts(m, tree.count, trails);
     }
     if (m != NULL) {
-        free(m->flow);
+        free(rc == 0 || m->first_flow == NULL ? m->flow : m->first_flow);
         free(m->texts);
         free(m->returned);
         free(m->poured);
@@ -968,10 +1019,10 @@ static int add_slice(behaviour_map *map, const unsigned char *code, size_t len)
     return rc;
 }
 
-int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len)
+int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails)
 {
     for (size_t at = 0; at < len; at += SLICE_MOST)
-        if (add_slice(map, code + at, len - at < SLICE_MOST ? len - at : SLICE_MOST) != 0)
+        if (add_slice(map, code + at, len - at < SLICE_MOST ? len - at : SLICE_MOST, trails) != 0)
             return -1;
     return 0;
 }
@@ -1047,6 +1098,48 @@ double behaviour_likeness(const behaviour_map *map, const behaviour_list *malwar
 {
     size_t size = behaviour_size(map);
     return nearest_in(map, size, malware) - nearest_in(map, size, harmless);
+}
+
+/* Returns 1 when map holds the step: an action alone, or with into the flow of its result into that one. */
+static int has_step(const behaviour_map *map, const behaviour_step *step)
+{
+    uint64_t bits = step->into >= 0 ? map->flows[step->action] : map->actions;
+    return (bits >> (step->into >= 0 ? step->into : step->action) & 1) != 0;
+}
+
+/* Returns the points of step: log2 of how many times as common it is among the malware maps as among the harmless ones. */
+static double step_points(const behaviour_step *step, const behaviour_list *malware, const behaviour_list *harmless)
+{
+    size_t bad = 0, good = 0;
+    for (size_t i = 0; i < malware->count; i++)
+        bad += (size_t)has_step(&malware->items[i], step);
+    for (size_t i = 0; i < harmless->count; i++)
+        good += (size_t)has_step(&harmless->items[i], step);
+    if (bad + good < STEP_LEAST)
+        return 0.0;
+    return log2(((double)bad + 0.5) / ((double)malware->count + 1.0)) - log2(((double)good + 0.5) / ((double)harmless->count + 1.0));
+}
+
+size_t behaviour_steps(const behaviour_map *map, const behaviour_list *malware, const behaviour_list *harmless,
+                       behaviour_step out[BEHAVIOUR_STEPS])
+{
+    size_t count = 0;
+    for (int a = 0; a < ACTION_COUNT; a++)
+        for (int into = -1; into < ACTION_COUNT; into++) {
+            behaviour_step step = {.action = a, .into = into};
+            if (!has_step(map, &step))
+                continue;
+            step.points = step_points(&step, malware, harmless);
+            if (step.points <= 0.0)
+                continue;
+            size_t at = count < BEHAVIOUR_STEPS ? count++ : BEHAVIOUR_STEPS;
+            for (; at > 0 && out[at - 1].points < step.points; at--)
+                if (at < BEHAVIOUR_STEPS)
+                    out[at] = out[at - 1];
+            if (at < BEHAVIOUR_STEPS)
+                out[at] = step;
+        }
+    return count;
 }
 
 void behaviour_free(behaviour_list *list)

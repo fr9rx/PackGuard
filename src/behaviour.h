@@ -6,6 +6,8 @@
 
 #define BEHAVIOUR_ACTIONS 64
 #define BEHAVIOUR_NEAR    5
+#define BEHAVIOUR_STEPS   8
+#define TRAILS_MOST       64
 
 /* What a package does, each a set of bits by action: all it does, what runs at load, and where the result of each goes. */
 typedef struct {
@@ -14,12 +16,27 @@ typedef struct {
     uint64_t flows[BEHAVIOUR_ACTIONS];
 } behaviour_map;
 
+/* Part of a map: an action, the one its result goes into (below 0: the action alone), and the bits it speaks for malware. */
+typedef struct {
+    int action;
+    int into;
+    double points;
+} behaviour_step;
+
 /* The maps of many packages, in memory of the list's own. */
 typedef struct {
     behaviour_map *items;
     size_t count;
     size_t cap;
 } behaviour_list;
+
+/* Texts to follow through code: a function that says which of them a string holds, as bits, their number, and where each goes. */
+typedef struct {
+    uint64_t (*find)(const void *context, const unsigned char *s, size_t len);
+    const void *context;
+    size_t count;
+    uint64_t into[TRAILS_MOST];
+} text_trails;
 
 /*
  * Adds to map what len bytes of JavaScript at code do. Nothing is run: the
@@ -39,9 +56,15 @@ typedef struct {
  * Code that cannot be read adds what is found around it, and a file whose names
  * were chosen to collide in a hash table adds nothing.
  *
+ * With trails, unless that is NULL or empty, every string of the code, and what
+ * it hides in base64 or hex, is shown to trails->find(), and the texts found are
+ * followed in the same way: into[t] gets the actions that a string with text t
+ * goes into. So a text keeps its place: the address a request is sent to is told
+ * apart from the same address in a message.
+ *
  * Returns 0 on success, -1 when memory runs out; map is then incomplete.
  */
-int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len);
+int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails);
 
 /* Returns the name of action number i for reports and rules, such as "send" or "text.wallet", or NULL past the last one. */
 const char *behaviour_name(int i);
@@ -60,6 +83,16 @@ int behaviour_push(behaviour_list *list, const behaviour_map *map);
  * alike.
  */
 double behaviour_likeness(const behaviour_map *map, const behaviour_list *malware, const behaviour_list *harmless);
+
+/*
+ * Finds what in map speaks most for malware, so that a report can say why the
+ * package is flagged: the actions and flows that are more common among the maps
+ * in malware than among those in harmless, the most telling one first. One that
+ * fewer than five of all maps hold is left out. out has room for
+ * BEHAVIOUR_STEPS. Returns how many were stored.
+ */
+size_t behaviour_steps(const behaviour_map *map, const behaviour_list *malware, const behaviour_list *harmless,
+                       behaviour_step out[BEHAVIOUR_STEPS]);
 
 /* Frees the maps in list and leaves it empty. */
 void behaviour_free(behaviour_list *list);

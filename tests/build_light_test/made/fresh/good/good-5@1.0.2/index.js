@@ -1,9 +1,8 @@
-function add84(a, b) { return a + b; }
-const h99 = require('https');
-const h6 = require('https');
-function add36(a, b) { return a + b; }
-function add20(a, b) { return a + b; }
-for (let i26 = 0; i < 10; i++) { total += i; }
-for (let i65 = 0; i < 10; i++) { total += i; }
-const list48 = [1, 2, 3].map(x => x * 2);
-const list20 = [1, 2, 3].map(x => x * 2);
+module.exports.size36 = list.length;
+const list42 = [1, 2, 3].map(x => x * 2);
+const list21 = [1, 2, 3].map(x => x * 2);
+const list47 = [1, 2, 3].map(x => x * 2);
+module.exports.size7 = list.length;
+const text78 = require('fs').readFileSync('README.md', 'utf8');
+function add62(a, b) { return a + b; }
+const list88 = [1, 2, 3].map(x => x * 2);

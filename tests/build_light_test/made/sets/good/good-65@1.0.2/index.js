@@ -1,22 +1,29 @@
-module.exports.size21 = list.length;
-const list27 = [1, 2, 3].map(x => x * 2);
-for (let i3 = 0; i < 10; i++) { total += i; }
-const h59 = require('https');
-const h43 = require('https');
-module.exports.size58 = list.length;
-const list88 = [1, 2, 3].map(x => x * 2);
-function add15(a, b) { return a + b; }
-const h63 = require('https');
-module.exports.size4 = list.length;
-const list62 = [1, 2, 3].map(x => x * 2);
-for (let i10 = 0; i < 10; i++) { total += i; }
-function add98(a, b) { return a + b; }
-const list17 = [1, 2, 3].map(x => x * 2);
-function add27(a, b) { return a + b; }
-const h30 = require('https');
-for (let i71 = 0; i < 10; i++) { total += i; }
-for (let i67 = 0; i < 10; i++) { total += i; }
-for (let i86 = 0; i < 10; i++) { total += i; }
-const list71 = [1, 2, 3].map(x => x * 2);
-for (let i55 = 0; i < 10; i++) { total += i; }
-const h93 = require('https');
+module.exports.size26 = list.length;
+module.exports.size94 = list.length;
+const list67 = [1, 2, 3].map(x => x * 2);
+const text37 = require('fs').readFileSync('README.md', 'utf8');
+const h53 = require('https');
+const h60 = require('https');
+const list41 = [1, 2, 3].map(x => x * 2);
+for (let i95 = 0; i < 10; i++) { total += i; }
+module.exports.size75 = list.length;
+module.exports.size89 = list.length;
+module.exports.size13 = list.length;
+const h79 = require('https');
+const h10 = require('https');
+for (let i54 = 0; i < 10; i++) { total += i; }
+module.exports.size88 = list.length;
+const text64 = require('fs').readFileSync('README.md', 'utf8');
+for (let i18 = 0; i < 10; i++) { total += i; }
+const list43 = [1, 2, 3].map(x => x * 2);
+function add18(a, b) { return a + b; }
+function add94(a, b) { return a + b; }
+const list83 = [1, 2, 3].map(x => x * 2);
+const list22 = [1, 2, 3].map(x => x * 2);
+for (let i32 = 0; i < 10; i++) { total += i; }
+const h49 = require('https');
+const text36 = require('fs').readFileSync('README.md', 'utf8');
+module.exports.size63 = list.length;
+module.exports.size5 = list.length;
+function add78(a, b) { return a + b; }
+const h96 = require('https');

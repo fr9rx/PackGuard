@@ -5,8 +5,8 @@ use gpui::{
     point, prelude::*, px, rgb, rgba, uniform_list,
 };
 use packguard_core::report::{
-    CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started, StartedAnswer,
-    TellingWord, Verdict, View, WordAnswer,
+    BehaviourAnswer, CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started,
+    StartedAnswer, Step, TellingWord, Verdict, View, WordAnswer,
 };
 use packguard_glass::PanelStyle;
 
@@ -28,6 +28,7 @@ const BOX_WIDTH: f32 = 720.0;
 const SHAPE_LETTERS: usize = 130;
 const COMMAND_LETTERS: usize = 120;
 const STARTED_SHOWN: usize = 4;
+const STEPS_SHOWN: usize = 4;
 const SHAPES_TITLE: &str = "What weighed most in the count model's score";
 const SHAPES_NOTE: &str = "Shapes of code and their weight. None of them is a reason on its own.";
 
@@ -243,6 +244,59 @@ fn word_facts(answer: &WordAnswer) -> Vec<(&'static str, String)> {
         };
         let text = format!("{}{more}", shown.join(", "));
         facts.push(("Words and their points", text));
+    }
+    facts
+}
+
+/// Returns what a package does in words, such as "reads a file, then sends to the web". Names that this version of the app
+/// does not know are shown as they are.
+fn step_text(step: &Step) -> String {
+    let said = |name: &str| {
+        let known = packguard_core::actions::text(name).map(String::from);
+        known.unwrap_or_else(|| packguard_core::packages::clean(name))
+    };
+    let result = |into: &String| format!(", and the result {}", into_text(into, said(into)));
+    let more = step.into.as_ref().map(result).unwrap_or_default();
+    format!("{}{more}", said(&step.action))
+}
+
+/// Returns where the result of an action goes: into what the action called `name` does, which is `said` in words.
+fn into_text(name: &str, said: String) -> String {
+    match name {
+        "web.send" => "is sent to the web".into(),
+        "web.get" => "is part of a web address it fetches".into(),
+        "code.run" => "is run as code".into(),
+        "program.start" => "is started as a program".into(),
+        "file.write" => "is written to a file".into(),
+        "file.read" => "says which file it reads".into(),
+        _ => format!("is used where it {said}"),
+    }
+}
+
+/// Returns the lines on what the whole package does, compared with known malware and known harmless packages. A package
+/// that does nothing known has none.
+fn behaviour_facts(answer: &BehaviourAnswer) -> Vec<(&'static str, String)> {
+    let Some(score) = answer.score else {
+        return Vec::new();
+    };
+    let limit = answer.threshold;
+    let said = if answer.flagged {
+        "flagged: does what known malware does"
+    } else {
+        "did not flag"
+    };
+    let mut facts = vec![(
+        "What the package does",
+        format!("{said}, {score:.3} (limit {limit:.3})"),
+    )];
+    if !answer.steps.is_empty() {
+        let shown: Vec<String> = answer
+            .steps
+            .iter()
+            .take(STEPS_SHOWN)
+            .map(step_text)
+            .collect();
+        facts.push(("Most like malware", shown.join("; ")));
     }
     facts
 }
@@ -599,8 +653,10 @@ impl PackGuard {
             .as_ref()
             .map_or(&[][..], |answer| &answer.shapes);
         let words = result.word_points.as_ref().map(word_facts);
-        let added_height =
-            facts_height(&script_facts(result)) + facts_height(&words.unwrap_or_default());
+        let behaviour = result.behaviour.as_ref().map(behaviour_facts);
+        let added_height = facts_height(&script_facts(result))
+            + facts_height(&words.unwrap_or_default())
+            + facts_height(&behaviour.unwrap_or_default());
         let scrolls = !shapes.is_empty() || added_height > 0.0;
         let tall = if result.chunks.is_empty() {
             356.0 + shapes_height(shapes) + added_height
@@ -715,6 +771,7 @@ impl PackGuard {
             facts.push(("JavaScript count model", count_text(answer)));
         }
         facts.extend(result.word_points.iter().flat_map(word_facts));
+        facts.extend(result.behaviour.iter().flat_map(behaviour_facts));
         if let Some(answer) = &result.stage2 {
             facts.push((
                 "Stage 2: probability of malware",
@@ -983,6 +1040,46 @@ mod tests {
         answer.score = None;
         result.started_code = Some(answer);
         assert!(script_facts(&result).is_empty());
+    }
+
+    #[test]
+    fn what_a_package_does_is_told_in_words() {
+        let step = |action: &str, into: Option<&str>| Step {
+            action: action.into(),
+            into: into.map(String::from),
+            points: 2.0,
+        };
+        let mut answer = BehaviourAnswer {
+            score: Some(0.21),
+            threshold: 0.08,
+            flagged: true,
+            steps: vec![
+                step("env.all", Some("web.send")),
+                step("file.list", Some("file.read")),
+                step("env.all", Some("pack")),
+                step("a new\u{202e} one", None),
+                step("dns", None),
+            ],
+        };
+        let facts = behaviour_facts(&answer);
+        assert_eq!(facts[0].0, "What the package does");
+        assert_eq!(
+            facts[0].1,
+            "flagged: does what known malware does, 0.210 (limit 0.080)"
+        );
+        assert_eq!(
+            facts[1].1,
+            "reads all environment variables, and the result is sent to the web; \
+             lists a folder, and the result says which file it reads; \
+             reads all environment variables, and the result is used where it packs or unpacks files; \
+             a new\u{fffd} one"
+        );
+        answer.flagged = false;
+        answer.steps.clear();
+        let facts = behaviour_facts(&answer);
+        assert!(facts.len() == 1 && facts[0].1.starts_with("did not flag"));
+        answer.score = None;
+        assert!(behaviour_facts(&answer).is_empty());
     }
 
     #[test]

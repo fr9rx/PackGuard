@@ -1,6 +1,7 @@
 #ifndef PACKGUARD_SIDE_FILE_H
 #define PACKGUARD_SIDE_FILE_H
 
+#include "behaviour.h"
 #include "model_file.h"
 #include "scanner.h"
 
@@ -54,18 +55,21 @@ typedef struct {
     size_limit points;
     double least_points;
     size_limit started;
+    size_limit map;
     uint32_t malware;
     uint32_t caught;
     uint32_t harmless;
     uint32_t flagged;
 } light_limits;
 
-/* The file of one side: what it counted, and in the malware file the limits, the one to use, and the harmless file they fit. */
+/* The file of one side: counts, words, maps, and in the malware file rules, limits, the one to use, and the harmless file they fit. */
 typedef struct {
     model_side side;
     view_options view;
     side_counts *counts[KINDS];
     side_words *words;
+    behaviour_list maps;
+    char *rules;
     light_limits *limits;
     size_t limit_count;
     size_t usual;
@@ -77,8 +81,14 @@ typedef struct {
 /*
  * Writes f to a new file at path, replacing any file there, and stores its
  * checksum in f. The file has the header of model_file_write() with
- * "PGLIGHT3" in front. Each side is counted and written without looking at
+ * "PGLIGHT5" in front. Each side is counted and written without looking at
  * the other, so either can be made anew alone.
+ *
+ * The maps say what the packages of this side do, one map per package, without
+ * names of packages: the set of actions, the set of those at load, and for
+ * every action in it, in rising order, the set of actions its result goes into.
+ * The rules are the text that rules_parse() reads, which light_open_sides()
+ * checks.
  *
  * The table of a side_counts lists the runs of 1 to order + 1 symbols that
  * this side holds, in the order and with the numbers that count_model_open()
@@ -123,7 +133,8 @@ double points_between(size_t in_malware, size_t malware, size_t in_harmless, siz
  * scores a package as if both sides had been counted together: how much
  * better the malware counts predict each piece of code than the harmless ones
  * do. So the harmless file speaks against every piece of code that harmless
- * packages hold too. A check that only one of the files can do is left out.
+ * packages hold too. A check that only one of the files can do is left out. The
+ * maps are not part of a model_file; light_open_sides() takes them.
  *
  * Returns 0 on success, -1 (with a message) when the files read code in
  * different ways, are damaged or have nothing in common, or memory runs out;
@@ -132,9 +143,10 @@ double points_between(size_t in_malware, size_t malware, size_t in_harmless, siz
 int side_files_join(const side_file *malware, const side_file *harmless, const light_limits *limits, model_file *out);
 
 /*
- * Adds the counts of more to f, a file of the same side, as if the packages of
+ * Adds the counts and maps of more to f, a file of the same side, as if the packages of
  * both had been counted in one go, except that a file which is in both sets
- * counts twice. Limits of f no longer fit and are dropped.
+ * counts twice. Limits of f no longer fit and are dropped. Rules are taken from
+ * more only when f has none.
  * Returns 0 on success, -1 (with a message) on failure.
  */
 int side_files_merge(side_file *f, const side_file *more);

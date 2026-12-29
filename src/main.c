@@ -13,6 +13,7 @@
 #include "platform_names.h"
 #include "primitives.h"
 #include "report.h"
+#include "rule_tool.h"
 #include "scanner.h"
 #include "trace.h"
 #include "word_points.h"
@@ -174,6 +175,11 @@ static void usage(void)
             "       packguard scan --mode light [--model malware.model --model harmless.model]\n"
             "                 [--false-alarms percent] [-j threads]\n"
             "                 [-o report.json | -d report_dir | --jobs] <package_path>...\n"
+            "       packguard rules --model malware.model [--json] [-o rules.txt]\n"
+            "       packguard rules --model malware.model --set rules.txt [-o out.model]\n"
+            "       packguard rules --check rules.txt [--json] [-o out]\n"
+            "       packguard rules --model malware.model | --check rules.txt [-j threads]\n"
+            "                 <package_path>...\n"
             "       packguard clean <file>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
@@ -321,6 +327,21 @@ static void usage(void)
             "  -o                  where to write (default %s). With both sides, -malware\n"
             "                      and -harmless are put before the ending\n",
             LIGHT_ALARMS, TOKEN_ORDER, BYTE_ORDER_DEFAULT, TOKEN_WINDOW, BYTE_WINDOW, DEFAULT_RUNS, LIGHT_OUT);
+    fprintf(stderr,
+            "\n"
+            "  rules shows, checks and changes the written rules in a malware file for light\n"
+            "  mode. A strong rule flags a package alone, weak ones when they have %d points\n"
+            "  together. The rules are text, so they can be edited, copied and shared.\n"
+            "  --model             the malware file whose rules to show, set or try\n"
+            "  --check             a text file with rules: say what is wrong with them\n"
+            "  --set               put the rules of this text file into the model, in place\n"
+            "                      of those it has; an empty file takes them out\n"
+            "  --json              write the rules taken apart, for programs\n"
+            "  <package_path>      try the rules on these packages alone and write one JSON\n"
+            "                      line for each; - reads the paths from standard input\n"
+            "  -o                  where to write (default: standard output, and with --set\n"
+            "                      the model itself)\n",
+            RULE_POINTS_LIMIT);
 }
 
 /* Prints a formatted warning to stderr and, with opt->jobs, as a line for the program that sends the jobs. */
@@ -2241,6 +2262,103 @@ static int run_light(int argc, char **argv)
 }
 
 /*
+ * Reads the paths of packages, one per line, from the standard input into opt.
+ * Returns 0, or -1 (with a message); free opt->packages and each path in both
+ * cases.
+ */
+static int read_package_list(rule_tool_options *opt)
+{
+    char **paths = NULL;
+    size_t count = 0, cap = 0, n = 0;
+    line_reader *reader = line_reader_start(stdin);
+    int rc = reader == NULL ? -1 : 0;
+    while (rc == 0) {
+        if (count + JOB_BATCH > cap) {
+            cap = cap ? cap * 2 : 1024;
+            char **more = realloc(paths, cap * sizeof *more);
+            if (more == NULL) {
+                rc = -1;
+                break;
+            }
+            paths = more;
+        }
+        n = line_reader_take(reader, paths + count, JOB_BATCH);
+        count += n;
+        if (n == 0)
+            break;
+    }
+    if (line_reader_free(reader) != 0 || rc != 0) {
+        complain("out of memory");
+        rc = -1;
+    }
+    opt->packages = paths;
+    opt->package_count = count;
+    return rc;
+}
+
+/*
+ * Runs "packguard rules" on argv: shows, checks or sets the rules of a malware
+ * file, or tries them on packages (see run_rule_tool()). Returns the exit
+ * status: 0 on success, 1 on failure, 2 on a usage error.
+ */
+static int run_rules(int argc, char **argv)
+{
+    rule_tool_options opt = {.nthreads = cpu_count()};
+    unsigned long long n;
+    int i = 2, is_help = 0, is_bad = 0;
+    for (; i < argc && argv[i][0] == '-' && argv[i][1] != '\0' && !is_help && !is_bad; i++) {
+        const char *a = argv[i];
+        if (strcmp(a, "--") == 0) {
+            i++;
+            break;
+        }
+        is_help = strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0;
+        if (is_help || strcmp(a, "--json") == 0) {
+            opt.is_json = 1;
+            continue;
+        }
+        const char *value = i + 1 < argc ? argv[++i] : NULL;
+        int is_set = strcmp(a, "--set") == 0;
+        if (value != NULL && strcmp(a, "--model") == 0) {
+            opt.model = value;
+        } else if (value != NULL && (is_set || strcmp(a, "--check") == 0) && opt.rules_file == NULL) {
+            opt.rules_file = value;
+            opt.is_set = is_set;
+        } else if (value != NULL && strcmp(a, "-o") == 0) {
+            opt.out_file = value;
+        } else if (value != NULL && strcmp(a, "-j") == 0) {
+            is_bad = parse_count(a, value, 1, MAX_THREADS, &n) != 0;
+            opt.nthreads = is_bad ? 1 : (size_t)n;
+        } else {
+            fprintf(stderr, "packguard: bad option %s\n", a);
+            is_bad = 1;
+        }
+    }
+    int has_packages = i < argc;
+    if (!is_help && !is_bad && (opt.is_set ? opt.model == NULL || has_packages || opt.is_json : !opt.model == !opt.rules_file)) {
+        fprintf(stderr, "packguard: rules needs either --model or --check, or --model with --set and nothing to show or try\n");
+        is_bad = 1;
+    }
+    if (is_help || is_bad) {
+        usage();
+        return is_help ? 0 : 2;
+    }
+    int is_listed = has_packages && strcmp(argv[i], "-") == 0, rc = 0;
+    opt.packages = argv + i;
+    opt.package_count = (size_t)(argc - i);
+    if (is_listed)
+        rc = read_package_list(&opt);
+    stdout_binary();
+    if (rc == 0 && (!is_listed || opt.package_count > 0))
+        rc = run_rule_tool(&opt);
+    for (size_t k = 0; is_listed && k < opt.package_count; k++)
+        free(opt.packages[k]);
+    if (is_listed)
+        free((void *)opt.packages);
+    return rc == 0 ? 0 : 1;
+}
+
+/*
  * Prints to stderr one line on what cleaning did to the file at path: whether
  * it changed, whether a tool's output was solved and if not why, and the
  * counts of stats.
@@ -2523,8 +2641,8 @@ static int run_light_scan(const options *opt)
  * packages were given; with --jobs the packages come from run_jobs() instead.
  * A package that fails is skipped and the exit status
  * is 1; a usage error exits with 2. "calibrate" as the first argument runs
- * run_calibrate() instead, "light" runs run_light(), "clean" runs run_clean(),
- * and "scan" is accepted and skipped. With --mode light no references are
+ * run_calibrate() instead, "light" runs run_light(), "rules" runs run_rules(),
+ * "clean" runs run_clean(), and "scan" is accepted and skipped. With --mode light no references are
  * loaded and scan_light() does the work. Stage 2 (the
  * AI filter) is not wired in yet.
  */
@@ -2534,6 +2652,8 @@ int main(int argc, char **argv)
         return run_calibrate(argc, argv);
     if (argc > 1 && strcmp(argv[1], "light") == 0)
         return run_light(argc, argv);
+    if (argc > 1 && strcmp(argv[1], "rules") == 0)
+        return run_rules(argc, argv);
     if (argc > 1 && strcmp(argv[1], "clean") == 0)
         return run_clean(argc, argv);
     if (argc > 1 && strcmp(argv[1], "scan") == 0) {

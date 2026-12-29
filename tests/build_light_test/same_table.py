@@ -36,6 +36,16 @@ class Reader:
         self.at += n
         return self.data[self.at - n:self.at]
 
+    def number(self):
+        """Returns the next number, which is stored in groups of 7 bits."""
+        x = shift = 0
+        while True:
+            byte = self.take("B")
+            x |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                return x
+
 
 def model_file(path):
     """Returns the words, the table bytes, the runs, the order and the description of the code part of a model file."""
@@ -53,28 +63,51 @@ def model_file(path):
     return words, r.bytes(size), runs, order, about
 
 
+def side_counts(r):
+    """Returns the words, the table bytes, the runs and the order of the counts that come next in r."""
+    order, has_words = r.take("B"), r.take("B")
+    r.take("I")
+    count = r.take("I")
+    words = [r.bytes(r.take("B")).decode() for _ in range(count)] if has_words else []
+    runs, size = r.take("Q"), r.take("Q")
+    return {"words": words, "table": r.bytes(size), "runs": runs, "order": order}
+
+
+def side_maps(r):
+    """Returns the maps that come next in r, each as the actions, those at load, and {action: the actions its result goes into}."""
+    maps = []
+    for _ in range(r.take("I")):
+        actions, at_load = r.take("Q"), r.take("Q")
+        maps.append((actions, at_load, {a: r.number() for a in range(64) if actions >> a & 1}))
+    return maps
+
+
 def side_file(path):
-    """Returns the side, the words, the table bytes, the runs, the order, the limits and the description of a file of one side."""
+    """Returns the side, the counts of code, the limits, the maps and the description of a file of one side."""
     with open(path, "rb") as f:
         r = Reader(f.read())
-    assert r.bytes(8) == b"PGLIGHT3"
+    assert r.bytes(8) == b"PGLIGHT5"
     r.bytes(16)
     side = ("malware", "harmless")[r.take("B")]
     r.bytes(5)
     about = json.loads(r.bytes(r.take("I")))
     partner, count, usual = r.take("Q"), r.take("B"), r.take("B")
     fields = ("alarms", "code", "code_growth", "commands", "commands_growth", "points", "points_growth", "least_points",
-              "started", "started_growth")
+              "started", "started_growth", "map", "map_growth")
     limits = [dict([(name, r.take("d")) for name in fields] + [(name, r.take("I")) for name in ("malware", "caught", "harmless", "flagged")])
               for _ in range(count)]
-    assert r.take("B") & 1, "the file has no counts of code"
-    order, has_words = r.take("B"), r.take("B")
-    r.take("I")
-    count = r.take("I")
-    words = [r.bytes(r.take("B")).decode() for _ in range(count)] if has_words else []
-    runs, size = r.take("Q"), r.take("Q")
-    return {"side": side, "words": words, "table": r.bytes(size), "runs": runs, "order": order, "limits": limits,
-            "usual": usual, "partner": partner, "about": about}
+    parts = r.take("B")
+    assert parts & 1, "the file has no counts of code"
+    code = side_counts(r)
+    if parts & 2:
+        side_counts(r)
+    if parts & 4:
+        r.take("Q")
+        words = [r.bytes(r.take("B")) for _ in range(r.take("I"))]
+        r.bytes(4 * len(words))
+    maps = side_maps(r) if parts & 8 else []
+    assert r.at == len(r.data), "the file ends where its last part ends"
+    return {"side": side, **code, "limits": limits, "maps": maps, "usual": usual, "partner": partner, "about": about}
 
 
 def unpack(table, words, sides=2):

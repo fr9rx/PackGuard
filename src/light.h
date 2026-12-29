@@ -12,13 +12,18 @@
 #define LIGHT_WARNINGS      2u
 #define LIGHT_WARNING_ROOM  600u
 
-/* A model ready for judging packages (parts it lacks are NULL), the limit for started code, its name, and its warnings. */
+/* A model ready for judging packages (parts it lacks are NULL or empty), limits its file has no room for, name, and warnings. */
 typedef struct {
     model_file file;
     count_model *code;
     count_model *commands;
     int has_started;
     size_limit started;
+    behaviour_list maps[SIDES];
+    int has_maps;
+    size_limit map;
+    rule_set rules;
+    int has_rules;
     char name[LIGHT_NAME_ROOM];
     char warnings[LIGHT_WARNINGS][LIGHT_WARNING_ROOM];
     size_t warning_count;
@@ -36,6 +41,11 @@ typedef struct {
     size_t commands_at;
     unsigned char *words;
     double word_score;
+    double map_score;
+    int map_flagged;
+    unsigned char *rules;
+    int rule_points;
+    int rules_flagged;
     int code_flagged;
     int commands_flagged;
     int words_flagged;
@@ -57,7 +67,8 @@ typedef struct {
 /*
  * Opens a light model: a malware file and a harmless file in any order, or one
  * model file with both sides in it, which has no limit for the code that
- * install scripts start and so does not judge it apart. alarms chooses how strict it is: the
+ * install scripts start and so does not judge it apart, and no maps of what
+ * packages do. alarms chooses how strict it is: the
  * limits in the malware file for the largest share of false alarms (percent)
  * that is not above alarms, or below 0 those that the file was made for.
  * model->warnings says so when the limits were measured with another harmless
@@ -68,7 +79,10 @@ typedef struct {
  */
 int light_open(light_model *model, const char *const *paths, size_t count, double alarms);
 
-/* Joins two files that are read already into a model with limits. Returns 0, or -1 (with a message); model is then empty. */
+/*
+ * Joins two files that are read already into a model with limits and the rules
+ * of the malware file. Returns 0, or -1 (with a message); model is then empty.
+ */
 int light_open_sides(light_model *model, const side_file *malware, const side_file *harmless, const light_limits *limits);
 
 /* Frees everything model holds and leaves it empty. */
@@ -84,12 +98,16 @@ double started_score(const count_window *own, size_t window);
 
 /*
  * Judges text, a package that read_package_text() read with light_view() of
- * model, with every check the model has: its code, its install commands, its
- * telling words, and once more, by a limit of its own, the code that install
+ * model and, when model has maps, with its map, with every check the model has:
+ * its code, its install commands, its telling words, what the whole package does
+ * compared with what known malware and known harmless packages do, and once
+ * more, by a limit of its own, the code that install
  * scripts start. The other limits hold for that code and for a package with
  * install scripts as well, so adding a harmless script hides nothing. The
  * package is flagged when any of them is above its limit, which may rise with
- * the size of the package. path is the one the package was read from. The streams of text are changed:
+ * the size of the package. It is flagged as well when a strong rule of model is
+ * true for it, or weak ones that have RULE_POINTS_LIMIT points together; text
+ * was then read with these rules. path is the one the package was read from. The streams of text are changed:
  * repeated blocks are dropped after its telling words were looked for.
  *
  * Returns 0 on success, -1 (with a message) when memory runs out; free out
@@ -102,6 +120,9 @@ void free_light_verdict(light_verdict *verdict);
 
 /* Returns how a package has to be read for light_judge(): as the model was counted, with its repeats still there. */
 view_options light_view(const light_model *model);
+
+/* Reads the package at path, or in files, for light_judge() with everything that model asks for, as read_package_text() does. */
+int light_read(const light_model *model, package_text *out, const char *path, const archive *files);
 
 /*
  * Scans packages with model files alone, without any references, on

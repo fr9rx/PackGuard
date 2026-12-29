@@ -190,7 +190,7 @@ static int judge(const light_model *model, trial_job *job)
     const word_points_data *points = model->file.points;
     view_options view = light_view(model);
     package_text text = {0};
-    int rc = read_package_text(&text, job->line + 2, NULL, &view);
+    int rc = read_package_text(&text, job->line + 2, NULL, &view, 0, NULL);
     unsigned char *found = calloc(points->count + 1, 1), *all = calloc((points->count + 1) * (WORD_GATES + 1), 1);
     rc = rc != 0 || found == NULL || all == NULL ? -1 : 0;
     install_facts *install = &job->install;

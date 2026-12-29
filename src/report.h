@@ -81,6 +81,23 @@ typedef struct {
     int flagged;
 } report_started;
 
+/* One thing a package does that speaks for malware: an action, the one its result goes into (or NULL), and for how many bits. */
+typedef struct {
+    const char *action;
+    const char *into;
+    double points;
+} report_step;
+
+/* One rule that is true for the package: what it says about itself, the file with its first text (or NULL), and its weight. */
+typedef struct {
+    const char *name;
+    const char *group;
+    const char *about;
+    const char *file;
+    int is_strong;
+    int points;
+} report_rule;
+
 /* Stage 1 result for one package, as written by write_report(). */
 typedef struct {
     const char *package;
@@ -143,6 +160,19 @@ typedef struct {
     double started_code_threshold;
     int started_code_flagged;
     const char *started_code_file;
+    int has_behaviour;
+    int behaviour_known;
+    double behaviour_score;
+    double behaviour_threshold;
+    int behaviour_flagged;
+    const report_step *steps;
+    size_t step_count;
+    int has_rules;
+    int rule_points;
+    int rule_limit;
+    int rules_flagged;
+    const report_rule *rules;
+    size_t rule_count;
     int has_trace;
     int trace_flagged;
     int trace_votes;
@@ -220,6 +250,19 @@ typedef struct {
  * start none, that is when started_code_file is NULL, the score above which the
  * package is flagged, whether it is, and the file with that code, left out
  * without one),
+ * behaviour (only when has_behaviour is set, in light mode with maps of what
+ * packages do: {score, threshold, flagged, steps}, how much more the package does
+ * what known malware does than what known harmless packages do, from -1 to 1,
+ * null when behaviour_known is 0 because it does nothing known, the score above
+ * which it is flagged, whether it is, and what it does that speaks most for
+ * malware, in the given order, as {action, into, points}: an action, the action
+ * its result goes into, left out when it is NULL, and the bits by which that is
+ * more common among malware),
+ * rules (only when has_rules is set, in light mode with rules in the malware
+ * file: {points, limit, flagged, matched}, the points of the weak rules that are
+ * true for the package, how many of them flag it, whether the rules flag it, and
+ * these rules as {name, group, about, strong, points, file}, where points is 0
+ * for a strong one, which flags alone, and file is left out when it is NULL),
  * install_trace (only when has_trace is set: {flagged, votes, items}, whether
  * the primitive rule flags a JavaScript file that an install script starts,
  * whether that counts towards flagged, and one entry per file or package.json

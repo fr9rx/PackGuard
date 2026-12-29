@@ -1,3 +1,4 @@
+pub mod actions;
 pub mod engine;
 pub mod history;
 pub mod http;

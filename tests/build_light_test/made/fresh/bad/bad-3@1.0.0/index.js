@@ -1,10 +1,10 @@
 function add60(a, b) { return a + b; }
-const h54 = require('https');
+const text54 = require('fs').readFileSync('README.md', 'utf8');
 module.exports.size36 = list.length;
 for (let i1 = 0; i < 10; i++) { total += i; }
-const h67 = require('https');
+const text67 = require('fs').readFileSync('README.md', 'utf8');
 for (let i80 = 0; i < 10; i++) { total += i; }
-function add36(a, b) { return a + b; }
-function add59(a, b) { return a + b; }
-for (let i17 = 0; i < 10; i++) { total += i; }
-for (let i5 = 0; i < 10; i++) { total += i; }
+const h8 = require('https');
+for (let i1 = 0; i < 10; i++) { total += i; }
+module.exports.size47 = list.length;
+const list38 = [1, 2, 3].map(x => x * 2);
