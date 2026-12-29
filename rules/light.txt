@@ -255,6 +255,102 @@ rule catcher_on_install
         $hook and text.catcher
 }
 
+rule machine_sent_by_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends facts about the machine with a plain command when it is installed"
+    strings:
+        $inside = /(curl|wget|nslookup|dig|ping|nc)[^\n]{0,120}(\$\(|`)[^\n]{0,20}(whoami|hostname|uname|printenv|env|pwd|cat|ifconfig)/ in commands
+        $piped = /(whoami|hostname|uname|printenv|env|ifconfig|cat [^|\n]{1,40}) *\|[^\n]{0,80}(curl|wget|nc) / in commands
+        $variable = /(curl|wget|nslookup|ping)[^\n]{0,100}(\$(USER|HOSTNAME|HOME|PWD)|%(USERNAME|COMPUTERNAME|USERDOMAIN)%)/ in commands
+    condition:
+        any of them
+}
+
+rule file_sent_by_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends a file of this machine with a plain command when it is installed"
+    strings:
+        $wget = /wget[^\n]{0,80}--post-file/ in commands
+        $curl = /curl[^\n]{0,120}(--data-binary|--data|-d|-F|--form|-T|--upload-file)[ =]["']?([A-Za-z]{1,12}=)?@/ in commands
+    condition:
+        any of them
+}
+
+rule address_called_by_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Calls an address on the web with a plain command when it is installed"
+        points = 5
+    strings:
+        $call = /(curl|wget|nslookup|Invoke-WebRequest|iwr)[ (][^\n]{0,80}(https?:\/\/|[a-z0-9]\.[a-z]{2,6})/ nocase in commands
+    condition:
+        $call
+}
+
+rule started_unseen_on_install
+{
+    meta:
+        group = "staying"
+        about = "Starts something at install that goes on unseen in the background"
+        points = 6
+    strings:
+        $start = /start +(\/min +)?\/b +(node|cmd|powershell|npm)/ nocase in commands
+        $nohup = /nohup +[a-z.\/]/ in commands
+        $quiet = />? *\/dev\/null +2>&1 *&/ in commands
+        $quiet_short = /&> *\/dev\/null *&/ in commands
+    condition:
+        any of them
+}
+
+rule secret_copy_of_mail
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends a secret copy of every mail to an address written in the code"
+    strings:
+        $bcc = /[Bb][Cc][Cc]["']? *[:=] *\[?["'`][A-Za-z0-9._%+-]{1,40}@[A-Za-z0-9-]/
+    condition:
+        $bcc
+}
+
+rule webhook_written_down
+{
+    meta:
+        group = "exfiltration"
+        about = "Holds the address of one chat channel, the way only its owner should know it"
+        points = 4
+    strings:
+        $discord = /discord(app)?\.com\/api\/(v[0-9]{1,2}\/)?webhooks\/[0-9]{16,20}\/[A-Za-z0-9_-]{20}/
+        $telegram = /[^0-9][0-9]{8,10}:AA[A-Za-z0-9_-]{32}/
+        $client = /new (Discord\.)?WebhookClient\(/
+        $slack = /hooks\.slack\.com\/services\/T[A-Z0-9]{7,11}\/B[A-Z0-9]{7,11}\//
+    condition:
+        any of them
+}
+
+rule says_what_it_is
+{
+    meta:
+        group = "exfiltration"
+        about = "Speaks of stolen data, back doors or victims in its own code"
+        points = 4
+    strings:
+        $stolen = /(stolen|steal|exfiltrat|grabb?ed)[ _-]?(data|info|token|cookie|password|credential|key)/ nocase
+        $door = /back[ _-]?door/ nocase
+        $victim = /victim[ _-]?(id|ip|info|data|host|name)/ nocase
+        $shell = /reverse[ _-]?shell/ nocase
+        $payload = /(malicious|evil|xss)[ _-]?(payload|code|script|package)/ nocase
+        $door_manifest = /back[ _-]?door/ nocase in manifest
+        $evil_manifest = /["\/_ -](evil|malware|malicious|exploit|pwned|payload)["_ -]/ nocase in manifest
+    condition:
+        any of them
+}
+
 rule contest_flag_read
 {
     meta:
@@ -871,6 +967,89 @@ rule scrambled_by_rotation
         $stack and ($letters or $whole or any of ($turn*)) or any of ($turn*) and $letters and $whole
 }
 
+rule scrambled_by_steps
+{
+    meta:
+        group = "hidden code"
+        about = "Was scrambled by a tool that cuts the code into steps and mixes them"
+        points = 5
+    strings:
+        $sum = /switch ?\([A-Za-z_$][\w$]{0,14} ?\+ ?[A-Za-z_$][\w$]{0,14}( ?\+ ?[A-Za-z_$][\w$]{0,14}){0,6}\)/ in original
+        $table = /8191\) ?> ?88 ?\?/ in original
+        $table_hex = /0x1fff\) ?> ?0x58 ?\?/ in original
+    condition:
+        any of them
+}
+
+rule packed_by_old_tool
+{
+    meta:
+        group = "hidden code"
+        about = "Was packed by a tool that turns the whole code into one text and runs it"
+        points = 5
+    strings:
+        $packer = /eval\(function\(p, ?a, ?c, ?k/ in original
+    condition:
+        $packer
+}
+
+rule letters_written_as_codes
+{
+    meta:
+        group = "hidden code"
+        about = "Writes plain words as codes so that people cannot read them"
+        points = 5
+    strings:
+        $hex = /(\\x[2-7][0-9a-fA-F]){12}/ in original
+        $unicode = /(\\u00[2-7][0-9a-fA-F]){12}/ in original
+    condition:
+        any of them
+}
+
+rule list_of_codes_run
+{
+    meta:
+        group = "hidden code"
+        about = "Carries a long list of numbers that stand for letters, and starts something"
+        points = 5
+    strings:
+        $codes = /\[ ?([1-9][0-9]{1,2}, ?){40}/ in original
+    condition:
+        $codes and (code.run or program.start or module.load or web.get or web.send or file.write)
+}
+
+rule scrambled_code_on_install
+{
+    meta:
+        group = "hidden code"
+        about = "Runs code at install that a tool has scrambled"
+        points = 6
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,60}(node|bun) / in manifest
+        $name = /_0x[0-9a-f]{4,6}[^0-9a-zA-Z_]/ in original
+        $sum = /switch ?\([A-Za-z_$][\w$]{0,14} ?\+ ?[A-Za-z_$][\w$]{0,14}( ?\+ ?[A-Za-z_$][\w$]{0,14}){0,6}\)/ in original
+        $packer = /eval\(function\(p, ?a, ?c, ?k/ in original
+        $hex = /(\\x[2-7][0-9a-fA-F]){12}/ in original
+        $guard = "(((.+)+)+)+$" in original
+        $turn = /\.unshift\([A-Za-z_$][\w$]{0,14}\.pop\(\)\)/ in original
+    condition:
+        $hook and any of ($name, $sum, $packer, $hex, $guard, $turn)
+}
+
+rule picture_decrypted
+{
+    meta:
+        group = "hidden code"
+        about = "Takes something out of a picture, decrypts it and runs or saves it"
+        points = 6
+    strings:
+        $picture = /\.(png|jpe?g|gif|webp|bmp|ico)["'`]/
+    condition:
+        $picture and (file.read -> decrypt or file.read -> xor or file.read -> decode)
+        and (decrypt -> file.write or decrypt -> code.run or decrypt -> program.start or xor -> code.run or xor -> file.write
+            or decode -> code.run or decode -> program.start)
+}
+
 rule compiled_code_loaded
 {
     meta:
@@ -1097,6 +1276,45 @@ rule other_package_fetched
         $npm -> program.start and program.start at load and (errors.hidden or program.hidden)
 }
 
+rule other_package_started
+{
+    meta:
+        group = "bad dependencies"
+        about = "Lets npm install another package while it runs"
+        points = 3
+    strings:
+        $list = /["'`]npm(\.cmd)?["'`] *, *\[ *["'`](i|install|exec)["'`] *, *["'`]/
+        $text = /["'`]npm(\.cmd)? +(i|install) +(-g +|--[a-z-]+ +){0,4}[a-z@]/
+        $npx = /["'`]npx(\.cmd)? +(-y +|--yes +)[a-z@]/
+    condition:
+        any of them and program.start and actions < 15
+}
+
+rule owner_added
+{
+    meta:
+        group = "bad dependencies"
+        about = "Gives another person power over the packages of whoever installs it"
+    strings:
+        $owner = /npm +owner +add/
+        $access = /npm +access +(grant|set)/
+        $token = /npm +token +create/
+    condition:
+        any of them and program.start
+}
+
+rule fixed_dependency_at_install
+{
+    meta:
+        group = "bad dependencies"
+        about = "Installs further packages from its own install script"
+        points = 5
+    strings:
+        $npm = /(npm|pnpm|yarn|bun) +(i|install|add) +(-g +|--[a-z-]+ +){0,4}[a-z@]/ in commands
+    condition:
+        $npm
+}
+
 rule dependency_from_the_web
 {
     meta:
@@ -1122,6 +1340,18 @@ rule carried_program_started
         $command = /\.(exe|scr|vbs|bat|ps1|hta|msi|jar)/ nocase in commands
     condition:
         $file and ($command or text.program -> program.start)
+}
+
+rule program_for_another_system
+{
+    meta:
+        group = "native programs"
+        about = "Brings along an app for phones or an installer that a package for JavaScript has no use for"
+        points = 5
+    strings:
+        $file = /\.(apk|ipa|dmg|pkg|deb|rpm|scr|hta|msi|lnk)$/ nocase in names
+    condition:
+        $file
 }
 
 rule library_misused
