@@ -1,6 +1,7 @@
 #define WRITE_MODEL_PARTS_ONLY
 #include "../../experiments/v17/src/write_model.c"
 
+#include "../../experiments/v21/tables/tables.h"
 #include "../../src/ast_view.h"
 #include "../../src/count_model.h"
 

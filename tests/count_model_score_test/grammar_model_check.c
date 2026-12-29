@@ -1,6 +1,7 @@
 #define GRAMMAR_SCORE_PARTS_ONLY
 #include "../../experiments/v18/src/grammar_score.c"
 
+#include "../../experiments/v21/tables/tables.h"
 #include "../../src/count_model.h"
 
 #define WORDS  6u

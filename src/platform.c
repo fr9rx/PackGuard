@@ -58,6 +58,35 @@ void free_names(char **names, size_t count)
     free(names);
 }
 
+/* Stores the path of the running program, not ended, in path. Returns its length, or 0 when it is unknown or longer than size. */
+static size_t program_path(char *path, size_t size)
+{
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, path, (DWORD)size);
+    return n < size ? n : 0;
+#else
+    ssize_t n = readlink("/proc/self/exe", path, size);
+    return n > 0 && (size_t)n < size ? (size_t)n : 0;
+#endif
+}
+
+char *path_beside_program(const char *name)
+{
+    size_t more = strlen(name) + 1;
+    char *path = malloc(LONGEST_LINE + more);
+    if (path == NULL)
+        return NULL;
+    size_t n = program_path(path, LONGEST_LINE);
+    while (n > 0 && !is_path_sep(path[n - 1]))
+        n--;
+    if (n == 0) {
+        free(path);
+        return NULL;
+    }
+    memcpy(path + n, name, more);
+    return path;
+}
+
 #ifdef _WIN32
 
 size_t cpu_count(void)

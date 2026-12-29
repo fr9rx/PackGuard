@@ -49,6 +49,7 @@
 #define STARTED_RULE_VOTES 0
 #define VIEWS              3u
 #define HITS_ROOM          128u
+#define MODEL_NAME         "packguard.model"
 #define LIGHT_OUT          "light.model"
 #define LIGHT_ALARMS       2.0
 #define TOKEN_ORDER        3
@@ -109,8 +110,10 @@ typedef struct {
     int script_model;
     int fixed_names;
     int word_points;
+    model_file model;
     count_model *counts;
     count_model *script_counts;
+    const word_points_data *points;
     int known_mode;
     int clean;
     double threshold;
@@ -159,7 +162,7 @@ static void usage(void)
             "                 [-o light.model] [--ref-zip path]... [--benign-zip path]...\n"
             "                 [--zip-password text]\n"
             "                 <reference_dir>\n"
-            "       packguard scan --mode light --model light.model [-j threads]\n"
+            "       packguard scan --mode light [--model light.model] [-j threads]\n"
             "                 [-o report.json | -d report_dir | --jobs] <package_path>...\n"
             "       packguard clean <file>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
@@ -278,6 +281,9 @@ static void usage(void)
             "  file. --mode light scans with that file alone, without any references. The\n"
             "  packages are folders, .tgz files, or folders or zips of them. The file remembers\n"
             "  how code was read, so a scan reads it in the same way.\n"
+            "  --model             with scan: the model file. Without it, " MODEL_NAME " next to\n"
+            "                      the program. The count models of the other modes come from\n"
+            "                      that file too\n"
             "  --view              what is counted of JavaScript: raw, its bytes; normalised,\n"
             "                      the tokens of the normalised view; ast (default), its\n"
             "                      syntax tree in one standard form\n"
@@ -702,8 +708,8 @@ static int parse_args(int argc, char **argv, options *opt)
         }
     }
     int has_zips = opt->zips.malware.count > 0;
-    if (opt->light != (opt->model_file != NULL)) {
-        fprintf(stderr, "packguard: --mode light and --model go together\n");
+    if (opt->model_file != NULL && !opt->light && !opt->count_model && !opt->script_model && !opt->word_points) {
+        fprintf(stderr, "packguard: --model needs --mode light, --mode known or one of the count models\n");
         return -1;
     }
     if (opt->light && (has_zips || opt->zips.benign.count > 0 || opt->benign_dir != NULL || opt->calibration_file != NULL)) {
@@ -1462,11 +1468,13 @@ static int write_package(const scan_view *views, const options *opt, const packa
             flagged = 1;
     if (norm->flagged || ast->flagged)
         flagged = 1;
-    int script_flagged = opt->script_counts != NULL && job->commands.score > count_model_threshold(opt->script_counts);
+    double script_limit = opt->script_counts != NULL ? count_model_limit(opt->script_counts, job->commands.total) : 0.0;
+    int script_flagged = opt->script_counts != NULL && job->commands.score > script_limit;
     if (js_keywords || (opt->script_counts != NULL ? script_flagged : script_keywords)
         || (STARTED_RULE_VOTES && trace->is_flagged))
         flagged = 1;
-    int count_flagged = opt->counts != NULL && job->habit.score > count_model_threshold(opt->counts);
+    double count_limit = opt->counts != NULL ? count_model_limit(opt->counts, job->habit.total) : 0.0;
+    int count_flagged = opt->counts != NULL && job->habit.score > count_limit;
     if (count_flagged)
         flagged = 1;
     for (; count_flagged && shape_count < job->habit.shape_count; shape_count++) {
@@ -1477,13 +1485,14 @@ static int write_package(const scan_view *views, const options *opt, const packa
         shapes[shape_count] = (report_shape){shape_texts[shape_count], shape->bits, shape->times};
     }
     if (job->words != NULL) {
-        words = malloc((js_word_points.count + 1) * sizeof *words);
+        words = malloc((opt->points->count + 1) * sizeof *words);
         if (words == NULL)
             goto done;
-        word_count = word_points_list(&js_word_points, job->words, words);
-        word_score = word_points_sum(&js_word_points, job->words);
+        word_count = word_points_list(opt->points, job->words, words);
+        word_score = word_points_sum(opt->points, job->words);
     }
-    int word_flagged = word_count > 0 && word_score > js_word_points.threshold;
+    double word_limit = model_points_limit(&opt->model, job->habit.total);
+    int word_flagged = word_count > 0 && word_score > word_limit;
     if (word_flagged)
         flagged = 1;
 
@@ -1527,7 +1536,7 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .primitive_hits = has_primitive ? primitive_hits_text : NULL,
         .has_count = opt->counts != NULL,
         .count_score = job->habit.score,
-        .count_threshold = opt->counts != NULL ? count_model_threshold(opt->counts) : 0.0,
+        .count_threshold = count_limit,
         .count_flagged = count_flagged,
         .count_file = job->habit_file,
         .count_first = job->habit.first,
@@ -1538,13 +1547,13 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .has_word_points = opt->word_points,
         .has_words = job->has_javascript,
         .word_score = word_score,
-        .word_threshold = js_word_points.threshold,
+        .word_threshold = word_limit,
         .word_flagged = word_flagged,
         .words = words,
         .word_count = word_count,
         .has_script_model = opt->script_counts != NULL,
         .script_score = job->commands.score,
-        .script_threshold = opt->script_counts != NULL ? count_model_threshold(opt->script_counts) : 0.0,
+        .script_threshold = script_limit,
         .script_flagged = script_flagged,
         .script_keywords = script_keywords,
         .script_text = job->commands.tokens > 0 ? trace->commands + job->commands_at : NULL,
@@ -1759,13 +1768,14 @@ static int score_commands(package_job *job, const count_model *model)
 
 /*
  * Finds the telling words of one file in its syntax tree with fixed names,
- * stream[0..len), and marks them in job->words. Then turns the stream into what
- * model reads, unless that is NULL: names hidden when it was counted without
- * them, and repeats dropped. Returns the new length.
+ * stream[0..len), and marks those of points in job->words. Then turns the
+ * stream into what model reads, unless that is NULL: names hidden when it was
+ * counted without them, and repeats dropped. Returns the new length.
  */
-static size_t read_words(package_job *job, unsigned char *stream, size_t len, const count_model *model)
+static size_t read_words(package_job *job, unsigned char *stream, size_t len, const word_points_data *points,
+                         const count_model *model)
 {
-    word_points_find(&js_word_points, stream, len, job->words);
+    word_points_find(points, stream, len, job->words);
     if (model == NULL)
         return len;
     int fixed_names = count_model_has_fixed_names(model);
@@ -1780,7 +1790,7 @@ static size_t read_words(package_job *job, unsigned char *stream, size_t len, co
  * when there is no JavaScript. The files are read as the model's references
  * were, as whole syntax trees with payloads decoded in place and repeats
  * dropped. With opt->word_points the same reading also fills job->words, one
- * mark per word of js_word_points, from before repeats are dropped. raw holds
+ * mark per word of opt->points, from before repeats are dropped. raw holds
  * the options of the raw view: files are cleaned as it
  * asks, and when they are, the payloads it finds are scored as files too,
  * because only cleaning brings some of them to light.
@@ -1794,7 +1804,7 @@ static int score_javascript(package_job *job, const archive *files, const option
                                .fixed_names = opt->word_points || count_model_has_fixed_names(model)};
     file_list list = {0};
     const char *path = NULL;
-    if (opt->word_points && (job->words = calloc(js_word_points.count + 1, 1)) == NULL) {
+    if (opt->word_points && (job->words = calloc(opt->points->count + 1, 1)) == NULL) {
         complain("out of memory");
         return -1;
     }
@@ -1807,7 +1817,7 @@ static int score_javascript(package_job *job, const archive *files, const option
         size_t len = file->chunks.file_size;
         job->has_javascript |= len > 0;
         if (opt->word_points && len > 0)
-            len = read_words(job, file->chunks.buffer, len, model);
+            len = read_words(job, file->chunks.buffer, len, opt->points, model);
         int better = model != NULL ? count_model_score(model, file->chunks.buffer, len, &job->habit) : 0;
         if (better < 0) {
             complain("out of memory");
@@ -2261,6 +2271,77 @@ static int run_jobs(const scan_view *views, const options *opt)
 }
 
 /*
+ * Returns the path of the model file to use: the one given with --model, or
+ * the shipped one next to the program, which is then stored in *beside to be
+ * freed. Returns NULL (with a message) when the shipped one is not there or
+ * the program's folder is unknown.
+ */
+static const char *choose_model_file(const options *opt, char **beside)
+{
+    if (opt->model_file != NULL)
+        return opt->model_file;
+    *beside = path_beside_program(MODEL_NAME);
+    if (*beside != NULL && path_type(*beside) == PATH_FILE)
+        return *beside;
+    complain("%s is missing: this model file comes with PackGuard and belongs next to the program; another one can be "
+             "named with --model", *beside != NULL ? *beside : MODEL_NAME);
+    return NULL;
+}
+
+/*
+ * Reads the model file and opens the parts that opt asks for: the counts of
+ * JavaScript in opt->counts, those of install commands in opt->script_counts
+ * and the points in opt->points. Without any of them no file is read. The
+ * counts of JavaScript must come from the AST view, the only one that a scan
+ * with references scores with them.
+ * Returns 0 on success, -1 (with a message) when the file is missing, damaged
+ * or lacks a part; a scan never goes on with fewer checks than asked for.
+ */
+static int load_models(options *opt)
+{
+    if (!opt->count_model && !opt->script_model && !opt->word_points)
+        return 0;
+    char *beside = NULL;
+    const char *path = choose_model_file(opt, &beside);
+    int rc = path == NULL ? -1 : model_file_read(path, &opt->model);
+    const model_file *m = &opt->model;
+    int is_ast = m->view.normalise == 2;
+    const count_model_data *code = opt->grammar ? m->grammar : opt->fixed_names ? m->code : m->hidden;
+    if (rc == 0 && ((opt->count_model && (code == NULL || !is_ast || (code == m->code && !m->view.fixed_names)))
+                    || (opt->script_model && m->commands == NULL) || (opt->word_points && (m->points == NULL || !is_ast)))) {
+        complain("%s: this model file has no part for %s", path,
+                 opt->count_model && (code == NULL || !is_ast || (code == m->code && !m->view.fixed_names))
+                     ? "the JavaScript count model with these options (--fixed-names, --grammar)"
+                 : opt->script_model && m->commands == NULL ? "install commands (--script-model)"
+                                                            : "telling words (--word-points)");
+        rc = -1;
+    }
+    if (rc == 0 && ((opt->count_model && (opt->counts = count_model_open(code)) == NULL)
+                    || (opt->script_model && (opt->script_counts = count_model_open(m->commands)) == NULL))) {
+        complain("%s: the counts in this model file make no sense, or memory ran out", path);
+        rc = -1;
+    }
+    if (rc == 0 && opt->word_points)
+        opt->points = m->points;
+    free(beside);
+    return rc;
+}
+
+/* Scans in light mode, as opt asks. Returns the exit status. */
+static int run_light_scan(const options *opt)
+{
+    char *beside = NULL;
+    const light_scan light = {.model_path = choose_model_file(opt, &beside), .packages = opt->packages,
+                              .package_count = opt->package_count, .out_file = opt->out_file, .out_dir = opt->out_dir,
+                              .jobs = opt->jobs, .nthreads = opt->nthreads};
+    if (light.model_path == NULL && opt->jobs)
+        job_fatal(last_complaint());
+    int failures = light.model_path != NULL ? scan_light(&light) : -1;
+    free(beside);
+    return failures != 0;
+}
+
+/*
  * Stage 1 of PackGuard. Loads the known-malware references once, caching
  * C(x) for each distinct chunk on a pool of threads that stays up for the
  * whole run, then scans the packages BATCH_PACKAGES at a time: every chunk
@@ -2296,11 +2377,8 @@ int main(int argc, char **argv)
     if (opt.jobs)
         stdout_binary();
     if (opt.light) {
-        const light_scan light = {.model_path = opt.model_file, .packages = opt.packages, .package_count = opt.package_count,
-                                  .out_file = opt.out_file, .out_dir = opt.out_dir, .jobs = opt.jobs,
-                                  .nthreads = opt.nthreads};
         stdout_binary();
-        return scan_light(&light) != 0;
+        return run_light_scan(&opt);
     }
     if (opt.calibration_file != NULL) {
         if (read_calibration(opt.calibration_file, &opt.calibrated) != 0) {
@@ -2328,11 +2406,7 @@ int main(int argc, char **argv)
                               {.options = ast_view_options(&opt)}};
     int failures = 0;
     reference_source source = malware_source(&opt);
-    const count_model_data *js_model = opt.grammar ? &js_grammar_model
-                                       : opt.fixed_names ? &js_fixed_count_model : &js_count_model;
-    if ((opt.count_model && (opt.counts = count_model_open(js_model)) == NULL)
-        || (opt.script_model && (opt.script_counts = count_model_open(&script_count_model)) == NULL)) {
-        complain("the count model cannot be unpacked: not enough memory");
+    if (load_models(&opt) != 0) {
         failures = -1;
         goto done;
     }
@@ -2394,6 +2468,7 @@ free_all:
     close_zips(&opt.zips);
     count_model_free(opt.counts);
     count_model_free(opt.script_counts);
+    model_file_free(&opt.model);
     for (size_t v = VIEWS; v-- > 0;)
         if (views[v].ben_refs != NULL)
             free_references(views[v].ben_refs);

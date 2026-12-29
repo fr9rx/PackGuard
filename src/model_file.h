@@ -11,12 +11,14 @@
 #define MODEL_FILE_MOST (UINT64_C(1) << 30)
 #define MODEL_WORD_MOST 255u
 
-/* A model file: how it reads code, its parts (NULL without one), what it says it was made from (JSON), and its checksum. */
+/* A model file: how code is read, its parts (NULL without one), what it says it was made from (JSON), and its checksum. */
 typedef struct {
     view_options view;
     count_model_data *code;
     count_model_data *commands;
     word_points_data *points;
+    count_model_data *hidden;
+    count_model_data *grammar;
     char *about;
     uint64_t checksum;
 } model_file;
@@ -28,9 +30,14 @@ typedef struct {
  * written the same way on every system, so equal models give equal files. The
  * checksum finds damage. It does not say who made the file.
  *
+ * code, commands and points are what packguard light counts. hidden and
+ * grammar are for scans with references only, with --fixed-names 0 and with
+ * --grammar 1: counts of syntax trees without readable names, and counts of
+ * the rules of a grammar, which is the only part that may hold rules.
+ *
  * Returns 0 on success, -1 (with a message) when the file cannot be written, a
  * word is not 1 to MODEL_WORD_MOST printable ASCII characters without a space,
- * a model holds the rules of a grammar, or memory runs out.
+ * a part other than grammar holds rules, or memory runs out.
  */
 int model_file_write(const char *path, const model_file *m);
 
@@ -44,6 +51,13 @@ int model_file_write(const char *path, const model_file *m);
  * out is then empty.
  */
 int model_file_read(const char *path, model_file *out);
+
+/*
+ * Returns the sum of points above which a package whose JavaScript has total
+ * tokens is flagged. It rises with the size as the limits of the counts do, by
+ * the window of code. Without points it is 0.
+ */
+double model_points_limit(const model_file *m, size_t total);
 
 /* Returns 1 when the n bytes at s can be a word of a model file, otherwise 0. */
 int is_model_word(const unsigned char *s, size_t n);

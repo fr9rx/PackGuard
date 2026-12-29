@@ -119,6 +119,13 @@ void free_names(char **names, size_t count);
 int is_path_sep(char c);
 
 /*
+ * Returns the path of a file called name in the folder that the running
+ * program is in, malloc'd, or NULL when that folder cannot be found or memory
+ * runs out.
+ */
+char *path_beside_program(const char *name);
+
+/*
  * Switches stdout to binary mode so reports are byte-identical on every
  * platform (no "\r\n" on Windows). Does nothing elsewhere.
  */

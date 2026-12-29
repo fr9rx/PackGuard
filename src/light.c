@@ -130,9 +130,8 @@ int light_judge(const light_model *model, package_text *text, const char *path, 
     }
     out->code_flagged = model->code != NULL && out->code.score > count_model_limit(model->code, out->code.total);
     if (points != NULL && out->has_code) {
-        size_t window = model->file.code != NULL ? model->file.code->window : 1;
         out->word_score = word_points_sum(points, out->words);
-        out->words_flagged = out->word_score > points->threshold + limit_rise(points->growth, out->code.total, window);
+        out->words_flagged = out->word_score > model_points_limit(&model->file, out->code.total);
     }
     return 0;
 }
@@ -248,7 +247,6 @@ static int write_light(const light_scan *scan, const light_model *model, const l
     const word_points_data *points = model->file.points;
     size_t ending = path_type(job->path) == PATH_FILE ? package_file_ending(job->path) : 0;
     size_t items = trace->count ? trace->count : 1;
-    size_t window = model->file.code != NULL ? model->file.code->window : 1;
     char name[512], version[512], checksum[17];
     report_started *started = malloc(items * sizeof *started);
     char *hits = malloc(items * HITS_ROOM);
@@ -281,7 +279,7 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .has_word_points = points != NULL,
             .has_words = v->has_code,
             .word_score = v->word_score,
-            .word_threshold = points != NULL ? points->threshold + limit_rise(points->growth, v->code.total, window) : 0.0,
+            .word_threshold = model_points_limit(&model->file, v->code.total),
             .word_flagged = v->words_flagged,
             .words = words,
             .word_count = points != NULL ? word_points_list(points, v->words, words) : 0,

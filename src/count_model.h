@@ -27,11 +27,6 @@ typedef struct {
     int fixed_names;
 } count_model_data;
 
-extern const count_model_data js_count_model;
-extern const count_model_data js_fixed_count_model;
-extern const count_model_data js_grammar_model;
-extern const count_model_data script_count_model;
-
 /* A model unpacked for scoring. */
 typedef struct count_model count_model;
 
@@ -53,14 +48,7 @@ typedef struct {
 } count_window;
 
 /*
- * Unpacks data for scoring. Three JavaScript models are shipped:
- * js_count_model reads tokens and was written by
- * experiments/v17/src/write_model.c, js_fixed_count_model reads those of a
- * stream with fixed names and was written by experiments/v20/src/write_model.c,
- * js_grammar_model reads the rules of a
- * grammar and was written by experiments/v18/src/grammar_score.c. For install
- * scripts there is script_count_model, which reads bytes and was written by
- * experiments/v19/src/write_script_model.c.
+ * Unpacks data, a part of a model file (see model_file.h), for scoring.
  *
  * The symbols of a model are its words and, after them, the rules of its
  * grammar if it has one. Its table lists every run of

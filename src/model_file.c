@@ -13,6 +13,9 @@
 #define HAS_CODE     1u
 #define HAS_COMMANDS 2u
 #define HAS_POINTS   4u
+#define HAS_HIDDEN   8u
+#define HAS_GRAMMAR  16u
+#define ALL_PARTS    31u
 
 static const char magic[8] = {'P', 'G', 'L', 'I', 'G', 'H', 'T', '1'};
 
@@ -108,10 +111,9 @@ static void put_words(byte_writer *w, const char *const *words, size_t count)
     }
 }
 
-/* Appends a count model to w. */
+/* Appends a count model without its rules to w. */
 static void put_counts(byte_writer *w, const count_model_data *data)
 {
-    w->failed |= data->rule_count > 0;
     put_fixed(w, (uint64_t)data->order, 1);
     put_fixed(w, data->words != NULL, 1);
     put_fixed(w, data->window, 4);
@@ -124,6 +126,16 @@ static void put_counts(byte_writer *w, const count_model_data *data)
     put_fixed(w, data->table_bytes, 8);
     for (size_t i = 0; i < data->table_bytes; i += 8)
         put_fixed(w, data->table[i / 8], data->table_bytes - i < 8 ? data->table_bytes - i : 8);
+}
+
+/* Appends the rules of a count model to w. */
+static void put_rules(byte_writer *w, const count_model_data *data)
+{
+    put_fixed(w, data->rule_count, 4);
+    for (size_t i = 0; i < data->rule_count; i++) {
+        put_fixed(w, data->rules[i].left, 2);
+        put_fixed(w, data->rules[i].right, 2);
+    }
 }
 
 /* Appends points to w. */
@@ -150,13 +162,20 @@ int model_file_write(const char *path, const model_file *m)
     put_fixed(&w, (uint64_t)m->view.fixed_names, 1);
     put_text(&w, m->about != NULL ? m->about : "{}");
     put_fixed(&w, (m->code != NULL ? HAS_CODE : 0) | (m->commands != NULL ? HAS_COMMANDS : 0)
-                  | (m->points != NULL ? HAS_POINTS : 0), 1);
-    if (m->code != NULL)
-        put_counts(&w, m->code);
-    if (m->commands != NULL)
-        put_counts(&w, m->commands);
+                  | (m->points != NULL ? HAS_POINTS : 0) | (m->hidden != NULL ? HAS_HIDDEN : 0)
+                  | (m->grammar != NULL ? HAS_GRAMMAR : 0), 1);
+    const count_model_data *const plain[] = {m->code, m->commands, m->hidden};
+    for (size_t i = 0; i < 3; i++) {
+        w.failed |= plain[i] != NULL && plain[i]->rule_count > 0;
+        if (plain[i] != NULL)
+            put_counts(&w, plain[i]);
+    }
     if (m->points != NULL)
         put_points(&w, m->points);
+    if (m->grammar != NULL) {
+        put_counts(&w, m->grammar);
+        put_rules(&w, m->grammar);
+    }
     if (w.failed || w.len > MODEL_FILE_MOST) {
         free(w.data);
         complain("%s: the model cannot be written: it is too large, holds an odd word, or memory ran out", path);
@@ -282,6 +301,21 @@ static count_model_data *take_counts(byte_reader *r)
     return data;
 }
 
+/* Reads the rules that come next in r into data. r has failed when they end early or memory runs out. */
+static void take_rules(byte_reader *r, count_model_data *data)
+{
+    size_t count = (size_t)take_up_to(r, 4, UINT16_MAX);
+    r->failed |= count > (r->len - r->at) / 4;
+    grammar_rule *rules = r->failed ? NULL : malloc((count + 1) * sizeof *rules);
+    r->failed |= rules == NULL;
+    for (size_t i = 0; i < count && !r->failed; i++) {
+        rules[i].left = (uint16_t)take_fixed(r, 2);
+        rules[i].right = (uint16_t)take_fixed(r, 2);
+    }
+    data->rules = rules;
+    data->rule_count = r->failed ? 0 : count;
+}
+
 /* Returns the points that come next in r, or NULL, and r has failed. */
 static word_points_data *take_points(byte_reader *r)
 {
@@ -329,7 +363,7 @@ static int parse_file(const unsigned char *data, size_t len, model_file *out)
         return -1;
     memcpy(out->about, about, n);
     out->about[n] = '\0';
-    unsigned parts = (unsigned)take_up_to(&r, 1, HAS_CODE | HAS_COMMANDS | HAS_POINTS);
+    unsigned parts = (unsigned)take_up_to(&r, 1, ALL_PARTS);
     if (!r.failed && (parts & HAS_CODE)) {
         out->code = take_counts(&r);
         if (out->code != NULL)
@@ -337,8 +371,12 @@ static int parse_file(const unsigned char *data, size_t len, model_file *out)
     }
     if (!r.failed && (parts & HAS_COMMANDS))
         out->commands = take_counts(&r);
+    if (!r.failed && (parts & HAS_HIDDEN))
+        out->hidden = take_counts(&r);
     if (!r.failed && (parts & HAS_POINTS))
         out->points = take_points(&r);
+    if (!r.failed && (parts & HAS_GRAMMAR) && (out->grammar = take_counts(&r)) != NULL)
+        take_rules(&r, out->grammar);
     return r.failed || parts == 0 || r.at != r.len ? -1 : 0;
 }
 
@@ -360,12 +398,19 @@ int model_file_read(const char *path, model_file *out)
     return rc;
 }
 
+double model_points_limit(const model_file *m, size_t total)
+{
+    size_t window = m->code != NULL ? m->code->window : 1;
+    return m->points != NULL ? m->points->threshold + limit_rise(m->points->growth, total, window) : 0.0;
+}
+
 void free_count_data(count_model_data *data)
 {
     if (data == NULL)
         return;
     free((void *)data->words);
     free((void *)data->table);
+    free((void *)data->rules);
     free(data);
 }
 
@@ -383,6 +428,8 @@ void model_file_free(model_file *m)
     free_count_data(m->code);
     free_count_data(m->commands);
     free_point_data(m->points);
+    free_count_data(m->hidden);
+    free_count_data(m->grammar);
     free(m->about);
     *m = (model_file){0};
 }
