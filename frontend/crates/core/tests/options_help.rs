@@ -215,7 +215,7 @@ fn a_model_is_built_from_what_was_chosen() {
             root.join("my-harmless.model")
         ]
     );
-    assert_eq!(Training::Harmless.written(&out), [out.clone()]);
+    assert_eq!(Training::Harmless.written(&out), std::slice::from_ref(&out));
     assert_eq!(limits.written(&out), [PathBuf::from("bad.model")]);
 
     std::mem::swap(&mut packages.malware, &mut packages.benign);

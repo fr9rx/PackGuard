@@ -63,7 +63,9 @@ jobs:
             CPPFLAGS="-I$PWD/build/xz-install/include -DLZMA_API_STATIC"
 
       - name: Smoke test
-        run: build/packguard -h > /dev/null
+        run: |
+          build/packguard -h > /dev/null
+          build/packguard scan --mode light docs/stage1-guide/lab/targets/unrelated@1.0.0 | grep -q '"mode": "light"'
 
       - name: Package
         run: |
@@ -99,6 +101,8 @@ jobs:
         run: |
           ./build/packguard.exe -h | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "packguard exited with $LASTEXITCODE instead of 0" }
+          ./build/packguard.exe scan --mode light docs/stage1-guide/lab/targets/unrelated@1.0.0 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "a light scan exited with $LASTEXITCODE instead of 0" }
           exit 0
 
       - name: Build the app and its installer
