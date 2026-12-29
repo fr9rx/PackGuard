@@ -68,8 +68,8 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist/package
-          cp build/packguard build/packguard.model LICENSE.txt README.md dist/package/
-          tar -czf dist/packguard-linux-x86_64.tar.gz -C dist/package packguard packguard.model LICENSE.txt README.md
+          cp build/packguard build/*.model LICENSE.txt README.md dist/package/
+          tar -czf dist/packguard-linux-x86_64.tar.gz -C dist/package $(ls dist/package)
 
       - name: Upload
         uses: actions/upload-artifact@v4
@@ -107,7 +107,7 @@ jobs:
       - name: Package
         run: |
           New-Item -ItemType Directory -Force dist/stage | Out-Null
-          Copy-Item build/packguard.exe, build/packguard.model, LICENSE.txt, README.md dist/stage/
+          Copy-Item build/packguard.exe, build/*.model, LICENSE.txt, README.md dist/stage/
           Compress-Archive -Path dist/stage/* -DestinationPath dist/packguard-windows-x86_64.zip
           Copy-Item frontend/target/packguard-setup.exe dist/
 

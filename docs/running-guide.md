@@ -308,12 +308,11 @@ Use a glob of package folders, as above; passing a parent folder produces one re
 parent, not one per package. Add `-o report.json` for a single report in a file instead. Use
 `--mode new` without `-B` for previously unseen campaigns.
 
-`--mode light` needs no malware and no benign set, only the two model files (main
-[`README.md`](../README.md), "Light mode"):
+`--mode light` needs no malware and no benign set, only the two model files that come with PackGuard
+(main [`README.md`](../README.md), "Light mode"):
 
 ```bash
-build/packguard scan --mode light --model malware.model --model harmless.model \
-    -d ~/pg-reports ~/samples/scan/*
+build/packguard scan --mode light -d ~/pg-reports ~/samples/scan/*
 ```
 
 Then let stage 2 read the reports. It adds `stage2_prob` and `stage2_flagged` to each report that stage 1

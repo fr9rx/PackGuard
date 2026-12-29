@@ -232,13 +232,21 @@ impl PackGuard {
         self.shows_rules() && (self.rules.question.is_some() || self.rules.is_changed())
     }
 
+    /// Returns whether the file whose rules are shown is the one that comes with PackGuard. The next version of
+    /// PackGuard replaces that file, so changes go to a file of the user's own.
+    fn is_shipped_shown(&self) -> bool {
+        self.settings.options.malware_model.is_none()
+            && self.rules.file.is_some()
+            && self.rules.file == self.light_files()[0]
+    }
+
     /// Brings the page of rules up to date when it is shown: it takes the malware file of light mode, and reads its
     /// file again when that was written since, but never while there are changes that are not saved.
     pub(crate) fn look_at_rules(&mut self, cx: &mut Context<Self>) {
         if !self.shows_rules() || self.rules.is_changed() || self.rules.is_opening() {
             return;
         }
-        let of_scans = self.settings.options.malware_model.clone();
+        let [of_scans, _] = self.light_files();
         let is_new = of_scans.is_some() && of_scans != self.rules.filled;
         let is_written = |file: &PathBuf| stamp(file) != self.rules.stamp;
         if is_new {
@@ -351,7 +359,12 @@ impl PackGuard {
         take: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        let own = self.rules.file.as_ref().and_then(|file| file.parent());
+        let own = self
+            .rules
+            .file
+            .as_ref()
+            .filter(|_| !self.is_shipped_shown());
+        let own = own.and_then(|file| file.parent());
         let folder = own.unwrap_or(&self.data_dir);
         let answer = cx.prompt_for_new_path(folder, Some(&name));
         cx.spawn(async move |this, cx| {
@@ -373,9 +386,14 @@ impl PackGuard {
         self.ask_rules_target("rules.txt".into(), take, cx);
     }
 
-    /// Saves the rules into their file, after a question when another program wrote it since it was read.
+    /// Saves the rules into their file, after a question when another program wrote it since it was read. For the
+    /// file that comes with PackGuard it asks for another file.
     pub(crate) fn save_rules(&mut self, cx: &mut Context<Self>) {
         cx.notify();
+        if self.is_shipped_shown() {
+            self.save_rules_as(cx);
+            return;
+        }
         let Some(file) = self.rules.file.clone().filter(|_| self.rules.can_save()) else {
             return;
         };
@@ -591,6 +609,10 @@ impl PackGuard {
         book.saved_as(reading.clone());
         if !book.is_changed() {
             self.rules.checked = Some(reading);
+        }
+        if self.is_shipped_shown() {
+            self.rules.filled = Some(file.clone());
+            self.set_model(false, Some(file.clone()), cx);
         }
         let is_used = self.settings.options.malware_model.as_ref() == Some(&file);
         let text = if is_used {
@@ -1309,6 +1331,47 @@ mod tests {
         });
         wait(&view, cx, |app| !app.rules.is_opening());
         assert!(view.read_with(cx, |app, _| source_of(app)).contains("dns"));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[gpui::test]
+    fn the_file_that_comes_with_packguard_is_never_written(cx: &mut TestAppContext) {
+        let (view, cx) = window(SOURCE, cx);
+        let folder = std::env::temp_dir().join(format!("packguard-comes-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let shipped = folder.join("light-malware.model");
+        std::fs::write(&shipped, "").unwrap();
+        view.update(cx, |app, _| {
+            app.config = Some(packguard_core::engine::EngineConfig {
+                scanner_exe: folder.join("packguard.exe"),
+                data_dir: folder.clone(),
+                reference_folders: Vec::new(),
+                keep_history: false,
+            });
+            app.settings.options.malware_model = None;
+            app.rules.file = Some(shipped.clone());
+            app.rules.stamp = stamp(&shipped);
+            app.rules.filled = Some(shipped.clone());
+        });
+        view.update(cx, |app, cx| app.switch_rule(1, cx));
+        answer(&view, cx);
+        let source = view.read_with(cx, |app, _| source_of(app));
+        let reading = check(&source);
+        view.update(cx, |app, cx| {
+            assert!(app.rules.can_save());
+            app.save_rules(cx);
+            assert!(!app.rules.is_saving() && app.rules.question.is_none());
+        });
+        assert!(cx.did_prompt_for_new_path());
+        let own = folder.join("own.model");
+        view.update(cx, |app, cx| {
+            app.on_rules(RuleEvent::Saved(own.clone(), Ok(reading)), cx);
+            assert_eq!(app.settings.options.malware_model.as_ref(), Some(&own));
+            assert_eq!(app.rules.file.as_ref(), Some(&own));
+            assert!(app.notice.as_ref().unwrap().0.contains("from now on"));
+            assert!(!app.is_shipped_shown());
+            app.set_model(false, None, cx);
+        });
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

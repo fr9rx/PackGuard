@@ -471,6 +471,10 @@ rules of the grammar [5].
 
 **ROC curve.** Recall plotted against false-alarm rate for every threshold [6].
 
+**Rule.** In light mode: a written condition on texts, patterns, actions and flows, in the style of YARA. A strong rule flags a package alone, weak
+ones add points and flag together from 10 on. The rules are stored in the malware file and can be edited in the app (`src/rules.c`,
+[`docs/writing-rules.md`](../writing-rules.md)) [4].
+
 ## S
 
 **Score.** The lowest NCD among a package's counted chunks, over both views; `null` when a package has no

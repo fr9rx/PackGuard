@@ -13,6 +13,8 @@ fn main() {
         "PACKGUARD_APP",
         "PACKGUARD_CORE",
         "PACKGUARD_MODEL",
+        "PACKGUARD_LIGHT_MALWARE",
+        "PACKGUARD_LIGHT_HARMLESS",
         "PACKGUARD_UNINSTALL",
     ] {
         println!("cargo:rerun-if-env-changed={name}");

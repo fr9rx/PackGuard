@@ -114,6 +114,29 @@ fn light_mode_takes_only_its_files_level_and_threads() {
 }
 
 #[test]
+fn light_files_that_were_not_chosen_come_with_the_scanner() {
+    let folder = std::env::temp_dir().join(format!("packguard-shipped-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let scanner = folder.join("packguard.exe");
+    let mut options = ScanOptions::for_mode(Mode::Light);
+    assert_eq!(options.light_files(None), [None, None]);
+    assert_eq!(options.light_files(Some(&scanner)), [None, None]);
+    let [malware, harmless] = ["light-malware.model", "light-harmless.model"].map(|name| {
+        let file = folder.join(name);
+        std::fs::write(&file, "").unwrap();
+        Some(file)
+    });
+    assert_eq!(
+        options.light_files(Some(&scanner)),
+        [malware, harmless.clone()]
+    );
+    options.malware_model = Some("mine.model".into());
+    let mixed = [Some("mine.model".into()), harmless];
+    assert_eq!(options.light_files(Some(&scanner)), mixed);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn a_model_is_built_from_what_was_chosen() {
     let text = |args: Vec<OsString>| {
         args.iter()

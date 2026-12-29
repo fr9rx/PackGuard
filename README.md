@@ -90,6 +90,7 @@ PackGuard/
 │   └── v2/                     # Recommended model, installer and stage2_filter.py
 ├── frontend/                   # The Windows app (Rust, GPUI): runs the C scanner and stage 2, with installer
 ├── models/packguard.model      # The counts of the count models that known mode uses, read when the scanner starts
+├── models/light-*.model        # The malware file and the harmless file of light mode
 ├── rules/light.txt             # The rules of light mode as text
 ├── data/v1/malware_js_*.zip    # v1 malware set, 16 encrypted zips, see dataset_index.md
 ├── data/v2/malware_js_*.zip    # v2 malware set (install scripts, tuned ratio), 16 encrypted zips
@@ -191,7 +192,7 @@ build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tole
                 [--clean off|only|both] [--fixed-names 0|1] [--ref-zip path]... [--benign-zip path]... \
                 [--zip-password text] [-o calibration.json] <reference_dir>
 build/packguard clean <file>
-build/packguard scan --mode light --model malware.model --model harmless.model \
+build/packguard scan --mode light [--model malware.model --model harmless.model] \
                 [--false-alarms percent] [-j threads] [-o report.json | -d report_dir | --jobs] <package_path>...
 build/packguard light ...    # makes the two files of light mode, see "Light mode" below
 build/packguard rules ...    # shows, changes and tries the rules in a malware file
@@ -309,11 +310,17 @@ The index costs about 10 s at load and raises peak memory while it is built; sca
 | **Malware file** | How often malware uses each piece of code, which telling words it uses, what whole malware packages do (*behaviour maps*), written **rules**, and the limits |
 | **Harmless file** | The same counts and maps for harmless packages. It is the veto: what harmless packages do as well speaks against an alarm |
 
-Each file is made without looking at the other, so either can be made anew or grown alone. A package is flagged when one of these checks is above its limit or a rule matches: its code, its telling words, its install commands, the code those start, and its behaviour map.
+Both come with PackGuard: a scan reads `light-malware.model` and `light-harmless.model` next to the program unless others are named with `--model`. Each file is made without looking at the other, so either can be made anew or grown alone. A package is flagged when one of these checks is above its limit or a rule matches: its code, its telling words, its install commands, the code those start, and its behaviour map.
 
 - **Behaviour maps** connect the dots. A map holds 64 kinds of things a package can do, which of them run as soon as it is loaded, and whose result goes into what: "reads all environment variables, and that goes into what it sends". It also holds 29 facts about the package, such as "no readme". A package is flagged when it is much more like the nearest malware maps than like the nearest harmless ones.
 - **Rules** are written like those of YARA and can ask for texts, patterns, actions and flows. A strong rule flags alone, weak ones add points. You can add your own, in the app or in a text file: [`docs/writing-rules.md`](docs/writing-rules.md). The ones that ship are in [`rules/light.txt`](rules/light.txt).
 - **You choose how strict it is.** `--false-alarms 1` takes the limits at which 1% of the harmless packages of the check set were flagged, and so on. Fewer false alarms always mean less malware caught.
+
+```bash
+build/packguard scan --mode light <package_path>...
+```
+
+To make your own files:
 
 ```bash
 build/packguard light --side malware  -o malware.model  <malware_dir>       # count each side alone

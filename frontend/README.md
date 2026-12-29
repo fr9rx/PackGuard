@@ -45,9 +45,10 @@ can be chosen on the Setup page. They are read in memory and never unpacked to d
 
 A scan in light mode judges with two **model files** alone: a **malware file** and a **harmless file**, which works
 as the veto against false alarms. They hold counts of what such packages look like, so no references are needed,
-loaded or asked for. Each file is trained on its own, so one can be trained again without touching the other.
+loaded or asked for. Both files come with PackGuard and are used unless you choose others, so a light scan works
+right after installing. Each file is trained on its own, so one can be trained again without touching the other.
 
-**Make the files** on Advanced, under **Light model** (`packguard light`):
+**Make your own files** on Advanced, under **Light model** (`packguard light`):
 
 1. Malware and harmless packages come from the reference set chosen on Setup, or from your own zips or one folder
    for each side.
@@ -67,14 +68,14 @@ After training one side alone, **measure the limits** before a scan: choose the 
 neither file counted. Without limits a scan does not start; with limits measured with another harmless file it runs
 and warns that false alarms may differ. Merging files counted in parts (`--merge`) is for the command line only.
 
-**Scan** with the button **Use it for scans**, or choose **Light** as the mode in the scan panel and then the two
-files. **False alarms (%)** sets the share of harmless packages that may be flagged: 0.1, 0.5, 1, 2 (usual), 3, 5 or
+**Scan** by choosing **Light** as the mode in the scan panel. The button **Use it for scans** puts your own files in
+place of those that come with PackGuard, and **Clear** goes back to them. **False alarms (%)** sets the share of harmless packages that may be flagged: 0.1, 0.5, 1, 2 (usual), 3, 5 or
 10. Lower means fewer false alarms and less malware caught. The files fix how code is read, so the other scan options
 are shown as unavailable; only the threads still count. Stage 2 works as in known mode: it judges the packages Stage 1
 flagged. A flagged package whose report holds no code is never put to Stage 2, which would call an empty report clean;
 it stays flagged, not confirmed. The box of a package names the two files by their checksums.
 
-An app that remembers a single model file from before asks for the two files again.
+An app that remembers a single model file from before uses the two files that come with PackGuard.
 
 ### Rules
 
@@ -88,6 +89,8 @@ malware file chosen for light mode is filled in. The language is explained in
 - Only the scanner checks rules. A mistake is shown at its rule with its line, and rules with a mistake cannot be saved.
 - Nothing is written before **Save** or **Save as…**. Leaving the page keeps the changes; opening another file or closing
   the app asks first. Rules that were not changed stay as they were written, with their comments.
+- The malware file that comes with PackGuard is never changed, as the next version replaces it: **Save** asks for a file
+  of your own, which light mode uses from then on.
 - **Try a folder…** and **Try .tgz files…** show which rules match each package and what the package does, with the
   changes that are not saved. Only the rules are tried there, without the counts of the model files.
 - **Read a text file…** and **Write a text file…** exchange rules with others. A read file is added or replaces all.

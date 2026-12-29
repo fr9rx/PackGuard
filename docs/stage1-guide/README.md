@@ -6,7 +6,8 @@ owner, not for visitors. It assumes you know C, threads, memory and hardware wel
 that compression theory and malware are newer ground.
 
 **State:** 2026-12-28, version v20. Every feature planned for Stage 1 is built and measured. What
-comes next (one mode, a light mode, one shipped file) is in chapter 10 and is not built yet.
+comes next (one mode, one shipped file) is in chapter 10 and is not built yet. Light mode (v21) is
+built: how it works is in chapter 4, sections 4.25 to 4.27, and how well in chapter 10, section 10.3.
 
 Stage 2 (the filter of small language models) is out of scope. It is mentioned only where Stage 1
 hands work to it.

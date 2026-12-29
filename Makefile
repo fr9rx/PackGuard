@@ -9,7 +9,7 @@ LDLIBS   += $(LZMA_LIBDIR)/liblzma.a $(filter-out -llzma,$(shell pkg-config --st
 SRC_DIR   := src
 BUILD_DIR := build
 TARGET    := $(BUILD_DIR)/packguard
-MODEL     := $(BUILD_DIR)/packguard.model
+MODELS    := $(patsubst models/%,$(BUILD_DIR)/%,$(wildcard models/*.model))
 
 SRCS := $(wildcard $(SRC_DIR)/*.c)
 OBJS := $(SRCS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
@@ -17,12 +17,12 @@ DEPS := $(OBJS:.o=.d)
 
 .PHONY: all clean
 
-all: $(TARGET) $(MODEL)
+all: $(TARGET) $(MODELS)
 
 $(TARGET): $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-$(MODEL): models/packguard.model | $(BUILD_DIR)
+$(BUILD_DIR)/%.model: models/%.model | $(BUILD_DIR)
 	cp $< $@
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c | $(BUILD_DIR)

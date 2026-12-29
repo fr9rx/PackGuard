@@ -20,6 +20,7 @@ use crate::{
     flow::Fate,
     ink,
     results::{code_rows, page_frame, verdict_text},
+    rules::file_name,
     show::text_color,
     soft, solid,
 };
@@ -278,13 +279,12 @@ impl PackGuard {
                 "clear malware model",
             )
         };
-        let name = file.as_ref().map_or_else(
-            || "none".to_owned(),
-            |file| {
-                let name = file.file_name().unwrap_or_default();
-                name.to_string_lossy().into_owned()
-            },
-        );
+        let is_shipped = self.light_files()[usize::from(harmless)].is_some();
+        let name = match file {
+            Some(file) => file_name(file),
+            None if is_shipped => "comes with PackGuard".to_owned(),
+            None => "none".to_owned(),
+        };
         div()
             .flex()
             .items_center()

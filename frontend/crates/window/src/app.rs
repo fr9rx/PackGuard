@@ -584,8 +584,8 @@ impl PackGuard {
     /// Looks once whether the chosen references are there and include harmless packages, and whether the chosen model
     /// file is there, so that drawing a frame need not look at the disk.
     fn look_at_references(&mut self) {
-        let options = &self.settings.options;
-        let text = match (&options.malware_model, &options.harmless_model) {
+        let [malware, harmless] = self.light_files();
+        let text = match (&malware, &harmless) {
             (None, None) => Some(
                 "Choose a malware file and a harmless file first, or build both on Advanced, under Light model."
                     .into(),
@@ -609,6 +609,15 @@ impl PackGuard {
                 self.reference_problem = Some(message);
             }
         }
+    }
+
+    /// Returns the malware file and the harmless file that scans in light mode read.
+    pub(crate) fn light_files(&self) -> [Option<PathBuf>; 2] {
+        let scanner = self
+            .config
+            .as_ref()
+            .map(|config| config.scanner_exe.as_path());
+        self.settings.options.light_files(scanner)
     }
 
     /// Returns the folders in which the offered sets are looked for.

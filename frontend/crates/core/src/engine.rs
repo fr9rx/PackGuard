@@ -373,9 +373,20 @@ impl Core {
         Ok(args)
     }
 
+    /// Names the model files a light scan of `request` reads, so that those which come with the scanner are treated
+    /// like chosen ones.
+    fn name_light_files(&self, request: &mut ScanRequest) {
+        if request.options.mode == Mode::Light {
+            let [malware, harmless] = request.options.light_files(Some(&self.config.scanner_exe));
+            request.options.malware_model = malware;
+            request.options.harmless_model = harmless;
+        }
+    }
+
     /// Loads ahead of a scan. A scanner that already matches and is ready says
     /// so again; during a scan nothing else is changed.
-    fn prepare(&mut self, request: ScanRequest) {
+    fn prepare(&mut self, mut request: ScanRequest) {
+        self.name_light_files(&mut request);
         let args = self.arguments(&request.options, &request.references);
         let matching = self
             .scanner
@@ -455,7 +466,8 @@ impl Core {
     }
 
     /// Starts a new scan and the thread that finds its packages.
-    fn begin(&mut self, id: u64, request: ScanRequest, cancel: Arc<AtomicBool>) {
+    fn begin(&mut self, id: u64, mut request: ScanRequest, cancel: Arc<AtomicBool>) {
+        self.name_light_files(&mut request);
         self.cancel();
         if cancel.load(Ordering::Relaxed) {
             self.emit(EngineEvent::Cancelled { scan: id });

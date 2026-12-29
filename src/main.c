@@ -67,6 +67,7 @@
 static const char *const clean_names[] = {"off", "only", "both"};
 static const char *const light_views[] = {"raw", "normalised", "ast"};
 static const char *const light_sides[SIDES] = {"malware", "harmless"};
+static const char *const light_names[LIGHT_MODELS] = {"light-malware" MODEL_ENDING, "light-harmless" MODEL_ENDING};
 
 typedef enum {
     VIEW_RAW,
@@ -305,9 +306,11 @@ static void usage(void)
             "                      malware file. Needed after either file was made alone. The\n"
             "                      packages must be ones that neither file counted\n"
             "  --merge             add up files of the same side, counted in parts\n"
-            "  --model             with scan: a model file; give it twice for light mode.\n"
-            "                      Without it, " MODEL_NAME " next to the program. The count\n"
-            "                      models of the other modes come from that file too\n"
+            "  --model             with scan: a model file; give it twice for light mode, the\n"
+            "                      malware file and the harmless file. Without it the files\n"
+            "                      next to the program are read: light-malware.model and\n"
+            "                      light-harmless.model for light mode, " MODEL_NAME "\n"
+            "                      for the count models of the other modes\n"
             "  --view              what is counted of JavaScript: raw, its bytes; normalised,\n"
             "                      the tokens of the normalised view; ast (default), its\n"
             "                      syntax tree in one standard form\n"
@@ -2560,20 +2563,18 @@ static int run_jobs(const scan_view *views, const options *opt)
 }
 
 /*
- * Returns the path of the model file to use: the one given with --model, or
- * the shipped one next to the program, which is then stored in *beside to be
- * freed. Returns NULL (with a message) when the shipped one is not there or
+ * Returns the path of the model file called name that is shipped next to the
+ * program, to be freed. Returns NULL (with a message) when it is not there or
  * the program's folder is unknown.
  */
-static const char *choose_model_file(const options *opt, char **beside)
+static char *shipped_model_file(const char *name)
 {
-    if (opt->model_count > 0)
-        return opt->models[0];
-    *beside = path_beside_program(MODEL_NAME);
-    if (*beside != NULL && path_type(*beside) == PATH_FILE)
-        return *beside;
+    char *path = path_beside_program(name);
+    if (path != NULL && path_type(path) == PATH_FILE)
+        return path;
     complain("%s is missing: this model file comes with PackGuard and belongs next to the program; another one can be "
-             "named with --model", *beside != NULL ? *beside : MODEL_NAME);
+             "named with --model", path != NULL ? path : name);
+    free(path);
     return NULL;
 }
 
@@ -2590,8 +2591,8 @@ static int load_models(options *opt)
 {
     if (!opt->count_model && !opt->script_model && !opt->word_points)
         return 0;
-    char *beside = NULL;
-    const char *path = choose_model_file(opt, &beside);
+    char *shipped = opt->model_count > 0 ? NULL : shipped_model_file(MODEL_NAME);
+    const char *path = opt->model_count > 0 ? opt->models[0] : shipped;
     int rc = path == NULL ? -1 : model_file_read(path, &opt->model);
     const model_file *m = &opt->model;
     int is_ast = m->view.normalise == 2;
@@ -2612,23 +2613,31 @@ static int load_models(options *opt)
     }
     if (rc == 0 && opt->word_points)
         opt->points = m->points;
-    free(beside);
+    free(shipped);
     return rc;
 }
 
-/* Scans in light mode, as opt asks. Returns the exit status. */
+/* Scans in light mode with the model files opt names, or else with the two shipped ones. Returns the exit status. */
 static int run_light_scan(const options *opt)
 {
-    char *beside = NULL;
-    const char *const paths[LIGHT_MODELS] = {choose_model_file(opt, &beside), opt->models[1]};
-    const light_scan light = {.model_paths = paths, .model_count = opt->model_count > 1 ? opt->model_count : 1,
-                              .alarms = opt->alarms, .packages = opt->packages, .package_count = opt->package_count,
-                              .out_file = opt->out_file, .out_dir = opt->out_dir, .jobs = opt->jobs,
-                              .nthreads = opt->nthreads};
-    if (paths[0] == NULL && opt->jobs)
+    char *shipped[LIGHT_MODELS] = {NULL};
+    const char *paths[LIGHT_MODELS] = {opt->models[0], opt->models[1]};
+    size_t count = opt->model_count;
+    int failures = 0;
+    for (size_t i = 0; opt->model_count == 0 && i < LIGHT_MODELS && failures == 0; i++) {
+        paths[i] = shipped[i] = shipped_model_file(light_names[i]);
+        failures = paths[i] == NULL ? -1 : 0;
+        count = i + 1;
+    }
+    const light_scan light = {.model_paths = paths, .model_count = count, .alarms = opt->alarms, .packages = opt->packages,
+                              .package_count = opt->package_count, .out_file = opt->out_file, .out_dir = opt->out_dir,
+                              .jobs = opt->jobs, .nthreads = opt->nthreads};
+    if (failures == 0)
+        failures = scan_light(&light);
+    else if (opt->jobs)
         job_fatal(last_complaint());
-    int failures = paths[0] != NULL ? scan_light(&light) : -1;
-    free(beside);
+    for (size_t i = 0; i < LIGHT_MODELS; i++)
+        free(shipped[i]);
     return failures != 0;
 }
 

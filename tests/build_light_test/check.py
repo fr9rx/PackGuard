@@ -318,13 +318,20 @@ def refused(program, root):
     check(not any(os.path.exists(p) for p in [no] + pair("no")), "nothing is written when it fails")
     with tempfile.TemporaryDirectory() as folder:
         alone = shutil.copy(program, folder)
-        for mode in ("light", "known"):
+        for mode, name in (("light", "light-malware.model"), ("known", "packguard.model")):
             done = run(alone, "scan", "--mode", mode, *[good] * (mode == "known"), bad)
-            check(done.returncode == 1 and "packguard.model is missing" in done.stderr and done.stdout == "",
+            check(done.returncode == 1 and name + " is missing" in done.stderr and done.stdout == "",
                   "%s mode stops when the shipped model file is missing" % mode)
-        shutil.copy(os.path.join(REPO, "models", "packguard.model"), folder)
+        shutil.copy(malware, os.path.join(folder, "light-malware.model"))
+        done = run(alone, "scan", "--mode", "light", "--jobs")
+        check(done.returncode == 1 and "light-harmless.model is missing" in done.stdout and '"fatal"' in done.stdout,
+              "light mode stops when only the malware file is there, and says so with --jobs too")
+        shutil.copy(harmless, os.path.join(folder, "light-harmless.model"))
         done = run(alone, "scan", "--mode", "light", bad)
-        check(done.returncode == 0 and '"mode": "light"' in done.stdout, "without --model the file next to the program is used")
+        named = run(alone, "scan", "--mode", "light", "--model", malware, "--model", harmless, bad)
+        reports = [json.loads(it.stdout) for it in (done, named) if it.returncode == 0]
+        check(len(reports) == 2 and all(r.pop("seconds") >= 0 for r in reports) and reports[0] == reports[1],
+              "without --model the two files next to the program are used")
 
 
 def main():

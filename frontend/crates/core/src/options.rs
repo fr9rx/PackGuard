@@ -1,7 +1,8 @@
+use crate::paths::shipped_light_files;
 use crate::tools::Training;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -798,6 +799,16 @@ impl ScanOptions {
         self.malware_model = old.malware_model;
         self.harmless_model = old.harmless_model;
         self.false_alarms = old.false_alarms;
+    }
+
+    /// Returns the malware file and the harmless file that a light scan reads: the chosen one, or else the one that
+    /// comes with the scanner `exe`.
+    pub fn light_files(&self, exe: Option<&Path>) -> [Option<PathBuf>; 2] {
+        let [malware, harmless] = exe.map(shipped_light_files).unwrap_or_default();
+        [
+            self.malware_model.clone().or(malware),
+            self.harmless_model.clone().or(harmless),
+        ]
     }
 
     /// The scanner arguments: `--mode` and only the values that differ from that

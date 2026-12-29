@@ -116,6 +116,6 @@ $args = @(
     '-o', $Exe
 ) + $sources + @($manifest, $LibLzma)
 Invoke-Checked 'zig' $args
-Copy-Item (Join-Path $Root 'models\packguard.model') $Build
+Copy-Item (Join-Path $Root 'models\*.model') $Build
 
 Write-Host "Built $Exe"
