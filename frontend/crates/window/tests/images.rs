@@ -16,7 +16,7 @@ use packguard_core::{
     history::ScanMeta,
     report::{
         CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, PackageResult, Started,
-        TellingWord, Verdict, View as CodeView, WordAnswer,
+        StartedAnswer, TellingWord, Verdict, View as CodeView, WordAnswer,
     },
     tools::{ToolEvent, Training},
 };
@@ -706,6 +706,12 @@ fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
             score: Some(0.0),
             threshold: 9.8,
             ..Default::default()
+        });
+        result.started_code = Some(StartedAnswer {
+            score: Some(0.112),
+            threshold: 0.35,
+            flagged: false,
+            file: "scripts/postinstall.js".into(),
         });
         app.on_engine(
             EngineEvent::Verdict {

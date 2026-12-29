@@ -5,8 +5,8 @@ use gpui::{
     point, prelude::*, px, rgb, rgba, uniform_list,
 };
 use packguard_core::report::{
-    CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started, TellingWord,
-    Verdict, View, WordAnswer,
+    CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started, StartedAnswer,
+    TellingWord, Verdict, View, WordAnswer,
 };
 use packguard_glass::PanelStyle;
 
@@ -183,13 +183,27 @@ fn trace_facts(trace: &InstallTrace) -> Vec<(&'static str, String)> {
     facts
 }
 
-/// Returns the lines on install scripts: what the count model says about their commands and what they start.
+/// Returns what light mode says about the code that install scripts start, in one line; `None` when they start none.
+fn started_code_text(answer: &StartedAnswer) -> Option<String> {
+    let (score, limit) = (answer.score?, answer.threshold);
+    Some(if answer.flagged {
+        let file = file_text(&answer.file);
+        format!("flagged: built like malware, {score:.3} (limit {limit:.3}), in {file}")
+    } else {
+        format!("did not flag, {score:.3} (limit {limit:.3})")
+    })
+}
+
+/// Returns the lines on install scripts: what the count models say about their commands and about the code they start,
+/// and what they start.
 fn script_facts(result: &PackageResult) -> Vec<(&'static str, String)> {
     let model = result.script_model.as_ref();
     let mut facts: Vec<_> = model
         .map(|answer| ("Install-command count model", command_text(answer)))
         .into_iter()
         .collect();
+    let started = result.started_code.as_ref().and_then(started_code_text);
+    facts.extend(started.map(|text| ("Code started at install", text)));
     facts.extend(result.install_trace.iter().flat_map(trace_facts));
     facts
 }
@@ -945,6 +959,30 @@ mod tests {
         assert!(facts.len() == 1 && facts[0].0 == "Started but not read");
         assert!(facts[0].1.ends_with(", and more") && facts[0].1.matches("setup.py").count() == 4);
         assert!(trace_facts(&InstallTrace::default()).is_empty());
+    }
+
+    #[test]
+    fn code_started_at_install_has_a_line_of_its_own_only_when_there_is_some() {
+        let mut result = PackageResult::bare(1, "a", "1.0.0", "a".into(), Verdict::Safe);
+        assert!(script_facts(&result).is_empty());
+        let mut answer = StartedAnswer {
+            score: Some(0.81),
+            threshold: 0.35,
+            flagged: true,
+            file: "setup\u{202e}.js".into(),
+        };
+        result.started_code = Some(answer.clone());
+        let facts = script_facts(&result);
+        assert_eq!(facts[0].0, "Code started at install");
+        assert_eq!(
+            facts[0].1,
+            "flagged: built like malware, 0.810 (limit 0.350), in setup\u{fffd}.js"
+        );
+        answer.flagged = false;
+        assert!(started_code_text(&answer).is_some_and(|text| text.starts_with("did not flag")));
+        answer.score = None;
+        result.started_code = Some(answer);
+        assert!(script_facts(&result).is_empty());
     }
 
     #[test]

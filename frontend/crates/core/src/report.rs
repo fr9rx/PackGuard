@@ -134,6 +134,17 @@ pub struct WordAnswer {
     pub total: u64,
 }
 
+/// What light mode says about the code that install scripts start: how much it looks like malware (`None` when they start
+/// none), the limit, whether that flags the package, and the file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartedAnswer {
+    pub score: Option<f64>,
+    pub threshold: f64,
+    pub flagged: bool,
+    pub file: String,
+}
+
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FlaggedChunk {
@@ -172,6 +183,8 @@ pub struct PackageResult {
     pub install_trace: Option<InstallTrace>,
     #[serde(default)]
     pub word_points: Option<WordAnswer>,
+    #[serde(default)]
+    pub started_code: Option<StartedAnswer>,
     pub benign_vetoed: u64,
     pub low_confidence: bool,
     pub seconds: f64,
@@ -202,6 +215,7 @@ impl PackageResult {
             script_model: None,
             install_trace: None,
             word_points: None,
+            started_code: None,
             benign_vetoed: 0,
             low_confidence: false,
             seconds: 0.0,
@@ -295,6 +309,7 @@ pub struct Report {
     script_model: Option<CommandAnswer>,
     install_trace: Option<InstallTrace>,
     word_points: Option<WordAnswer>,
+    started_code: Option<StartedAnswer>,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -485,6 +500,7 @@ impl Report {
         });
         result.install_trace = self.trace();
         result.word_points = self.words();
+        result.started_code = self.started_code.clone();
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;
@@ -595,6 +611,7 @@ mod tests {
             "score": null, "names": "fixed", "count_score": 1.5578, "count_threshold": 0.0, "count_flagged": true,
             "count_match": { "file": "index.js", "token": 0, "tokens": 208 },
             "word_points": { "score": 0.0, "threshold": 0.0, "flagged": false, "words": [] },
+            "started_code": { "score": 0.81, "threshold": 0.35, "flagged": true, "file": "setup.js" },
             "install_trace": { "flagged": false, "votes": false, "items": [] }, "seconds": 0.0004, "chunks": []
         });
         let read: Report = serde_json::from_value(report.clone()).unwrap();
@@ -607,11 +624,20 @@ mod tests {
                 .count_model
                 .is_some_and(|a| a.flagged && a.file == "index.js")
         );
+        let started = result.started_code.unwrap();
+        assert!(started.flagged && started.score == Some(0.81) && started.file == "setup.js");
+        let none = json!({ "score": null, "threshold": 0.35, "flagged": false });
+        let started = filled(json!({ "started_code": none }))
+            .started_code
+            .unwrap();
+        assert!(started.score.is_none() && started.file.is_empty());
         assert!(filled(json!({ "model": "x" })).model.is_none());
         let mut stored = serde_json::to_value(filled(json!({}))).unwrap();
-        stored.as_object_mut().unwrap().remove("model");
+        for new in ["model", "started_code"] {
+            stored.as_object_mut().unwrap().remove(new);
+        }
         let old: PackageResult = serde_json::from_value(stored).unwrap();
-        assert!(old.model.is_none());
+        assert!(old.model.is_none() && old.started_code.is_none());
     }
 
     #[test]
