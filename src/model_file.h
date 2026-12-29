@@ -1,0 +1,60 @@
+#ifndef PACKGUARD_MODEL_FILE_H
+#define PACKGUARD_MODEL_FILE_H
+
+#include "count_model.h"
+#include "scanner.h"
+#include "word_points.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define MODEL_FILE_MOST (UINT64_C(1) << 30)
+#define MODEL_WORD_MOST 255u
+
+/* A model file: how it reads code, its parts (NULL without one), what it says it was made from (JSON), and its checksum. */
+typedef struct {
+    view_options view;
+    count_model_data *code;
+    count_model_data *commands;
+    word_points_data *points;
+    char *about;
+    uint64_t checksum;
+} model_file;
+
+/*
+ * Writes m to a new file at path, replacing any file already there. The file
+ * starts with the eight bytes "PGLIGHT1", the length of the rest and its
+ * 64-bit FNV-1a checksum; the rest holds the parts of m. All numbers are
+ * written the same way on every system, so equal models give equal files. The
+ * checksum finds damage. It does not say who made the file.
+ *
+ * Returns 0 on success, -1 (with a message) when the file cannot be written, a
+ * word is not 1 to MODEL_WORD_MOST printable ASCII characters without a space,
+ * a model holds the rules of a grammar, or memory runs out.
+ */
+int model_file_write(const char *path, const model_file *m);
+
+/*
+ * Reads the file at path into out. Every length in it is checked against what
+ * is left of the file before it is used. Whether the counts themselves make
+ * sense is checked by count_model_open().
+ *
+ * Returns 0 on success, -1 (with a message) when the file is missing, cut,
+ * damaged, larger than MODEL_FILE_MOST or no model file, or memory runs out;
+ * out is then empty.
+ */
+int model_file_read(const char *path, model_file *out);
+
+/* Returns 1 when the n bytes at s can be a word of a model file, otherwise 0. */
+int is_model_word(const unsigned char *s, size_t n);
+
+/* Frees everything m holds and leaves it empty. */
+void model_file_free(model_file *m);
+
+/* Frees a count model whose words, table and rules are its own; NULL is allowed. */
+void free_count_data(count_model_data *data);
+
+/* Frees points whose words and values are their own; NULL is allowed. */
+void free_point_data(word_points_data *data);
+
+#endif

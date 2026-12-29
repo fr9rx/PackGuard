@@ -4,8 +4,11 @@
 #include "count_model.h"
 #include "decide.h"
 #include "jobs.h"
+#include "light.h"
+#include "light_build.h"
 #include "message.h"
 #include "normalise.h"
+#include "package_text.h"
 #include "platform.h"
 #include "platform_names.h"
 #include "primitives.h"
@@ -46,8 +49,19 @@
 #define STARTED_RULE_VOTES 0
 #define VIEWS              3u
 #define HITS_ROOM          128u
+#define LIGHT_OUT          "light.model"
+#define LIGHT_ALARMS       2.0
+#define TOKEN_ORDER        3
+#define TOKEN_WINDOW       256u
+#define BYTE_ORDER_DEFAULT 5
+#define BYTE_WINDOW        1024u
+#define MAX_WINDOW         65536u
+#define LEAST_RUNS         1000u
+#define MOST_RUNS          1000000000u
+#define DEFAULT_RUNS       4000000u
 
 static const char *const clean_names[] = {"off", "only", "both"};
+static const char *const light_views[] = {"raw", "normalised", "ast"};
 
 typedef enum {
     VIEW_RAW,
@@ -107,6 +121,8 @@ typedef struct {
     double ast_threshold;
     int ast_overrides;
     const char *calibration_file;
+    int light;
+    const char *model_file;
     calibration calibrated;
     const decision_rule *rule;
     const char *out_file;
@@ -137,6 +153,14 @@ static void usage(void)
             "                 [-j threads] [--packages file.csv] [-o calibration.json]\n"
             "                 [--clean off|only|both] [--fixed-names 0|1] [--ref-zip path]...\n"
             "                 [--benign-zip path]... [--zip-password text] <reference_dir>\n"
+            "       packguard light -B benign_dir [--view raw|normalised|ast] [--fixed-names 0|1]\n"
+            "                 [--clean off|only|both] [--false-alarms percent] [--order n]\n"
+            "                 [--window pieces] [--least-count n] [--max-runs n] [-j threads]\n"
+            "                 [-o light.model] [--ref-zip path]... [--benign-zip path]...\n"
+            "                 [--zip-password text]\n"
+            "                 <reference_dir>\n"
+            "       packguard scan --mode light --model light.model [-j threads]\n"
+            "                 [-o report.json | -d report_dir | --jobs] <package_path>...\n"
             "       packguard clean <file>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
@@ -248,6 +272,28 @@ static void usage(void)
             "  --fixed-names       0 or 1 (default), as for a scan\n"
             "  -o                  where to write the result (default %s)\n",
             DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
+    fprintf(stderr,
+            "\n"
+            "  light counts what malware and harmless packages look like and writes one model\n"
+            "  file. --mode light scans with that file alone, without any references. The\n"
+            "  packages are folders, .tgz files, or folders or zips of them. The file remembers\n"
+            "  how code was read, so a scan reads it in the same way.\n"
+            "  --view              what is counted of JavaScript: raw, its bytes; normalised,\n"
+            "                      the tokens of the normalised view; ast (default), its\n"
+            "                      syntax tree in one standard form\n"
+            "  --fixed-names       0 or 1 (default), as for a scan; has no effect on raw\n"
+            "  --clean             off (default), only or both, as for a scan\n"
+            "  --false-alarms      percent of harmless packages that may be flagged (default\n"
+            "                      %.0f). The limits are chosen on packages that are held back\n"
+            "  --order             how many pieces before a piece are looked at (default %d, for\n"
+            "                      raw %d)\n"
+            "  --window            how many pieces are judged together (default %u, for raw %u)\n"
+            "  --least-count       leave out what was seen fewer times, for a smaller file\n"
+            "                      (default 1, everything)\n"
+            "  --max-runs          how many different runs of pieces are kept in memory (default\n"
+            "                      %u, about 400 MB); beyond that the rarest are dropped\n"
+            "  -o                  where to write the model (default %s)\n",
+            LIGHT_ALARMS, TOKEN_ORDER, BYTE_ORDER_DEFAULT, TOKEN_WINDOW, BYTE_WINDOW, DEFAULT_RUNS, LIGHT_OUT);
 }
 
 /* Prints a formatted warning to stderr and, with opt->jobs, as a line for the program that sends the jobs. */
@@ -262,31 +308,6 @@ static void warn(const options *opt, const char *format, ...)
         job_warning(text);
     else
         fprintf(stderr, "packguard: warning: %s\n", text);
-}
-
-/* Returns 1 when path ends in end, whatever the case of its letters, otherwise 0. end is in lower case. */
-static int ends_with(const char *path, const char *end)
-{
-    size_t len = strlen(path);
-    size_t n = strlen(end);
-    if (len < n)
-        return 0;
-    for (size_t i = 0; i < n; i++) {
-        char c = path[len - n + i];
-        if ((c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c) != end[i])
-            return 0;
-    }
-    return 1;
-}
-
-/* Returns how long the ending of an npm package file at the end of path is, or 0 when it has none. */
-static size_t package_file_ending(const char *path)
-{
-    static const char *const endings[] = {".tgz", ".tar.gz"};
-    for (size_t i = 0; i < sizeof endings / sizeof endings[0]; i++)
-        if (ends_with(path, endings[i]))
-            return strlen(endings[i]);
-    return 0;
 }
 
 /*
@@ -517,9 +538,12 @@ static int parse_args(int argc, char **argv, options *opt)
         if (strcmp(a, "--mode") == 0 || strncmp(a, "--mode=", 7) == 0) {
             const char *mode = a[6] == '=' ? a + 7 : (i + 1 < argc ? argv[++i] : NULL);
             if (mode == NULL) {
-                fprintf(stderr, "packguard: --mode needs known or new\n");
+                fprintf(stderr, "packguard: --mode needs known, new or light\n");
                 return -1;
             }
+            opt->light = strcmp(mode, "light") == 0;
+            if (opt->light)
+                continue;
             if (strcmp(mode, "known") == 0) {
                 set_known_mode(opt);
             } else if (strcmp(mode, "new") == 0) {
@@ -531,7 +555,15 @@ static int parse_args(int argc, char **argv, options *opt)
                 opt->threshold = 0.50;
                 opt->script_threshold = 0.50;
             } else {
-                fprintf(stderr, "packguard: --mode needs known or new\n");
+                fprintf(stderr, "packguard: --mode needs known, new or light\n");
+                return -1;
+            }
+            continue;
+        }
+        if (strcmp(a, "--model") == 0 || strncmp(a, "--model=", 8) == 0) {
+            opt->model_file = a[7] == '=' ? a + 8 : (i + 1 < argc ? argv[++i] : NULL);
+            if (opt->model_file == NULL || opt->model_file[0] == '\0') {
+                fprintf(stderr, "packguard: --model needs a model file\n");
                 return -1;
             }
             continue;
@@ -670,11 +702,19 @@ static int parse_args(int argc, char **argv, options *opt)
         }
     }
     int has_zips = opt->zips.malware.count > 0;
-    if (argc - i < !has_zips + !opt->jobs)
+    if (opt->light != (opt->model_file != NULL)) {
+        fprintf(stderr, "packguard: --mode light and --model go together\n");
+        return -1;
+    }
+    if (opt->light && (has_zips || opt->zips.benign.count > 0 || opt->benign_dir != NULL || opt->calibration_file != NULL)) {
+        fprintf(stderr, "packguard: --mode light reads no references, so it takes no -B, -C, --ref-zip or --benign-zip\n");
+        return -1;
+    }
+    if (argc - i < !(has_zips || opt->light) + !opt->jobs)
         return -1;
     if (opt->norm_threshold < 0.0)
         opt->norm_threshold = opt->threshold;
-    opt->ref_dir = has_zips ? MALWARE_ROOT : argv[i++];
+    opt->ref_dir = has_zips || opt->light ? MALWARE_ROOT : argv[i++];
     opt->packages = argv + i;
     opt->package_count = (size_t)(argc - i);
     if (opt->zips.benign.count > 0) {
@@ -850,66 +890,6 @@ static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt, z
 }
 
 /*
- * Returns where the last component of path starts and stores its length,
- * ignoring trailing separators.
- */
-static const char *last_component(const char *path, size_t *len)
-{
-    size_t end = strlen(path);
-    while (end > 1 && is_path_sep(path[end - 1]))
-        end--;
-    size_t start = end;
-    while (start > 0 && !is_path_sep(path[start - 1]))
-        start--;
-    *len = end - start;
-    return path + start;
-}
-
-/*
- * Returns path relative to root when it lies under root, its last component
- * when it is root itself, otherwise path unchanged.
- */
-static const char *relative_to(const char *path, const char *root)
-{
-    size_t len = strlen(root);
-    if (strncmp(path, root, len) == 0) {
-        if (len > 0 && is_path_sep(root[len - 1]))
-            return path + len;
-        if (is_path_sep(path[len]))
-            return path + len + 1;
-        if (path[len] == '\0') {
-            size_t n;
-            return last_component(path, &n);
-        }
-    }
-    return path;
-}
-
-/*
- * Splits the last component of path at its last '@' (not counting a leading
- * one) into package name and version. Without one, the whole component is
- * the name and the version is empty. The last ending bytes of path, the
- * .tgz of a package file, belong to neither. Writes into name and version,
- * each of size bytes.
- */
-static void package_id(const char *path, size_t ending, char *name, char *version, size_t size)
-{
-    size_t blen;
-    const char *base = last_component(path, &blen);
-    blen -= ending;
-    const char *at = NULL;
-    for (size_t i = 1; i < blen; i++)
-        if (base[i] == '@')
-            at = base + i;
-    size_t nlen = at ? (size_t)(at - base) : blen;
-    snprintf(name, size, "%.*s", (int)nlen, base);
-    if (at)
-        snprintf(version, size, "%.*s", (int)(blen - nlen - 1), at + 1);
-    else
-        version[0] = '\0';
-}
-
-/*
  * Fills near with up to k groups (at most MAX_NEAR) from
  * group_best[0..group_count) with the lowest NCD, closest first (see
  * nearest_groups()). Group names are borrowed from names. Returns how many
@@ -979,18 +959,116 @@ static size_t matched_packages(const reference_set *refs, const chunk_score *sco
     return n;
 }
 
+/*
+ * Reads the value of --view at value into *out.
+ * Returns 0 on success, -1 (with a message) otherwise.
+ */
+static int parse_view(const char *value, int *out)
+{
+    for (int v = 0; v < 3; v++)
+        if (strcmp(value, light_views[v]) == 0) {
+            *out = v;
+            return 0;
+        }
+    fprintf(stderr, "packguard: --view needs raw, normalised or ast\n");
+    return -1;
+}
+
+/*
+ * Parses the arguments after "light" into opt and zips. An order and a window
+ * that are not given follow from the view.
+ * Returns 0 on success, 1 after -h, -1 on a usage error.
+ */
+static int parse_light_args(int argc, char **argv, light_build_options *opt, zip_options *zips)
+{
+    *opt = (light_build_options){.out_file = LIGHT_OUT, .nthreads = cpu_count(), .least_count = 1,
+                                 .most_runs = DEFAULT_RUNS, .alarms = LIGHT_ALARMS, .view = {.normalise = 2, .fixed_names = 1}};
+    unsigned long long n, order = 0, window = 0;
+    int i = 2;
+    for (; i < argc && argv[i][0] == '-'; i++) {
+        const char *a = argv[i];
+        if (strcmp(a, "--") == 0) {
+            i++;
+            break;
+        }
+        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0)
+            return 1;
+        if (is_clean_option(a)) {
+            if (parse_clean(argc, argv, &i, &opt->view.clean) != 0)
+                return -1;
+            continue;
+        }
+        int is_zip = parse_zip_option(argc, argv, &i, zips);
+        if (is_zip < 0)
+            return -1;
+        if (is_zip)
+            continue;
+        if (i + 1 >= argc) {
+            fprintf(stderr, "packguard: bad option %s\n", a);
+            return -1;
+        }
+        const char *value = argv[++i];
+        int rc = 0;
+        if (strcmp(a, "-B") == 0) {
+            opt->benign_dir = value;
+        } else if (strcmp(a, "-o") == 0) {
+            opt->out_file = value;
+        } else if (strcmp(a, "-j") == 0) {
+            rc = parse_count(a, value, 1, MAX_THREADS, &n);
+            opt->nthreads = (size_t)n;
+        } else if (strcmp(a, "--view") == 0) {
+            rc = parse_view(value, &opt->view.normalise);
+        } else if (strcmp(a, "--fixed-names") == 0) {
+            rc = parse_count(a, value, 0, 1, &n);
+            opt->view.fixed_names = (int)n;
+        } else if (strcmp(a, "--false-alarms") == 0) {
+            rc = parse_points(a, value, &opt->alarms);
+        } else if (strcmp(a, "--order") == 0) {
+            rc = parse_count(a, value, 1, COUNT_MODEL_MAX_ORDER, &order);
+        } else if (strcmp(a, "--window") == 0) {
+            rc = parse_count(a, value, 1, MAX_WINDOW, &window);
+        } else if (strcmp(a, "--least-count") == 0) {
+            rc = parse_count(a, value, 1, UINT32_MAX, &n);
+            opt->least_count = (size_t)n;
+        } else if (strcmp(a, "--max-runs") == 0) {
+            rc = parse_count(a, value, LEAST_RUNS, MOST_RUNS, &n);
+            opt->most_runs = (size_t)n;
+        } else {
+            fprintf(stderr, "packguard: bad option %s\n", a);
+            rc = -1;
+        }
+        if (rc != 0)
+            return -1;
+    }
+    int has_zips = zips->malware.count > 0, is_raw = opt->view.normalise == 0;
+    if (argc - i != !has_zips)
+        return -1;
+    opt->ref_dir = has_zips ? MALWARE_ROOT : argv[i];
+    if ((zips->benign.count > 0) == (opt->benign_dir != NULL)) {
+        fprintf(stderr, "packguard: light needs harmless packages: use -B or --benign-zip%s\n",
+                opt->benign_dir != NULL ? ", not both" : "");
+        return -1;
+    }
+    if (zips->benign.count > 0)
+        opt->benign_dir = BENIGN_ROOT;
+    if (!is_raw && order > TOKEN_ORDER) {
+        fprintf(stderr, "packguard: --order above %d needs --view raw\n", TOKEN_ORDER);
+        return -1;
+    }
+    opt->order = order > 0 ? (int)order : is_raw ? BYTE_ORDER_DEFAULT : TOKEN_ORDER;
+    opt->window = window > 0 ? (size_t)window : is_raw ? BYTE_WINDOW : TOKEN_WINDOW;
+    opt->view.decode = is_raw ? 2 : 1;
+    opt->view.collapse = !is_raw;
+    opt->view.fixed_names = opt->view.fixed_names && !is_raw;
+    return 0;
+}
+
 /* One view of a scan: how it reads files, and its malware and benign references, NULL when not in use. */
 typedef struct {
     view_options options;
     reference_set *refs;
     reference_set *ben_refs;
 } scan_view;
-
-/* What the names of an npm package file are used for: counting bundled files and, unless names is NULL, a list of all. */
-typedef struct {
-    size_t bundled;
-    name_list *names;
-} name_watch;
 
 /* One package of a batch: its path, its files in every view, where their chunks start, its time and any problem. */
 typedef struct {
@@ -1667,65 +1745,6 @@ static void free_scores(view_scores *s)
     free(s->chunks);
 }
 
-/* file_filter that keeps what is_scanned_name() accepts and fills the name_watch at context on the way. */
-static int scan_or_count(void *context, const char *name, uint64_t size)
-{
-    name_watch *watch = context;
-    watch->bundled += is_bundled_name(name);
-    if (watch->names != NULL)
-        list_name(watch->names, name, size);
-    return is_scanned_name(name);
-}
-
-/*
- * Fills job->trace from the install scripts of job->path (see
- * trace_install()) and, with follow set, from what they start. The scripts come
- * from the raw view, which is read already, each as a part of its own when they
- * are from a package.json; files and names belong to an npm package file. A
- * lone file has no package around it, so nothing is followed from there.
- * Returns 0 on success, -1 (with a message) on failure.
- */
-static int follow_scripts(package_job *job, const archive *files, name_list *names, int follow)
-{
-    const file_list *targets = &job->targets[VIEW_RAW];
-    package_source source = {job->path, job->ending > 0 ? files : NULL, names};
-    int is_package = follow && (job->ending > 0 || path_type(job->path) == PATH_DIR);
-    size_t len = 0, count = 0;
-    for (size_t i = 0; i < targets->count; i++) {
-        if (targets->items[i].kind != FILE_INSTALL_SCRIPT)
-            continue;
-        len += targets->items[i].chunks.file_size + 1;
-        count += targets->items[i].scripts.count + 1;
-    }
-    unsigned char *text = malloc(len ? len : 1);
-    text_part *parts = malloc((count ? count : 1) * sizeof *parts);
-    if (text == NULL || parts == NULL) {
-        free(text);
-        free(parts);
-        complain("out of memory");
-        return -1;
-    }
-    len = count = 0;
-    for (size_t i = 0; i < targets->count; i++) {
-        const chunk_list *chunks = &targets->items[i].chunks;
-        const string_ends *scripts = &targets->items[i].scripts;
-        if (targets->items[i].kind != FILE_INSTALL_SCRIPT || chunks->file_size == 0)
-            continue;
-        memcpy(text + len, chunks->buffer, chunks->file_size);
-        for (size_t k = 0; k < scripts->count; k++)
-            parts[count++] = (text_part){len + scripts->ends[k], TEXT_SCRIPT};
-        len += chunks->file_size;
-        if (text[len - 1] != '\n')
-            text[len++] = '\n';
-        if (scripts->count == 0)
-            parts[count++] = (text_part){len, TEXT_LINES};
-    }
-    int rc = trace_install(&job->trace, text, parts, count, is_package ? &source : NULL);
-    free(text);
-    free(parts);
-    return rc;
-}
-
 /*
  * Scores the commands in job->trace with model, those of the install scripts
  * themselves and those found behind them each on their own, and stores the
@@ -1835,20 +1854,19 @@ static int load_package(package_job *job, const scan_view *views, const options 
 {
     archive files = {0};
     name_list names = {0};
-    name_watch watch = {.names = opt->trace ? &names : NULL};
     int rc = 0;
     forget_complaint();
     job->ending = path_type(job->path) == PATH_FILE ? package_file_ending(job->path) : 0;
     if (job->ending > 0)
-        rc = archive_open_tgz(&files, job->path, scan_or_count, &watch);
-    job->bundled = watch.bundled;
+        rc = open_package_file(&files, job->path, opt->trace ? &names : NULL, &job->bundled);
     for (size_t v = 0; v < VIEWS && rc == 0; v++) {
         if (views[v].refs == NULL)
             continue;
         rc = job->ending > 0 ? collect_archive(&job->targets[v], &files, job->path, &views[v].options)
                              : collect_files_ex(&job->targets[v], job->path, &views[v].options);
         if (rc == 0 && v == VIEW_RAW && (opt->trace || opt->script_counts != NULL))
-            rc = follow_scripts(job, &files, &names, opt->trace);
+            rc = follow_scripts(&job->trace, &job->targets[VIEW_RAW], job->path, job->ending > 0 ? &files : NULL, &names,
+                                opt->trace);
         if (rc == 0)
             rc = collect_started(&job->targets[v], &job->trace.started, job->path, &views[v].options);
         for (size_t i = 0; i < job->targets[v].count; i++)
@@ -2021,6 +2039,32 @@ static int run_calibrate(int argc, char **argv)
         .limits = option_limits(&opt),
     };
     rc = calibrate(&cal, &settings);
+    close_zips(&zips);
+    return rc == 0 ? 0 : 1;
+}
+
+/*
+ * Runs "packguard light" on argv: counts two reference sets and writes a model
+ * file (see build_light()). Returns the exit status: 0 on success, 1 on
+ * failure, 2 on a usage error.
+ */
+static int run_light(int argc, char **argv)
+{
+    light_build_options opt;
+    zip_options zips = {.password = DEFAULT_PASSWORD};
+    int rc = parse_light_args(argc, argv, &opt, &zips);
+    if (rc != 0) {
+        close_zips(&zips);
+        usage();
+        return rc > 0 ? 0 : 2;
+    }
+    if (open_zips(&zips) != 0) {
+        close_zips(&zips);
+        return 1;
+    }
+    opt.ref_files = zips.malware.count > 0 ? &zips.malware_files : NULL;
+    opt.benign_files = zips.benign.count > 0 ? &zips.benign_files : NULL;
+    rc = build_light(&opt);
     close_zips(&zips);
     return rc == 0 ? 0 : 1;
 }
@@ -2235,14 +2279,17 @@ static int run_jobs(const scan_view *views, const options *opt)
  * packages were given; with --jobs the packages come from run_jobs() instead.
  * A package that fails is skipped and the exit status
  * is 1; a usage error exits with 2. "calibrate" as the first argument runs
- * run_calibrate() instead, "clean" runs run_clean(), and "scan" is accepted
- * and skipped. Stage 2 (the
+ * run_calibrate() instead, "light" runs run_light(), "clean" runs run_clean(),
+ * and "scan" is accepted and skipped. With --mode light no references are
+ * loaded and scan_light() does the work. Stage 2 (the
  * AI filter) is not wired in yet.
  */
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "calibrate") == 0)
         return run_calibrate(argc, argv);
+    if (argc > 1 && strcmp(argv[1], "light") == 0)
+        return run_light(argc, argv);
     if (argc > 1 && strcmp(argv[1], "clean") == 0)
         return run_clean(argc, argv);
     if (argc > 1 && strcmp(argv[1], "scan") == 0) {
@@ -2258,6 +2305,13 @@ int main(int argc, char **argv)
     }
     if (opt.jobs)
         stdout_binary();
+    if (opt.light) {
+        const light_scan light = {.model_path = opt.model_file, .packages = opt.packages, .package_count = opt.package_count,
+                                  .out_file = opt.out_file, .out_dir = opt.out_dir, .jobs = opt.jobs,
+                                  .nthreads = opt.nthreads};
+        stdout_binary();
+        return scan_light(&light) != 0;
+    }
     if (opt.calibration_file != NULL) {
         if (read_calibration(opt.calibration_file, &opt.calibrated) != 0) {
             if (opt.jobs)

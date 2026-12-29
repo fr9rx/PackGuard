@@ -1,0 +1,369 @@
+#include "light.h"
+
+#include "jobs.h"
+#include "message.h"
+#include "normalise.h"
+#include "platform.h"
+#include "primitives.h"
+#include "report.h"
+
+#include <errno.h>
+#include <inttypes.h>
+#include <math.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BATCH_PACKAGES 64u
+#define JOB_BATCH      16u
+#define HITS_ROOM      128u
+
+static const char *const clean_names[] = {"off", "only", "both"};
+
+/* One package of a batch: its path, what was read of it, the verdict, its time and why it failed. */
+typedef struct {
+    const char *path;
+    package_text text;
+    light_verdict verdict;
+    double seconds;
+    char *problem;
+    int failed;
+} light_job;
+
+/* A batch that the threads work through, one package after another. */
+typedef struct {
+    const light_model *model;
+    light_job *jobs;
+    size_t count;
+    atomic_size_t next;
+} light_batch;
+
+int light_open(light_model *model, const char *path)
+{
+    *model = (light_model){0};
+    if (model_file_read(path, &model->file) != 0)
+        return -1;
+    if (model->file.code != NULL)
+        model->code = count_model_open(model->file.code);
+    if (model->file.commands != NULL)
+        model->commands = count_model_open(model->file.commands);
+    if ((model->file.code != NULL && model->code == NULL) || (model->file.commands != NULL && model->commands == NULL)
+        || (model->file.view.normalise == 0) != (model->file.code != NULL && model->file.code->words == NULL)) {
+        light_close(model);
+        complain("%s: the counts in this model file make no sense, or memory ran out", path);
+        return -1;
+    }
+    return 0;
+}
+
+void light_close(light_model *model)
+{
+    count_model_free(model->code);
+    count_model_free(model->commands);
+    model_file_free(&model->file);
+    *model = (light_model){0};
+}
+
+view_options light_view(const light_model *model)
+{
+    view_options view = model->file.view;
+    if (view.normalise)
+        view.collapse = 0;
+    return view;
+}
+
+/* Scores the commands of trace, those of the scripts themselves and those behind them each on their own. Returns 0 or -1. */
+static int judge_commands(const count_model *model, const install_trace *trace, light_verdict *out)
+{
+    const size_t starts[] = {0, trace->own_len}, ends[] = {trace->own_len, trace->commands_len};
+    for (size_t i = 0; i < 2; i++) {
+        int better = count_model_score(model, trace->commands + starts[i], ends[i] - starts[i], &out->commands);
+        if (better < 0)
+            return -1;
+        if (better)
+            out->commands_at = starts[i] + out->commands.first;
+    }
+    out->commands_flagged = out->commands.score > count_model_limit(model, out->commands.total);
+    return 0;
+}
+
+int light_judge(const light_model *model, package_text *text, const char *path, light_verdict *out)
+{
+    const view_options *view = &model->file.view;
+    const word_points_data *points = model->file.points;
+    const char *best_file = NULL;
+    *out = (light_verdict){.code = {.score = -INFINITY}, .commands = {.score = -INFINITY}};
+    int rc = 0;
+    if (points != NULL && (out->words = calloc(points->count + 1, 1)) == NULL)
+        rc = -1;
+    if (rc == 0 && model->commands != NULL)
+        rc = judge_commands(model->commands, &text->trace, out);
+    for (size_t i = 0; i < text->code.count && rc == 0; i++) {
+        chunk_list *file = &text->code.items[i].chunks;
+        if (file->file_size == 0)
+            continue;
+        out->has_code = 1;
+        if (points != NULL)
+            word_points_find(points, file->buffer, file->file_size, out->words);
+        if (view->normalise && view->collapse)
+            file->file_size = collapse_repeats_ex(file->buffer, file->file_size, view->fixed_names);
+        int better = model->code != NULL ? count_model_score(model->code, file->buffer, file->file_size, &out->code) : 0;
+        if (better < 0)
+            rc = -1;
+        else if (better)
+            best_file = text->code.items[i].path;
+    }
+    if (rc == 0 && best_file != NULL) {
+        best_file = relative_to(best_file, path);
+        size_t len = strlen(best_file) + 1;
+        out->code_file = malloc(len);
+        if (out->code_file != NULL)
+            memcpy(out->code_file, best_file, len);
+        else
+            rc = -1;
+    }
+    if (rc != 0) {
+        complain("out of memory");
+        return -1;
+    }
+    out->code_flagged = model->code != NULL && out->code.score > count_model_limit(model->code, out->code.total);
+    if (points != NULL && out->has_code) {
+        size_t window = model->file.code != NULL ? model->file.code->window : 1;
+        out->word_score = word_points_sum(points, out->words);
+        out->words_flagged = out->word_score > points->threshold + limit_rise(points->growth, out->code.total, window);
+    }
+    return 0;
+}
+
+void free_light_verdict(light_verdict *verdict)
+{
+    free(verdict->code_file);
+    free(verdict->words);
+    *verdict = (light_verdict){0};
+}
+
+/* Pool body: reads and judges one package of the batch after another. */
+static void judge_worker(void *arg, size_t worker)
+{
+    light_batch *batch = arg;
+    view_options view = light_view(batch->model);
+    (void)worker;
+    for (size_t i; (i = atomic_fetch_add(&batch->next, 1)) < batch->count;) {
+        light_job *job = &batch->jobs[i];
+        double start = now_seconds();
+        forget_complaint();
+        job->failed = read_package_text(&job->text, job->path, NULL, &view) != 0
+                      || light_judge(batch->model, &job->text, job->path, &job->verdict) != 0;
+        if (job->failed) {
+            size_t len = strlen(last_complaint()) + 1;
+            job->problem = malloc(len);
+            if (job->problem != NULL)
+                memcpy(job->problem, last_complaint(), len);
+        }
+        job->seconds = now_seconds() - start;
+    }
+}
+
+/* Fills started, one entry per item of trace, with the keywords of JavaScript written to hits, HITS_ROOM bytes each. */
+static void list_started(const install_trace *trace, report_started *started, char *hits)
+{
+    for (size_t i = 0; i < trace->count; i++, hits += HITS_ROOM) {
+        const trace_item *item = &trace->items[i];
+        primitives_hits_string(item->hits, hits, HITS_ROOM);
+        started[i] = (report_started){
+            .name = item->name,
+            .kind = trace_kind_name(item->kind),
+            .from = item->from != SIZE_MAX ? trace->items[item->from].name : NULL,
+            .reason = item->reason,
+            .hits = item->kind == TRACE_JS ? hits : NULL,
+            .flagged = item->is_flagged,
+        };
+    }
+}
+
+/* Writes report to where scan sends it: a line of a job, a file of its own, one file, or standard output. Returns 0 or -1. */
+static int send_report(const light_scan *scan, const light_job *job, size_t ending, const package_report *report)
+{
+    if (scan->jobs)
+        return job_report(job->path, report);
+    if (scan->out_dir == NULL && scan->out_file == NULL)
+        return write_report(stdout, report) == 0 && fflush(stdout) == 0 ? 0 : -1;
+    char *path = NULL;
+    if (scan->out_dir != NULL) {
+        size_t len;
+        const char *base = last_component(job->path, &len);
+        size_t room = strlen(scan->out_dir) + len + 7;
+        path = malloc(room);
+        if (path == NULL)
+            return -1;
+        snprintf(path, room, "%s/%.*s.json", scan->out_dir, (int)(len - ending), base);
+    }
+    int rc = write_report_file(path != NULL ? path : scan->out_file, report);
+    if (rc != 0)
+        complain("%s: %s", path != NULL ? path : scan->out_file, strerror(errno));
+    free(path);
+    return rc;
+}
+
+/* Builds and sends the report of a judged package and prints one line about it to stderr. Returns 0 or -1. */
+static int write_light(const light_scan *scan, const light_model *model, const light_job *job)
+{
+    const light_verdict *v = &job->verdict;
+    const install_trace *trace = &job->text.trace;
+    const word_points_data *points = model->file.points;
+    size_t ending = path_type(job->path) == PATH_FILE ? package_file_ending(job->path) : 0;
+    size_t items = trace->count ? trace->count : 1;
+    size_t window = model->file.code != NULL ? model->file.code->window : 1;
+    char name[512], version[512], checksum[17];
+    report_started *started = malloc(items * sizeof *started);
+    char *hits = malloc(items * HITS_ROOM);
+    telling_word *words = malloc((points != NULL ? points->count + 1 : 1) * sizeof *words);
+    int rc = started == NULL || hits == NULL || words == NULL ? -1 : 0;
+    if (rc == 0) {
+        list_started(trace, started, hits);
+        package_id(job->path, ending, name, version, sizeof name);
+        snprintf(checksum, sizeof checksum, "%016" PRIx64, model->file.checksum);
+        package_report report = {
+            .package = name,
+            .version = version,
+            .mode = "light",
+            .model = checksum,
+            .flagged = v->code_flagged || v->commands_flagged || v->words_flagged,
+            .clean_mode = model->file.view.clean != CLEAN_OFF ? clean_names[model->file.view.clean] : NULL,
+            .clean_changed = job->text.code.changed,
+            .clean_solved = job->text.code.solved,
+            .clean_unsolved = job->text.code.unsolved,
+            .fixed_names = model->file.view.fixed_names,
+            .has_count = model->code != NULL,
+            .count_score = v->code.score,
+            .count_threshold = model->code != NULL ? count_model_limit(model->code, v->code.total) : 0.0,
+            .count_flagged = v->code_flagged,
+            .count_file = v->code_file,
+            .count_first = v->code.first,
+            .count_tokens = v->code.tokens,
+            .has_word_points = points != NULL,
+            .has_words = v->has_code,
+            .word_score = v->word_score,
+            .word_threshold = points != NULL ? points->threshold + limit_rise(points->growth, v->code.total, window) : 0.0,
+            .word_flagged = v->words_flagged,
+            .words = words,
+            .word_count = points != NULL ? word_points_list(points, v->words, words) : 0,
+            .has_script_model = model->commands != NULL,
+            .script_score = v->commands.score,
+            .script_threshold = model->commands != NULL ? count_model_limit(model->commands, v->commands.total) : 0.0,
+            .script_flagged = v->commands_flagged,
+            .script_keywords = primitives_flagged(primitives_scan(trace->commands, trace->commands_len), 1),
+            .script_text = v->commands.tokens > 0 ? trace->commands + v->commands_at : NULL,
+            .script_text_len = v->commands.tokens,
+            .has_trace = 1,
+            .trace_flagged = trace->is_flagged,
+            .started = started,
+            .started_count = trace->count,
+            .seconds = job->seconds,
+            .has_seconds = 1,
+        };
+        rc = send_report(scan, job, ending, &report);
+        fprintf(stderr, "packguard: %s: %s, code %.4f, commands %.4f, %.4f points, %.2f s\n", job->path,
+                report.flagged ? "flagged" : "clean", v->code.score, v->commands.score, v->word_score, job->seconds);
+    }
+    free(words);
+    free(hits);
+    free(started);
+    return rc;
+}
+
+/* Scans packages[0..n) together and writes their reports in order. Returns how many failed. */
+static int scan_together(const light_scan *scan, const light_model *model, thread_pool *pool, char **packages, size_t n)
+{
+    int failures = 0;
+    light_batch batch = {.model = model, .jobs = calloc(n, sizeof *batch.jobs), .count = n};
+    if (batch.jobs != NULL) {
+        for (size_t i = 0; i < n; i++)
+            batch.jobs[i].path = packages[i];
+        atomic_init(&batch.next, 0);
+        pool_run(pool, judge_worker, &batch);
+    }
+    for (size_t i = 0; i < n; i++) {
+        light_job *job = batch.jobs != NULL ? &batch.jobs[i] : NULL;
+        if (job != NULL && !job->failed && job->text.bundled > 0) {
+            fprintf(stderr, "packguard: warning: %s: %zu files of packages bundled inside it were not judged\n", job->path,
+                    job->text.bundled);
+            if (scan->jobs)
+                job_unscanned(job->path, job->text.bundled);
+        }
+        if (job == NULL || job->failed || write_light(scan, model, job) != 0) {
+            const char *problem = job != NULL && job->problem != NULL && job->problem[0] != '\0' ? job->problem
+                                                                                                  : "the scan failed";
+            fprintf(stderr, "packguard: %s: scan failed\n", packages[i]);
+            if (scan->jobs)
+                job_failed(packages[i], problem);
+            failures++;
+        }
+        if (job != NULL) {
+            free(job->problem);
+            free_light_verdict(&job->verdict);
+            free_package_text(&job->text);
+        }
+    }
+    free(batch.jobs);
+    return failures;
+}
+
+/* Scans the packages whose paths come in on standard input until it ends. Returns how many failed, or -1. */
+static int scan_jobs(const light_scan *scan, const light_model *model, thread_pool *pool)
+{
+    line_reader *reader = line_reader_start(stdin);
+    if (reader == NULL) {
+        job_fatal("standard input cannot be read");
+        return -1;
+    }
+    char *lines[JOB_BATCH];
+    size_t n;
+    int failures = 0;
+    while ((n = line_reader_take(reader, lines, JOB_BATCH)) > 0) {
+        failures += scan_together(scan, model, pool, lines, n);
+        for (size_t i = 0; i < n; i++)
+            free(lines[i]);
+        if (ferror(stdout))
+            return -1;
+    }
+    if (line_reader_free(reader) != 0) {
+        job_fatal("out of memory while reading standard input");
+        return -1;
+    }
+    return failures;
+}
+
+int scan_light(const light_scan *scan)
+{
+    light_model model;
+    double start = now_seconds();
+    if (light_open(&model, scan->model_path) != 0) {
+        if (scan->jobs)
+            job_fatal(last_complaint());
+        return -1;
+    }
+    thread_pool *pool = pool_create(scan->nthreads);
+    if (pool == NULL) {
+        light_close(&model);
+        complain("the threads cannot be started");
+        if (scan->jobs)
+            job_fatal(last_complaint());
+        return -1;
+    }
+    fprintf(stderr, "packguard: light mode, model %016" PRIx64 " opened in %.2f s on %zu threads\n", model.file.checksum,
+            now_seconds() - start, scan->nthreads);
+    int failures = 0;
+    if (scan->jobs) {
+        job_ready(now_seconds() - start, scan->nthreads, 0, 0);
+        failures = scan_jobs(scan, &model, pool);
+    }
+    for (size_t i = 0; i < scan->package_count; i += BATCH_PACKAGES) {
+        size_t n = scan->package_count - i < BATCH_PACKAGES ? scan->package_count - i : BATCH_PACKAGES;
+        failures += scan_together(scan, &model, pool, scan->packages + i, n);
+    }
+    pool_free(pool);
+    light_close(&model);
+    return failures;
+}

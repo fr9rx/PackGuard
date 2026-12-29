@@ -138,6 +138,16 @@ double count_model_threshold(const count_model *model)
     return model->data->threshold;
 }
 
+double limit_rise(double growth, size_t total, size_t window)
+{
+    return growth != 0 && total > window ? growth * log2((double)total / (double)window) : 0.0;
+}
+
+double count_model_limit(const count_model *model, size_t total)
+{
+    return model->data->threshold + limit_rise(model->data->growth, total, model->data->window);
+}
+
 int count_model_has_grammar(const count_model *model)
 {
     return model->rules != NULL;
@@ -274,20 +284,19 @@ static int find_shapes(const count_model *m, const symbol_list *s, count_window 
     return 0;
 }
 
-int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best)
+/* Scores the symbols of one file as count_model_score() describes. */
+static int score_symbols(const count_model *model, const symbol_list *symbols, count_window *best)
 {
     size_t window = model->data->window;
-    size_t room = model->data->words == NULL ? len + 1 : len / 2 + 1;
-    symbol_list symbols = {malloc(room * sizeof *symbols.items), 0};
     double *bits = malloc(window * sizeof *bits);
-    int found = symbols.items == NULL || bits == NULL || read_symbols(model, stream, len, &symbols) != 0 ? -1 : 0;
-    size_t count = 0, token = 0;
-    for (size_t at = 0; found == 0 && at < symbols.count; at++)
-        count += token_count(model, symbols.items[at]);
+    int found = bits == NULL ? -1 : 0;
+    size_t count = 0, token = 0, total = best->total;
+    for (size_t at = 0; at < symbols->count; at++)
+        count += token_count(model, symbols->items[at]);
     double sum = 0;
-    for (size_t at = 0; found >= 0 && at < symbols.count; at++) {
-        double gain = token_gain(model, symbols.items, at);
-        for (size_t end = token + token_count(model, symbols.items[at]); token < end; token++) {
+    for (size_t at = 0; found >= 0 && at < symbols->count; at++) {
+        double gain = token_gain(model, symbols->items, at);
+        for (size_t end = token + token_count(model, symbols->items[at]); token < end; token++) {
             sum += gain;
             if (token >= window)
                 sum -= bits[token % window];
@@ -301,11 +310,28 @@ int count_model_score(const count_model *model, const unsigned char *stream, siz
         }
     }
     if (found == 1 && model->rules != NULL && best->score > model->data->threshold
-        && find_shapes(model, &symbols, best) != 0)
+        && find_shapes(model, symbols, best) != 0)
         found = -1;
-    free(symbols.items);
+    best->total = total + count;
     free(bits);
     return found;
+}
+
+int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best)
+{
+    size_t room = model->data->words == NULL ? len + 1 : len / 2 + 1;
+    symbol_list symbols = {malloc(room * sizeof *symbols.items), 0};
+    int found = -1;
+    if (symbols.items != NULL && read_symbols(model, stream, len, &symbols) == 0)
+        found = score_symbols(model, &symbols, best);
+    free(symbols.items);
+    return found;
+}
+
+int count_model_score_symbols(const count_model *model, const uint16_t *symbols, size_t count, count_window *best)
+{
+    symbol_list list = {(uint16_t *)symbols, count};
+    return score_symbols(model, &list, best);
 }
 
 char *count_model_shape_text(const count_model *model, const count_shape *shape)

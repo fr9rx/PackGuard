@@ -5,12 +5,13 @@
 
 #define TELLING_WORD_MAX 48u
 
-/* Telling words in strcmp() order, the points of each, and the sum above which a package is flagged. */
+/* Telling words in strcmp() order, their points, the sum above which a package is flagged and its rise per doubling. */
 typedef struct {
     const char *const *words;
     const double *points;
     size_t count;
     double threshold;
+    double growth;
 } word_points_data;
 
 /* A word found in a package: its text for people, what it is ("name", "module" or "string") and its points. */

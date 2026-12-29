@@ -351,6 +351,13 @@ static int write_to(const report_out *out, const package_report *r)
     put_string(out, r->package);
     put(out, ",\n  \"version\": ");
     put_string(out, r->version);
+    if (r->mode != NULL) {
+        put(out, ",\n  \"mode\": ");
+        put_string(out, r->mode);
+        put(out, ",\n  \"model\": ");
+        put_string(out, r->model);
+        putf(out, ",\n  \"flagged\": %s", r->flagged ? "true" : "false");
+    }
     put(out, ",\n  \"score\": ");
     if (r->has_score)
         put_number(out, r->score);

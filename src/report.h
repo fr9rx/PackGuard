@@ -85,6 +85,8 @@ typedef struct {
 typedef struct {
     const char *package;
     const char *version;
+    const char *mode;
+    const char *model;
     double score;
     int has_score;
     double score_raw;
@@ -167,7 +169,9 @@ typedef struct {
 
 /*
  * Writes r to out as the JSON object stage 2 reads:
- * package, version, score (null when has_score is 0), ignored_small_chunks
+ * package, version, mode, model and flagged (only when mode is not NULL, that
+ * is for a scan with a model file alone: "light", the checksum of that file and
+ * the verdict), score (null when has_score is 0), ignored_small_chunks
  * and ignored_small_norm_chunks (each only when positive: raw and normalised
  * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the

@@ -31,7 +31,7 @@ typedef struct {
     int fixed_names;
 } view_options;
 
-/* A loaded file: chunks, kind, size before cleaning, the index of the file it was made from, and the scripts in it if known. */
+/* A loaded file: chunks, kind, size before cleaning, index of the file it was made from in its first list, and its scripts. */
 typedef struct {
     char *path;
     chunk_list chunks;
