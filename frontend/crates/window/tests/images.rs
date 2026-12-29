@@ -10,9 +10,10 @@ use packguard_core::{
     engine::EngineEvent,
     history::ScanMeta,
     report::{
-        CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, Started, TellingWord,
-        Verdict, View as CodeView, WordAnswer,
+        CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, PackageResult, Started,
+        TellingWord, Verdict, View as CodeView, WordAnswer,
     },
+    tools::ToolEvent,
 };
 use packguard_window::{
     app::{Launch, PackGuard, View},
@@ -21,6 +22,7 @@ use packguard_window::{
 
 const WIDTH: f32 = 1400.0;
 const HEIGHT: f32 = 860.0;
+const SMALLEST: [f32; 2] = [980.0, 560.0];
 const FRAME: f32 = 1.0 / 60.0;
 
 /// Draws the window hidden with the real renderer and looks at the pixels. Every picture is also saved to
@@ -34,7 +36,7 @@ fn main() {
         packguard_window::init(cx).unwrap();
         cx.spawn(async move |cx| {
             type Test = fn(&mut Stage, &mut App) -> Result<()>;
-            let tests: [(&str, Test); 11] = [
+            let tests: [(&str, Test); 13] = [
                 ("stopped", stopped),
                 ("opening", opening),
                 ("rest", rest),
@@ -46,9 +48,16 @@ fn main() {
                 ("install_scripts", install_scripts),
                 ("telling_words", telling_words),
                 ("pages", pages),
+                ("light_mode", light_mode),
+                ("light_mode_small", light_mode_small),
             ];
             for (name, test) in tests {
-                let result = match Stage::open(name == "opening", cx).await {
+                let size = if name.ends_with("_small") {
+                    SMALLEST
+                } else {
+                    [WIDTH, HEIGHT]
+                };
+                let result = match Stage::open(name == "opening", size, cx).await {
                     Ok(mut stage) => cx.update(|cx| {
                         let result = test(&mut stage, cx);
                         let close =
@@ -85,7 +94,7 @@ struct Stage {
 
 impl Stage {
     /// Opens a hidden window without an engine and with an empty data folder.
-    async fn open(intro: bool, cx: &mut gpui::AsyncApp) -> Result<Self> {
+    async fn open(intro: bool, wanted: [f32; 2], cx: &mut gpui::AsyncApp) -> Result<Self> {
         let data_dir =
             std::env::temp_dir().join(format!("packguard-images-{}", std::process::id()));
         let launch = Launch {
@@ -100,7 +109,7 @@ impl Stage {
             .update(|cx| {
                 let bounds = Bounds {
                     origin: point(px(0.0), px(0.0)),
-                    size: size(px(WIDTH), px(HEIGHT)),
+                    size: size(px(wanted[0]), px(wanted[1])),
                 };
                 let options = WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -116,10 +125,25 @@ impl Stage {
         let mut stage = Self {
             window: window.into(),
             view,
-            size: [WIDTH, HEIGHT],
+            size: wanted,
         };
+        if wanted == SMALLEST {
+            cx.update(|cx| {
+                stage.window.update(cx, |_, window, _| {
+                    window.resize(size(px(wanted[0]), px(wanted[1])));
+                })
+            })?;
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(300))
+                .await;
+        }
         let picture = cx.update(|cx| stage.picture("size", cx))?;
         stage.size = picture.size();
+        ensure!(
+            wanted != SMALLEST || stage.size[0] < 1000.0,
+            "the window is {:?}",
+            stage.size
+        );
         Ok(stage)
     }
 
@@ -595,6 +619,106 @@ fn stopped(stage: &mut Stage, cx: &mut App) -> Result<()> {
     stage.pass(120, cx);
     stage.picture("stopped", cx)?;
     Ok(())
+}
+
+/// Takes pictures of the pages of light mode and of building a model, with names that end in `ending`.
+fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
+    let shot = |stage: &mut Stage, name: &str, scroll: f32, cx: &mut App| {
+        stage.view.update(cx, |app, cx| app.scroll_page(scroll, cx));
+        stage.pass(60, cx);
+        stage.picture(&format!("light_{name}{ending}"), cx)
+    };
+    stage.view.update(cx, |app, cx| {
+        app.forget_light_mode(cx);
+        app.show(View::Advanced, cx);
+        app.show_tool(2, cx);
+    });
+    let known = shot(stage, "model_page", 0.0, cx)?;
+    shot(stage, "model_page_low", 420.0, cx)?;
+    shot(stage, "model_page_end", 2000.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        let folder = PathBuf::from("C:/Users/someone/Downloads/a long name/of a folder/packages");
+        app.set_model_packages(false, vec![folder], cx);
+        app.set_model_packages(true, vec!["a.zip".into(), "b.zip".into()], cx);
+        app.on_build(ToolEvent::Built {
+            file: "C:/Users/someone/AppData/Local/PackGuard/light.model".into(),
+            text: "malware: 2112 of 2112 packages, 45210 different runs, 13 s\n\
+                   harmless: 402 of 402 packages, 981204 different runs, 40 s\n\
+                   code: malware 182000 pieces of 2000 packages, harmless 182000 of 400, 1 files on both sides \
+                   left out\ncode: 540000 runs in 2100000 bytes, limit 0.4210, rising by 0.02 per doubling\n\
+                   held back: 1129 of 1717 malware packages caught, 8 of 402 harmless ones flagged"
+                .into(),
+        });
+    });
+    let own = shot(stage, "model_own", 0.0, cx)?;
+    ensure!(own.difference(&known) > 0.1, "the chosen packages show");
+    shot(stage, "model_result", 2000.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.on_build(ToolEvent::Failed(
+            "packguard: nothing: No such file or directory".into(),
+        ));
+        app.use_model(PathBuf::from("C:/models/my.model"), cx);
+    });
+    shot(stage, "model_failed", 2000.0, cx)?;
+    stage.view.update(cx, |app, cx| app.show_tool(0, cx));
+    shot(stage, "advanced", 0.0, cx)?;
+    shot(stage, "advanced_low", 800.0, cx)?;
+    stage.view.update(cx, |app, cx| app.show(View::Setup, cx));
+    shot(stage, "setup", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.start_made_up(20, cx);
+        let mut result = PackageResult::bare(
+            3,
+            "package-3",
+            "1.0.0",
+            "C:/x/package-3".into(),
+            Verdict::Safe,
+        );
+        result.model = Some("4fe8d0905583b782".into());
+        result.count_model = Some(CountAnswer {
+            score: -0.1874,
+            threshold: 0.0,
+            flagged: false,
+            file: "index.js".into(),
+            shapes: Vec::new(),
+        });
+        result.word_points = Some(WordAnswer {
+            score: Some(0.0),
+            threshold: 9.8,
+            ..Default::default()
+        });
+        app.on_engine(
+            EngineEvent::Verdict {
+                scan: SCAN,
+                result: Box::new(result),
+            },
+            cx,
+        );
+    });
+    stage.pass(200, cx);
+    shot(stage, "gates", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.open_detail(3, point(px(700.0), px(300.0)), cx);
+    });
+    stage.pass(60, cx);
+    shot(stage, "detail", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.close_detail(cx);
+        app.show(View::List, cx);
+    });
+    stage.pass(60, cx);
+    shot(stage, "list", 0.0, cx)?;
+    Ok(())
+}
+
+/// Light mode and the model page at the usual size.
+fn light_mode(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    light_pictures(stage, "", cx)
+}
+
+/// The same at the smallest size the window can have.
+fn light_mode_small(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    light_pictures(stage, "_small", cx)
 }
 
 /// Every page draws its text.

@@ -178,6 +178,8 @@ pub struct PackageResult {
     pub stage2: Option<Stage2Answer>,
     pub flagged_chunks: u64,
     pub chunks: Vec<FlaggedChunk>,
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 impl PackageResult {
@@ -206,6 +208,7 @@ impl PackageResult {
             stage2: None,
             flagged_chunks: 0,
             chunks: Vec::new(),
+            model: None,
         }
     }
 }
@@ -276,6 +279,8 @@ struct CountMatch {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Report {
+    mode: Option<String>,
+    model: Option<String>,
     score: Option<f64>,
     threshold: Option<f64>,
     flagged: Option<bool>,
@@ -309,6 +314,15 @@ impl Report {
     /// Whether Stage 1 flagged the package; `None` when the report has no verdict.
     pub fn flagged(&self) -> Option<bool> {
         self.flagged
+    }
+
+    /// Whether the report holds code that Stage 2 can read. Stage 2 answers "clean" for a report without any, so such a
+    /// report must never be put to it. Blank means what Python's `strip` leaves nothing of.
+    pub fn has_code(&self) -> bool {
+        let is_blank = |letter: char| letter.is_whitespace() || ('\x1c'..='\x1f').contains(&letter);
+        self.chunks
+            .iter()
+            .any(|chunk| !chunk.text.chars().all(is_blank))
     }
 
     /// The closest known malware: the normalised view's match when that view
@@ -476,6 +490,8 @@ impl Report {
         result.seconds = self.seconds;
         result.chunks = chunks;
         result.flagged_chunks = total;
+        let is_light = self.mode.as_deref() == Some("light");
+        result.model = self.model.clone().filter(|_| is_light);
     }
 }
 
@@ -570,6 +586,52 @@ mod tests {
         stored.as_object_mut().unwrap().remove("word_points");
         let old: PackageResult = serde_json::from_value(stored).unwrap();
         assert!(old.word_points.is_none());
+    }
+
+    #[test]
+    fn a_report_of_light_mode_is_read() {
+        let report = json!({
+            "package": "x", "version": "1.0.0", "mode": "light", "model": "4fe8d0905583b782", "flagged": true,
+            "score": null, "names": "fixed", "count_score": 1.5578, "count_threshold": 0.0, "count_flagged": true,
+            "count_match": { "file": "index.js", "token": 0, "tokens": 208 },
+            "word_points": { "score": 0.0, "threshold": 0.0, "flagged": false, "words": [] },
+            "install_trace": { "flagged": false, "votes": false, "items": [] }, "seconds": 0.0004, "chunks": []
+        });
+        let read: Report = serde_json::from_value(report.clone()).unwrap();
+        assert_eq!(read.flagged(), Some(true));
+        let result = filled(report);
+        assert_eq!(result.model.as_deref(), Some("4fe8d0905583b782"));
+        assert!(result.score.is_none() && result.chunks.is_empty());
+        assert!(
+            result
+                .count_model
+                .is_some_and(|a| a.flagged && a.file == "index.js")
+        );
+        assert!(filled(json!({ "model": "x" })).model.is_none());
+        let mut stored = serde_json::to_value(filled(json!({}))).unwrap();
+        stored.as_object_mut().unwrap().remove("model");
+        let old: PackageResult = serde_json::from_value(stored).unwrap();
+        assert!(old.model.is_none());
+    }
+
+    #[test]
+    fn the_pieces_of_a_light_report_are_code_for_stage_2_and_no_matches() {
+        let report = json!({
+            "mode": "light", "model": "x", "flagged": true,
+            "chunks": [{ "file": "index.js", "kind": "js", "start": 0, "text": "eval(x)" }]
+        });
+        let read: Report = serde_json::from_value(report.clone()).unwrap();
+        assert!(read.has_code());
+        let result = filled(report);
+        assert!(result.chunks.is_empty() && result.flagged_chunks == 0 && result.closest.is_none());
+        for chunks in [
+            json!([]),
+            json!([{ "file": "a.js", "text": "" }]),
+            json!([{ "text": " \n\t\u{1c}" }]),
+        ] {
+            let read: Report = serde_json::from_value(json!({ "chunks": chunks })).unwrap();
+            assert!(!read.has_code());
+        }
     }
 
     #[test]

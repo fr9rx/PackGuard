@@ -1,8 +1,10 @@
 use packguard_core::options::{
-    CalibrateOptions, Command, FIXED_NAMES_ON_IN_KNOWN_MODE, GRAMMAR_ON_IN_KNOWN_MODE, Kind, Mode,
-    OPTIONS, SCRIPT_MODEL_ON_IN_KNOWN_MODE, ScanOptions, TRACE_ON_IN_KNOWN_MODE, Value,
-    WORD_POINTS_ON_IN_KNOWN_MODE,
+    CalibrateOptions, CleanMode, Command, FIXED_NAMES_ON_IN_KNOWN_MODE, GRAMMAR_ON_IN_KNOWN_MODE,
+    Kind, LightOptions, LightView, Mode, OPTIONS, SCRIPT_MODEL_ON_IN_KNOWN_MODE, ScanOptions,
+    TRACE_ON_IN_KNOWN_MODE, Value, WORD_POINTS_ON_IN_KNOWN_MODE,
 };
+use packguard_core::references::Resolved;
+use packguard_core::tools::light_args;
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -54,11 +56,98 @@ fn every_flag_of_the_usage_text_is_in_the_table_and_the_reverse() {
     let text = String::from_utf8_lossy(&output.stderr);
     let usage = text.split("  Scores every").next().unwrap();
     let (scan, rest) = usage.split_once("packguard calibrate").unwrap();
-    let (calibrate, clean) = rest.split_once("packguard clean").unwrap();
+    let (calibrate, rest) = rest.split_once("packguard light").unwrap();
+    let (light, rest) = rest.split_once("packguard scan --mode light").unwrap();
+    let (light_scan, clean) = rest.split_once("packguard clean").unwrap();
     let scan = scan.split_once("[scan]").unwrap().1;
-    assert_eq!(flags(scan), table(Command::Scan));
+    let mut of_scan = flags(scan);
+    of_scan.extend(flags(&format!("--mode{light_scan}")));
+    of_scan.remove("light");
+    assert_eq!(of_scan, table(Command::Scan));
     assert_eq!(flags(calibrate), table(Command::Calibrate));
+    assert_eq!(flags(light), table(Command::Light));
     assert_eq!(flags(clean), table(Command::Clean));
+}
+
+#[test]
+fn light_mode_takes_only_the_model_and_threads() {
+    let mut options = ScanOptions::default();
+    options.set("-t", Value::Number(Some(0.6)));
+    assert!(options.unavailable("--model", true).is_some());
+    options.set("--mode", Value::Segment(2));
+    assert_eq!(options.mode, Mode::Light);
+    assert_eq!(line(&options), "--mode light");
+    options.set("--model", Value::Path(Some("my.model".into())));
+    options.set("-j", Value::Number(Some(2.0)));
+    assert_eq!(line(&options), "--mode light -j 2 --model my.model");
+    for option in OPTIONS.iter().filter(|o| o.command == Command::Scan) {
+        let used = matches!(option.flag, "--mode" | "--model" | "-j");
+        if option.handled.is_none() {
+            assert_eq!(options.unavailable(option.flag, true).is_none(), used);
+        }
+    }
+    options.set("--mode", Value::Segment(0));
+    assert_eq!(options.model, Some(PathBuf::from("my.model")));
+    assert_eq!(line(&options), "--mode known -j 2");
+}
+
+#[test]
+fn a_model_is_built_from_what_was_chosen() {
+    let text = |args: Vec<OsString>| {
+        args.iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let mut options = LightOptions::default();
+    assert_eq!(text(options.to_args()), "--fixed-names 1");
+    options.view = LightView::Raw;
+    options.clean = CleanMode::Both;
+    options.false_alarms = 1.5;
+    options.order = Some(5);
+    options.window = Some(512);
+    options.least_count = 2;
+    options.max_runs = 5000;
+    options.threads = Some(3);
+    assert_eq!(
+        text(options.to_args()),
+        "--view raw --clean both --false-alarms 1.5 --order 5 --window 512 --least-count 2 --max-runs 5000 -j 3"
+    );
+    assert!(options.conflict("--order").is_none());
+    options.view = LightView::Ast;
+    assert!(options.conflict("--order").is_some());
+
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("light_args");
+    let (zips, folder) = (root.join("zips"), root.join("folder"));
+    std::fs::create_dir_all(&zips).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(zips.join("a.zip"), "").unwrap();
+    let mut packages = Resolved {
+        malware: vec![folder.clone()],
+        benign: vec![zips.clone()],
+        password: Some("secret".into()),
+    };
+    let base = LightOptions::default();
+    let out = root.join("my.model");
+    let args = light_args(&base, &packages, &out).unwrap();
+    let (zips_text, folder_text) = (zips.display(), folder.display());
+    assert_eq!(
+        text(args),
+        format!(
+            "light --fixed-names 1 -o {} --zip-password secret --benign-zip {zips_text} -- {folder_text}",
+            out.display()
+        )
+    );
+    std::mem::swap(&mut packages.malware, &mut packages.benign);
+    packages.password = None;
+    let args = text(light_args(&base, &packages, &out).unwrap());
+    assert!(args.ends_with(&format!("--ref-zip {zips_text} -B {folder_text}")));
+    packages.benign = vec![folder.clone(), folder];
+    assert!(light_args(&base, &packages, &out).is_err());
+    packages.benign = Vec::new();
+    assert!(light_args(&base, &packages, &out).is_err());
+    packages.benign = vec![root.join("gone")];
+    assert!(light_args(&base, &packages, &out).is_err());
 }
 
 #[test]

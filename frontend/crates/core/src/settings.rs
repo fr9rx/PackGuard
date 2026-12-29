@@ -1,4 +1,4 @@
-use crate::options::ScanOptions;
+use crate::options::{LightOptions, ScanOptions};
 use crate::references::ReferenceSet;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -14,6 +14,7 @@ pub struct Settings {
     pub references: ReferenceSet,
     pub stage2: bool,
     pub reduced_motion: Option<bool>,
+    pub light: LightOptions,
 }
 
 impl Default for Settings {
@@ -24,6 +25,7 @@ impl Default for Settings {
             references: ReferenceSet::default(),
             stage2: true,
             reduced_motion: None,
+            light: LightOptions::default(),
         }
     }
 }
@@ -89,7 +91,7 @@ pub fn save(data_dir: &Path, settings: &Settings) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::options::Mode;
+    use crate::options::{LightView, Mode};
 
     #[test]
     fn missing_damaged_and_saved_settings() {
@@ -108,6 +110,25 @@ mod tests {
         save(&data, &settings).unwrap();
         assert_eq!(load(&data), settings);
         assert!(are_stored(&data));
+    }
+
+    #[test]
+    fn settings_from_before_light_mode_load_and_the_new_ones_survive_a_restart() {
+        let old = r#"{"options": {"mode": "known", "threshold": 0.6}, "stage2": false}"#;
+        let settings = read(old).unwrap();
+        assert_eq!(settings.options.mode, Mode::Known);
+        assert_eq!(settings.options.threshold, 0.6);
+        assert_eq!(settings.options.model, None);
+        assert_eq!(settings.light, LightOptions::default());
+        let data = crate::scratch("settings_light");
+        let mut settings = settings;
+        settings.options.set_mode(Mode::Light);
+        settings.options.model = Some("C:/models/my.model".into());
+        settings.light.view = LightView::Raw;
+        settings.light.order = Some(5);
+        settings.light.malware = vec!["C:/packages/bad".into()];
+        save(&data, &settings).unwrap();
+        assert_eq!(load(&data), settings);
     }
 
     #[test]

@@ -6,13 +6,13 @@ use gpui::{
 };
 use packguard_core::{
     history::ScanRecord,
-    options::{CleanMode, Command, Kind, OPTIONS, OptionInfo},
+    options::{CleanMode, Command, Kind, LightView, OPTIONS, OptionInfo, Value},
     references::{FULL_NEEDS_BYTES, HALF_NEEDS_BYTES, ReferenceSet},
 };
 
 use crate::{
     MONO,
-    app::{MOTION, PackGuard, Stage2State, TOOL, Tool, fate_of},
+    app::{MODEL_PAGE, MOTION, PackGuard, Stage2State, TOOL, Tool, fate_of},
     controls::{
         Tone, button, heading, note, progress_bar, quiet_button, segments, some, switch, title,
     },
@@ -23,7 +23,7 @@ use crate::{
     soft, solid,
 };
 
-const TOOLS: [&str; 3] = ["Scan", "Calibrate", "Clean"];
+const TOOLS: [&str; 4] = ["Scan", "Calibrate", "Light model", "Clean"];
 
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -110,7 +110,8 @@ impl PackGuard {
         ];
         match self.page {
             1 => content.extend(self.calibrate_part(cx)),
-            2 => content.extend(self.clean_part(cx)),
+            MODEL_PAGE => content.extend(self.model_part(cx)),
+            3 => content.extend(self.clean_part(cx)),
             _ => content.extend(self.scan_part(cx)),
         }
         self.scrolling_page("advanced", content)
@@ -159,11 +160,20 @@ impl PackGuard {
         content
     }
 
-    /// Draws the control of a scan option on the page: as in the panel, plus the field of the AST view and the file
-    /// of a calibration.
+    /// Draws the control of a scan option on the page: as in the panel, plus the field of the AST view and the files
+    /// of a calibration and a model.
     fn scan_control(&self, info: &'static OptionInfo, cx: &mut Context<Self>) -> AnyElement {
         if info.kind == Kind::Path {
-            let file = self.settings.options.calibration.clone();
+            let flag = info.flag;
+            let file = match self.settings.options.value(flag) {
+                Some(Value::Path(file)) => file,
+                _ => None,
+            };
+            let blocked = self
+                .settings
+                .options
+                .unavailable(flag, self.has_benign)
+                .is_some();
             let name = file.as_ref().map_or_else(
                 || "none".to_owned(),
                 |file| {
@@ -176,18 +186,28 @@ impl PackGuard {
                 .items_center()
                 .gap(px(8.0))
                 .child(note(name).max_w(px(160.0)).truncate())
-                .child(quiet_button(
-                    "pick calibration",
-                    "Choose…",
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.pick_calibration(cx)),
-                ))
-                .when(file.is_some(), |line| {
+                .when(blocked, |line| {
+                    line.child(button(flag, "Choose…", Tone::Plain, None))
+                })
+                .when(!blocked, |line| {
                     line.child(quiet_button(
-                        "no calibration",
+                        flag,
+                        "Choose…",
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            if flag == "--model" {
+                                this.pick_model(cx);
+                            } else {
+                                this.pick_calibration(cx);
+                            }
+                        }),
+                    ))
+                })
+                .when(file.is_some() && !blocked, |line| {
+                    line.child(quiet_button(
+                        info.name,
                         "Clear",
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            let none = packguard_core::options::Value::Path(None);
-                            this.set_option("-C", none, cx);
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.set_option(flag, Value::Path(None), cx);
                         }),
                     ))
                 })
@@ -207,10 +227,12 @@ impl PackGuard {
             .into_any_element()
     }
 
-    /// Puts every option of a scan back to the scanner's default for the mode.
+    /// Puts every option of a scan back to the scanner's default for the mode. The chosen model file stays.
     fn restore_defaults(&mut self, cx: &mut Context<Self>) {
         let mode = self.settings.options.mode;
+        let model = self.settings.options.model.take();
         self.settings.options = packguard_core::options::ScanOptions::for_mode(mode);
+        self.settings.options.model = model;
         self.set_option("--mode", mode_value(mode), cx);
     }
 
@@ -361,6 +383,203 @@ impl PackGuard {
         .detach();
     }
 
+    /// Draws the page of `packguard light`, which counts packages into a model file.
+    fn model_part(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let is_running = self.building.task.is_some();
+        let light = &self.settings.light;
+        let has_own = !light.malware.is_empty() || !light.benign.is_empty();
+        let packages = card()
+            .child(self.source_line(false, cx))
+            .child(self.source_line(true, cx))
+            .when(has_own, |card| {
+                card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(note("Password of the zips"))
+                        .child(div().w(px(180.0)).child(self.light_password.clone())),
+                )
+            });
+        let mut options = card();
+        for info in OPTIONS
+            .iter()
+            .filter(|info| info.command == Command::Light)
+            .filter(|info| info.handled.is_none() || info.flag == "-o")
+        {
+            let problem = self.light_fields.get(info.flag).and_then(|field| {
+                let typed = self.number_problem(info.kind, field.read(cx).text());
+                typed.or_else(|| light.conflict(info.flag).map(str::to_owned))
+            });
+            let is_raw = info.flag == "--fixed-names" && light.view == LightView::Raw;
+            let reason = is_raw.then(|| "Has no effect on the raw view.".to_owned());
+            options = options.child(option_line(
+                info,
+                self.model_control(info, cx),
+                reason.or(problem),
+            ));
+        }
+        let start = button(
+            "build model",
+            if is_running { "Stop" } else { "Build model…" },
+            if is_running { Tone::Danger } else { Tone::Main },
+            press(cx.listener(|this, _: &ClickEvent, _, cx| this.press_build(cx))),
+        );
+        vec![
+            note(
+                "Counts what malware and harmless packages look like and writes one model file. A scan \
+                 in light mode needs that file alone, without any references. With the full references \
+                 this takes about a minute or two.",
+            )
+            .into_any_element(),
+            packages.into_any_element(),
+            options.into_any_element(),
+            div().flex().child(start).into_any_element(),
+            tool_text(&self.building, "Written to ", cx, |this, cx| {
+                if let Some(Ok(file)) = &this.building.result {
+                    let file = file.into();
+                    this.use_model(file, cx);
+                }
+            })
+            .into_any_element(),
+        ]
+    }
+
+    /// Draws one side of the packages a model counts: where they come from and the buttons that change it.
+    fn source_line(&self, benign: bool, cx: &mut Context<Self>) -> AnyElement {
+        let light = &self.settings.light;
+        let (name, own) = if benign {
+            ("Harmless packages", &light.benign)
+        } else {
+            ("Malware packages", &light.malware)
+        };
+        let is_missing = if benign {
+            !self.has_benign
+        } else {
+            self.offer.suggested.is_none()
+                && !matches!(self.settings.references, ReferenceSet::Custom { .. })
+        };
+        let text = match own.as_slice() {
+            [] if is_missing => {
+                "The reference set chosen on Setup has none. Choose zips or a folder.".to_owned()
+            }
+            [] => format!(
+                "From the reference set chosen on Setup ({}).",
+                self.settings.references.label()
+            ),
+            [one] => one.display().to_string(),
+            several => some(several.len(), "file"),
+        };
+        let pick = |id: &'static str, text: &'static str, files: bool, cx: &mut Context<Self>| {
+            quiet_button(
+                id,
+                text,
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.pick_model_packages(benign, files, cx);
+                }),
+            )
+        };
+        let ids = if benign {
+            [
+                "count benign zips",
+                "count benign folder",
+                "count benign set",
+            ]
+        } else {
+            [
+                "count malware zips",
+                "count malware folder",
+                "count malware set",
+            ]
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(div().font_weight(FontWeight::MEDIUM).child(name))
+            .child(note(text))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(4.0))
+                    .child(pick(ids[0], "Zips…", true, cx))
+                    .child(pick(ids[1], "Folder…", false, cx))
+                    .when(!own.is_empty(), |line| {
+                        line.child(quiet_button(
+                            ids[2],
+                            "Use the reference set",
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.set_model_packages(benign, Vec::new(), cx);
+                            }),
+                        ))
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// Draws the control of an option of a model.
+    fn model_control(&self, info: &'static OptionInfo, cx: &mut Context<Self>) -> AnyElement {
+        if info.handled.is_some() {
+            return note("Chosen when you press Build model")
+                .w(px(260.0))
+                .into_any_element();
+        }
+        let light = &self.settings.light;
+        match info.kind {
+            Kind::Switch => {
+                let has_names = light.view != LightView::Raw;
+                let on_press = has_names
+                    .then(|| {
+                        press(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.set_light(|light| light.fixed_names = !light.fixed_names, cx);
+                        }))
+                    })
+                    .flatten();
+                switch(
+                    "light fixed names",
+                    info.name,
+                    light.fixed_names && has_names,
+                    self.knob("light --fixed-names"),
+                    on_press,
+                )
+                .into_any_element()
+            }
+            Kind::Segments(labels) => {
+                let is_view = info.flag == "--view";
+                let (id, picked) = if is_view {
+                    ("light --view", light.view as usize)
+                } else {
+                    ("light --clean", light.clean as usize)
+                };
+                let view = cx.entity();
+                let on_pick = Rc::new(move |index: usize, _: &mut Window, cx: &mut App| {
+                    view.update(cx, |this, cx| {
+                        this.set_light(
+                            |light| {
+                                if is_view {
+                                    let views =
+                                        [LightView::Raw, LightView::Normalised, LightView::Ast];
+                                    light.view = views[index];
+                                } else {
+                                    let modes = [CleanMode::Off, CleanMode::Only, CleanMode::Both];
+                                    light.clean = modes[index];
+                                }
+                            },
+                            cx,
+                        );
+                    });
+                });
+                let wide = if is_view { 96.0 } else { 84.0 };
+                segments(id, labels, wide, picked, self.knob(id), Some(on_pick)).into_any_element()
+            }
+            _ => div()
+                .w(px(130.0))
+                .children(self.light_fields.get(info.flag).cloned())
+                .into_any_element(),
+        }
+    }
+
     /// Draws the page of `packguard clean`. The code is only shown.
     fn clean_part(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut content = vec![
@@ -453,7 +672,15 @@ impl PackGuard {
         let offer = &self.offer;
         let chosen = &self.settings.references;
         let free = offer.free_bytes.map_or_else(|| "unknown".into(), gigabytes);
-        let mut choices = card().child(note(format!("Free memory: {free}. {}", offer.note)));
+        let is_light = self.is_light();
+        let mut choices = card()
+            .when(is_light, |card| {
+                card.child(note(
+                    "Scans are in light mode and need no references. Calibrate and building a model \
+                     still use the set chosen here.",
+                ))
+            })
+            .child(note(format!("Free memory: {free}. {}", offer.note)));
         for (set, is_there, name, text) in [
             (
                 ReferenceSet::Full,
@@ -555,7 +782,7 @@ impl PackGuard {
                         )
                     }),
             )
-            .when(!self.has_benign, |choices| {
+            .when(!self.has_benign && !is_light, |choices| {
                 choices.child(
                     div()
                         .text_color(text_color(Fate::Flagged))
@@ -573,6 +800,7 @@ impl PackGuard {
             (None, Some((malware, benign))) => {
                 format!("Loaded: {malware} malware and {benign} benign packages.")
             }
+            _ if self.is_light() => "Not loaded. Light mode does not need them.".into(),
             _ => "Not loaded. The first scan loads them, which can take a minute or more.".into(),
         };
         div()
@@ -589,14 +817,17 @@ impl PackGuard {
                 div()
                     .flex()
                     .gap(px(8.0))
-                    .when(!is_busy && self.loaded.is_none(), |line| {
-                        line.child(button(
-                            "load",
-                            "Load now",
-                            Tone::Plain,
-                            press(cx.listener(|this, _: &ClickEvent, _, cx| this.load_now(cx))),
-                        ))
-                    })
+                    .when(
+                        !is_busy && self.loaded.is_none() && !self.is_light(),
+                        |line| {
+                            line.child(button(
+                                "load",
+                                "Load now",
+                                Tone::Plain,
+                                press(cx.listener(|this, _: &ClickEvent, _, cx| this.load_now(cx))),
+                            ))
+                        },
+                    )
                     .when(
                         (is_busy || self.loaded.is_some()) && !self.is_running(),
                         |line| {
@@ -932,6 +1163,9 @@ fn tool_text(
         None => {}
     }
     if tool.task.is_some() {
+        if tool.progress.is_empty() {
+            content = content.child(note("Working…"));
+        }
         content = content.children(tool.progress.iter().map(|line| note(line.clone())));
     }
     content

@@ -8,7 +8,12 @@ pub enum Mode {
     #[default]
     Known,
     New,
+    Light,
 }
+
+const MODES: [Mode; 3] = [Mode::Known, Mode::New, Mode::Light];
+
+const LIGHT_DECIDES: &str = "Not used in light mode: the model file decides.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -23,6 +28,7 @@ pub enum CleanMode {
 pub enum Command {
     Scan,
     Calibrate,
+    Light,
     Clean,
 }
 
@@ -137,14 +143,23 @@ const POINTS: Kind = Kind::Number {
 const CLEAN: Kind = Kind::Segments(&["Off", "Only", "Both"]);
 const BY_REFERENCES: &str = "the reference choice";
 const BY_PACKAGES: &str = "the packages chosen on the scan page";
+const BY_SOURCES: &str = "the packages chosen on the model page";
 
 pub static OPTIONS: &[OptionInfo] = &[
     row(
         Command::Scan,
         "--mode",
         "Mode",
-        "Known looks for copies of known malware; new also judges what the code does.",
-        Kind::Segments(&["Known", "New"]),
+        "Known looks for copies of known malware; new also judges what the code does; light judges with a model file \
+         alone, without any references.",
+        Kind::Segments(&["Known", "New", "Light"]),
+    ),
+    row(
+        Command::Scan,
+        "--model",
+        "Model file",
+        "The model file that a scan in light mode judges with.",
+        Kind::Path,
     ),
     row(
         Command::Scan,
@@ -514,6 +529,119 @@ pub static OPTIONS: &[OptionInfo] = &[
         Kind::Path,
         BY_REFERENCES,
     ),
+    row(
+        Command::Light,
+        "--view",
+        "View",
+        "What is counted of JavaScript: raw, its bytes; normalised, its tokens with names made the same; AST, its \
+         syntax tree.",
+        Kind::Segments(&["Raw", "Normalised", "AST"]),
+    ),
+    row(
+        Command::Light,
+        "--fixed-names",
+        "Readable fixed names",
+        "Keeps names that Node or the browser fix readable. A scan with the model does the same.",
+        Kind::Switch,
+    ),
+    row(
+        Command::Light,
+        "--clean",
+        "Undo obfuscation",
+        "Off, only cleaned code, or both, as for a scan.",
+        CLEAN,
+    ),
+    row(
+        Command::Light,
+        "--false-alarms",
+        "False alarms",
+        "Percent of harmless packages that may be flagged. The limits are chosen on packages that are held back.",
+        POINTS,
+    ),
+    row(
+        Command::Light,
+        "--order",
+        "Order",
+        "How many pieces before a piece are looked at; empty is 3, or 5 for raw. Above 3 needs raw.",
+        maybe_whole(1.0, 6.0),
+    ),
+    row(
+        Command::Light,
+        "--window",
+        "Window",
+        "How many pieces are judged together; empty is 256, or 1024 for raw.",
+        maybe_whole(1.0, 65_536.0),
+    ),
+    row(
+        Command::Light,
+        "--least-count",
+        "Least count",
+        "Leaves out what was seen fewer times, for a smaller file; 1 keeps everything.",
+        whole(1.0, 4_294_967_295.0),
+    ),
+    row(
+        Command::Light,
+        "--max-runs",
+        "Most runs",
+        "How many different runs of pieces are kept in memory, about 100 bytes each; beyond that the rarest are \
+         dropped.",
+        whole(1_000.0, 1_000_000_000.0),
+    ),
+    row(
+        Command::Light,
+        "-j",
+        "Threads",
+        "How many processor threads to use; empty uses all.",
+        maybe_whole(1.0, 1024.0),
+    ),
+    app(
+        Command::Light,
+        "-B",
+        "Harmless packages",
+        "Harmless packages to count.",
+        Kind::Path,
+        BY_SOURCES,
+    ),
+    app(
+        Command::Light,
+        "-o",
+        "Model file",
+        "Where the model is written.",
+        Kind::Path,
+        "the save dialog of the model page",
+    ),
+    app(
+        Command::Light,
+        "--ref-zip",
+        "Malware references",
+        "Zip files of known malware.",
+        Kind::Path,
+        BY_SOURCES,
+    ),
+    app(
+        Command::Light,
+        "--benign-zip",
+        "Benign references",
+        "Zip files of harmless packages.",
+        Kind::Path,
+        BY_SOURCES,
+    ),
+    app(
+        Command::Light,
+        "--zip-password",
+        "Zip password",
+        "The password of the reference zips.",
+        Kind::Text,
+        BY_SOURCES,
+    ),
+    app(
+        Command::Light,
+        "reference_dir",
+        "Malware folder",
+        "Malware packages as plain files.",
+        Kind::Path,
+        BY_SOURCES,
+    ),
     app(
         Command::Clean,
         "file",
@@ -556,6 +684,7 @@ pub struct ScanOptions {
     pub script_model: bool,
     pub fixed_names: bool,
     pub word_points: bool,
+    pub model: Option<PathBuf>,
 }
 
 pub const GRAMMAR_ON_IN_KNOWN_MODE: bool = false;
@@ -574,8 +703,9 @@ impl Default for ScanOptions {
 impl ScanOptions {
     /// The values `packguard scan --mode known|new` starts from, as set_known_mode() and parse_args() set them.
     /// Each `..._ON_IN_KNOWN_MODE` is meant to say what its `KNOWN_...` in the scanner says, such as `KNOWN_GRAMMAR`.
+    /// Light mode reads none of them and keeps those of known mode.
     pub fn for_mode(mode: Mode) -> Self {
-        let known = mode == Mode::Known;
+        let known = mode != Mode::New;
         ScanOptions {
             mode,
             threads: None,
@@ -605,6 +735,7 @@ impl ScanOptions {
             script_model: known && SCRIPT_MODEL_ON_IN_KNOWN_MODE,
             fixed_names: known && FIXED_NAMES_ON_IN_KNOWN_MODE,
             word_points: known && WORD_POINTS_ON_IN_KNOWN_MODE,
+            model: None,
         }
     }
 
@@ -617,13 +748,14 @@ impl ScanOptions {
         self.near_groups = old.near_groups;
         self.calibration = old.calibration;
         self.clean = old.clean;
+        self.model = old.model;
     }
 
     /// The scanner arguments: `--mode` and only the values that differ from that
     /// mode's defaults. Values that cannot be used with the others are left out.
     /// `--grammar 1`, `--trace 1`, `--script-model 1`, `--fixed-names 1` and `--word-points 1` are always stated, so
     /// that the switches hold whatever the scanner's defaults are.
-    /// Reference arguments and `--jobs` are added by the caller.
+    /// Reference arguments and `--jobs` are added by the caller. Light mode takes only the model file and threads.
     pub fn to_args(&self) -> Vec<OsString> {
         let base = ScanOptions::for_mode(self.mode);
         let mut args: Vec<OsString> = Vec::new();
@@ -637,10 +769,17 @@ impl ScanOptions {
         let mode = match self.mode {
             Mode::Known => "known",
             Mode::New => "new",
+            Mode::Light => "light",
         };
         push("--mode", mode.into());
         if let Some(n) = self.threads {
             push("-j", whole(n));
+        }
+        if self.mode == Mode::Light {
+            if let Some(model) = &self.model {
+                push("--model", model.into());
+            }
+            return args;
         }
         if self.candidates != base.candidates {
             push("-p", whole(self.candidates));
@@ -737,7 +876,11 @@ impl ScanOptions {
     /// Why the option `flag` cannot be used with the current values, or `None`.
     /// `have_benign` says whether benign references are there.
     pub fn unavailable(&self, flag: &str, have_benign: bool) -> Option<&'static str> {
+        if self.mode == Mode::Light {
+            return (!matches!(flag, "--mode" | "--model" | "-j")).then_some(LIGHT_DECIDES);
+        }
         match flag {
+            "--model" => Some("Only used in light mode."),
             "-a" | "-u" | "-M" if !self.normalised => Some("Needs the normalised view."),
             "-x" if !self.normalised => Some("Only changes the normalised view, which is off."),
             "-B" if !have_benign => Some("Needs benign references."),
@@ -783,6 +926,7 @@ impl ScanOptions {
             "-j" => Value::Number(self.threads.map(f64::from)),
             "-k" => whole(self.near_groups),
             "-C" => Value::Path(self.calibration.clone()),
+            "--model" => Value::Path(self.model.clone()),
             _ => return None,
         })
     }
@@ -822,7 +966,7 @@ impl ScanOptions {
         };
         match (flag, value) {
             ("--mode", Value::Segment(i)) => {
-                let mode = if i == 0 { Mode::Known } else { Mode::New };
+                let mode = MODES[i];
                 if mode != self.mode {
                     self.set_mode(mode);
                 }
@@ -862,6 +1006,7 @@ impl ScanOptions {
             ("-j", Value::Number(n)) => self.threads = n.map(|n| n as u32),
             ("-k", Value::Number(Some(n))) => self.near_groups = n as u32,
             ("-C", Value::Path(p)) => self.calibration = p,
+            ("--model", Value::Path(p)) => self.model = p,
             _ => return false,
         }
         true
@@ -885,6 +1030,130 @@ pub fn clean_name(mode: CleanMode) -> &'static str {
         CleanMode::Off => "off",
         CleanMode::Only => "only",
         CleanMode::Both => "both",
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LightView {
+    Raw,
+    Normalised,
+    #[default]
+    Ast,
+}
+
+/// Every option of `packguard light`, with the packages to count: empty lists stand for the chosen reference set.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LightOptions {
+    pub view: LightView,
+    pub fixed_names: bool,
+    pub clean: CleanMode,
+    pub false_alarms: f64,
+    pub order: Option<u32>,
+    pub window: Option<u32>,
+    pub least_count: u32,
+    pub max_runs: u32,
+    pub threads: Option<u32>,
+    pub malware: Vec<PathBuf>,
+    pub benign: Vec<PathBuf>,
+    pub zip_password: Option<String>,
+}
+
+impl Default for LightOptions {
+    /// The scanner's defaults for light, counting the chosen reference set.
+    fn default() -> Self {
+        LightOptions {
+            view: LightView::Ast,
+            fixed_names: true,
+            clean: CleanMode::Off,
+            false_alarms: 2.0,
+            order: None,
+            window: None,
+            least_count: 1,
+            max_runs: 4_000_000,
+            threads: None,
+            malware: Vec::new(),
+            benign: Vec::new(),
+            zip_password: None,
+        }
+    }
+}
+
+impl LightOptions {
+    /// The arguments that differ from the scanner's defaults, without the packages and `-o`. Fixed names are
+    /// stated in the views that have names.
+    pub fn to_args(&self) -> Vec<OsString> {
+        let base = LightOptions::default();
+        let mut args: Vec<OsString> = Vec::new();
+        let mut push = |flag: &str, value: String| {
+            args.push(flag.into());
+            args.push(value.into());
+        };
+        match self.view {
+            LightView::Raw => push("--view", "raw".into()),
+            LightView::Normalised => push("--view", "normalised".into()),
+            LightView::Ast => {}
+        }
+        if self.view != LightView::Raw {
+            let on = if self.fixed_names { "1" } else { "0" };
+            push("--fixed-names", on.into());
+        }
+        if self.clean != base.clean {
+            push("--clean", clean_name(self.clean).into());
+        }
+        if self.false_alarms != base.false_alarms {
+            push("--false-alarms", self.false_alarms.to_string());
+        }
+        if let Some(order) = self.order {
+            push("--order", order.to_string());
+        }
+        if let Some(window) = self.window {
+            push("--window", window.to_string());
+        }
+        if self.least_count != base.least_count {
+            push("--least-count", self.least_count.to_string());
+        }
+        if self.max_runs != base.max_runs {
+            push("--max-runs", self.max_runs.to_string());
+        }
+        if let Some(threads) = self.threads {
+            push("-j", threads.to_string());
+        }
+        args
+    }
+
+    /// The number of the option `flag`; `None` for an empty optional one and for flags that are no number.
+    pub fn number(&self, flag: &str) -> Option<f64> {
+        match flag {
+            "--false-alarms" => Some(self.false_alarms),
+            "--order" => self.order.map(f64::from),
+            "--window" => self.window.map(f64::from),
+            "--least-count" => Some(self.least_count.into()),
+            "--max-runs" => Some(self.max_runs.into()),
+            "-j" => self.threads.map(f64::from),
+            _ => None,
+        }
+    }
+
+    /// Sets the number of the option `flag`, which the caller has checked against its range.
+    pub fn set_number(&mut self, flag: &str, value: Option<f64>) {
+        let whole = value.map(|value| value as u32);
+        match flag {
+            "--false-alarms" => self.false_alarms = value.unwrap_or(self.false_alarms),
+            "--order" => self.order = whole,
+            "--window" => self.window = whole,
+            "--least-count" => self.least_count = whole.unwrap_or(self.least_count),
+            "--max-runs" => self.max_runs = whole.unwrap_or(self.max_runs),
+            "-j" => self.threads = whole,
+            _ => {}
+        }
+    }
+
+    /// Why the number of the option `flag` cannot be used with the view, or `None`.
+    pub fn conflict(&self, flag: &str) -> Option<&'static str> {
+        let too_long = flag == "--order" && self.order.is_some_and(|order| order > 3);
+        (too_long && self.view != LightView::Raw).then_some("Above 3 needs the raw view.")
     }
 }
 

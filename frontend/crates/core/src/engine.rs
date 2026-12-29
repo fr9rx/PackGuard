@@ -1,6 +1,6 @@
 use crate::history::{self, PackageRecord, ScanMeta, ScanRecord};
 use crate::npm::{Download, Downloads};
-use crate::options::ScanOptions;
+use crate::options::{Mode, ScanOptions};
 use crate::packages::{self, Found, NpmSpec};
 use crate::references::{self, ReferenceSet};
 use crate::report::{PackageResult, Report, Stage2Answer, Verdict};
@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
+use std::time::SystemTime;
 
 pub const MAX_AT_SCANNER: usize = 8;
 pub const MAX_AWAITING_STAGE2: usize = 64;
@@ -229,10 +230,22 @@ struct Scan {
     failure: Option<String>,
 }
 
+type Stamp = Option<(SystemTime, u64)>;
+
+/// Returns when the model file a scan in light mode reads was written and its length, so that a rebuilt one is read
+/// again; `None` in other modes.
+fn model_stamp(options: &ScanOptions) -> Stamp {
+    let model = options.model.as_ref();
+    let model = model.filter(|_| options.mode == Mode::Light)?;
+    let about = std::fs::metadata(model).ok()?;
+    Some((about.modified().ok()?, about.len()))
+}
+
 /// A started scanner and what it was started with.
 struct Loaded {
     scanner: Scanner,
     args: Vec<OsString>,
+    stamp: Stamp,
     generation: u64,
     ready: Option<(f64, u64, u64)>,
 }
@@ -338,12 +351,18 @@ impl Core {
         self.scan.as_ref().is_some_and(|s| s.id == scan)
     }
 
-    /// The scanner's arguments for these options and references.
+    /// The scanner's arguments for these options and references. Light mode reads no references.
     fn arguments(
         &self,
         options: &ScanOptions,
         set: &ReferenceSet,
     ) -> Result<Vec<OsString>, String> {
+        if options.mode == Mode::Light {
+            return match &options.model {
+                Some(_) => Ok(options.to_args()),
+                None => Err("Choose a model file first.".into()),
+            };
+        }
         let resolved = set.resolve(&self.config.reference_folders)?;
         let mut args = options.to_args();
         args.extend(resolved.args(options.benign_check));
@@ -382,7 +401,12 @@ impl Core {
     /// Makes sure a scanner with exactly these options and references is running.
     fn load(&mut self, options: &ScanOptions, set: &ReferenceSet) -> Result<(), String> {
         let args = self.arguments(options, set)?;
-        if self.scanner.as_ref().is_some_and(|l| l.args == args) {
+        let stamp = model_stamp(options);
+        if self
+            .scanner
+            .as_ref()
+            .is_some_and(|l| l.args == args && l.stamp == stamp)
+        {
             return Ok(());
         }
         self.scanner = None;
@@ -396,6 +420,7 @@ impl Core {
         self.scanner = Some(Loaded {
             scanner,
             args,
+            stamp,
             generation,
             ready: None,
         });
@@ -439,7 +464,8 @@ impl Core {
             self.emit(EngineEvent::Cancelled { scan: id });
             return;
         }
-        if request.stage2 {
+        let stage2 = request.stage2;
+        if stage2 {
             self.start_bridge();
         }
         let target = request
@@ -465,8 +491,12 @@ impl Core {
             date: history::now(),
             target,
             options,
-            references: request.references.label(),
-            stage2: request.stage2,
+            references: if request.options.mode == Mode::Light {
+                "none (light mode)".into()
+            } else {
+                request.references.label()
+            },
+            stage2,
         };
         self.emit(EngineEvent::Started {
             scan: id,
@@ -474,7 +504,7 @@ impl Core {
         });
         self.scan = Some(Scan {
             id,
-            stage2: request.stage2,
+            stage2,
             meta,
             discovering: true,
             queue: VecDeque::new(),
@@ -724,6 +754,8 @@ impl Core {
         }
         let reason = if !stage2 {
             "Stage 2 is switched off".to_string()
+        } else if !report.has_code() {
+            "Stage 2 has no code of this package to read".to_string()
         } else if self.bridge.is_some() {
             self.emit(EngineEvent::Waiting { scan, id });
             job.report = Some(raw.to_owned());
@@ -1031,6 +1063,34 @@ mod tests {
         core.scan.as_mut().unwrap().discovering = false;
         core.finish_if_done();
         assert_eq!(seen(&events).1, ["the scanner broke"]);
+    }
+
+    #[test]
+    fn a_flagged_report_without_code_is_never_put_to_stage_2() {
+        let (mut core, events) = scanning("engine_no_code");
+        core.stage2_problem = "it would have been asked".into();
+        let no_code = "Stage 2 has no code of this package to read";
+        for mode in ["known", "new", "light"] {
+            for (chunks, reason) in [
+                ("", no_code),
+                (r#"{"file":"a.js","text":" \n"}"#, no_code),
+                (
+                    r#"{"file":"a.js","text":"x()"}"#,
+                    "it would have been asked",
+                ),
+            ] {
+                find(&mut core, "flagged");
+                send(&mut core);
+                let text = format!(r#"{{"mode":"{mode}","flagged":true,"chunks":[{chunks}]}}"#);
+                core.scanner_event(ScannerEvent::Report {
+                    path: "flagged".into(),
+                    report: RawValue::from_string(text).unwrap(),
+                });
+                let verdict = Verdict::FlaggedStage2DidNotRun(reason.into());
+                assert_eq!(seen(&events).0, [("flagged".into(), verdict)]);
+                assert!(core.waiting.is_empty());
+            }
+        }
     }
 
     #[test]

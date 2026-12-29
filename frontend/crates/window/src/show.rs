@@ -11,8 +11,8 @@ use packguard_glass::{PanelStyle, paint_ground, paint_panel};
 use crate::{
     MONO, SANS,
     app::{
-        BAR_HEIGHT, EDGE, NEAR_FLAG, PANEL_WIDTH, PackGuard, Phase, STAGE2, Stage2State, VIEWS,
-        View,
+        BAR_HEIGHT, EDGE, MODEL_PAGE, NEAR_FLAG, PANEL_WIDTH, PackGuard, Phase, STAGE2,
+        Stage2State, VIEWS, View,
     },
     background,
     controls::{
@@ -192,6 +192,11 @@ impl PackGuard {
                 )
         };
         let stage2_off = !self.settings.stage2;
+        let first_gate = if self.is_light() {
+            "Stage 1: model file"
+        } else {
+            "Stage 1: known malware"
+        };
         let unsure = counts.unchecked;
         let mut second = vec![
             (format!("{} in", counts.flagged), soft()),
@@ -232,7 +237,7 @@ impl PackGuard {
             .inset_0()
             .child(gate(area.gates[0]))
             .child(gate(area.gates[1]))
-            .child(caption(area.gates[0], "Stage 1: known malware", first))
+            .child(caption(area.gates[0], first_gate, first))
             .child(caption(
                 area.gates[1],
                 if stage2_off {
@@ -437,6 +442,8 @@ impl PackGuard {
 
     /// Draws the panel where the user chooses what to scan and how.
     fn run_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_light = self.is_light();
+        let model = is_light.then(|| self.model_choice(cx));
         let switches = PANEL_FLAGS.map(|flag| self.option_row(flag, cx));
         let choices = PANEL_SEGMENTS.map(|flag| {
             div()
@@ -482,7 +489,8 @@ impl PackGuard {
                             .child(self.target_text())
                             .child(self.npm.clone())
                             .child(heading("How to scan").mt(px(6.0)))
-                            .child(self.option_control(scan_option("--mode"), 132.0, cx))
+                            .child(self.option_control(scan_option("--mode"), 90.0, cx))
+                            .children(model)
                             .child(self.switch_row(
                                 "Stage 2 (AI check)",
                                 switch(
@@ -502,6 +510,47 @@ impl PackGuard {
                     )
                     .child(self.run_foot(cx)),
             )
+    }
+
+    /// Draws the model file of light mode in the panel, with what it means for the options below.
+    fn model_choice(&self, cx: &mut Context<Self>) -> AnyElement {
+        let name = self.settings.options.model.as_ref().map_or_else(
+            || "none".to_owned(),
+            |file| {
+                let name = file.file_name().unwrap_or_default();
+                name.to_string_lossy().into_owned()
+            },
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(div().child(scan_option("--model").name))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(note(name).flex_1().min_w_0().truncate())
+                    .child(quiet_button(
+                        "panel model",
+                        "Choose…",
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.pick_model(cx)),
+                    ))
+                    .child(quiet_button(
+                        "panel build",
+                        "Build…",
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.page = MODEL_PAGE;
+                            this.show(View::Advanced, cx);
+                        }),
+                    )),
+            )
+            .child(
+                note("No references are needed. The model file decides the options below.")
+                    .text_size(px(12.5)),
+            )
+            .into_any_element()
     }
 
     /// Draws the buttons that ask for folders.
@@ -579,6 +628,7 @@ impl PackGuard {
             .options
             .unavailable(flag, self.has_benign)
             .map(str::to_owned);
+        let is_light = self.is_light();
         let field = self
             .fields
             .get(flag)
@@ -593,7 +643,7 @@ impl PackGuard {
         let problem = field
             .is_some()
             .then(|| self.number_problem(info.kind, self.fields[flag].read(cx).text()));
-        let text = reason.or(problem.flatten());
+        let text = reason.filter(|_| !is_light).or(problem.flatten());
         self.switch_row(info.name, self.option_switch(info, cx), field, text)
             .into_any_element()
     }
@@ -636,13 +686,18 @@ impl PackGuard {
                     _ => 0,
                 };
                 let view = cx.entity();
+                let blocked = self
+                    .settings
+                    .options
+                    .unavailable(flag, self.has_benign)
+                    .is_some();
                 let on_pick = Rc::new(move |index: usize, _: &mut Window, cx: &mut App| {
                     view.update(cx, |this, cx| {
                         this.set_option(flag, Value::Segment(index), cx);
                     });
                 });
-                segments(flag, labels, wide, picked, self.knob(flag), Some(on_pick))
-                    .into_any_element()
+                let on_pick = (!blocked).then_some(on_pick as Rc<_>);
+                segments(flag, labels, wide, picked, self.knob(flag), on_pick).into_any_element()
             }
             Kind::Number { .. } if flag != NEAR_FLAG => {
                 let reason = self.settings.options.unavailable(flag, self.has_benign);
@@ -660,6 +715,7 @@ impl PackGuard {
     fn run_foot(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let problem = self.cannot_scan(cx);
         let state = match (&self.loading, self.loaded) {
+            _ if self.is_light() => "Light mode: no references".to_owned(),
             (Some((share, step)), _) => format!("{step}: {:.0}%", share * 100.0),
             (None, Some((malware, 0))) => {
                 format!("Ready: {malware} malware packages, no benign ones")
@@ -675,7 +731,8 @@ impl PackGuard {
             + self.counts.unchecked
             + self.counts.failed;
         let share = match &self.loading {
-            Some((share, _)) => Some(*share),
+            Some((share, _)) if !self.is_light() => Some(*share),
+            Some(_) => None,
             None if self.is_running() && self.counts.found > 0 => {
                 Some(done as f32 / self.counts.found as f32)
             }

@@ -1,6 +1,8 @@
 use packguard_core::engine::{Engine, EngineConfig, EngineEvent, ScanRequest, Target};
-use packguard_core::options::{CalibrateOptions, ScanOptions, Value};
-use packguard_core::references::ReferenceSet;
+use packguard_core::options::{
+    CalibrateOptions, LightOptions, LightView, Mode, ScanOptions, Value,
+};
+use packguard_core::references::{ReferenceSet, Resolved};
 use packguard_core::report::{PackageResult, Verdict};
 use packguard_core::tools::{self, ToolEvent};
 use std::path::{Path, PathBuf};
@@ -319,6 +321,64 @@ fn model_engine_gets_stage2_answers() {
 }
 
 #[test]
+#[ignore = "model: needs PACKGUARD_DATA with Stage 2 set up by the setup test"]
+fn model_light_mode_gets_stage2_answers() {
+    let data = std::env::var_os("PACKGUARD_DATA").expect("set PACKGUARD_DATA to the set-up folder");
+    let data = PathBuf::from(data);
+    let lab = repo().join("docs/stage1-guide/lab");
+    let model = scratch("engine_light_stage2").join("lab.model");
+    let packages = Resolved {
+        malware: vec![lab.join("refs")],
+        benign: vec![lab.join("benign")],
+        password: None,
+    };
+    let (send, built) = mpsc::channel();
+    let _task = tools::build_model(
+        &scanner(),
+        &LightOptions::default(),
+        &packages,
+        &model,
+        send,
+    );
+    assert!(built.iter().any(|e| matches!(e, ToolEvent::Built { .. })));
+    let (engine, events) = Engine::start(EngineConfig {
+        scanner_exe: scanner(),
+        data_dir: data,
+        reference_folders: Vec::new(),
+        keep_history: false,
+    });
+    let mut options = ScanOptions::default();
+    options.set_mode(Mode::Light);
+    options.model = Some(model);
+    let scan = engine.scan(ScanRequest {
+        targets: vec![Target::Path(lab.join("targets"))],
+        options,
+        references: ReferenceSet::default(),
+        stage2: true,
+    });
+    let (found, finished) = results(&events, scan);
+    assert!(finished && found.len() == 11);
+    let mut asked = 0;
+    for result in found {
+        println!(
+            "{} {:?} {:?}",
+            result.path.display(),
+            result.verdict,
+            result.stage2
+        );
+        assert!(result.chunks.is_empty() && result.model.is_some());
+        match result.stage2 {
+            Some(answer) => {
+                asked += 1;
+                assert_eq!(result.verdict == Verdict::Malicious, answer.flagged);
+            }
+            None => assert_eq!(result.verdict, Verdict::Safe),
+        }
+    }
+    assert_eq!(asked, 7);
+}
+
+#[test]
 fn a_reference_package_is_flagged_and_its_chunks_are_capped() {
     let data = scratch("engine_chunks");
     let (engine, events, mut request) = setup(&data);
@@ -430,6 +490,82 @@ fn a_bad_reference_and_a_bad_option_give_readable_errors() {
         }
     }
     assert!(error.contains("not a zip file"), "{error}");
+}
+
+#[test]
+fn a_model_is_built_from_the_lab_packages_and_scans_them_without_references() {
+    let data = scratch("engine_light");
+    let lab = repo().join("docs/stage1-guide/lab");
+    let model = data.join("lab.model");
+    let packages = Resolved {
+        malware: vec![lab.join("refs")],
+        benign: vec![lab.join("benign")],
+        password: None,
+    };
+    let build = |options: &LightOptions| {
+        let (send, events) = mpsc::channel();
+        let _task = tools::build_model(&scanner(), options, &packages, &model, send).unwrap();
+        let (mut done, mut lines) = (None, 0);
+        for event in events {
+            match event {
+                ToolEvent::Progress(_) => lines += 1,
+                ToolEvent::Built { file, text } => done = Some((file, text, lines)),
+                ToolEvent::Failed(message) => return Err(message),
+                other => panic!("{other:?}"),
+            }
+        }
+        done.ok_or_else(|| "no result".to_string())
+    };
+    let bad = LightOptions {
+        order: Some(99),
+        ..Default::default()
+    };
+    let message = build(&bad).unwrap_err();
+    assert!(message.contains("--order needs"), "{message}");
+
+    let (engine, events, mut request) = setup(&data);
+    request.references = ReferenceSet::Custom {
+        malware: Vec::new(),
+        benign: Vec::new(),
+        password: None,
+    };
+    request.stage2 = true;
+    request.options.set_mode(Mode::Light);
+    request.options.model = Some(model.clone());
+    request.targets = vec![Target::Path(lab.join("targets"))];
+    let mut checksums = Vec::new();
+    for view in [LightView::Ast, LightView::Raw, LightView::Normalised] {
+        let options = LightOptions {
+            view,
+            ..Default::default()
+        };
+        let (file, text, lines) = build(&options).unwrap();
+        assert!(file.is_file() && lines > 2);
+        assert!(text.contains("malware: 3 of 3 packages"), "{text}");
+        assert!(text.contains("held back:"), "{text}");
+        assert!(!text.contains("packguard:") && !text.contains("written in"));
+        let scan = engine.scan(request.clone());
+        let (found, finished) = results(&events, scan);
+        assert!(finished && found.len() == 11);
+        let by_name = |name: &str| {
+            let is_wanted = |r: &&PackageResult| r.path.ends_with(format!("{name}@1.0.0"));
+            found.iter().find(is_wanted).unwrap()
+        };
+        let copy = by_name("copy");
+        assert_eq!(
+            copy.verdict,
+            Verdict::FlaggedStage2DidNotRun("Stage 2 is not set up.".into())
+        );
+        assert!(copy.score.is_none() && copy.chunks.is_empty() && copy.stage2.is_none());
+        assert!(copy.count_model.as_ref().is_some_and(|a| a.flagged));
+        let harmless = by_name("unrelated");
+        assert_eq!(harmless.verdict, Verdict::Safe);
+        assert_eq!(harmless.model, copy.model);
+        checksums.push(copy.model.clone().unwrap());
+    }
+    checksums.sort();
+    checksums.dedup();
+    assert_eq!(checksums.len(), 3, "a rebuilt model is read again");
 }
 
 #[test]

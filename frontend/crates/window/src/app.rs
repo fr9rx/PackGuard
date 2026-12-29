@@ -14,9 +14,9 @@ use gpui::{
 use packguard_core::{
     engine::{Engine, EngineConfig, EngineEvent, ScanRequest, Target},
     history::{self, ScanMeta, ScanRecord},
-    options::{CalibrateOptions, Command, Kind, OPTIONS, Value},
+    options::{CalibrateOptions, Command, Kind, LightView, Mode, OPTIONS, Value},
     packages::parse_npm_spec,
-    references::{self, Offer, ReferenceSet},
+    references::{self, Offer, ReferenceSet, Resolved},
     report::{PackageResult, Verdict},
     settings::{self, Settings},
     stage2::{Setup, SetupEvent, Stage2Paths},
@@ -41,6 +41,7 @@ pub const STAGE2: &str = "stage2";
 pub const MOTION: &str = "motion";
 pub const FILTER: &str = "filter";
 pub const TOOL: &str = "tool";
+pub const MODEL_PAGE: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -121,7 +122,7 @@ pub enum Stage2State {
     Installed { note: String },
 }
 
-/// A calibrate or clean run: its number, its last lines, its result, and the handle that ends it.
+/// A calibrate, model or clean run: its number, its last lines, its result, and the handle that ends it.
 #[derive(Default)]
 pub struct Tool {
     pub run: u64,
@@ -160,6 +161,10 @@ pub struct PackGuard {
     pub(crate) offer: Offer,
     pub(crate) has_benign: bool,
     reference_problem: Option<String>,
+    model_problem: Option<String>,
+    pub(crate) light_password: Entity<Field>,
+    pub(crate) light_fields: HashMap<&'static str, Entity<Field>>,
+    pub(crate) building: Tool,
     pub(crate) npm: Entity<Field>,
     pub(crate) search: Entity<Field>,
     pub(crate) password: Entity<Field>,
@@ -228,6 +233,7 @@ impl PackGuard {
         let npm = cx.new(|cx| Field::new("npm name, such as left-pad@1.3.0", 1, cx));
         let search = cx.new(|cx| Field::new("Search by name", 1, cx));
         let password = cx.new(|cx| Field::new("infected", 1, cx));
+        let light_password = cx.new(|cx| Field::new("infected", 1, cx));
         let mut flow = Flow::default();
         flow.clear();
         let mut app = Self {
@@ -236,6 +242,10 @@ impl PackGuard {
             offer,
             has_benign: false,
             reference_problem: None,
+            model_problem: None,
+            light_password,
+            light_fields: HashMap::new(),
+            building: Tool::default(),
             settings,
             view: View::Gates,
             rows: Vec::new(),
@@ -363,9 +373,20 @@ impl PackGuard {
             self.subscriptions.push(changed);
             match command {
                 Command::Calibrate => self.tool_fields.insert(flag, field),
+                Command::Light => self.light_fields.insert(flag, field),
                 _ => self.fields.insert(flag, field),
             };
         }
+        if let Some(text) = self.settings.light.zip_password.clone() {
+            self.light_password
+                .update(cx, |field, cx| field.set_text(text, cx));
+        }
+        let typed = cx.subscribe(&self.light_password, |this, field, _: &FieldEvent, cx| {
+            let text = field.read(cx).text().to_owned();
+            this.settings.light.zip_password = (!text.is_empty()).then_some(text);
+            this.save();
+        });
+        self.subscriptions.push(typed);
         let submitted = cx.subscribe(&self.npm, |this, _, event: &FieldEvent, cx| {
             if *event == FieldEvent::Submitted {
                 this.start_scan(cx);
@@ -403,6 +424,14 @@ impl PackGuard {
                 continue;
             };
             let text = number_text(value);
+            field.update(cx, |field, cx| {
+                if field.text() != text {
+                    field.set_text(text, cx);
+                }
+            });
+        }
+        for (flag, field) in &self.light_fields {
+            let text = number_text(self.settings.light.number(flag));
             field.update(cx, |field, cx| {
                 if field.text() != text {
                     field.set_text(text, cx);
@@ -479,6 +508,13 @@ impl PackGuard {
             }
             return;
         }
+        if command == Command::Light {
+            if self.settings.light.number(flag) != value {
+                self.settings.light.set_number(flag, value);
+                self.save();
+            }
+            return;
+        }
         let number = value.unwrap_or(0.0);
         match flag {
             "--sample" => self.calibrate.sample = number as u32,
@@ -499,9 +535,15 @@ impl PackGuard {
     /// Sets an option of the scan, a switch or a segment, and shows the numbers that moved with it.
     pub(crate) fn set_option(&mut self, flag: &str, value: Value, cx: &mut Context<Self>) {
         self.settings.options.set(flag, value);
+        self.look_at_references();
         self.save();
         self.show_numbers(cx);
         cx.notify();
+    }
+
+    /// Returns whether scans use the light mode, which reads a model file and no references.
+    pub(crate) fn is_light(&self) -> bool {
+        self.settings.options.mode == Mode::Light
     }
 
     /// Turns the switch of an option around. An optional number starts at a sensible value.
@@ -532,9 +574,16 @@ impl PackGuard {
         cx.notify();
     }
 
-    /// Looks once whether the chosen references are there and include harmless packages, so that drawing a frame need
-    /// not look at the disk.
+    /// Looks once whether the chosen references are there and include harmless packages, and whether the chosen model
+    /// file is there, so that drawing a frame need not look at the disk.
     fn look_at_references(&mut self) {
+        self.model_problem = match &self.settings.options.model {
+            None => Some(
+                "Choose a model file first, or build one on Advanced, under Light model.".into(),
+            ),
+            Some(file) if !file.is_file() => Some(format!("{} is not there.", file.display())),
+            Some(_) => None,
+        };
         let folders = self.reference_folders();
         match self.settings.references.resolve(&folders) {
             Ok(resolved) => {
@@ -561,8 +610,13 @@ impl PackGuard {
         if self.engine.is_none() {
             return Some("packguard.exe was not found next to this program.".into());
         }
-        if self.reference_problem.is_some() {
-            return self.reference_problem.clone();
+        let problem = if self.is_light() {
+            &self.model_problem
+        } else {
+            &self.reference_problem
+        };
+        if problem.is_some() {
+            return problem.clone();
         }
         for info in OPTIONS.iter().filter(|info| info.command == Command::Scan) {
             let is_used = self.settings.options.unavailable(info.flag, true).is_none()
@@ -658,7 +712,7 @@ impl PackGuard {
                 ..
             } => {
                 self.loading = None;
-                self.loaded = Some((malware_packages, benign_packages));
+                self.loaded = (malware_packages > 0).then_some((malware_packages, benign_packages));
             }
             EngineEvent::Warning(text) => {
                 if !self.warnings.contains(&text) {
@@ -993,7 +1047,8 @@ impl PackGuard {
 
     /// Asks the engine to load the references, and Stage 2 if wanted.
     fn load(&mut self, stage2: bool, cx: &mut Context<Self>) {
-        if let Some(engine) = self.engine.as_ref().filter(|_| !self.is_running()) {
+        let is_idle = !self.is_running() && !self.is_light();
+        if let Some(engine) = self.engine.as_ref().filter(|_| is_idle) {
             let options = self.settings.options.clone();
             engine.prepare(options, self.settings.references.clone(), stage2);
             self.loading = Some((0.0, "Starting the scanner".into()));
@@ -1141,6 +1196,189 @@ impl PackGuard {
         }
     }
 
+    /// Returns the packages a model would be counted from: the user's own for a side, or else the reference set, and
+    /// the password of their zips.
+    pub(crate) fn model_packages(&self) -> Resolved {
+        let light = &self.settings.light;
+        let folders = self.reference_folders();
+        let set = self.settings.references.resolve(&folders).ok();
+        let pick = |own: &Vec<PathBuf>, of_set: fn(&Resolved) -> &Vec<PathBuf>| {
+            if own.is_empty() {
+                set.as_ref().map(of_set).cloned().unwrap_or_default()
+            } else {
+                own.clone()
+            }
+        };
+        let own_password = light
+            .zip_password
+            .clone()
+            .filter(|_| !light.malware.is_empty() || !light.benign.is_empty());
+        Resolved {
+            malware: pick(&light.malware, |set| &set.malware),
+            benign: pick(&light.benign, |set| &set.benign),
+            password: own_password.or_else(|| set.as_ref().and_then(|set| set.password.clone())),
+        }
+    }
+
+    /// Asks for zips or a folder of the malware or harmless packages a model is counted from.
+    pub(crate) fn pick_model_packages(
+        &mut self,
+        benign: bool,
+        files: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files,
+            directories: !files,
+            multiple: files,
+            prompt: Some("Choose".into()),
+        });
+        let take = move |this: &mut Self, paths: Vec<PathBuf>, cx: &mut Context<Self>| {
+            this.set_model_packages(benign, paths, cx);
+        };
+        self.take_paths(answer, take, cx);
+    }
+
+    /// Takes the packages of one side of a model; an empty list stands for the reference set.
+    pub fn set_model_packages(
+        &mut self,
+        benign: bool,
+        paths: Vec<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if benign {
+            self.settings.light.benign = paths;
+        } else {
+            self.settings.light.malware = paths;
+        }
+        self.save();
+        cx.notify();
+    }
+
+    /// Changes an option of the model that is a switch or a segment, and remembers it.
+    pub(crate) fn set_light(
+        &mut self,
+        change: impl FnOnce(&mut packguard_core::options::LightOptions),
+        cx: &mut Context<Self>,
+    ) {
+        change(&mut self.settings.light);
+        self.save();
+        cx.notify();
+    }
+
+    /// Returns why a number of the model page cannot be used, or nothing when all of them can.
+    fn model_number_problem(&self, cx: &gpui::App) -> Option<String> {
+        OPTIONS
+            .iter()
+            .filter(|info| info.command == Command::Light)
+            .find_map(|info| {
+                let field = self.light_fields.get(info.flag)?;
+                let problem = self
+                    .number_problem(info.kind, field.read(cx).text())
+                    .or_else(|| self.settings.light.conflict(info.flag).map(str::to_owned))?;
+                Some(format!("{}: {problem}", info.name))
+            })
+    }
+
+    /// Starts building a model file after asking where it goes, or stops the running build.
+    pub(crate) fn press_build(&mut self, cx: &mut Context<Self>) {
+        if self.building.task.take().is_some() {
+            self.building.result = Some(Err("Stopped.".into()));
+            cx.notify();
+            return;
+        }
+        if let Some(problem) = self.model_number_problem(cx) {
+            self.notice = Some((problem, true));
+            cx.notify();
+            return;
+        }
+        if self.config.is_none() {
+            let text = "packguard.exe was not found next to this program.";
+            self.notice = Some((text.into(), true));
+            cx.notify();
+            return;
+        }
+        let answer = cx.prompt_for_new_path(&self.data_dir, Some("light.model"));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(file))) = answer.await else {
+                return;
+            };
+            this.update(cx, |this, cx| this.build_model(&file, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// Counts the chosen packages into a model file at `file`, freeing the references first.
+    pub fn build_model(&mut self, file: &Path, cx: &mut Context<Self>) {
+        let Some(config) = self.config.clone() else {
+            return;
+        };
+        if !self.is_running() {
+            self.unload(cx);
+        }
+        let (sender, events) = mpsc::channel();
+        let started = tools::build_model(
+            &config.scanner_exe,
+            &self.settings.light,
+            &self.model_packages(),
+            file,
+            sender,
+        );
+        self.runs += 1;
+        let run = self.runs;
+        self.building = Tool {
+            run,
+            ..Tool::default()
+        };
+        match started {
+            Ok(task) => self.building.task = Some(task),
+            Err(message) => self.building.result = Some(Err(message)),
+        }
+        let take = move |this: &mut Self, event, _: &mut Context<Self>| {
+            if this.building.run == run && this.building.task.is_some() {
+                this.on_build(event);
+            }
+        };
+        self.listen(events, take, cx);
+        cx.notify();
+    }
+
+    /// Takes one event of building a model.
+    pub fn on_build(&mut self, event: ToolEvent) {
+        if let ToolEvent::Built { file, text } = event {
+            self.building.task = None;
+            self.building.summary = text;
+            self.building.result = Some(Ok(file.display().to_string()));
+            self.look_at_references();
+        } else {
+            Self::take_tool_event(&mut self.building, event);
+        }
+    }
+
+    /// Makes the next scans use light mode with this model file.
+    pub fn use_model(&mut self, file: PathBuf, cx: &mut Context<Self>) {
+        self.settings.options.set_mode(Mode::Light);
+        self.set_option("--model", Value::Path(Some(file)), cx);
+        self.notice = Some((
+            "The next scans use light mode with this model.".into(),
+            false,
+        ));
+    }
+
+    /// Asks for the model file that light mode reads.
+    pub(crate) fn pick_model(&mut self, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Use".into()),
+        });
+        let take = |this: &mut Self, mut paths: Vec<PathBuf>, cx: &mut Context<Self>| {
+            this.set_option("--model", Value::Path(paths.pop()), cx);
+        };
+        self.take_paths(answer, take, cx);
+    }
+
     /// Asks for a JavaScript file and shows it with an obfuscator's work taken off.
     pub(crate) fn pick_clean(&mut self, cx: &mut Context<Self>) {
         let answer = cx.prompt_for_paths(PathPromptOptions {
@@ -1253,10 +1491,15 @@ impl PackGuard {
             "calibrate --ast" => from_switch(self.calibrate.ast),
             "calibrate --clean" => self.calibrate.clean as usize as f32,
             "calibrate --fixed-names" => from_switch(self.calibrate.fixed_names),
+            "light --view" => self.settings.light.view as usize as f32,
+            "light --clean" => self.settings.light.clean as usize as f32,
+            "light --fixed-names" => from_switch(
+                self.settings.light.fixed_names && self.settings.light.view != LightView::Raw,
+            ),
             flag => match self.settings.options.value(flag) {
                 Some(Value::Switch(on)) => {
                     let blocked = self.settings.options.unavailable(flag, self.has_benign);
-                    let forced = flag == "--script-rule";
+                    let forced = flag == "--script-rule" && !self.is_light();
                     from_switch(on && (blocked.is_none() || forced))
                 }
                 Some(Value::Number(value)) => from_switch(
@@ -1284,6 +1527,9 @@ impl PackGuard {
             "calibrate --ast",
             "calibrate --clean",
             "calibrate --fixed-names",
+            "light --view",
+            "light --clean",
+            "light --fixed-names",
         ])
     }
 
@@ -1385,7 +1631,13 @@ impl PackGuard {
     fn is_typing(&self, window: &Window, cx: &gpui::App) -> bool {
         let fields = self.fields.values().chain(self.tool_fields.values());
         fields
-            .chain([&self.npm, &self.search, &self.password])
+            .chain(self.light_fields.values())
+            .chain([
+                &self.npm,
+                &self.search,
+                &self.password,
+                &self.light_password,
+            ])
             .any(|field| field.focus_handle(cx).is_focused(window))
     }
 

@@ -1,4 +1,4 @@
-use crate::options::CalibrateOptions;
+use crate::options::{CalibrateOptions, LightOptions};
 use crate::proc;
 use crate::references::Resolved;
 use std::ffi::OsString;
@@ -12,6 +12,7 @@ use std::thread;
 pub enum ToolEvent {
     Progress(String),
     Calibrated { file: PathBuf, text: String },
+    Built { file: PathBuf, text: String },
     Cleaned { code: String, summary: String },
     Failed(String),
     Cancelled,
@@ -35,32 +36,32 @@ impl Drop for Task {
 }
 
 /// Runs `packguard` with `args` on a thread, sending its error lines as progress
-/// and what `done` makes of a successful run.
+/// and what `done` makes of a successful run and all its lines. A failed run gives
+/// its last message, which a long usage text may follow.
 fn start(
     exe: &Path,
     args: Vec<OsString>,
     events: Sender<ToolEvent>,
-    done: impl FnOnce(&proc::Output) -> ToolEvent + Send + 'static,
+    done: impl FnOnce(&proc::Output, &[String]) -> ToolEvent + Send + 'static,
 ) -> Task {
     let cancel = Arc::new(AtomicBool::new(false));
     let task = Task(cancel.clone());
     let mut command = proc::command(exe);
     command.args(args);
     thread::spawn(move || {
+        let mut said: Vec<String> = Vec::new();
         let result = proc::run(command, &cancel, |is_stdout, line| {
             if !is_stdout {
+                if line.starts_with("packguard:") {
+                    said.push(line.into());
+                }
                 let _ = events.send(ToolEvent::Progress(line.into()));
             }
         });
         let _ = events.send(match result {
-            Ok(output) if output.success => done(&output),
+            Ok(output) if output.success => done(&output, &said),
             Ok(output) => ToolEvent::Failed(
-                output
-                    .tail
-                    .lines()
-                    .rev()
-                    .find(|l| l.starts_with("packguard:"))
-                    .map(String::from)
+                said.pop()
                     .unwrap_or_else(|| format!("packguard stopped with code {:?}", output.code)),
             ),
             Err(_) if cancel.load(Ordering::Relaxed) => ToolEvent::Cancelled,
@@ -84,16 +85,121 @@ pub fn calibrate(
     args.push("-o".into());
     args.push(out_file.into());
     let file = out_file.to_path_buf();
-    start(exe, args, events, move |output| {
+    start(exe, args, events, move |output, _| {
         let text = output.tail.clone();
         ToolEvent::Calibrated { file, text }
     })
 }
 
+/// Whether `path` is a zip file or a folder that directly holds one.
+fn is_zipped(path: &Path) -> bool {
+    let is_zip = |path: &Path| {
+        path.extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("zip"))
+    };
+    match std::fs::read_dir(path) {
+        Ok(entries) => entries.flatten().any(|e| is_zip(&e.path())),
+        Err(_) => is_zip(path),
+    }
+}
+
+/// The arguments for one side of `packguard light`: zips after `zip_flag`, or one folder of packages, which the
+/// caller places. `what` names the side in the message.
+fn side(
+    paths: &[PathBuf],
+    zip_flag: &str,
+    what: &str,
+) -> Result<(Vec<OsString>, Option<PathBuf>), String> {
+    if paths.is_empty() {
+        return Err(format!("Choose the {what} packages first."));
+    }
+    if let Some(gone) = paths.iter().find(|p| !p.exists()) {
+        return Err(format!("{} is not there.", gone.display()));
+    }
+    if paths.iter().all(|p| is_zipped(p)) {
+        let args = paths.iter().flat_map(|p| [zip_flag.into(), p.into()]);
+        return Ok((args.collect(), None));
+    }
+    match paths {
+        [folder] if folder.is_dir() => Ok((Vec::new(), Some(folder.clone()))),
+        _ => Err(format!(
+            "For the {what} packages choose one folder of packages, or zip files."
+        )),
+    }
+}
+
+/// The arguments of `packguard light` that counts `packages` into `out_file`, or why those packages cannot be used.
+pub fn light_args(
+    options: &LightOptions,
+    packages: &Resolved,
+    out_file: &Path,
+) -> Result<Vec<OsString>, String> {
+    let (malware_zips, malware) = side(&packages.malware, "--ref-zip", "malware")?;
+    let (benign_zips, benign) = side(&packages.benign, "--benign-zip", "harmless")?;
+    let mut args: Vec<OsString> = vec!["light".into()];
+    args.extend(options.to_args());
+    args.push("-o".into());
+    args.push(out_file.into());
+    let has_zips = !malware_zips.is_empty() || !benign_zips.is_empty();
+    if let Some(password) = packages.password.as_ref().filter(|p| !p.is_empty())
+        && has_zips
+    {
+        args.push("--zip-password".into());
+        args.push(password.into());
+    }
+    args.extend(malware_zips);
+    args.extend(benign_zips);
+    if let Some(folder) = benign {
+        args.push("-B".into());
+        args.push(folder.into());
+    }
+    if let Some(folder) = malware {
+        args.push("--".into());
+        args.push(folder.into());
+    }
+    Ok(args)
+}
+
+/// Whether a line of `packguard light` says something about the result: a line of progress, such as
+/// `packguard: malware: 2112 of 8440 packages, ...`, does so only when a side is done.
+fn is_result(line: &str) -> bool {
+    if line.contains(" written in ") {
+        return false;
+    }
+    if !line.contains(" different runs, ") {
+        return true;
+    }
+    let mut words = line.split_whitespace().skip(2);
+    let (done, total) = (words.next(), words.nth(1));
+    done == total
+}
+
+/// Starts `packguard light`, which writes a model file to `out_file`; without blocking. The text of the result is
+/// what the scanner said, with only the last line of progress of each side.
+pub fn build_model(
+    exe: &Path,
+    options: &LightOptions,
+    packages: &Resolved,
+    out_file: &Path,
+    events: Sender<ToolEvent>,
+) -> Result<Task, String> {
+    let args = light_args(options, packages, out_file)?;
+    let file = out_file.to_path_buf();
+    Ok(start(exe, args, events, move |_, said| {
+        let text = said
+            .iter()
+            .filter(|line| is_result(line))
+            .map(|line| line.trim_start_matches("packguard: "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        ToolEvent::Built { file, text }
+    }))
+}
+
 /// Starts `packguard clean` on one file; the cleaned code comes back as text only.
 pub fn clean(exe: &Path, file: &Path, events: Sender<ToolEvent>) -> Task {
     let args = vec!["clean".into(), "--".into(), file.into()];
-    start(exe, args, events, |output| ToolEvent::Cleaned {
+    start(exe, args, events, |output, _| ToolEvent::Cleaned {
         code: String::from_utf8_lossy(&output.stdout).into_owned(),
         summary: output
             .tail

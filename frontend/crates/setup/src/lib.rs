@@ -20,6 +20,7 @@ use windows::{
 
 pub const APP: &str = "packguard-app.exe";
 pub const CORE: &str = "packguard.exe";
+pub const MODEL: &str = "packguard.model";
 pub const UNINSTALL: &str = "uninstall.exe";
 pub const UNINSTALL_KEYS: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 pub const KEY_NAME: &str = "PackGuard";

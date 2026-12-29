@@ -45,6 +45,11 @@ pub fn verdict_text(verdict: &Verdict) -> &'static str {
 /// Returns what a verdict means and rests on, in a sentence or two.
 fn verdict_reason(result: &PackageResult) -> String {
     match &result.verdict {
+        Verdict::Safe if result.model.is_some() => {
+            "Stage 1 judged this package with the model file and did not flag it. That is no proof \
+             that the package is harmless."
+                .into()
+        }
         Verdict::Safe => {
             "Stage 1 found nothing close enough to known malware. That is no proof that the \
                           package is harmless."
@@ -70,6 +75,13 @@ fn verdict_reason(result: &PackageResult) -> String {
 /// Returns a number with three decimals, or a dash.
 fn three(value: Option<f64>) -> String {
     value.map_or_else(|| "–".into(), |value| format!("{value:.3}"))
+}
+
+/// Returns the line that names the model file a scan in light mode judged with, by its checksum.
+fn model_fact(result: &PackageResult) -> Option<(&'static str, String)> {
+    let checksum = packguard_core::packages::clean(result.model.as_ref()?);
+    let text = format!("Light mode, model {checksum}, no references");
+    Some(("Judged by", text))
 }
 
 /// Returns what the JavaScript count model found, in one line; a higher score is worse. The file's name comes from the
@@ -652,7 +664,7 @@ impl PackGuard {
 
     /// Lists what the verdict rests on.
     fn facts(&self, result: &PackageResult) -> impl IntoElement {
-        let mut facts: Vec<(&'static str, String)> = Vec::new();
+        let mut facts: Vec<(&'static str, String)> = model_fact(result).into_iter().collect();
         if result.score.is_some() {
             let limit = three(result.threshold);
             let view = match result.score_view.as_deref() {
@@ -664,7 +676,7 @@ impl PackGuard {
                 "Distance to known malware",
                 format!("{} (raw limit {limit}{view})", three(result.score)),
             ));
-        } else if !matches!(result.verdict, Verdict::Failed(_)) {
+        } else if result.model.is_none() && !matches!(result.verdict, Verdict::Failed(_)) {
             let text = "No JavaScript and no install scripts";
             facts.push(("Distance to known malware", text.into()));
         }
@@ -990,6 +1002,16 @@ mod tests {
         assert_eq!(shapes_height(&[]), 0.0);
         let words = format!("{SHAPES_TITLE} {SHAPES_NOTE}").to_lowercase();
         assert!(!words.contains("malicious") && !words.contains("verdict"));
+    }
+
+    #[test]
+    fn a_result_of_light_mode_names_its_model_and_was_judged() {
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        assert!(model_fact(&result).is_none());
+        result.model = Some("4fe8d0905583b782".into());
+        assert!(model_fact(&result).unwrap().1.contains("4fe8d0905583b782"));
+        let text = verdict_reason(&result);
+        assert!(text.contains("did not flag") && !text.contains("known malware"));
     }
 
     #[test]
