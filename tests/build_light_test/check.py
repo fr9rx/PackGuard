@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -171,7 +172,6 @@ def refused(program, root):
              "order 4 of tokens": (["light", "--order", "4", "-B", good, bad], 2),
              "an empty folder": (["light", "-B", empty, "-o", os.path.join(WORK, "no.model"), bad], 1),
              "a folder that is not there": (["light", "-B", good, "-o", os.path.join(WORK, "no.model"), bad + "x"], 1),
-             "--mode light without a model": (["scan", "--mode", "light", bad], 2),
              "--model without --mode light": (["scan", "--model", os.path.join(WORK, "one.model"), bad, bad], 2),
              "--mode light with references": (["scan", "--mode", "light", "--model", os.path.join(WORK, "one.model"), "-B", good, bad], 2),
              "a model that is no model": (["scan", "--mode", "light", "--model", os.path.abspath(__file__), bad], 1)}
@@ -179,6 +179,15 @@ def refused(program, root):
         done = subprocess.run([program, *args], capture_output=True, text=True)
         check(done.returncode == code_wanted and done.stderr != "", "refused with status %d: %s" % (code_wanted, what))
     check(not os.path.exists(os.path.join(WORK, "no.model")), "nothing is written when it fails")
+    with tempfile.TemporaryDirectory() as folder:
+        alone = shutil.copy(program, folder)
+        for mode in ("light", "known"):
+            done = subprocess.run([alone, "scan", "--mode", mode] + [good] * (mode == "known") + [bad], capture_output=True, text=True)
+            check(done.returncode == 1 and "packguard.model is missing" in done.stderr and done.stdout == "",
+                  "%s mode stops when the shipped model file is missing" % mode)
+        shutil.copy(os.path.join(WORK, "one.model"), os.path.join(folder, "packguard.model"))
+        done = subprocess.run([alone, "scan", "--mode", "light", bad], capture_output=True, text=True)
+        check(done.returncode == 0 and '"mode": "light"' in done.stdout, "without --model the file next to the program is used")
 
 
 def main():
