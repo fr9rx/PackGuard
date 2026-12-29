@@ -11,7 +11,8 @@
   "error": "",
   "warnings": [
    "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
-   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again"
+   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\ast.json was made with --fixed-names 0, this scan uses --fixed-names 1"
   ]
  },
  "ast_a_before_file": {
@@ -26,7 +27,8 @@
   "error": "",
   "warnings": [
    "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
-   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again"
+   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\ast.json was made with --fixed-names 0, this scan uses --fixed-names 1"
   ]
  },
  "ast_a_before_off": {
@@ -41,7 +43,8 @@
   "error": "",
   "warnings": [
    "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
-   "packguard: warning: the malware references changed since .\\calibrations\\ast_off.json was made; run packguard calibrate again"
+   "packguard: warning: the malware references changed since .\\calibrations\\ast_off.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\ast_off.json was made with --fixed-names 0, this scan uses --fixed-names 1"
   ]
  },
  "ast_a_before_v12": {
@@ -56,7 +59,8 @@
   "error": "",
   "warnings": [
    "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
-   "packguard: warning: the malware references changed since .\\calibrations\\v12.json was made; run packguard calibrate again"
+   "packguard: warning: the malware references changed since .\\calibrations\\v12.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\v12.json was made with --fixed-names 0, this scan uses --fixed-names 1"
   ]
  },
  "ast_alone": {
@@ -99,7 +103,8 @@
   "error": "",
   "warnings": [
    "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
-   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again"
+   "packguard: warning: the malware references changed since .\\calibrations\\ast.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\ast.json was made with --fixed-names 0, this scan uses --fixed-names 1"
   ]
  },
  "ast_file_without_normalised": {
@@ -169,7 +174,8 @@
   "error": "",
   "warnings": [
    "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
-   "packguard: warning: the malware references changed since .\\calibrations\\ast_off.json was made; run packguard calibrate again"
+   "packguard: warning: the malware references changed since .\\calibrations\\ast_off.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\ast_off.json was made with --fixed-names 0, this scan uses --fixed-names 1"
   ]
  },
  "ast_trailing": {
@@ -186,7 +192,8 @@
   "error": "",
   "warnings": [
    "packguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms",
-   "packguard: warning: the malware references changed since .\\calibrations\\v12.json was made; run packguard calibrate again"
+   "packguard: warning: the malware references changed since .\\calibrations\\v12.json was made; run packguard calibrate again",
+   "packguard: warning: .\\calibrations\\v12.json was made with --fixed-names 0, this scan uses --fixed-names 1"
   ]
  },
  "ast_with_n_and_t": {
@@ -285,6 +292,26 @@
   "code": 2,
   "error": "packguard: --clean needs off, only or both",
   "mode": null
+ },
+ "calibrate_names_empty": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs a whole number from 0 to 1",
+  "on": false
+ },
+ "calibrate_names_negative": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs a whole number from 0 to 1",
+  "on": false
+ },
+ "calibrate_names_two": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs a whole number from 0 to 1",
+  "on": false
+ },
+ "calibrate_names_word": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs a whole number from 0 to 1",
+  "on": false
  },
  "clean_after_mode": {
   "code": 0,
@@ -659,6 +686,101 @@
   "code": 0,
   "stderr": "packguard: 1 reference files, 1 chunks, 1 distinct (0 boilerplate dropped), 1 packages, loaded in 0.0 s on 1 threads, no prefilter: NCD on every chunk\npackguard: normalised view: 1 reference files, 1 chunks, 1 distinct, 1 packages, loaded in 0.0 s\npackguard: warning: --mode known without -B runs without the benign veto, so expect many more false alarms\npackguard:   cfg.js @0: ncd 0.9949\npackguard:"
  },
+ "names_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "names_empty": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs 0 or 1",
+  "on": false
+ },
+ "names_empty_equals": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs 0 or 1",
+  "on": false
+ },
+ "names_joined": {
+  "code": 2,
+  "error": "packguard: bad option --fixed-names1",
+  "on": false
+ },
+ "names_known_default": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "names_last_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "names_no_value": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs 0 or 1",
+  "on": false
+ },
+ "names_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "names_off_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "names_off_equals": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "names_off_without_t": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "names_on": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "names_on_equals": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "names_t_default": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "names_trailing": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs 0 or 1",
+  "on": false
+ },
+ "names_two": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs 0 or 1",
+  "on": false
+ },
+ "names_with_t": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "names_without_t": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "names_word": {
+  "code": 2,
+  "error": "packguard: --fixed-names needs 0 or 1",
+  "on": false
+ },
  "negative": {
   "args": [
    "-M",
@@ -972,6 +1094,101 @@
  "trace_word": {
   "code": 2,
   "error": "packguard: --trace needs 0 or 1",
+  "on": false
+ },
+ "words_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_empty": {
+  "code": 2,
+  "error": "packguard: --word-points needs 0 or 1",
+  "on": false
+ },
+ "words_empty_equals": {
+  "code": 2,
+  "error": "packguard: --word-points needs 0 or 1",
+  "on": false
+ },
+ "words_joined": {
+  "code": 2,
+  "error": "packguard: bad option --word-points1",
+  "on": false
+ },
+ "words_known_default": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_last_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_no_value": {
+  "code": 2,
+  "error": "packguard: --word-points needs 0 or 1",
+  "on": false
+ },
+ "words_off": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_off_before_mode": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_off_equals": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_off_without_t": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_on": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "words_on_equals": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "words_t_default": {
+  "code": 0,
+  "error": "",
+  "on": false
+ },
+ "words_trailing": {
+  "code": 2,
+  "error": "packguard: --word-points needs 0 or 1",
+  "on": false
+ },
+ "words_two": {
+  "code": 2,
+  "error": "packguard: --word-points needs 0 or 1",
+  "on": false
+ },
+ "words_with_t": {
+  "code": 0,
+  "error": "",
+  "on": true
+ },
+ "words_without_t": {
+  "code": 2,
+  "error": "packguard: --word-points 1 needs --mode known or -t",
+  "on": false
+ },
+ "words_word": {
+  "code": 2,
+  "error": "packguard: --word-points needs 0 or 1",
   "on": false
  }
 }

@@ -6,9 +6,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define COUNT_MODEL_MAX_ORDER 6
-#define COUNT_MODEL_SHAPES    5
-#define COUNT_MODEL_BYTES     129
+#define COUNT_MODEL_MAX_ORDER  6
+#define COUNT_MODEL_SHAPES     5
+#define COUNT_MODEL_BYTES      129
+#define COUNT_MODEL_BYTE_WORDS 253
 
 /* A counted model as shipped: its words in strcmp() order (NULL for a model of bytes), packed counts, settings and rules. */
 typedef struct {
@@ -22,9 +23,11 @@ typedef struct {
     double threshold;
     const grammar_rule *rules;
     size_t rule_count;
+    int fixed_names;
 } count_model_data;
 
 extern const count_model_data js_count_model;
+extern const count_model_data js_fixed_count_model;
 extern const count_model_data js_grammar_model;
 extern const count_model_data script_count_model;
 
@@ -48,9 +51,11 @@ typedef struct {
 } count_window;
 
 /*
- * Unpacks data for scoring. Two JavaScript models are shipped:
+ * Unpacks data for scoring. Three JavaScript models are shipped:
  * js_count_model reads tokens and was written by
- * experiments/v17/src/write_model.c, js_grammar_model reads the rules of a
+ * experiments/v17/src/write_model.c, js_fixed_count_model reads those of a
+ * stream with fixed names and was written by experiments/v20/src/write_model.c,
+ * js_grammar_model reads the rules of a
  * grammar and was written by experiments/v18/src/grammar_score.c. For install
  * scripts there is script_count_model, which reads bytes and was written by
  * experiments/v19/src/write_script_model.c.
@@ -60,8 +65,8 @@ typedef struct {
  * 1 to order + 1 symbols that was counted, in rising order of the run's
  * number, as three numbers: the distance to the run before it, how often
  * malware held it and how often benign code did. A run's number has one byte
- * per symbol, or two in a model with rules, the last symbol lowest, each the
- * symbol plus 1. A number is written in groups of 7 bits, low ones first,
+ * per symbol, or two in a model with rules or with more than
+ * COUNT_MODEL_BYTE_WORDS words, the last symbol lowest, each the symbol plus 1. A number is written in groups of 7 bits, low ones first,
  * with the high bit set on all but the last byte; byte i is byte i % 8, from
  * the low end, of table[i / 8].
  *
@@ -79,6 +84,9 @@ double count_model_threshold(const count_model *model);
 /* Returns 1 when model reads the rules of a grammar, 0 when it reads tokens. */
 int count_model_has_grammar(const count_model *model);
 
+/* Returns 1 when model reads streams that ast_js_ex() wrote with fixed names, 0 when it reads those of ast_js(). */
+int count_model_has_fixed_names(const count_model *model);
+
 /* Returns the symbol of byte c in a model of bytes: every ASCII character is its own, all other bytes share one. */
 uint16_t count_model_byte(unsigned char c);
 
@@ -93,7 +101,8 @@ void count_model_probability(const count_model *model, const uint16_t *s, size_t
 
 /*
  * Scores the token stream of one JavaScript file, as ast_js() with decode 1
- * and then collapse_repeats() write it, or with a model of bytes the text of
+ * and then collapse_repeats() write it (with fixed names when
+ * count_model_has_fixed_names() is 1), or with a model of bytes the text of
  * install commands, where each byte is a token. A window's score is how many bits
  * per token the malware counts predict it better than the benign ones: the
  * sum over its tokens divided by the full window length, so that a file

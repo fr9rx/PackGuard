@@ -277,6 +277,17 @@ impl PackGuard {
             return note(format!("Set by {by}")).w(px(260.0)).into_any_element();
         }
         match (info.kind, info.flag) {
+            (Kind::Switch, "--fixed-names") => switch(
+                "calibrate fixed names",
+                info.name,
+                self.calibrate.fixed_names,
+                self.knob("calibrate --fixed-names"),
+                press(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.calibrate.fixed_names = !this.calibrate.fixed_names;
+                    cx.notify();
+                })),
+            )
+            .into_any_element(),
             (Kind::Switch, _) => switch(
                 "calibrate ast",
                 info.name,

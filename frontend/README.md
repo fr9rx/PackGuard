@@ -79,6 +79,15 @@ Two more switches are about **install scripts**, both on in known mode:
 - **Install-command count model** (`--script-model`) judges the commands themselves. The box shows its score with the limit, the piece of
   the command that weighed most, and what the keyword rule says. Switched off, the keyword rule decides again.
 
+Two more switches are in the scan panel and on the Advanced page:
+
+- **Readable fixed names** (`--fixed-names`, on in known mode) keeps names that Node or the browser fix, such as `execSync`, readable when
+  code is compared, because the author cannot rename them. Calibrate has the same switch. A calibration made before this version
+  hid all names; a scan that uses it warns, and calibrating again fixes that.
+- **Points for telling words** (`--word-points`, off, because they caught too little in their test) also flags a package whose JavaScript has enough telling words. A word
+  scores more the more often malware uses it than harmless code does. The box shows the sum with its limit, whether it
+  flagged, the words with the most points and how many more there are.
+
 ## Keys
 
 | Key | Does |

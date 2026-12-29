@@ -1,0 +1,930 @@
+name,kinds,global,from
+Agent,network,0,http https
+BatteryManager,computer,1,window
+Blob,encoding files,1,buffer window
+BoundSocket,network,0,net
+BroadcastChannel,code,1,worker_threads
+BrotliCompress,encoding,0,zlib
+BrotliDecompress,encoding,0,zlib
+Buffer,encoding,1,buffer
+CacheStorage,files,1,window
+Certificate,encoding,0,crypto
+ChildProcess,commands,0,child_process
+Cipher,encoding,0,crypto
+Cipheriv,encoding,0,crypto
+ClientRequest,network,0,http
+Clipboard,files,1,window
+CompileError,code,0,WebAssembly
+CompressionStream,encoding,1,window
+CookieStore,files,1,window
+Crypto,encoding,1,window
+Decipher,encoding,0,crypto
+Decipheriv,encoding,0,crypto
+DecompressionStream,encoding,1,window
+Deflate,encoding,0,zlib
+DeflateRaw,encoding,0,zlib
+DiffieHellman,encoding,0,crypto
+DiffieHellmanGroup,encoding,0,crypto
+Dir,files,0,fs
+Dirent,files,0,fs
+DynamicLibrary,code,0,node:ffi
+ECDH,encoding,0,crypto
+EOL,computer,0,os
+EventSource,network,1,window
+Exception,code,0,WebAssembly
+File,encoding files,1,buffer window
+FileReader,files,1,window
+FileSystemDirectoryHandle,files,1,window
+FileSystemFileHandle,files,1,window
+FileSystemHandle,files,1,window
+FileSystemWritableFileStream,files,1,window
+FormData,network,1,window
+Function,code,1,language
+Geolocation,computer,1,window
+Global,code,0,WebAssembly
+Gunzip,encoding,0,zlib
+Gzip,encoding,0,zlib
+Hash,encoding,0,crypto
+Headers,network,1,window
+Hmac,encoding,0,crypto
+Http2ServerRequest,network,0,http2
+Http2ServerResponse,network,0,http2
+IDBFactory,files,1,window
+IncomingMessage,network,0,http
+Inflate,encoding,0,zlib
+InflateRaw,encoding,0,zlib
+Instance,code,0,WebAssembly
+KeyObject,encoding,0,crypto
+LinkError,code,0,WebAssembly
+MediaDevices,computer,1,window
+Memory,code,0,WebAssembly
+MessageChannel,code,1,worker_threads
+MessagePort,code,1,worker_threads
+Module,code,0,WebAssembly module
+Navigator,computer,1,window
+NavigatorUAData,computer,1,window
+NetworkInformation,computer,1,window
+OutgoingMessage,network,0,http
+RTCDataChannel,network,1,window
+RTCPeerConnection,network,1,window
+Request,network,1,window
+Resolver,network,0,dns dns/promises
+Response,network,1,window
+RuntimeError,code,0,WebAssembly
+Screen,computer,1,window
+Script,code,0,vm
+SecureContext,network,0,tls
+Server,network,0,http https net tls
+ServerResponse,network,0,http
+ServiceWorkerContainer,network,1,window
+Session,code,0,inspector
+SharedWorker,code,1,window
+Sign,encoding,0,crypto
+SlowBuffer,encoding,0,buffer
+Socket,network,0,dgram net
+SourceMap,code,0,module
+Stats,files,0,fs
+Storage,files,1,window
+StringDecoder,encoding,0,string_decoder
+SubtleCrypto,encoding,1,window
+SuspendError,code,0,WebAssembly
+Suspending,code,0,WebAssembly
+TLSSocket,network,0,tls
+Table,code,0,WebAssembly
+Tag,code,0,WebAssembly
+TextDecoder,encoding,1,window
+TextEncoder,encoding,1,window
+Unzip,encoding,0,zlib
+Verify,encoding,0,crypto
+WASI,code,0,wasi
+WebAssembly,code,1,window
+WebSocket,network,1,window
+WebSocketStream,network,1,window
+WebTransport,network,1,window
+Worker,code commands,1,cluster window worker_threads
+X509Certificate,encoding,0,crypto
+XMLHttpRequest,network,1,window
+ZipBuffer,encoding,0,zlib
+ZipEntry,encoding,0,zlib
+ZipFile,encoding,0,zlib
+ZstdCompress,encoding,0,zlib
+ZstdDecompress,encoding,0,zlib
+abort,commands files network,0,FileReader XMLHttpRequest http.ClientRequest process
+access,files,0,fs fs/promises
+accessSync,files,0,fs
+addContext,network,0,tls.Server
+addIceCandidate,network,0,RTCPeerConnection
+addMembership,network,0,dgram.Socket
+addRequest,network,0,http.Agent
+addSourceSpecificMembership,network,0,dgram.Socket
+addStream,network,0,RTCPeerConnection
+addTrack,network,0,RTCPeerConnection
+addTrailers,network,0,http.OutgoingMessage http2.Http2ServerResponse
+addTransceiver,network,0,RTCPeerConnection
+addUncaughtExceptionCaptureCallback,commands,0,process
+address,network,0,dgram.Socket net.BoundSocket net.Server net.Socket net.Stream net._TransferredBoundSocket
+alloc,encoding,0,buffer.Buffer
+allocUnsafe,encoding,0,buffer.Buffer
+allocUnsafeSlow,encoding,0,buffer.Buffer
+allowedNodeEnvironmentFlags,commands,0,process
+appCodeName,computer,0,Navigator
+appName,computer,0,Navigator
+appVersion,computer,0,Navigator
+appendFile,files,0,fs fs/promises
+appendFileSync,files,0,fs
+appendHeader,network,0,http.OutgoingMessage http2.Http2ServerResponse
+arch,commands computer,0,os process
+argon2,encoding,0,crypto
+argon2Sync,encoding,0,crypto
+argv,commands,0,process
+argv0,commands,0,process
+asciiSlice,encoding,0,buffer.Buffer
+asciiWrite,encoding,0,buffer.Buffer
+assignSocket,network,0,http.ServerResponse
+atob,encoding,1,buffer language
+availableMemory,commands,0,process
+availableParallelism,computer,0,os
+base64Slice,encoding,0,buffer.Buffer
+base64Write,encoding,0,buffer.Buffer
+base64urlSlice,encoding,0,buffer.Buffer
+base64urlWrite,encoding,0,buffer.Buffer
+bigint,commands,0,process.hrtime
+bindSync,network,0,dgram.Socket
+binding,commands,0,process
+bluetooth,computer,0,Navigator
+brands,computer,0,NavigatorUAData
+brotliCompress,encoding,0,zlib
+brotliCompressSync,encoding,0,zlib
+brotliDecompress,encoding,0,zlib
+brotliDecompressSync,encoding,0,zlib
+btoa,encoding,1,buffer language
+caches,files,1,window
+canShare,computer,0,Navigator
+cancelDiagnosticLogging,network,0,RTCPeerConnection
+charCodeAt,encoding,0,language
+chdir,commands,0,process
+checkEmail,encoding,0,crypto.X509Certificate
+checkHost,encoding,0,crypto.X509Certificate
+checkIP,encoding,0,crypto.X509Certificate
+checkIssued,encoding,0,crypto.X509Certificate
+checkPrime,encoding,0,crypto
+checkPrimeSync,encoding,0,crypto
+checkPrivateKey,encoding,0,crypto.X509Certificate
+checkServerIdentity,network,0,tls
+chmod,files,0,fs fs/promises
+chmodSync,files,0,fs
+chown,files,0,fs fs/promises
+chownSync,files,0,fs
+clearAppBadge,computer,0,Navigator
+clearWatch,computer,0,Geolocation
+clientInformation,computer,1,window
+clipboard,computer,0,Navigator
+clone,network,0,Request Response
+close,code files network,0,EventSource RTCDataChannel RTCPeerConnection WebSocket WebSocketStream WebTransport dgram.Socket fs fs.Dir http.Server https.Server inspector net.BoundSocket net.Server net._TransferredBoundSocket node:ffi.DynamicLibrary worker_threads.BroadcastChannel worker_threads.MessagePort
+closeAllConnections,network,0,http.Server https.Server
+closeIdleConnections,network,0,http.Server https.Server
+closeSync,files,0,fs fs.Dir
+cmp,files,0,IDBFactory
+codePointAt,encoding,0,language
+compare,encoding,0,buffer.Buffer
+compileFunction,code,0,vm
+compileStreaming,code,0,WebAssembly
+computeSecret,encoding,0,crypto.DiffieHellman crypto.DiffieHellmanGroup crypto.ECDH
+config,commands,0,process
+connect,code network,0,dgram.Socket http2 inspector.Session net net.Socket net.Stream tls
+connectSync,network,0,dgram.Socket
+connectToMainThread,code,0,inspector.Session
+connection,computer,0,Navigator
+constants,computer,0,os
+constrainedMemory,commands,0,process
+convertALPNProtocols,network,0,tls
+convertKey,encoding,0,crypto.ECDH
+cookie,files,0,document
+cookieEnabled,computer,0,Navigator
+cookieStore,files,1,window
+copy,encoding,0,buffer.Buffer crypto.Hash
+copyBytesFrom,encoding,0,buffer.Buffer
+copyFile,files,0,fs fs/promises
+copyFileSync,files,0,fs
+cp,files,0,fs fs/promises
+cpSync,files,0,fs
+cpuPerformance,computer,0,Navigator
+cpuUsage,code commands,0,process worker_threads.Worker
+cpus,computer,0,os
+crc32,encoding,0,zlib
+createAnswer,network,0,RTCPeerConnection
+createBidirectionalStream,network,0,WebTransport
+createBrotliCompress,encoding,0,zlib
+createBrotliDecompress,encoding,0,zlib
+createCipher,encoding,0,crypto
+createCipheriv,encoding,0,crypto
+createConnection,network,0,http.Agent https.Agent net
+createContext,code,0,vm
+createDTMFSender,network,0,RTCPeerConnection
+createDataChannel,network,0,RTCPeerConnection
+createDecipher,encoding,0,crypto
+createDecipheriv,encoding,0,crypto
+createDeflate,encoding,0,zlib
+createDeflateRaw,encoding,0,zlib
+createDiffieHellman,encoding,0,crypto
+createDiffieHellmanGroup,encoding,0,crypto
+createECDH,encoding,0,crypto
+createGunzip,encoding,0,zlib
+createGzip,encoding,0,zlib
+createHash,encoding,0,crypto
+createHmac,encoding,0,crypto
+createInflate,encoding,0,zlib
+createInflateRaw,encoding,0,zlib
+createMac,encoding,0,crypto
+createOffer,network,0,RTCPeerConnection
+createPrivateKey,encoding,0,crypto
+createPublicKey,encoding,0,crypto
+createPushResponse,network,0,http2.Http2ServerResponse
+createReadStream,files,0,fs
+createRequire,code,0,module
+createScript,code,0,vm
+createSecretKey,encoding,0,crypto
+createSecureContext,network,0,tls
+createSecurePair,network,0,tls
+createSecureServer,network,0,http2
+createSendGroup,network,0,WebTransport
+createServer,network,0,http http2 https net tls
+createSign,encoding,0,crypto
+createSocket,network,0,dgram http.Agent
+createStream,encoding,0,zlib.ZipEntry
+createSymlink,encoding,0,zlib.ZipEntry
+createSync,encoding,0,zlib.ZipEntry
+createUnidirectionalStream,network,0,WebTransport
+createUnzip,encoding,0,zlib
+createVerify,encoding,0,crypto
+createWritable,files,0,FileSystemFileHandle
+createWriteStream,files,0,fs
+createZipArchive,encoding,0,zlib
+createZipArchiveSync,encoding,0,zlib
+createZstdCompress,encoding,0,zlib
+createZstdDecompress,encoding,0,zlib
+credentials,computer,0,Navigator
+crypto,encoding,1,window
+cwd,commands,0,process
+databases,files,0,IDBFactory
+debugPort,commands,0,process
+decapsulate,encoding,0,crypto
+decapsulateBits,encoding,0,SubtleCrypto
+decapsulateKey,encoding,0,SubtleCrypto
+decode,encoding,0,TextDecoder punycode querystring
+decodeURI,encoding,1,language
+decodeURIComponent,encoding,1,language
+decrypt,encoding,0,SubtleCrypto
+deflate,encoding,0,zlib
+deflateRaw,encoding,0,zlib
+deflateRawSync,encoding,0,zlib
+deflateSync,encoding,0,zlib
+deleteDatabase,files,0,IDBFactory
+deriveBits,encoding,0,SubtleCrypto
+deriveKey,encoding,0,SubtleCrypto
+destroySoon,network,0,net.Socket net.Stream
+detachSocket,network,0,http.ServerResponse
+devNull,computer,0,os
+deviceMemory,computer,0,Navigator
+devicePosture,computer,0,Navigator
+diffieHellman,encoding,0,crypto
+digest,encoding,0,SubtleCrypto crypto.Hash crypto.Hmac
+disableRenegotiation,network,0,tls.TLSSocket
+disconnect,code commands network,0,cluster cluster.Worker dgram.Socket inspector.Session
+dlclose,code,0,node:ffi
+dlopen,code commands,0,node:ffi process
+dlsym,code,0,node:ffi
+doNotTrack,computer,0,Navigator
+domain,commands,0,process
+downlink,computer,0,NetworkInformation
+dropMembership,network,0,dgram.Socket
+dropSourceSpecificMembership,network,0,dgram.Socket
+effectiveType,computer,0,NetworkInformation
+emitWarning,commands,0,process
+enableCompileCache,code,0,module
+enableTrace,network,0,tls.TLSSocket
+encapsulate,encoding,0,crypto
+encapsulateBits,encoding,0,SubtleCrypto
+encapsulateKey,encoding,0,SubtleCrypto
+encode,encoding,0,TextEncoder punycode querystring
+encodeInto,encoding,0,TextEncoder
+encodeURI,encoding,1,language
+encodeURIComponent,encoding,1,language
+encrypt,encoding,0,SubtleCrypto
+endianness,computer,0,os
+enumerateDevices,computer,0,MediaDevices
+env,commands,0,process
+equals,encoding,0,buffer.Buffer crypto.KeyObject
+escape,encoding,1,language querystring
+eval,code,1,language
+exec,commands,0,child_process
+execArgv,commands,0,process
+execCommand,code,0,document
+execFile,commands,0,child_process
+execFileSync,commands,0,child_process
+execPath,commands,0,process
+execSync,commands,0,child_process
+execve,commands,0,process
+exists,files,0,fs
+existsSync,files,0,fs
+exit,commands,0,process
+exitCode,commands,0,process
+exportArrayBuffer,code,0,node:ffi
+exportArrayBufferView,code,0,node:ffi
+exportBuffer,code,0,node:ffi
+exportChallenge,encoding,0,crypto.Certificate
+exportKey,encoding,0,SubtleCrypto
+exportKeyingMaterial,network,0,WebTransport tls.TLSSocket
+exportPublicKey,encoding,0,crypto.Certificate
+exportString,code,0,node:ffi
+fchmod,files,0,fs
+fchmodSync,files,0,fs
+fchown,files,0,fs
+fchownSync,files,0,fs
+fd,network,0,net.BoundSocket net._TransferredBoundSocket
+fdatasync,files,0,fs
+fdatasyncSync,files,0,fs
+features,commands,0,process
+fetch,network,1,window
+fetchLater,network,1,window
+final,encoding,0,crypto.Cipher crypto.Cipheriv crypto.Decipher crypto.Decipheriv
+finalization,commands,0,process
+finalizeBindings,code,0,wasi.WASI
+findEntry,code,0,module.SourceMap
+findOrigin,code,0,module.SourceMap
+findPackageJSON,code,0,module
+findSourceMap,code,0,module
+flushCompileCache,code,0,module
+flushHeaders,network,0,http.OutgoingMessage http2.Http2ServerResponse
+fork,commands,0,child_process cluster
+formData,network,0,Request Response
+freemem,computer,0,os
+fromCharCode,encoding,0,language
+fromCodePoint,encoding,0,language
+fstat,files,0,fs
+fstatSync,files,0,fs
+fsync,files,0,fs
+fsyncSync,files,0,fs
+ftruncate,files,0,fs
+ftruncateSync,files,0,fs
+futimes,files,0,fs
+futimesSync,files,0,fs
+generateCertificate,network,0,RTCPeerConnection
+generateKey,encoding,0,SubtleCrypto crypto
+generateKeyPair,encoding,0,crypto
+generateKeyPairSync,encoding,0,crypto
+generateKeySync,encoding,0,crypto
+generateKeys,encoding,0,crypto.DiffieHellman crypto.DiffieHellmanGroup crypto.ECDH
+generatePrime,encoding,0,crypto
+generatePrimeSync,encoding,0,crypto
+geolocation,computer,0,Navigator
+getActiveResourcesInfo,commands,0,process
+getAllResponseHeaders,network,0,XMLHttpRequest
+getAuthTag,encoding,0,crypto.Cipher crypto.Cipheriv
+getBattery,computer,0,Navigator
+getBuiltinModule,commands,0,process
+getCACertificates,network,0,tls
+getCertificate,network,0,tls.TLSSocket
+getCertificateCompressionAlgorithms,network,0,tls
+getCipher,network,0,tls.TLSSocket
+getCipherInfo,encoding,0,crypto
+getCiphers,encoding network,0,crypto tls
+getCompileCacheDir,code,0,module
+getConfiguration,network,0,RTCPeerConnection
+getConnections,network,0,net.Server
+getCurrentEventLoop,code,0,node:ffi
+getCurrentPosition,computer,0,Geolocation
+getCurves,encoding,0,crypto
+getDefaultAutoSelectFamily,network,0,net
+getDefaultAutoSelectFamilyAttemptTimeout,network,0,net
+getDefaultResultOrder,network,0,dns dns/promises
+getDefaultSettings,network,0,http2
+getDiffieHellman,encoding,0,crypto
+getDirectoryHandle,files,0,FileSystemDirectoryHandle
+getDisplayMedia,computer,0,MediaDevices
+getEnvironmentData,code,0,worker_threads
+getEphemeralKeyInfo,network,0,tls.TLSSocket
+getFile,files,0,FileSystemFileHandle
+getFileHandle,files,0,FileSystemDirectoryHandle
+getFinished,network,0,tls.TLSSocket
+getFips,encoding,0,crypto
+getFunction,code,0,node:ffi.DynamicLibrary
+getFunctions,code,0,node:ffi.DynamicLibrary
+getGamepads,computer,0,Navigator
+getGenerator,encoding,0,crypto.DiffieHellman crypto.DiffieHellmanGroup
+getHashes,encoding,0,crypto
+getHeader,network,0,http.OutgoingMessage http2.Http2ServerResponse
+getHeaderNames,network,0,http.OutgoingMessage http2.Http2ServerResponse
+getHeaders,network,0,http.OutgoingMessage http2.Http2ServerResponse
+getHeapSnapshot,code,0,worker_threads.Worker
+getHeapStatistics,code,0,worker_threads.Worker
+getHighEntropyValues,computer,0,NavigatorUAData
+getImportObject,code,0,wasi.WASI
+getInstalledRelatedApps,computer,0,Navigator
+getInt64,code,0,node:ffi
+getItem,files,0,Storage
+getLocalStreams,network,0,RTCPeerConnection
+getMacs,encoding,0,crypto
+getMaxZipContentSize,encoding,0,zlib
+getName,network,0,http.Agent https.Agent
+getPackedSettings,network,0,http2
+getPeerCertificate,network,0,tls.TLSSocket
+getPeerFinished,network,0,tls.TLSSocket
+getPeerX509Certificate,network,0,tls.TLSSocket
+getPrime,encoding,0,crypto.DiffieHellman crypto.DiffieHellmanGroup
+getPriority,computer,0,os
+getPrivateKey,encoding,0,crypto.DiffieHellman crypto.DiffieHellmanGroup crypto.ECDH
+getProtocol,network,0,tls.TLSSocket
+getPublicKey,encoding,0,SubtleCrypto crypto.DiffieHellman crypto.DiffieHellmanGroup crypto.ECDH
+getRandomValues,encoding,0,Crypto
+getRawHeaderNames,network,0,http.OutgoingMessage
+getRawPointer,code,0,node:ffi
+getReceivers,network,0,RTCPeerConnection
+getRecvBufferSize,network,0,dgram.Socket
+getRegistration,network,0,ServiceWorkerContainer
+getRegistrations,network,0,ServiceWorkerContainer
+getRemoteStreams,network,0,RTCPeerConnection
+getResponseHeader,network,0,XMLHttpRequest
+getSendBufferSize,network,0,dgram.Socket
+getSendQueueCount,network,0,dgram.Socket
+getSendQueueSize,network,0,dgram.Socket
+getSenders,network,0,RTCPeerConnection
+getServers,network,0,dns dns/promises
+getSession,network,0,tls.TLSSocket
+getSetCookie,network,0,Headers
+getSharedSigalgs,network,0,tls.TLSSocket
+getSourceMapsSupport,code,0,module
+getStats,network,0,RTCPeerConnection
+getSupportedConstraints,computer,0,MediaDevices
+getSymbol,code,0,node:ffi.DynamicLibrary
+getSymbols,code,0,node:ffi.DynamicLibrary
+getTLSTicket,network,0,tls.TLSSocket
+getTicketKeys,network,0,tls.Server
+getTransceivers,network,0,RTCPeerConnection
+getTypeOfService,network,0,net.Socket net.Stream
+getUint64,code,0,node:ffi
+getUnpackedSettings,network,0,http2
+getUserMedia,computer,0,MediaDevices Navigator
+getX509Certificate,network,0,tls.TLSSocket
+getegid,commands,0,process
+geteuid,commands,0,process
+getgid,commands,0,process
+getgroups,commands,0,process
+getuid,commands,0,process
+glob,files,0,fs fs/promises
+globSync,files,0,fs
+gpu,computer,0,Navigator
+gunzip,encoding,0,zlib
+gunzipSync,encoding,0,zlib
+gzip,encoding,0,zlib
+gzipSync,encoding,0,zlib
+hardwareConcurrency,computer,0,Navigator
+hasHeader,network,0,http.OutgoingMessage http2.Http2ServerResponse
+hasRef,code,0,worker_threads.MessagePort
+hasUncaughtExceptionCaptureCallback,commands,0,process
+hexSlice,encoding,0,buffer.Buffer
+hexWrite,encoding,0,buffer.Buffer
+hid,computer,0,Navigator
+hkdf,encoding,0,crypto
+hkdfSync,encoding,0,crypto
+homedir,computer,0,os
+hostname,computer,0,os
+hrtime,commands,0,process
+importKey,encoding,0,SubtleCrypto
+indexedDB,files,1,window
+inflate,encoding,0,zlib
+inflateRaw,encoding,0,zlib
+inflateRawSync,encoding,0,zlib
+inflateSync,encoding,0,zlib
+initgroups,commands,0,process
+initialize,code,0,wasi.WASI
+ink,computer,0,Navigator
+install,computer,0,Navigator
+instantiate,code,0,WebAssembly
+instantiateStreaming,code,0,WebAssembly
+isAscii,encoding,0,buffer
+isBlockDevice,files,0,fs.Dirent
+isBuiltin,code,0,module
+isCharacterDevice,files,0,fs.Dirent
+isContext,code,0,vm
+isDead,commands,0,cluster.Worker
+isDirectory,files,0,fs.Dirent
+isEncoding,encoding,0,buffer.Buffer
+isFIFO,files,0,fs.Dirent
+isFile,files,0,fs.Dirent fs.Stats
+isIP,network,0,net
+isIPv4,network,0,net
+isIPv6,network,0,net
+isLatin1,encoding,0,buffer
+isMarkedAsUntransferable,code,0,worker_threads
+isSameEntry,files,0,FileSystemHandle
+isSessionReused,network,0,tls.TLSSocket
+isSocket,files,0,fs.Dirent
+isSymbolicLink,files,0,fs.Dirent
+isUtf8,encoding,0,buffer
+isValidHeaderName,network,0,http
+isValidHeaderValue,network,0,http
+javaEnabled,computer,0,Navigator
+keepSocketAlive,network,0,http.Agent https.Agent
+key,files,0,Storage
+keyboard,computer,0,Navigator
+kill,commands,0,child_process.ChildProcess cluster.Worker process
+language,computer,0,Navigator
+languages,computer,0,Navigator
+latin1Slice,encoding,0,buffer.Buffer
+latin1Write,encoding,0,buffer.Buffer
+lchmod,files,0,fs/promises
+lchown,files,0,fs fs/promises
+lchownSync,files,0,fs
+linkSync,files,0,fs
+listen,network,0,net.Server
+loadEnvFile,commands,0,process
+loadavg,computer,0,os
+localStorage,files,1,window
+location,computer,1,window
+locks,computer,0,Navigator
+login,computer,0,Navigator
+lookup,network,0,dns dns/promises
+lookupService,network,0,dns dns/promises
+lstat,files,0,fs fs/promises
+lstatSync,files,0,fs
+lutimes,files,0,fs fs/promises
+lutimesSync,files,0,fs
+machine,computer,0,os
+mainModule,commands,0,process
+managed,computer,0,Navigator
+markAsUncloneable,code,0,worker_threads
+markAsUntransferable,code,0,worker_threads
+maxTouchPoints,computer,0,Navigator
+measureMemory,code,0,vm
+mediaCapabilities,computer,0,Navigator
+mediaDevices,computer,0,Navigator
+mediaSession,computer,0,Navigator
+memoryUsage,commands,0,process
+mimeTypes,computer,0,Navigator
+mkdir,files,0,fs fs/promises
+mkdirSync,files,0,fs
+mkdtemp,files,0,fs fs/promises
+mkdtempDisposable,files,0,fs/promises
+mkdtempDisposableSync,files,0,fs
+mkdtempSync,files,0,fs
+mobile,computer,0,NavigatorUAData
+moduleLoadList,commands,0,process
+move,files,0,FileSystemFileHandle
+moveMessagePortToContext,code,0,worker_threads
+native,files,0,fs.realpath fs.realpathSync
+navigator,computer,1,window
+networkInterfaces,computer,0,os
+nextTick,commands,0,process
+onLine,computer,0,Navigator
+onSocket,network,0,http.ClientRequest
+open,code encoding files network,0,CacheStorage IDBFactory XMLHttpRequest fs fs/promises inspector zlib.ZipFile
+openAsBlob,files,0,fs
+openAsBlobSync,files,0,fs
+openStdin,commands,0,process
+openSync,encoding files,0,fs zlib.ZipFile
+opendir,files,0,fs fs/promises
+opendirSync,files,0,fs
+overrideMimeType,network,0,XMLHttpRequest
+parsePKCS12,encoding,0,crypto
+pbkdf2,encoding,0,crypto
+pbkdf2Sync,encoding,0,crypto
+pdfViewerEnabled,computer,0,Navigator
+performServerHandshake,network,0,http2
+permissions,computer,0,Navigator
+pid,commands,0,process
+platform,commands computer,0,Navigator NavigatorUAData os process
+plugins,computer,0,Navigator
+post,code,0,inspector.Session
+postMessage,code,0,Worker worker_threads.BroadcastChannel worker_threads.MessagePort worker_threads.Worker
+postMessageToThread,code,0,worker_threads
+ppid,commands,0,process
+presentation,computer,0,Navigator
+privateDecrypt,encoding,0,crypto
+privateEncrypt,encoding,0,crypto
+product,computer,0,Navigator
+productSub,computer,0,Navigator
+promising,code,0,WebAssembly
+publicDecrypt,encoding,0,crypto
+publicEncrypt,encoding,0,crypto
+queryPermission,files,0,FileSystemHandle
+randomBytes,encoding,0,crypto
+randomFill,encoding,0,crypto
+randomFillSync,encoding,0,crypto
+randomInt,encoding,0,crypto
+randomUUID,encoding,0,Crypto crypto
+randomUUIDv7,encoding,0,crypto
+readAsArrayBuffer,files,0,FileReader
+readAsBinaryString,files,0,FileReader
+readAsDataURL,files,0,FileReader
+readAsText,files,0,FileReader
+readBigInt64BE,encoding,0,buffer.Buffer
+readBigInt64LE,encoding,0,buffer.Buffer
+readBigUInt64BE,encoding,0,buffer.Buffer
+readBigUInt64LE,encoding,0,buffer.Buffer
+readBigUint64BE,encoding,0,buffer.Buffer
+readBigUint64LE,encoding,0,buffer.Buffer
+readDoubleBE,encoding,0,buffer.Buffer
+readDoubleLE,encoding,0,buffer.Buffer
+readFile,files,0,fs fs/promises
+readFileSync,files,0,fs
+readFloatBE,encoding,0,buffer.Buffer
+readFloatLE,encoding,0,buffer.Buffer
+readInt16BE,encoding,0,buffer.Buffer
+readInt16LE,encoding,0,buffer.Buffer
+readInt32BE,encoding,0,buffer.Buffer
+readInt32LE,encoding,0,buffer.Buffer
+readInt8,encoding,0,buffer.Buffer
+readIntBE,encoding,0,buffer.Buffer
+readIntLE,encoding,0,buffer.Buffer
+readSync,files,0,fs fs.Dir
+readText,files,0,Clipboard
+readUInt16BE,encoding,0,buffer.Buffer
+readUInt16LE,encoding,0,buffer.Buffer
+readUInt32BE,encoding,0,buffer.Buffer
+readUInt32LE,encoding,0,buffer.Buffer
+readUInt8,encoding,0,buffer.Buffer
+readUIntBE,encoding,0,buffer.Buffer
+readUIntLE,encoding,0,buffer.Buffer
+readUint16BE,encoding,0,buffer.Buffer
+readUint16LE,encoding,0,buffer.Buffer
+readUint32BE,encoding,0,buffer.Buffer
+readUint32LE,encoding,0,buffer.Buffer
+readUint8,encoding,0,buffer.Buffer
+readUintBE,encoding,0,buffer.Buffer
+readUintLE,encoding,0,buffer.Buffer
+readdir,files,0,fs fs/promises
+readdirSync,files,0,fs
+readlink,files,0,fs fs/promises
+readlinkSync,files,0,fs
+readv,files,0,fs
+readvSync,files,0,fs
+reallyExit,commands,0,process
+realpath,files,0,fs fs/promises
+realpathSync,files,0,fs
+receiveMessageOnPort,code,0,worker_threads
+redirect,network,0,Response
+ref,code commands network,0,child_process.ChildProcess dgram.Socket net.Server net.Socket net.Stream process worker_threads.BroadcastChannel worker_threads.MessagePort worker_threads.Worker
+refCallback,code,0,node:ffi.DynamicLibrary
+registerCallback,code,0,node:ffi.DynamicLibrary
+registerHooks,code,0,module
+registerProtocolHandler,computer,0,Navigator
+release,commands computer,0,os process
+remoteAddress,network,0,dgram.Socket
+removeEntry,files,0,FileSystemDirectoryHandle
+removeHeader,network,0,http.OutgoingMessage http2.Http2ServerResponse
+removeItem,files,0,Storage
+removeSocket,network,0,http.Agent
+removeStream,network,0,RTCPeerConnection
+removeTrack,network,0,RTCPeerConnection
+rename,files,0,fs fs/promises
+renameSync,files,0,fs
+renegotiate,network,0,tls.TLSSocket
+request,network,0,http https
+requestMIDIAccess,computer,0,Navigator
+requestMediaKeySystemAccess,computer,0,Navigator
+requestPermission,files,0,FileSystemHandle
+resetAndDestroy,network,0,net.Socket net.Stream
+resolve4,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolve6,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveAny,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveCaa,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveCname,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveMx,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveNaptr,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveNs,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveObjectURL,encoding,0,buffer
+resolvePtr,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveSoa,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveSrv,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveTlsa,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resolveTxt,network,0,dns dns.Resolver dns/promises dns/promises.Resolver
+resourceUsage,commands,0,process
+restartIce,network,0,RTCPeerConnection
+reuseSocket,network,0,http.Agent
+rm,files,0,fs fs/promises
+rmSync,files,0,fs
+rmdir,files,0,fs fs/promises
+rmdirSync,files,0,fs
+rss,commands,0,process.memoryUsage
+rtt,computer,0,NetworkInformation
+runInContext,code,0,vm vm.Script
+runInNewContext,code,0,vm vm.Script
+runInThisContext,code,0,vm vm.Script
+runMain,code,0,module
+saveData,computer,0,NetworkInformation
+scheduling,computer,0,Navigator
+screen,computer,1,window
+scrypt,encoding,0,crypto
+scryptSync,encoding,0,crypto
+secureHeapUsed,encoding,0,crypto
+seek,files,0,FileSystemWritableFileStream
+send,commands network,0,RTCDataChannel WebSocket XMLHttpRequest cluster.Worker dgram.Socket
+sendBeacon,computer,0,Navigator
+sendto,network,0,dgram.Socket
+serial,computer,0,Navigator
+serviceWorker,computer,0,Navigator
+sessionStorage,files,1,window
+setAAD,encoding,0,crypto.Cipher crypto.Cipheriv crypto.Decipher crypto.Decipheriv
+setAppBadge,computer,0,Navigator
+setAuthTag,encoding,0,crypto.Decipher crypto.Decipheriv
+setAutoPadding,encoding,0,crypto.Cipher crypto.Cipheriv crypto.Decipher crypto.Decipheriv
+setBroadcast,network,0,dgram.Socket
+setCaptureHandleConfig,computer,0,MediaDevices
+setConfiguration,network,0,RTCPeerConnection
+setDefaultAutoSelectFamily,network,0,net
+setDefaultAutoSelectFamilyAttemptTimeout,network,0,net
+setDefaultCACertificates,network,0,tls
+setDefaultResultOrder,network,0,dns dns/promises
+setEngine,encoding,0,crypto
+setEnvironmentData,code,0,worker_threads
+setFips,encoding,0,crypto
+setGlobalProxyFromEnv,network,0,http
+setHeader,network,0,http.OutgoingMessage http2.Http2ServerResponse
+setHeaders,network,0,http.OutgoingMessage
+setInt64,code,0,node:ffi
+setItem,files,0,Storage
+setKeepAlive,network,0,net.Socket net.Stream
+setKeyCert,network,0,tls.TLSSocket
+setLocalDescription,network,0,RTCPeerConnection
+setMaxIdleHTTPParsers,network,0,http
+setMaxSendFragment,network,0,tls.TLSSocket
+setMaxZipContentSize,encoding,0,zlib
+setMulticastInterface,network,0,dgram.Socket
+setMulticastLoopback,network,0,dgram.Socket
+setMulticastTTL,network,0,dgram.Socket
+setNoDelay,network,0,http.ClientRequest net.Socket net.Stream
+setOptions,network,0,tls.Server
+setPriority,computer,0,os
+setPrivateKey,encoding,0,crypto.DiffieHellman crypto.ECDH
+setPrivateToken,network,0,XMLHttpRequest
+setPublicKey,encoding,0,crypto.DiffieHellman crypto.ECDH
+setRecvBufferSize,network,0,dgram.Socket
+setRemoteDescription,network,0,RTCPeerConnection
+setRequestHeader,network,0,XMLHttpRequest
+setSecureContext,network,0,tls.Server
+setSendBufferSize,network,0,dgram.Socket
+setServername,network,0,tls.TLSSocket
+setServers,network,0,dns dns/promises
+setSession,network,0,tls.TLSSocket
+setSocketKeepAlive,network,0,http.ClientRequest
+setSourceMapsEnabled,commands,0,process
+setSourceMapsSupport,code,0,module
+setTTL,network,0,dgram.Socket
+setTicketKeys,network,0,tls.Server
+setTrailer,network,0,http2.Http2ServerResponse
+setTypeOfService,network,0,net.Socket net.Stream
+setUint64,code,0,node:ffi
+setUncaughtExceptionCaptureCallback,commands,0,process
+setegid,commands,0,process
+seteuid,commands,0,process
+setgid,commands,0,process
+setgroups,commands,0,process
+setuid,commands,0,process
+setupMaster,commands,0,cluster
+setupPrimary,commands,0,cluster
+share,computer,0,Navigator
+sourceMapsEnabled,commands,0,process
+spawn,commands,0,child_process child_process.ChildProcess
+spawnSync,commands,0,child_process
+start,code,0,wasi.WASI worker_threads.MessagePort
+startCpuProfile,code,0,worker_threads.Worker
+startDiagnosticLogging,network,0,RTCPeerConnection
+startHeapProfile,code,0,worker_threads.Worker
+startMessages,network,0,ServiceWorkerContainer
+stat,files,0,fs fs/promises
+statSync,files,0,fs
+statfs,files,0,fs fs/promises
+statfsSync,files,0,fs
+stderr,commands,0,process
+stdin,commands,0,process
+stdout,commands,0,process
+stopDiagnosticLogging,network,0,RTCPeerConnection
+storage,computer,0,Navigator
+storageBuckets,computer,0,Navigator
+stream,encoding files,0,Blob buffer.Blob
+stringLength,encoding,0,buffer.Buffer
+stripTypeScriptTypes,code,0,module
+supports,encoding,0,SubtleCrypto
+swap16,encoding,0,buffer.Buffer
+swap32,encoding,0,buffer.Buffer
+swap64,encoding,0,buffer.Buffer
+symlink,files,0,fs fs/promises
+symlinkSync,files,0,fs
+syncBuiltinESMExports,code,0,module
+terminate,code,0,Worker worker_threads.Worker
+textStream,encoding files network,0,Blob Request Response buffer.Blob
+threadCpuUsage,commands,0,process
+timingSafeEqual,encoding,0,crypto
+tmpdir,computer,0,os
+toASCII,encoding,0,punycode
+toArrayBuffer,code,0,node:ffi
+toBuffer,code,0,node:ffi
+toCryptoKey,encoding,0,crypto.KeyObject
+toLegacyObject,encoding,0,crypto.X509Certificate
+toUnicode,encoding,0,punycode
+totalmem,computer,0,os
+transcode,encoding,0,buffer
+truncate,files,0,FileSystemWritableFileStream fs fs/promises
+truncateSync,files,0,fs
+ucs2Slice,encoding,0,buffer.Buffer
+ucs2Write,encoding,0,buffer.Buffer
+umask,commands,0,process
+unescape,encoding,1,language querystring
+unescapeBuffer,encoding,0,querystring
+unlink,files,0,fs fs/promises
+unlinkSync,files,0,fs
+unref,code commands network,0,child_process.ChildProcess dgram.Socket net.Server net.Socket net.Stream process worker_threads.BroadcastChannel worker_threads.MessagePort worker_threads.Worker
+unrefCallback,code,0,node:ffi.DynamicLibrary
+unregisterCallback,code,0,node:ffi.DynamicLibrary
+unregisterProtocolHandler,computer,0,Navigator
+unwatchFile,files,0,fs
+unwrapKey,encoding,0,SubtleCrypto
+unzip,encoding,0,zlib
+unzipSync,encoding,0,zlib
+update,encoding,0,crypto.Cipher crypto.Cipheriv crypto.Decipher crypto.Decipheriv crypto.Hash crypto.Hmac crypto.Sign crypto.Verify
+uptime,commands computer,0,os process
+url,code,0,inspector
+usb,computer,0,Navigator
+userActivation,computer,0,Navigator
+userAgent,computer,0,Navigator
+userAgentData,computer,0,Navigator
+userInfo,computer,0,os
+utf8Slice,encoding,0,buffer.Buffer
+utf8Write,encoding,0,buffer.Buffer
+utimes,files,0,fs fs/promises
+utimesSync,files,0,fs
+validate,code,0,WebAssembly
+validateHeaderName,network,0,http
+validateHeaderValue,network,0,http
+vendor,computer,0,Navigator
+vendorSub,computer,0,Navigator
+verifySpkac,encoding,0,crypto.Certificate
+version,commands computer,0,os process
+versions,commands,0,process
+vibrate,computer,0,Navigator
+virtualKeyboard,computer,0,Navigator
+waitForDebugger,code,0,inspector
+wakeLock,computer,0,Navigator
+watch,files,0,fs fs/promises
+watchFile,files,0,fs
+watchPosition,computer,0,Geolocation
+webdriver,computer,0,Navigator
+webkitGetUserMedia,computer,0,Navigator
+webkitPersistentStorage,computer,0,Navigator
+webkitTemporaryStorage,computer,0,Navigator
+websocketMask,network,0,http
+websocketUnmask,network,0,http
+windowControlsOverlay,computer,0,Navigator
+withoutStackTrace,computer network,0,http.validateHeaderName http.validateHeaderValue os.homedir os.hostname os.uptime
+wrapKey,encoding,0,SubtleCrypto
+writeBigInt64BE,encoding,0,buffer.Buffer
+writeBigInt64LE,encoding,0,buffer.Buffer
+writeBigUInt64BE,encoding,0,buffer.Buffer
+writeBigUInt64LE,encoding,0,buffer.Buffer
+writeBigUint64BE,encoding,0,buffer.Buffer
+writeBigUint64LE,encoding,0,buffer.Buffer
+writeContinue,network,0,http.ServerResponse http2.Http2ServerResponse
+writeDoubleBE,encoding,0,buffer.Buffer
+writeDoubleLE,encoding,0,buffer.Buffer
+writeEarlyHints,network,0,http.ServerResponse http2.Http2ServerResponse
+writeFile,files,0,fs fs/promises
+writeFileSync,files,0,fs
+writeFloatBE,encoding,0,buffer.Buffer
+writeFloatLE,encoding,0,buffer.Buffer
+writeHead,network,0,http.ServerResponse http2.Http2ServerResponse
+writeHeader,network,0,http.ServerResponse
+writeInformation,network,0,http.ServerResponse http2.Http2ServerResponse
+writeInt16BE,encoding,0,buffer.Buffer
+writeInt16LE,encoding,0,buffer.Buffer
+writeInt32BE,encoding,0,buffer.Buffer
+writeInt32LE,encoding,0,buffer.Buffer
+writeInt8,encoding,0,buffer.Buffer
+writeIntBE,encoding,0,buffer.Buffer
+writeIntLE,encoding,0,buffer.Buffer
+writeProcessing,network,0,http.ServerResponse
+writeSync,files,0,fs
+writeText,files,0,Clipboard
+writeUInt16BE,encoding,0,buffer.Buffer
+writeUInt16LE,encoding,0,buffer.Buffer
+writeUInt32BE,encoding,0,buffer.Buffer
+writeUInt32LE,encoding,0,buffer.Buffer
+writeUInt8,encoding,0,buffer.Buffer
+writeUIntBE,encoding,0,buffer.Buffer
+writeUIntLE,encoding,0,buffer.Buffer
+writeUint16BE,encoding,0,buffer.Buffer
+writeUint16LE,encoding,0,buffer.Buffer
+writeUint32BE,encoding,0,buffer.Buffer
+writeUint32LE,encoding,0,buffer.Buffer
+writeUint8,encoding,0,buffer.Buffer
+writeUintBE,encoding,0,buffer.Buffer
+writeUintLE,encoding,0,buffer.Buffer
+writeln,code,0,document
+writev,files,0,fs
+writevSync,files,0,fs
+xr,computer,0,Navigator
+zipFiles,encoding,0,zlib
+zstdCompress,encoding,0,zlib
+zstdCompressSync,encoding,0,zlib
+zstdDecompress,encoding,0,zlib
+zstdDecompressSync,encoding,0,zlib

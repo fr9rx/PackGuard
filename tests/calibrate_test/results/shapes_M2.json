@@ -28,6 +28,7 @@
     "candidates": 256,
     "benign_candidates": 64
   },
+  "names": "fixed",
   "group_holdout_equals_package_holdout": false,
   "rules": [
     {

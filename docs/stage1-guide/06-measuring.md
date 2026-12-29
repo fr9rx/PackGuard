@@ -49,8 +49,8 @@ is false. The sensor did not get worse; the event is rare.
 
 **Software reality.** The fair answer to "how many false alarms would you get on npm?" is: the
 false-alarm rate times the number of benign packages scanned, which is large, so Stage 2 and
-further reductions matter. Stage 1's measured 5.7% on 600 benign packages
-(34 of 600, `experiments/v19/README.md`) is the starting point of that estimate, not a final answer. On 87,907 packages drawn from the live
+further reductions matter. Stage 1's measured 7.3% on 600 benign packages
+(44 of 600, `experiments/v20/README.md`) is the starting point of that estimate, not a final answer: those packages are small, and on 1,000 random ones of any size it is 18.8% (chapter 9, section 9.4). On 87,907 packages drawn from the live
 registry an older Stage 1 flagged 10.69%, and 0.51% were left after Stage 2 (chapter 9, section 9.4).
 
 ## 6.3 Package-level verdicts
@@ -120,14 +120,15 @@ uncertainty and one with ±0.01 V are different statements. The interval is the 
 rate.
 
 **Software reality.** The published intervals match the Wilson formula exactly. For the headline
-numbers (`experiments/v19/results/test_sets.json`, `experiments/v11/README.md`):
+numbers (`experiments/v20/results/tests.json`, `experiments/v19/README.md`, `experiments/v11/README.md`):
 
 | Measure | Count | Rate | 95% interval |
 |---|---|---|---|
-| Recall today (v19) | 1,822 / 1,846 | 98.7% | 98.1% to 99.1% |
+| Recall today (v20) and in v19 | 1,822 / 1,846 | 98.7% | 98.1% to 99.1% |
 | … of the packages that share nothing with the references | 643 / 662 | 97.1% | 95.6% to 98.2% |
 | Recall, v11 | 1,802 / 1,846 | 97.6% | 96.8% to 98.2% |
-| Benign flagged today (v19) | 34 / 600 | 5.7% | 4.1% to 7.8% |
+| Benign flagged today (v20) | 44 / 600 | 7.3% | 5.5% to 9.7% |
+| Benign flagged, v19 | 34 / 600 | 5.7% | 4.1% to 7.8% |
 | Benign flagged, v11 | 33 / 600 | 5.5% | 3.94% to 7.62% |
 | Benign flagged, v6 (before `-M 256`) | 69 / 600 | 11.5% | 9.19% to 14.30% |
 
@@ -196,7 +197,7 @@ How the experiments kept to it, and where they did not quite:
   packages, one recall point) was written in the spec before the sweep was run
   (`experiments/v11/README.md`, "Method"). The sweep, however, ran on the same p100 test reports,
   so 256 was chosen with the test packages in view, under a fixed rule. The false alarms it was made for had been
-  found by reading the same 600 benign packages (v10). So today's 5.7% may be optimistic too.
+  found by reading the same 600 benign packages (v10). So the 5.7% of v11 to v19 may be optimistic too.
 - **v12 to v15 and v18** go further. Settings are chosen from the references alone, or a trial is passed or failed, by a rule fixed
   before the run. Calibrate mode does this for the k-nearest
   rule and the AST threshold (chapter 5, section 5.18). For the count models the packages were divided into five parts: count on four,
@@ -206,13 +207,24 @@ How the experiments kept to it, and where they did not quite:
   included. The same goes for switching the AST view off in v13.
 - **v19 fixed the consequence too.** Its spec says beforehand not only what each part must reach, but also that a part that passes is switched on and one that
   fails is not. So for the first time since v11 the defaults follow from a rule and not from a look at the results.
+- **v20 closed the last loophole: when the rules were written.** Its list of visible names, the places where they count, all settings to be tried and both limits were pushed to GitHub before the
+  first score was opened, so anybody can check the order in the history (`experiments/v20/README.md`, "Settled before the first score"). The names come from Node and the browser and were picked in whole groups, by what
+  they do. Picking them one by one, with the malware in view, would have been tuning too.
 - **When a weakness showed up in a final run, nothing was changed.** v14's cleaner lost three malware packages for a reason that was
   easy to see. It was written down as a limit, not fixed, because fixing it would have meant tuning on the test sets. v19 is the second case: its model of
   install commands passed, and only then did a look at made-up commands show that it does not recognise "download and run" (chapter 5, section 5.21).
 
 Be ready to say this plainly at the fair. "We tuned on a separate validation set; in v6 we changed
 the selection rule after one look at the test set and say so. Since v12, settings are chosen from the references alone. What is on or off
-by default was my decision after I had seen the results, except in v19, where the rule for that was fixed beforehand too."
+by default was my decision after I had seen the results, except in v19 and v20, where the rule for that was fixed beforehand too."
+
+**What a fixed limit does when it gets close.** v20's first part may flag 153 of 1,949 harmless packages and flags 152. Two temptations come with such a number. One is to call it a clear success; it is not, because on another sample of the same
+size it could easily be 160. The other is to doubt the limit now; that would be the same mistake as moving it after a failure. The honest sentence is: "It passed the rule we had written down, narrowly, and the false alarms really did go up."
+
+It also shows how to compare two versions on the same packages. The intervals of 134 and 152 overlap widely, so the two rates alone prove nothing. But only the packages that *changed* matter: 33 are newly flagged and 15 no longer. If the change were pure chance, each
+of these 48 would be a coin toss, and a split of 33 to 15 or worse comes up in about 1 of 75 tries (this is **McNemar's test**, p = 0.013). On the malware side it is 47 to 11, about 1 in 500,000. Packages of one campaign move together, so read both as rough.
+
+The six test sets, looked at afterwards, agree about the price and not about the gain: 11 harmless packages newly flagged and 1 no longer (p = 0.006), malware unchanged. By the rule they decide nothing, and that is the point of a rule. But they are reported in the same breath.
 
 ### Could this test have shown a gain?
 
@@ -297,9 +309,9 @@ So each test answers a different question:
 | v4/v6 T1–T4 benchmark | Does disguise defeat detection of a known family? | about 94–98% (v6) |
 | v1 family left out | Can it find a family with no reference? | 24% (v1, 0.19) |
 | v2 time split | Can it find malware published after the references? | 10–12% (v2, 0.19); 50% (v6 known); 75% (v5 new) |
-| Calibrate sample | Can it find a package when its own name is hidden from the references? | 75.1% (v12), 83.8% (v16), 85.9% (v19) |
-| Six test sets, all 1,846 | Can it find today's malware collection, given all references? | 98.7% (v19) |
-| … the 662 that share nothing | The same without shared names and files | 97.1% (v19) |
+| Calibrate sample | Can it find a package when its own name is hidden from the references? | 75.1% (v12), 83.8% (v16), 85.9% (v19), 87.7% (v20) |
+| Six test sets, all 1,846 | Can it find today's malware collection, given all references? | 98.7% (v19 and v20) |
+| … the 662 that share nothing | The same without shared names and files | 97.1% (v19 and v20) |
 
 Quote the right row for the right question.
 
@@ -341,15 +353,15 @@ function Get-Wilson([int]$k, [int]$n, [double]$z = 1.96) {
   $half = $z * [math]::Sqrt($p * (1 - $p) / $n + $z2 / (4 * $n * $n)) / (1 + $z2 / $n)
   "{0}/{1} = {2:P2}  95% interval {3:P2} to {4:P2}" -f $k, $n, $p, ($centre - $half), ($centre + $half)
 }
-Get-Wilson 34 600
-Get-Wilson 1821 1846
-Get-Wilson 642 662
+Get-Wilson 44 600
+Get-Wilson 1822 1846
+Get-Wilson 643 662
 Get-Wilson 12 50
 Get-Wilson 0 75
 Get-Wilson 3 58
 ```
 
-**What you should see:** today's three headline intervals, 4.08% to 7.81%, 98.01% to 99.08% and 95.38% to 98.04%; 14.30% to 37.41%
+**What you should see:** today's three headline intervals, 5.51% to 9.70%, 98.07% to 99.12% and 95.56% to 98.16%; 14.30% to 37.41%
 for v1's 12 of 50 (v1 rounds it to 14–37%); 0.00% to 4.87% for v1's 0 false alarms out of 75; and
 about 1.8% to 14.1% for v4's 3 of 58. Notice how much the last two say about small samples.
 

@@ -351,6 +351,14 @@ they mean. In a JSON report:
   started with `npm run`, and `unread` is something Stage 1 cannot read, with the `reason`. **An `unread` entry is no sign of
   malware and never flags.** `from` names the file or script that starts it. `votes` says whether the keywords in started
   files count towards the verdict.
+- `names` is `fixed` when the views and the count model read names that Node or the browser fix, such as `hostname`, instead of
+  hiding them (`--fixed-names 1`). With `--grammar 1` the count model hides them even so.
+- `word_points` (with `--word-points 1`) says which telling words the JavaScript uses. Each of `words` has the `word` itself or what
+  a string is (`web address`, `IP address`, `shell command`, `path of keys or passwords`), its `kind` (`name`, `module` or `string`) and its
+  `points`: 3 points mean that the share of malware packages that use it is 8 times the share of harmless ones. `score` is their sum, each word counted once per package,
+  and the package is `flagged` when it is above `threshold`. `score` is `null` when the package has no JavaScript. The points are off by default because
+  they missed their limit in v20. Only 11 words have points, and the heaviest, such as `getServers` and `userInfo`, are enough on their own, **so a
+  package flagged only by them deserves a second look, not a verdict.**
 - `stage2_prob` is the stage 2 probability that the package is malicious. It is missing when stage 1
   did not flag the package, because then it was not sent to the model.
 - `flagged` is stage 1's verdict, and after stage 2 the final one: stage 1 **and** stage 2.

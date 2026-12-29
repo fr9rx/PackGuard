@@ -1252,6 +1252,7 @@ impl PackGuard {
             TOOL => self.page as f32,
             "calibrate --ast" => from_switch(self.calibrate.ast),
             "calibrate --clean" => self.calibrate.clean as usize as f32,
+            "calibrate --fixed-names" => from_switch(self.calibrate.fixed_names),
             flag => match self.settings.options.value(flag) {
                 Some(Value::Switch(on)) => {
                     let blocked = self.settings.options.unavailable(flag, self.has_benign);
@@ -1282,6 +1283,7 @@ impl PackGuard {
             TOOL,
             "calibrate --ast",
             "calibrate --clean",
+            "calibrate --fixed-names",
         ])
     }
 

@@ -113,4 +113,21 @@
  */
 unsigned char *ast_js(const unsigned char *data, size_t len, int decode, size_t *out_len);
 
+/*
+ * Like ast_js(), and with fixed_names nonzero the stream hides only what the
+ * author of the code can choose. It differs from the encoding above in this:
+ *
+ *   a name            also written out when is_platform_global() is 1 for it
+ *   a key             also written out when is_platform_name() is 1 for it: b in
+ *                     a.b, a?.b and a["b"], the names of the members of
+ *                     objects, patterns and classes, the name that an import
+ *                     takes from a module, and both names of an export
+ *   a string          what string_token() says, also for a template without
+ *                     expressions and for each text part of one with them
+ *
+ * The two kinds of stream must never be compared with each other, and a count
+ * model reads only the kind it was counted from.
+ */
+unsigned char *ast_js_ex(const unsigned char *data, size_t len, int decode, int fixed_names, size_t *out_len);
+
 #endif

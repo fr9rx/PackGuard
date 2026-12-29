@@ -28,13 +28,21 @@ impl Default for Settings {
     }
 }
 
-/// Reads settings. A file from before the count model, its code shapes, install tracing or the count model of install
-/// commands does not name them: they then get the default of the stored mode, not the one of known mode. Code shapes
-/// without the count model are switched off.
+/// Reads settings. A file from before the count model, its code shapes, install tracing, the count model of install
+/// commands, the readable fixed names or the points for telling words does not name them: they then get the default of
+/// the stored mode, not the one of known mode. Code shapes without the count model are switched off.
 fn read(text: &str) -> Option<Settings> {
     let stored: serde_json::Value = serde_json::from_str(text).ok()?;
     let is_named = |name: &str| stored.pointer(&format!("/options/{name}")).is_some();
-    let names = ["count_model", "grammar", "trace", "script_model"].map(is_named);
+    let names = [
+        "count_model",
+        "grammar",
+        "trace",
+        "script_model",
+        "fixed_names",
+        "word_points",
+    ]
+    .map(is_named);
     let mut settings: Settings = serde_json::from_value(stored).ok()?;
     let base = ScanOptions::for_mode(settings.options.mode);
     let options = &mut settings.options;
@@ -43,6 +51,8 @@ fn read(text: &str) -> Option<Settings> {
         (&mut options.grammar, base.grammar),
         (&mut options.trace, base.trace),
         (&mut options.script_model, base.script_model),
+        (&mut options.fixed_names, base.fixed_names),
+        (&mut options.word_points, base.word_points),
     ];
     for ((switch, default), is_named) in switches.into_iter().zip(names) {
         if !is_named {
@@ -122,6 +132,15 @@ mod tests {
             assert_eq!(options.grammar, base.grammar, "{name}");
             assert_eq!(options.trace, base.trace, "{name}");
             assert_eq!(options.script_model, base.script_model, "{name}");
+            assert_eq!(options.fixed_names, base.fixed_names, "{name}");
+            assert_eq!(options.word_points, base.word_points, "{name}");
+            for on in [false, true] {
+                let kept = format!(
+                    r#"{{"options": {{"mode": {name}, "fixed_names": {on}, "word_points": {on}}}}}"#
+                );
+                let options = read(&kept).unwrap().options;
+                assert_eq!((options.fixed_names, options.word_points), (on, on));
+            }
             let off = format!(r#"{{"options": {{"mode": {name}, "count_model": false}}}}"#);
             assert!(!read(&off).unwrap().options.grammar, "{name}");
         }

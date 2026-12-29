@@ -200,15 +200,17 @@ static int add_buffer(file_list *list, const char *path, unsigned char *buf, siz
  * otherwise the normalised copy (inline payload decoding whenever
  * view->decode is set, so a file that only wraps a payload still carries
  * that payload's code, and repeated blocks removed when view->collapse is
- * set), storing its length in *out_len. Returns NULL on failure.
+ * set), names and strings hidden as view->fixed_names says, storing its
+ * length in *out_len. Returns NULL on failure.
  */
 static unsigned char *normalised_copy(const unsigned char *data, size_t len, const view_options *view,
                                       size_t *out_len)
 {
-    unsigned char *norm = view->normalise == 2 ? ast_js(data, len, view->decode != 0, out_len)
-                                               : normalise_js(data, len, view->decode != 0, out_len);
+    int decode = view->decode != 0;
+    unsigned char *norm = view->normalise == 2 ? ast_js_ex(data, len, decode, view->fixed_names, out_len)
+                                               : normalise_js_ex(data, len, decode, view->fixed_names, out_len);
     if (norm != NULL && view->collapse)
-        *out_len = collapse_repeats(norm, *out_len);
+        *out_len = collapse_repeats_ex(norm, *out_len, view->fixed_names);
     return norm;
 }
 

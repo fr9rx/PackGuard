@@ -206,6 +206,13 @@ never seen (`dataset_index.md`, "v19 install scripts of random npm packages").
 
 For tracing, v19 also fetched 730 benign packages whose install script starts a file, 591 of them a `.js` file. They are read in memory and never run.
 
+### Random npm packages (v20)
+
+The 600 benign test packages hold at most 128 KiB of JavaScript each, and large packages have more chances to raise a false alarm. v20 therefore drew 1,000 packages at random from all names on
+npm, of any size up to 20 MB (`dataset_index.md`, "v20 random npm packages"). They only measure. A curious detail: 33 of the 1,052 names looked at were npm's placeholders for removed malware, about 3%.
+
+**Their label is weaker than it sounds.** "Harmless" means that no list named them when they were drawn. Nobody read them, so a flagged one can also be a real find.
+
 ### Benign labels
 
 Benign means: on the registry, not deprecated, not in any DataDog list. The labels were not audited
@@ -243,10 +250,10 @@ template-heavy samples add references that match normal code.
 | v4 mangling benchmark | 712 targets: 480 malware variants and 232 benign controls, T1–T4 | v1 detailed test (120 malware, 58 benign with JavaScript) | v4, v5, v6 |
 | v6 validation set | 960 targets, same design as v4, different packages, seed 20261030 | v1, DataDog, v6 raw corpus | v6 tuning |
 | Mode test sets | 20,135 packages in many categories, real (downloaded) and invented (authored, inert) | v1/v2, DataDog pool, generators in `test-sets/scripts/` | sampling, source of the curve set |
-| Learning-curve set, "the six test sets" | 1,846 malware in 5 categories, 600 benign | real categories of the mode test sets, v7 benign | v8 to v14, v16 to v19 |
+| Learning-curve set, "the six test sets" | 1,846 malware in 5 categories, 600 benign | real categories of the mode test sets, v7 benign | v8 to v14, v16 to v20 |
 | Real tools (v13) | 200 malware and 200 benign packages, each as published and after `terser`, `esbuild` and `javascript-obfuscator` (default and high preset) | p100 malware references, benign test packages | v13, v17, v18 |
 | Real tools (v14) | 200 and 200 other packages, with two versions and three settings of the obfuscator | the same | v14 |
-| Calibrate sample | 2,000 malware and all 1,949 benign references, each scanned with its own name hidden | p100 | v12 to v19 |
+| Calibrate sample | 2,000 malware and all 1,949 benign references, each scanned with its own name hidden | p100 | v12 to v20 |
 
 The four tiers of the v4 benchmark (`dataset_index.md`, "v4 mangling benchmark"):
 
@@ -260,7 +267,7 @@ The four tiers of the v4 benchmark (`dataset_index.md`, "v4 mangling benchmark")
 The learning-curve set's malware categories and sizes, with the detections at p100
 (`experiments/v11/README.md`, `experiments/v19/README.md`):
 
-| Category | Packages | Detected (v11) | Detected today (v19) |
+| Category | Packages | Detected (v11) | Detected today (v19 and v20) |
 |---|---:|---:|---:|
 | `known_mal_newname` | 500 | 481 | 499 |
 | `new_mal_encoded` | 336 | 335 | 335 |
@@ -305,6 +312,7 @@ From `dataset_index.md`, "Not yet collected", and the improvement plan:
 - Backstabber's Knife Collection and MalwareBench: access on request.
 - The original archives of 87 malware references that only start a `.js` file. The stored copies lack that command, so tracing could not be measured on them (v19).
 - DataDog zips over 20 MiB.
+- **Newer malware.** v20 looked for packages that DataDog added since November and found none: its newest sample is from 2026-10-12.
 - A larger benign **test** set, including packages over 32 KiB; the v4 benchmark has only 58 benign
   packages per tier.
 - Bundled output, where many modules end up in one file (webpack, `esbuild --bundle`). Minified and

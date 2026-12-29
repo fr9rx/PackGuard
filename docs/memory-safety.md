@@ -178,6 +178,22 @@ New here: `commands.c` cuts shell text into commands, `jsloads.c` reads which fi
 
 **Valgrind was not rerun** for this version.
 
+### Rerun after visible names and points for telling words (2026-12-28)
+
+New here: `platform_names.c` decides which names and which kinds of strings stay visible, `word_points.c` adds up points, and `count_model.c` has a second pair of tables with 873 tokens. All of it runs on the main thread, on text a stranger wrote. Neither new file allocates memory: names are looked up in sorted constant tables, a string is decoded into a fixed buffer, and the found words are one byte each in an array of the caller. `hide_fixed_names()` works in place and only ever makes the text shorter.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: the checks of the names, strings, points and count models, 3 × 1,206 texts, whole and damaged, that must turn into the old ones when the names are hidden again, 22 hostile packages, and scans of 143 real packages with cleaning off and on |
+| ThreadSanitizer, 2 threads | 0 data races in the same 143 scans |
+| UBSan with traps, Windows (zig) | the new checks and the older tests without a trap |
+| The older tests, both systems | all pass. In an earlier round, next to other work, one time limit of `js_parse_check` and three of `clean_js_check` were exceeded under the sanitizers; in the round with the shipped tables none was. `balance_check`, `grammar_model_check` and `count_model_score_check` need `qsort_r()` and are built on Linux only |
+| Strict warnings `-Wall -Wextra -Wpedantic -Werror` (GCC and zig) | 0 warnings |
+| Output identity with `--fixed-names 0 --word-points 0` | 60 of 60 packages on p100 identical to v19's scanner, apart from `seconds` |
+| Hostile input | 22 packages made to keep the names, strings and points busy: at most 2.0 s and 45 MiB, 3.0 s and 91 MiB under the sanitizers (`experiments/v20/scripts/hostile.py`) |
+
+**Valgrind was not rerun** for this version.
+
 ### Bugs the tools found and that were fixed
 
 - Repeated commands and files whose names differ only in capital letters multiplied each other in `trace_install()`, and one `package.json` was read again for every command that named it. A package of 10 KB could keep a scan busy for a minute (found in an independent review). Repeats are dropped now, items are found through a hash table, and matches count against a limit.

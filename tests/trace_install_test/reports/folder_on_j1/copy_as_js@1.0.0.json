@@ -8,17 +8,18 @@
   "normalized_match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0, "ncd": 0.0000 },
   "threshold": 0.7000,
   "flagged": true,
+  "names": "fixed",
   "primitive_score": 0,
   "primitive_flagged": false,
   "primitive_hits": "",
   "count_score": null,
-  "count_threshold": 0.1852,
+  "count_threshold": 0.6866,
   "count_flagged": false,
   "install_trace": { "flagged": false, "votes": false, "items": [
     { "name": "build.js", "kind": "js", "hits": "exec", "flagged": false }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0040,
+  "seconds": 0.0048,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.3279, "chunks": 2 }
   ],
@@ -27,6 +28,6 @@
     { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 1.0000, "threshold": 0.5000, "flagged": false, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "text": "node build.js\n" }
   ],
   "normalized_chunks": [
-    { "file": "build.js", "start": 0, "length": 3300, "ncd": 0.0000, "match": "evil@1.0.0/index.js", "benign_ncd": 0.7467, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": true }
+    { "file": "build.js", "start": 0, "length": 4560, "ncd": 0.0000, "match": "evil@1.0.0/index.js", "benign_ncd": 0.8286, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": true }
   ]
 }

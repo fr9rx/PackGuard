@@ -100,7 +100,7 @@ static int unpack(count_model *m)
 
 count_model *count_model_open(const count_model_data *data)
 {
-    unsigned bits = data->rule_count > 0 ? 16 : 8;
+    unsigned bits = data->rule_count > 0 || data->word_count > COUNT_MODEL_BYTE_WORDS ? 16 : 8;
     if (data->order < 1 || data->order > COUNT_MODEL_MAX_ORDER || ((unsigned)data->order + 1) * bits > 64
         || data->window == 0 || data->word_count == 0 || data->word_count + data->rule_count >= (1u << bits) - 1
         || (data->words == NULL && (data->word_count != COUNT_MODEL_BYTES || data->rule_count > 0)))
@@ -141,6 +141,11 @@ double count_model_threshold(const count_model *model)
 int count_model_has_grammar(const count_model *model)
 {
     return model->rules != NULL;
+}
+
+int count_model_has_fixed_names(const count_model *model)
+{
+    return model->data->fixed_names;
 }
 
 /* Returns the number that stands for symbol in a run's number. */

@@ -1,6 +1,8 @@
 #ifndef PACKGUARD_REPORT_H
 #define PACKGUARD_REPORT_H
 
+#include "word_points.h"
+
 #include <stddef.h>
 #include <stdio.h>
 
@@ -105,6 +107,7 @@ typedef struct {
     size_t clean_changed;
     size_t clean_solved;
     size_t clean_unsolved;
+    int fixed_names;
     unsigned primitive_score;
     int has_primitive;
     int primitive_flagged;
@@ -119,6 +122,13 @@ typedef struct {
     int count_grammar;
     const report_shape *count_shapes;
     size_t count_shape_count;
+    int has_word_points;
+    int has_words;
+    double word_score;
+    double word_threshold;
+    int word_flagged;
+    const telling_word *words;
+    size_t word_count;
     int has_script_model;
     double script_score;
     double script_threshold;
@@ -161,11 +171,15 @@ typedef struct {
  * and ignored_small_norm_chunks (each only when positive: raw and normalised
  * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the
- * per-chunk rules, the primitive rule and the count models), rule (only when not NULL: the
+ * per-chunk rules, the primitive rule, the count models and the points for telling
+ * words), rule (only when not NULL: the
  * decision rule chunks were judged by), clean (only when clean_mode is not
  * NULL, that is when JavaScript was cleaned: {mode, changed, solved,
  * unsolved}, the mode and how many of the package's JavaScript files cleaning
- * changed, solved and could not solve), primitive_score,
+ * changed, solved and could not solve), names ("fixed", only when fixed_names
+ * is set, that is when the normalised and AST views and the count model, unless
+ * it reads the rules of a grammar, kept the names that the platform fixes and
+ * at least one of them ran), primitive_score,
  * primitive_flagged and primitive_hits (only when has_primitive is set; what
  * the primitive rule says about install scripts counts towards flagged only
  * without script_model),
@@ -179,6 +193,11 @@ typedef struct {
  * rules of a grammar) and count_shapes (only when count_grammar and
  * count_flagged are set: a list of {shape, bits, times} in the given order,
  * the code shapes that weighed most towards malware in that window),
+ * word_points (only when has_word_points is set: {score, threshold, flagged,
+ * words}, the sum of the points of the telling words in the package's
+ * JavaScript, null when has_words is 0 because there is no JavaScript, the sum
+ * above which the package is flagged, whether it is, and the words themselves
+ * in the given order as {word, kind, points}, see telling_word),
  * script_model (only when has_script_model is set, that is when the count
  * model judged the install commands in place of the primitive rule: {score,
  * threshold, flagged, keywords, text}, the bits per character by which the

@@ -9,6 +9,7 @@
   "benign_references": {"files": 4, "hash": "9571d9f944533801"},
   "limits": {"threshold": 0.7000, "norm_threshold": 0.6500, "script_threshold": 0.5000, "margin": 0.1000, "norm_margin": 0.0700, "min_js_bytes": 256, "min_norm_bytes": 256, "candidates": 256, "benign_candidates": 64},
   "clean": "only",
+  "names": "fixed",
   "group_holdout_equals_package_holdout": true,
   "rules": [
     {"rule": "R1", "k": 1,
@@ -41,5 +42,5 @@
      "false_alarms": {"flagged": 0, "total": 4, "percent": 0.000, "interval": [0.000, 48.990]}}
   ],
   "chunks_with_fewer_than_k_groups": {"malware": {"raw": {"chunks": 4, "1": 0, "2": 0, "3": 0, "4": 4, "5": 4}, "normalized": {"chunks": 0, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0}}, "benign": {"raw": {"chunks": 4, "1": 0, "2": 0, "3": 0, "4": 0, "5": 4}, "normalized": {"chunks": 1, "1": 0, "2": 0, "3": 0, "4": 0, "5": 1}}},
-  "seconds": 0.0
+  "seconds": 0.1
 }

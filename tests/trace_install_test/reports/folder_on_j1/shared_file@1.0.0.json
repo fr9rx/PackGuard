@@ -8,11 +8,12 @@
   "ignored_small_norm_chunks": 3,
   "threshold": 0.7000,
   "flagged": false,
+  "names": "fixed",
   "primitive_score": 0,
   "primitive_flagged": false,
   "primitive_hits": "",
-  "count_score": 0.0134,
-  "count_threshold": 0.1852,
+  "count_score": 0.2015,
+  "count_threshold": 0.6866,
   "count_flagged": false,
   "count_match": { "file": "c.js", "token": 0, "tokens": 22 },
   "install_trace": { "flagged": true, "votes": false, "items": [
@@ -21,7 +22,7 @@
     { "name": "c.js", "kind": "js", "from": "a.js", "hits": "net host", "flagged": false }
   ] },
   "benign_vetoed": 0,
-  "seconds": 0.0022,
+  "seconds": 0.0073,
   "matched_packages": [
     { "package": "evil@1.0.0", "group": "evil", "ncd": 0.9918, "chunks": 1 }
   ],
@@ -32,8 +33,8 @@
     { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 0.9918, "threshold": 0.5000, "flagged": false, "match": { "file": "evil@1.0.0/index.js", "package": "evil@1.0.0", "start": 0 }, "benign_ncd": 0.9877, "benign_match": "fine@1.0.0/index.js", "text": "node a.js; node b.js; node a.js\n" }
   ],
   "normalized_chunks": [
-    { "file": "a.js", "start": 0, "length": 12, "ncd": 0.9733, "match": "evil@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true },
-    { "file": "b.js", "start": 0, "length": 12, "ncd": 0.9733, "match": "evil@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true },
-    { "file": "c.js", "start": 0, "length": 50, "ncd": 0.7867, "match": "evil@1.0.0/index.js", "benign_ncd": 0.9167, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
+    { "file": "a.js", "start": 0, "length": 12, "ncd": 1.0000, "match": "evil@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true },
+    { "file": "b.js", "start": 0, "length": 12, "ncd": 1.0000, "match": "evil@1.0.0/index.js", "benign_ncd": 1.0000, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true },
+    { "file": "c.js", "start": 0, "length": 70, "ncd": 0.8667, "match": "evil@1.0.0/index.js", "benign_ncd": 0.9429, "benign_match": "fine@1.0.0/index.js", "threshold": 0.6500, "flagged": false, "ignored": true }
   ]
 }

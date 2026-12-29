@@ -5,11 +5,14 @@
 #include "decide.h"
 #include "jobs.h"
 #include "message.h"
+#include "normalise.h"
 #include "platform.h"
+#include "platform_names.h"
 #include "primitives.h"
 #include "report.h"
 #include "scanner.h"
 #include "trace.h"
+#include "word_points.h"
 
 #include <errno.h>
 #include <float.h>
@@ -38,6 +41,8 @@
 #define KNOWN_GRAMMAR      0
 #define KNOWN_TRACE        1
 #define KNOWN_SCRIPT_MODEL 1
+#define KNOWN_FIXED_NAMES  1
+#define KNOWN_WORD_POINTS  0
 #define STARTED_RULE_VOTES 0
 #define VIEWS              3u
 #define HITS_ROOM          128u
@@ -88,6 +93,8 @@ typedef struct {
     int grammar_given;
     int trace;
     int script_model;
+    int fixed_names;
+    int word_points;
     count_model *counts;
     count_model *script_counts;
     int known_mode;
@@ -121,14 +128,15 @@ static void usage(void)
             "                 [-k groups] [-C calibration.json] [-a ast_threshold]\n"
             "                 [--clean off|only|both] [--script-rule 0|1] [--count-model 0|1]\n"
             "                 [--grammar 0|1] [--trace 0|1] [--script-model 0|1]\n"
+            "                 [--fixed-names 0|1] [--word-points 0|1]\n"
             "                 [--ref-zip path]... [--benign-zip path]... [--zip-password text]\n"
             "                 [-o report.json | -d report_dir | --jobs]\n"
             "                 <reference_dir> <package_path>...\n"
             "       packguard calibrate [-B benign_dir] [--sample n] [--seed s]\n"
             "                 [--recall-tolerance points] [--ast 0|1] [--alarm-tolerance points]\n"
             "                 [-j threads] [--packages file.csv] [-o calibration.json]\n"
-            "                 [--clean off|only|both] [--ref-zip path]... [--benign-zip path]...\n"
-            "                 [--zip-password text] <reference_dir>\n"
+            "                 [--clean off|only|both] [--fixed-names 0|1] [--ref-zip path]...\n"
+            "                 [--benign-zip path]... [--zip-password text] <reference_dir>\n"
             "       packguard clean <file>\n"
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
@@ -201,7 +209,18 @@ static void usage(void)
             "  --script-model 1  judges install commands by counts of which character\n"
             "                follows which in those of malware and of harmless packages, in\n"
             "                place of the keywords of --script-rule, which then only explain\n"
-            "                (default 0, 1 in --mode known); needs --mode known or -t\n"
+            "                (default 0, 1 in --mode known); needs --mode known or -t\n");
+    fprintf(stderr,
+            "  --fixed-names 1  the normalised view, the AST view and the count model hide\n"
+            "                only what the author of the code can choose: names that Node or\n"
+            "                the browser fix, such as execSync, stay readable, and so does\n"
+            "                whether a string is a module, web address, IP address, shell\n"
+            "                command or path of keys. With --grammar 1 the count model goes on\n"
+            "                hiding all names (default 0, 1 in --mode known)\n"
+            "  --word-points 1  also flags a package whose JavaScript uses enough telling\n"
+            "                words. A word's points come from counting how much more often\n"
+            "                malware uses it than harmless code, and the report lists the\n"
+            "                words found (default 0); needs --mode known or -t\n"
             "  --ref-zip     read the malware references from this zip file, or from every\n"
             "                .zip of this folder, in place of reference_dir. Repeatable.\n"
             "                Nothing is unpacked to disk.\n"
@@ -226,6 +245,7 @@ static void usage(void)
             "  --alarm-tolerance   false-alarm points the AST view may add (default %.0f)\n"
             "  --packages          also write every sampled package's verdicts as CSV\n"
             "  --clean             off (default), only or both, as for a scan\n"
+            "  --fixed-names       0 or 1 (default), as for a scan\n"
             "  -o                  where to write the result (default %s)\n",
             DEFAULT_SAMPLE, DEFAULT_SEED, DEFAULT_TOLERANCE, DEFAULT_ALARM, DEFAULT_OUT);
 }
@@ -380,8 +400,9 @@ static void close_zips(zip_options *zips)
 /*
  * Sets opt to what --mode known stands for: v6, with the short-chunk minimum
  * of v11, the script rule of v16, the JavaScript count model of v17 and, when
- * KNOWN_GRAMMAR, KNOWN_TRACE or KNOWN_SCRIPT_MODEL is 1, the grammar of v18 or
- * the install tracing or the count model of install scripts of v19.
+ * its KNOWN_ constant is 1, the grammar of v18, the install tracing and the
+ * count model of install scripts of v19, and the fixed names and the points
+ * for telling words of v20.
  */
 static void set_known_mode(options *opt)
 {
@@ -404,6 +425,8 @@ static void set_known_mode(options *opt)
     opt->grammar_given = 0;
     opt->trace = KNOWN_TRACE;
     opt->script_model = KNOWN_SCRIPT_MODEL;
+    opt->fixed_names = KNOWN_FIXED_NAMES;
+    opt->word_points = KNOWN_WORD_POINTS;
     opt->known_mode = 1;
 }
 
@@ -442,15 +465,18 @@ static int parse_clean(int argc, char **argv, int *i, int *out)
 }
 
 /*
- * Reads --script-rule, --count-model, --grammar, --trace or --script-model at
- * argv[*i], with its value after a '=' or in the next argument, which *i then
- * moves to, into opt. Returns 1 when it was one of them, 0 when it was not,
- * and -1 (with a message) when its value is not 0 or 1.
+ * Reads --script-rule, --count-model, --grammar, --trace, --script-model,
+ * --fixed-names or --word-points at argv[*i], with its value after a '=' or in
+ * the next argument, which *i then moves to, into opt. Returns 1 when it was
+ * one of them, 0 when it was not, and -1 (with a message) when its value is
+ * not 0 or 1.
  */
 static int parse_switch(int argc, char **argv, int *i, options *opt)
 {
-    static const char *const names[] = {"--script-rule", "--count-model", "--grammar", "--trace", "--script-model"};
-    int *const out[] = {&opt->script_rule, &opt->count_model, &opt->grammar, &opt->trace, &opt->script_model};
+    static const char *const names[] = {"--script-rule", "--count-model", "--grammar", "--trace", "--script-model",
+                                        "--fixed-names", "--word-points"};
+    int *const out[] = {&opt->script_rule, &opt->count_model, &opt->grammar, &opt->trace, &opt->script_model,
+                        &opt->fixed_names, &opt->word_points};
     const char *a = argv[*i];
     for (size_t k = 0; k < sizeof names / sizeof names[0]; k++) {
         size_t len = strlen(names[k]);
@@ -695,6 +721,10 @@ static int parse_args(int argc, char **argv, options *opt)
         fprintf(stderr, "packguard: --script-model 1 needs --mode known or -t\n");
         return -1;
     }
+    if (opt->word_points && opt->threshold < 0.0) {
+        fprintf(stderr, "packguard: --word-points 1 needs --mode known or -t\n");
+        return -1;
+    }
     if (opt->grammar && !opt->count_model && opt->grammar_given) {
         fprintf(stderr, "packguard: --grammar 1 needs --count-model 1\n");
         return -1;
@@ -742,7 +772,7 @@ static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt, z
 {
     *opt = (calibrate_options){.out_file = DEFAULT_OUT, .nthreads = cpu_count(), .sample = DEFAULT_SAMPLE,
                                .seed = DEFAULT_SEED, .tolerance = DEFAULT_TOLERANCE,
-                               .alarm_tolerance = DEFAULT_ALARM};
+                               .alarm_tolerance = DEFAULT_ALARM, .fixed_names = KNOWN_FIXED_NAMES};
     int i = 2;
     for (; i < argc && argv[i][0] == '-'; i++) {
         const char *a = argv[i];
@@ -790,6 +820,10 @@ static int parse_calibrate_args(int argc, char **argv, calibrate_options *opt, z
             if (parse_count(a, value, 0, 1, &n) != 0)
                 return -1;
             opt->ast = (int)n;
+        } else if (strcmp(a, "--fixed-names") == 0) {
+            if (parse_count(a, value, 0, 1, &n) != 0)
+                return -1;
+            opt->fixed_names = (int)n;
         } else if (strcmp(a, "--recall-tolerance") == 0) {
             if (parse_points(a, value, &opt->tolerance) != 0)
                 return -1;
@@ -970,6 +1004,8 @@ typedef struct {
     size_t count[VIEWS];
     count_window habit;
     char *habit_file;
+    unsigned char *words;
+    int has_javascript;
     count_window commands;
     size_t commands_at;
     double seconds;
@@ -1014,11 +1050,11 @@ static view_options raw_view_options(const options *opt)
     return (view_options){.use_cdc = opt->use_cdc == 1, .decode = opt->decode == 2 ? 2 : 0, .clean = opt->clean};
 }
 
-/* Returns how the normalised view reads files, as -c, -e and -x ask. */
+/* Returns how the normalised view reads files, as -c, -e, -x and --fixed-names ask. */
 static view_options norm_view_options(const options *opt)
 {
     return (view_options){.use_cdc = opt->use_cdc >= 1, .normalise = 1, .decode = opt->decode,
-                          .collapse = opt->collapse, .clean = opt->clean};
+                          .collapse = opt->collapse, .clean = opt->clean, .fixed_names = opt->fixed_names};
 }
 
 /* Returns how the AST view reads files: as the normalised view does, but from the syntax tree. */
@@ -1075,7 +1111,8 @@ static near_lists near_from(near_lists near, size_t first)
 /*
  * Judges one package's chunks of a token view, the normalised or the AST one,
  * flagging them at threshold with opt->norm_margin and leaving out those
- * shorter than opt->min_norm_bytes. scored holds the batch's results in that
+ * shorter than opt->min_norm_bytes, in a view with fixed names by their
+ * plain_length(). scored holds the batch's results in that
  * view and the package's chunks start at chunk first of it, in the walk order
  * of targets; pkg is the package path. out->rows must have room for
  * out->count entries and receives one report row per chunk; the other fields
@@ -1101,7 +1138,8 @@ static void judge_view(const options *opt, const scan_view *view, const view_sco
             const file_chunk *c = &target->chunks.chunks[j];
             const ref_chunk *m = &refs->refs[scores[s].ref];
             double bncd = ben != NULL ? ben[s].ncd : DBL_MAX;
-            int skip = c->length < opt->min_norm_bytes;
+            size_t length = view->options.fixed_names ? plain_length(c->data, c->length) : c->length;
+            int skip = length < opt->min_norm_bytes;
             const report_near *nearest = near.k > 0 ? near.entries + s * near.k : NULL;
             size_t near_count = near.k > 0 ? near.counts[s] : 0;
             double judged = judged_distance(opt->rule, scores[s].ncd, nearest, near_count);
@@ -1173,7 +1211,9 @@ static void judge_view(const options *opt, const scan_view *view, const view_sco
  * flags a JavaScript file that a command starts. With opt->script_counts the
  * package is flagged when job->commands scores above that model's threshold,
  * and what the primitive rule says about install scripts is reported as ever
- * but does not flag it.
+ * but does not flag it. With opt->word_points the package is flagged when the
+ * points of the words in job->words add up to more than their threshold, and
+ * the words are listed; the benign references have no say in that either.
  * Progress goes to stderr.
  * Returns 0 on success, -1 on failure.
  */
@@ -1196,6 +1236,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
     char *shape_texts[COUNT_MODEL_SHAPES] = {NULL};
     report_shape shapes[COUNT_MODEL_SHAPES];
     size_t shape_count = 0;
+    telling_word *words = NULL;
+    size_t word_count = 0;
+    double word_score = 0;
     const install_trace *trace = &job->trace;
     report_chunk *rows = malloc((count ? count : 1) * sizeof *rows);
     report_match *matched = malloc((count ? count : 1) * sizeof *matched);
@@ -1365,6 +1408,16 @@ static int write_package(const scan_view *views, const options *opt, const packa
             goto done;
         shapes[shape_count] = (report_shape){shape_texts[shape_count], shape->bits, shape->times};
     }
+    if (job->words != NULL) {
+        words = malloc((js_word_points.count + 1) * sizeof *words);
+        if (words == NULL)
+            goto done;
+        word_count = word_points_list(&js_word_points, job->words, words);
+        word_score = word_points_sum(&js_word_points, job->words);
+    }
+    int word_flagged = word_count > 0 && word_score > js_word_points.threshold;
+    if (word_flagged)
+        flagged = 1;
 
     char name[512], version[512];
     package_id(pkg, job->ending, name, version, sizeof name);
@@ -1398,6 +1451,8 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .clean_changed = targets->changed,
         .clean_solved = targets->solved,
         .clean_unsolved = targets->unsolved,
+        .fixed_names = opt->fixed_names
+                       && (opt->normalised || (opt->counts != NULL && count_model_has_fixed_names(opt->counts))),
         .primitive_score = primitive_score,
         .has_primitive = has_primitive,
         .primitive_flagged = js_keywords || script_keywords,
@@ -1412,6 +1467,13 @@ static int write_package(const scan_view *views, const options *opt, const packa
         .count_grammar = opt->counts != NULL && count_model_has_grammar(opt->counts),
         .count_shapes = shapes,
         .count_shape_count = shape_count,
+        .has_word_points = opt->word_points,
+        .has_words = job->has_javascript,
+        .word_score = word_score,
+        .word_threshold = js_word_points.threshold,
+        .word_flagged = word_flagged,
+        .words = words,
+        .word_count = word_count,
         .has_script_model = opt->script_counts != NULL,
         .script_score = job->commands.score,
         .script_threshold = opt->script_counts != NULL ? count_model_threshold(opt->script_counts) : 0.0,
@@ -1480,6 +1542,9 @@ static int write_package(const scan_view *views, const options *opt, const packa
     if (job->habit_file != NULL)
         fprintf(stderr, "packguard: %s: count model %.4f%s in %s\n", pkg, job->habit.score,
                 count_flagged ? " (flagged)" : "", job->habit_file);
+    if (opt->word_points && job->has_javascript)
+        fprintf(stderr, "packguard: %s: %zu telling words, %.4f points%s\n", pkg, word_count, word_score,
+                word_flagged ? " (flagged)" : "");
     if (opt->script_counts != NULL && job->commands.tokens > 0)
         fprintf(stderr, "packguard: %s: count model of install scripts %.4f%s\n", pkg, job->commands.score,
                 script_flagged ? " (flagged)" : "");
@@ -1493,6 +1558,7 @@ done:
         free(token[v].rows);
     for (size_t i = 0; i < COUNT_MODEL_SHAPES; i++)
         free(shape_texts[i]);
+    free(words);
     free(started_hits);
     free(started);
     free(used);
@@ -1683,30 +1749,57 @@ static int score_commands(package_job *job, const count_model *model)
 }
 
 /*
+ * Finds the telling words of one file in its syntax tree with fixed names,
+ * stream[0..len), and marks them in job->words. Then turns the stream into what
+ * model reads, unless that is NULL: names hidden when it was counted without
+ * them, and repeats dropped. Returns the new length.
+ */
+static size_t read_words(package_job *job, unsigned char *stream, size_t len, const count_model *model)
+{
+    word_points_find(&js_word_points, stream, len, job->words);
+    if (model == NULL)
+        return len;
+    int fixed_names = count_model_has_fixed_names(model);
+    return collapse_repeats_ex(stream, fixed_names ? len : hide_fixed_names(stream, len), fixed_names);
+}
+
+/*
  * Scores every JavaScript file of job->path, read from files when it is an
- * npm package file, and every file in job->trace.started with the count model
- * and stores the best window of the
+ * npm package file, and every file in job->trace.started with opt->counts,
+ * unless that is NULL, and stores the best window of the
  * package in job->habit and its file in job->habit_file, which stays NULL
  * when there is no JavaScript. The files are read as the model's references
  * were, as whole syntax trees with payloads decoded in place and repeats
- * dropped. raw holds the options of the raw view: files are cleaned as it
+ * dropped. With opt->word_points the same reading also fills job->words, one
+ * mark per word of js_word_points, from before repeats are dropped. raw holds
+ * the options of the raw view: files are cleaned as it
  * asks, and when they are, the payloads it finds are scored as files too,
  * because only cleaning brings some of them to light.
  * Returns 0 on success, -1 (with a message) on failure.
  */
-static int score_habits(package_job *job, const archive *files, const count_model *model, const view_options *raw)
+static int score_javascript(package_job *job, const archive *files, const options *opt, const view_options *raw)
 {
+    const count_model *model = opt->counts;
     const view_options view = {.normalise = 2, .decode = raw->clean != CLEAN_OFF && raw->decode == 2 ? 2 : 1,
-                               .collapse = 1, .clean = raw->clean};
+                               .collapse = !opt->word_points, .clean = raw->clean,
+                               .fixed_names = opt->word_points || count_model_has_fixed_names(model)};
     file_list list = {0};
     const char *path = NULL;
+    if (opt->word_points && (job->words = calloc(js_word_points.count + 1, 1)) == NULL) {
+        complain("out of memory");
+        return -1;
+    }
     int rc = job->ending > 0 ? collect_archive(&list, files, job->path, &view)
                              : collect_files_ex(&list, job->path, &view);
     if (rc == 0)
         rc = collect_started(&list, &job->trace.started, job->path, &view);
     for (size_t i = 0; i < list.count && rc == 0; i++) {
         const loaded_file *file = &list.items[i];
-        int better = count_model_score(model, file->chunks.buffer, file->chunks.file_size, &job->habit);
+        size_t len = file->chunks.file_size;
+        job->has_javascript |= len > 0;
+        if (opt->word_points && len > 0)
+            len = read_words(job, file->chunks.buffer, len, model);
+        int better = model != NULL ? count_model_score(model, file->chunks.buffer, len, &job->habit) : 0;
         if (better < 0) {
             complain("out of memory");
             rc = -1;
@@ -1732,7 +1825,8 @@ static int score_habits(package_job *job, const archive *files, const count_mode
  * Reads job->path, a folder, a file or an npm package file, in every view
  * that is in use, with opt->trace also what its install scripts start, scores
  * its JavaScript with opt->counts and its install commands with
- * opt->script_counts unless that is NULL, and counts in job->bundled the
+ * opt->script_counts unless that is NULL, finds its telling words with
+ * opt->word_points, and counts in job->bundled the
  * files of packages bundled inside a package file, which are not read. On
  * failure job->problem receives a copy of the message.
  * Returns 0 on success, -1 on failure; the files read so far stay in job.
@@ -1764,8 +1858,8 @@ static int load_package(package_job *job, const scan_view *views, const options 
     job->commands.score = -INFINITY;
     if (rc == 0 && opt->script_counts != NULL)
         rc = score_commands(job, opt->script_counts);
-    if (rc == 0 && opt->counts != NULL)
-        rc = score_habits(job, &files, opt->counts, &views[VIEW_RAW].options);
+    if (rc == 0 && (opt->counts != NULL || opt->word_points))
+        rc = score_javascript(job, &files, opt, &views[VIEW_RAW].options);
     archive_free(&files);
     free_name_list(&names);
     if (rc != 0) {
@@ -1864,6 +1958,7 @@ report:
     for (size_t j = 0; jobs != NULL && j < n; j++) {
         free(jobs[j].problem);
         free(jobs[j].habit_file);
+        free(jobs[j].words);
         free_trace(&jobs[j].trace);
         for (size_t v = 0; v < VIEWS; v++)
             free_files(&jobs[j].targets[v]);
@@ -1913,6 +2008,7 @@ static int run_calibrate(int argc, char **argv)
     options opt = default_options();
     set_known_mode(&opt);
     opt.clean = cal.clean;
+    opt.fixed_names = cal.fixed_names;
     if (cal.benign_dir == NULL)
         fprintf(stderr, "packguard: warning: calibrate without -B cannot measure false alarms, so it keeps R1\n");
     scan_settings settings = {
@@ -2017,6 +2113,9 @@ static void check_calibration(const options *opt, const scan_view *views)
     if (opt->calibrated.clean != opt->clean)
         warn(opt, "%s was made with --clean %s, this scan uses --clean %s", opt->calibration_file,
              clean_names[opt->calibrated.clean], clean_names[opt->clean]);
+    if (opt->calibrated.fixed_names != opt->fixed_names)
+        warn(opt, "%s was made with --fixed-names %d, this scan uses --fixed-names %d", opt->calibration_file,
+             opt->calibrated.fixed_names, opt->fixed_names);
     fprintf(stderr, "packguard: judging chunks by rule %s from %s\n", opt->rule->name, opt->calibration_file);
 }
 
@@ -2185,8 +2284,9 @@ int main(int argc, char **argv)
                               {.options = ast_view_options(&opt)}};
     int failures = 0;
     reference_source source = malware_source(&opt);
-    if ((opt.count_model
-         && (opt.counts = count_model_open(opt.grammar ? &js_grammar_model : &js_count_model)) == NULL)
+    const count_model_data *js_model = opt.grammar ? &js_grammar_model
+                                       : opt.fixed_names ? &js_fixed_count_model : &js_count_model;
+    if ((opt.count_model && (opt.counts = count_model_open(js_model)) == NULL)
         || (opt.script_model && (opt.script_counts = count_model_open(&script_count_model)) == NULL)) {
         complain("the count model cannot be unpacked: not enough memory");
         failures = -1;

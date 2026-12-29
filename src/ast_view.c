@@ -4,13 +4,14 @@
 #include "jsparse.h"
 #include "normalise.h"
 #include "outbuf.h"
+#include "platform_names.h"
 
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define KEPT_NAME_MAX 10u
+#define KEPT_NAME_MAX PLATFORM_NAME_MAX
 
 typedef enum {
     TASK_TEXT,
@@ -40,12 +41,13 @@ typedef struct {
     const js_node *nodes;
     out_buffer *out;
     int decode;
+    int fixed_names;
     task *tasks;
     size_t count;
     size_t cap;
 } ast_writer;
 
-static void write_program(out_buffer *out, const unsigned char *data, size_t len, int decode);
+static void write_program(out_buffer *out, const unsigned char *data, size_t len, int decode, int fixed_names);
 
 /* Appends one token to the stream. */
 static void emit(ast_writer *w, const char *text)
@@ -128,12 +130,23 @@ static int is_name_code(uint32_t c, int first)
 }
 
 /*
+ * Returns 1 when the stream writes out the name s (n bytes), otherwise 0.
+ * is_key tells whether it stands as a key, that is as a property, the name of
+ * a member or an imported name, or alone as a variable.
+ */
+static int is_visible(const ast_writer *w, const unsigned char *s, size_t n, int is_key)
+{
+    return is_kept_name(s, n) || (w->fixed_names && (is_key ? is_platform_name(s, n) : is_platform_global(s, n)));
+}
+
+/*
  * Reads the text s (n bytes) of a string or a name, escapes decoded. Returns
  * 1 when it is an identifier name, with *token set to what the stream writes
- * for it: the name in buf when is_kept_name() keeps it, otherwise "I".
+ * for it: the name in buf when is_visible() says so, otherwise "I".
  * Returns 0 for any other text.
  */
-static int name_token(const unsigned char *s, size_t n, char buf[KEPT_NAME_MAX + 1], const char **token)
+static int name_token(const ast_writer *w, const unsigned char *s, size_t n, int is_key, char buf[KEPT_NAME_MAX + 1],
+                      const char **token)
 {
     size_t len = 0;
     for (size_t i = 0; i < n;) {
@@ -150,27 +163,27 @@ static int name_token(const unsigned char *s, size_t n, char buf[KEPT_NAME_MAX +
     if (len == 0)
         return 0;
     *token = "I";
-    if (len <= KEPT_NAME_MAX && is_kept_name((const unsigned char *)buf, len)) {
+    if (len <= KEPT_NAME_MAX && is_visible(w, (const unsigned char *)buf, len, is_key)) {
         buf[len] = '\0';
         *token = buf;
     }
     return 1;
 }
 
-/* Writes the name of identifier n. */
-static void write_name(ast_writer *w, uint32_t n)
+/* Writes the name of identifier n, which is a key or a variable (see is_visible()). */
+static void write_name(ast_writer *w, uint32_t n, int is_key)
 {
     const js_node *node = &w->nodes[n];
     const unsigned char *s = w->src + node->start;
     size_t len = node->end - node->start;
     char buf[KEPT_NAME_MAX + 1];
     const char *token = "I";
-    if (is_kept_name(s, len)) {
+    if (is_visible(w, s, len, is_key)) {
         push_token(w->out, s, len);
         return;
     }
     if (memchr(s, '\\', len) != NULL)
-        name_token(s, len, buf, &token);
+        name_token(w, s, len, is_key, buf, &token);
     emit(w, token);
 }
 
@@ -188,12 +201,19 @@ static int string_as_name(const ast_writer *w, uint32_t n, char buf[KEPT_NAME_MA
         return 0;
     const unsigned char *text = w->src + node->start + 1;
     size_t len = node->end - node->start - 2;
-    if (!name_token(text, len, buf, token))
+    if (!name_token(w, text, len, 1, buf, token))
         return 0;
     if (!w->decode || !decode_payload(text, len, 0, &payload, &payload_len))
         return 1;
     free(payload);
     return 0;
+}
+
+/* Writes what the stream has for the string text src[start..end): S, or its label when names are fixed. */
+static void write_text(ast_writer *w, uint32_t start, uint32_t end)
+{
+    char buf[STRING_TOKEN_MAX];
+    emit(w, w->fixed_names ? string_token(w->src + start, end - start, buf) : "S");
 }
 
 /* Writes a string whose text is src[start..end), after the stream of the payload in it when decoding is on. */
@@ -202,10 +222,10 @@ static void write_string(ast_writer *w, uint32_t start, uint32_t end)
     unsigned char *payload;
     size_t len;
     if (w->decode && decode_payload(w->src + start, end - start, 0, &payload, &len)) {
-        write_program(w->out, payload, len, 0);
+        write_program(w->out, payload, len, 0, w->fixed_names);
         free(payload);
     }
-    emit(w, "S");
+    write_text(w, start, end);
 }
 
 /* Writes a literal. */
@@ -297,7 +317,7 @@ static void write_assignment(ast_writer *w, uint32_t n)
         return;
     }
     emit(w, "=");
-    write_name(w, target);
+    write_name(w, target, 0);
     emit(w, js_token_text(op - P_ADD_ASSIGN + P_ADD));
     push_node(w, TASK_NODES, target);
 }
@@ -321,6 +341,8 @@ static void write_key(ast_writer *w, uint32_t n)
     const char *token;
     if (string_as_name(w, n, buf, &token))
         emit(w, token);
+    else if (is_type(w, n, JS_IDENTIFIER))
+        write_name(w, n, 1);
     else
         push_node(w, TASK_NODE, n);
 }
@@ -648,14 +670,16 @@ static int is_specifier(const ast_writer *w, uint32_t n)
            || type == JS_IMPORT_NAMESPACE_SPECIFIER || type == JS_EXPORT_SPECIFIER;
 }
 
-/* Writes one name of an import or export, or one attribute. */
+/* Writes one name of an import or export, or one attribute. The name that an import gives to a variable is no key. */
 static void write_specifier(ast_writer *w, uint32_t n)
 {
     uint32_t c = first_of(w, n);
-    emit(w, is_type(w, n, JS_IMPORT_DEFAULT_SPECIFIER) ? "default"
-            : is_type(w, n, JS_IMPORT_NAMESPACE_SPECIFIER) ? "*" : ":");
-    push_node(w, TASK_KEY, c);
-    push_node(w, is_type(w, n, JS_IMPORT_ATTRIBUTE) ? TASK_NODE : TASK_KEY, next_of(w, c));
+    uint32_t second = next_of(w, c);
+    int is_whole = is_type(w, n, JS_IMPORT_DEFAULT_SPECIFIER) || is_type(w, n, JS_IMPORT_NAMESPACE_SPECIFIER);
+    int is_variable = is_type(w, n, JS_IMPORT_SPECIFIER) && is_type(w, second, JS_IDENTIFIER);
+    emit(w, is_type(w, n, JS_IMPORT_DEFAULT_SPECIFIER) ? "default" : is_whole ? "*" : ":");
+    push_node(w, is_whole ? TASK_NODE : TASK_KEY, c);
+    push_node(w, is_variable || is_type(w, n, JS_IMPORT_ATTRIBUTE) ? TASK_NODE : TASK_KEY, second);
 }
 
 /* Writes an import or export declaration, exported variables one by one by rule 3 of ast_js(). */
@@ -787,7 +811,7 @@ static void write_node(ast_writer *w, uint32_t n)
         write_specifier(w, n);
         break;
     case JS_IDENTIFIER:
-        write_name(w, n);
+        write_name(w, n, 0);
         break;
     case JS_PRIVATE_IDENTIFIER:
         emit(w, "#");
@@ -882,7 +906,7 @@ static void write_node(ast_writer *w, uint32_t n)
             write_list(w, "T", n, ")");
         break;
     case JS_TEMPLATE_ELEMENT:
-        emit(w, "S");
+        write_text(w, node->start, node->end);
         break;
     case JS_TAGGED_TEMPLATE_EXPRESSION:
         emit(w, "`");
@@ -933,16 +957,17 @@ static void run_task(ast_writer *w, task t)
 
 /*
  * Appends the stream of len bytes of JavaScript to out, with the payloads of
- * its string literals before their S when decode is set.
+ * its string literals before their S when decode is set, and names and strings
+ * as ast_js_ex() describes for fixed_names.
  */
-static void write_program(out_buffer *out, const unsigned char *data, size_t len, int decode)
+static void write_program(out_buffer *out, const unsigned char *data, size_t len, int decode, int fixed_names)
 {
     js_tree tree;
     if (js_parse(data, len, &tree) != 0) {
         out->failed = 1;
         return;
     }
-    ast_writer w = {.src = data, .nodes = tree.nodes, .out = out, .decode = decode};
+    ast_writer w = {.src = data, .nodes = tree.nodes, .out = out, .decode = decode, .fixed_names = fixed_names};
     push_node(&w, TASK_NODE, tree.root);
     while (w.count > 0 && !out->failed) {
         task t = w.tasks[--w.count];
@@ -961,6 +986,11 @@ static void write_program(out_buffer *out, const unsigned char *data, size_t len
 
 unsigned char *ast_js(const unsigned char *data, size_t len, int decode, size_t *out_len)
 {
+    return ast_js_ex(data, len, decode, 0, out_len);
+}
+
+unsigned char *ast_js_ex(const unsigned char *data, size_t len, int decode, int fixed_names, size_t *out_len)
+{
     if ((data == NULL && len > 0) || out_len == NULL) {
         errno = EINVAL;
         return NULL;
@@ -969,10 +999,10 @@ unsigned char *ast_js(const unsigned char *data, size_t len, int decode, size_t 
     unsigned char *payload;
     size_t payload_len;
     if (decode && decode_payload(data, len, 1, &payload, &payload_len)) {
-        write_program(&out, payload, payload_len, 0);
+        write_program(&out, payload, payload_len, 0, fixed_names);
         free(payload);
     } else {
-        write_program(&out, data, len, decode);
+        write_program(&out, data, len, decode, fixed_names);
     }
     unsigned char *stream = take_bytes(&out, out_len);
     if (stream == NULL)

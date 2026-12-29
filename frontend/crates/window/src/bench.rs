@@ -5,7 +5,7 @@ use packguard_core::{
     engine::EngineEvent,
     report::{
         CommandAnswer, CountAnswer, FlaggedChunk, InstallTrace, PackageResult, Stage2Answer,
-        Verdict,
+        Verdict, WordAnswer,
     },
 };
 
@@ -141,6 +141,19 @@ impl PackGuard {
             result.script_model = Some(model);
             result.install_trace = Some(trace);
         }
+    }
+
+    /// Gives the result of a made-up package an answer of the points for telling words, for tests.
+    pub fn add_word_answer(&mut self, row: usize, answer: WordAnswer) {
+        if let Some(result) = self.rows.get_mut(row).and_then(|row| row.result.as_mut()) {
+            result.word_points = Some(answer);
+        }
+    }
+
+    /// Picks which command's options the Advanced page shows, for tests.
+    pub fn show_tool(&mut self, tool: usize, cx: &mut Context<Self>) {
+        self.page = tool;
+        cx.notify();
     }
 
     /// Ends a scan of made-up packages.

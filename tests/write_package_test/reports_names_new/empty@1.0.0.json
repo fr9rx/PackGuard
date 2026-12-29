@@ -1,0 +1,13 @@
+{
+  "package": "empty",
+  "version": "1.0.0",
+  "score": null,
+  "threshold": 0.5000,
+  "flagged": false,
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "seconds": 0.0002,
+  "matched_packages": [],
+  "chunks": []
+}

@@ -1,0 +1,96 @@
+{
+ "program_bytes": {
+  "v19": 1218008,
+  "now": 2239688
+ },
+ "one tiny reference, 1 thread": {
+  "v19": {
+   "packages": 200,
+   "seconds": [
+    35.6,
+    28.2,
+    32.2
+   ],
+   "ms_per_package": 151.4,
+   "peak_MiB": 98.4
+  },
+  "both off": {
+   "packages": 200,
+   "seconds": [
+    28.9,
+    30.3,
+    31.9
+   ],
+   "ms_per_package": 145.1,
+   "peak_MiB": 98.4
+  },
+  "fixed names": {
+   "packages": 200,
+   "seconds": [
+    30.1,
+    29.8,
+    30.6
+   ],
+   "ms_per_package": 142.7,
+   "peak_MiB": 98.4
+  },
+  "points": {
+   "packages": 200,
+   "seconds": [
+    28.3,
+    34.3,
+    31.6
+   ],
+   "ms_per_package": 148.9,
+   "peak_MiB": 98.7
+  },
+  "both on": {
+   "packages": 200,
+   "seconds": [
+    29.4,
+    36.6,
+    30.8
+   ],
+   "ms_per_package": 144.1,
+   "peak_MiB": 98.7
+  }
+ },
+ "all references, 3 threads": {
+  "v19": {
+   "packages": 40,
+   "seconds": [
+    232.1,
+    208.9
+   ],
+   "ms_per_package": 7883.9,
+   "peak_MiB": 1580.1
+  },
+  "both off": {
+   "packages": 40,
+   "seconds": [
+    197.0,
+    199.3
+   ],
+   "ms_per_package": 7337.2,
+   "peak_MiB": 1576.3
+  },
+  "fixed names": {
+   "packages": 40,
+   "seconds": [
+    195.9,
+    210.9
+   ],
+   "ms_per_package": 7341.3,
+   "peak_MiB": 1635.6
+  },
+  "both on": {
+   "packages": 40,
+   "seconds": [
+    205.6,
+    205.7
+   ],
+   "ms_per_package": 7734.4,
+   "peak_MiB": 1588.7
+  }
+ }
+}
