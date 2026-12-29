@@ -1,3 +1,4 @@
+use crate::tools::Training;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -13,7 +14,7 @@ pub enum Mode {
 
 const MODES: [Mode; 3] = [Mode::Known, Mode::New, Mode::Light];
 
-const LIGHT_DECIDES: &str = "Not used in light mode: the model file decides.";
+const LIGHT_DECIDES: &str = "Not used in light mode: the model files decide.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -150,16 +151,24 @@ pub static OPTIONS: &[OptionInfo] = &[
         Command::Scan,
         "--mode",
         "Mode",
-        "Known looks for copies of known malware; new also judges what the code does; light judges with a model file \
+        "Known looks for copies of known malware; new also judges what the code does; light judges with two model files \
          alone, without any references.",
         Kind::Segments(&["Known", "New", "Light"]),
     ),
     row(
         Command::Scan,
         "--model",
-        "Model file",
-        "The model file that a scan in light mode judges with.",
+        "Model files",
+        "The two files that a scan in light mode judges with: one of malware and one of harmless code.",
         Kind::Path,
+    ),
+    row(
+        Command::Scan,
+        "--false-alarms",
+        "False alarms (%)",
+        "Light mode: the percent of harmless packages that may be flagged. Lower means fewer false alarms and less \
+         malware caught; 2 is the usual one.",
+        Kind::Segments(&["0.1", "0.5", "1", "2", "3", "5", "10"]),
     ),
     row(
         Command::Scan,
@@ -554,8 +563,8 @@ pub static OPTIONS: &[OptionInfo] = &[
     row(
         Command::Light,
         "--false-alarms",
-        "False alarms",
-        "Percent of harmless packages that may be flagged. The limits are chosen on packages that are held back.",
+        "Usual false alarms",
+        "The level kept in the files as their usual one. A scan in the app uses the level chosen for the scan.",
         POINTS,
     ),
     row(
@@ -605,10 +614,42 @@ pub static OPTIONS: &[OptionInfo] = &[
     app(
         Command::Light,
         "-o",
-        "Model file",
-        "Where the model is written.",
+        "Where it writes",
+        "The file or files that are written.",
         Kind::Path,
         "the save dialog of the model page",
+    ),
+    app(
+        Command::Light,
+        "--side",
+        "One side",
+        "Trains only the malware file or only the harmless file.",
+        Kind::Text,
+        "the buttons of the model page",
+    ),
+    app(
+        Command::Light,
+        "--limits",
+        "Measure limits",
+        "Measures from which score on a package is flagged.",
+        Kind::Text,
+        "the buttons of the model page",
+    ),
+    app(
+        Command::Light,
+        "--model",
+        "Model files",
+        "The two files whose limits are measured.",
+        Kind::Path,
+        "the files chosen on the model page",
+    ),
+    app(
+        Command::Light,
+        "--merge",
+        "Merge parts",
+        "Adds up files of one side that were counted in parts.",
+        Kind::Text,
+        "the command line only",
     ),
     app(
         Command::Light,
@@ -684,8 +725,12 @@ pub struct ScanOptions {
     pub script_model: bool,
     pub fixed_names: bool,
     pub word_points: bool,
-    pub model: Option<PathBuf>,
+    pub malware_model: Option<PathBuf>,
+    pub harmless_model: Option<PathBuf>,
+    pub false_alarms: f64,
 }
+
+pub const FALSE_ALARMS: [f64; 7] = [0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0];
 
 pub const GRAMMAR_ON_IN_KNOWN_MODE: bool = false;
 pub const TRACE_ON_IN_KNOWN_MODE: bool = true;
@@ -735,7 +780,9 @@ impl ScanOptions {
             script_model: known && SCRIPT_MODEL_ON_IN_KNOWN_MODE,
             fixed_names: known && FIXED_NAMES_ON_IN_KNOWN_MODE,
             word_points: known && WORD_POINTS_ON_IN_KNOWN_MODE,
-            model: None,
+            malware_model: None,
+            harmless_model: None,
+            false_alarms: 2.0,
         }
     }
 
@@ -748,14 +795,17 @@ impl ScanOptions {
         self.near_groups = old.near_groups;
         self.calibration = old.calibration;
         self.clean = old.clean;
-        self.model = old.model;
+        self.malware_model = old.malware_model;
+        self.harmless_model = old.harmless_model;
+        self.false_alarms = old.false_alarms;
     }
 
     /// The scanner arguments: `--mode` and only the values that differ from that
     /// mode's defaults. Values that cannot be used with the others are left out.
     /// `--grammar 1`, `--trace 1`, `--script-model 1`, `--fixed-names 1` and `--word-points 1` are always stated, so
     /// that the switches hold whatever the scanner's defaults are.
-    /// Reference arguments and `--jobs` are added by the caller. Light mode takes only the model file and threads.
+    /// Reference arguments and `--jobs` are added by the caller. Light mode takes only the two model files, the level
+    /// of false alarms and threads.
     pub fn to_args(&self) -> Vec<OsString> {
         let base = ScanOptions::for_mode(self.mode);
         let mut args: Vec<OsString> = Vec::new();
@@ -776,9 +826,13 @@ impl ScanOptions {
             push("-j", whole(n));
         }
         if self.mode == Mode::Light {
-            if let Some(model) = &self.model {
+            for model in [&self.malware_model, &self.harmless_model]
+                .into_iter()
+                .flatten()
+            {
                 push("--model", model.into());
             }
+            push("--false-alarms", number(self.false_alarms));
             return args;
         }
         if self.candidates != base.candidates {
@@ -877,10 +931,11 @@ impl ScanOptions {
     /// `have_benign` says whether benign references are there.
     pub fn unavailable(&self, flag: &str, have_benign: bool) -> Option<&'static str> {
         if self.mode == Mode::Light {
-            return (!matches!(flag, "--mode" | "--model" | "-j")).then_some(LIGHT_DECIDES);
+            let used = matches!(flag, "--mode" | "--model" | "--false-alarms" | "-j");
+            return (!used).then_some(LIGHT_DECIDES);
         }
         match flag {
-            "--model" => Some("Only used in light mode."),
+            "--model" | "--false-alarms" => Some("Only used in light mode."),
             "-a" | "-u" | "-M" if !self.normalised => Some("Needs the normalised view."),
             "-x" if !self.normalised => Some("Only changes the normalised view, which is off."),
             "-B" if !have_benign => Some("Needs benign references."),
@@ -926,7 +981,12 @@ impl ScanOptions {
             "-j" => Value::Number(self.threads.map(f64::from)),
             "-k" => whole(self.near_groups),
             "-C" => Value::Path(self.calibration.clone()),
-            "--model" => Value::Path(self.model.clone()),
+            "--false-alarms" => {
+                let at = FALSE_ALARMS
+                    .iter()
+                    .position(|level| *level >= self.false_alarms);
+                Value::Segment(at.unwrap_or(FALSE_ALARMS.len() - 1))
+            }
             _ => return None,
         })
     }
@@ -1006,7 +1066,7 @@ impl ScanOptions {
             ("-j", Value::Number(n)) => self.threads = n.map(|n| n as u32),
             ("-k", Value::Number(Some(n))) => self.near_groups = n as u32,
             ("-C", Value::Path(p)) => self.calibration = p,
-            ("--model", Value::Path(p)) => self.model = p,
+            ("--false-alarms", Value::Segment(i)) => self.false_alarms = FALSE_ALARMS[i],
             _ => return false,
         }
         true
@@ -1082,13 +1142,18 @@ impl Default for LightOptions {
 
 impl LightOptions {
     /// The arguments that differ from the scanner's defaults, without the packages and `-o`. Fixed names are
-    /// stated in the views that have names.
-    pub fn to_args(&self) -> Vec<OsString> {
+    /// stated in the views that have names. Measuring limits reads code as the files say, so it takes only the
+    /// level of false alarms and the threads.
+    pub fn to_args(&self, training: &Training) -> Vec<OsString> {
         let base = LightOptions::default();
+        let reads = !matches!(training, Training::Limits { .. });
         let mut args: Vec<OsString> = Vec::new();
         let mut push = |flag: &str, value: String| {
-            args.push(flag.into());
-            args.push(value.into());
+            let kept = reads || matches!(flag, "--false-alarms" | "-j");
+            if kept {
+                args.push(flag.into());
+                args.push(value.into());
+            }
         };
         match self.view {
             LightView::Raw => push("--view", "raw".into()),

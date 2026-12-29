@@ -128,18 +128,66 @@ fn side(
     }
 }
 
-/// The arguments of `packguard light` that counts `packages` into `out_file`, or why those packages cannot be used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Training {
+    Both,
+    Malware,
+    Harmless,
+    Limits { malware: PathBuf, harmless: PathBuf },
+}
+
+impl Training {
+    /// Returns the files this run writes when it is given `out_file`: a run of both sides puts `-malware` and
+    /// `-harmless` before the ending, as the scanner does, and measuring limits writes into the malware file.
+    pub fn written(&self, out_file: &Path) -> Vec<PathBuf> {
+        match self {
+            Training::Both => {
+                let name = out_file.as_os_str().to_string_lossy();
+                let stem = name.strip_suffix(".model").unwrap_or(&name);
+                ["malware", "harmless"]
+                    .map(|side| PathBuf::from(format!("{stem}-{side}.model")))
+                    .to_vec()
+            }
+            Training::Malware | Training::Harmless => vec![out_file.into()],
+            Training::Limits { malware, .. } => vec![malware.clone()],
+        }
+    }
+}
+
+/// The arguments of `packguard light` that does `training` with `packages`, writing to `out_file` (not used for
+/// limits, which go into the malware file), or why those packages cannot be used. One side needs only its own
+/// packages.
 pub fn light_args(
     options: &LightOptions,
+    training: &Training,
     packages: &Resolved,
     out_file: &Path,
 ) -> Result<Vec<OsString>, String> {
-    let (malware_zips, malware) = side(&packages.malware, "--ref-zip", "malware")?;
-    let (benign_zips, benign) = side(&packages.benign, "--benign-zip", "harmless")?;
+    let (mut malware_zips, mut malware) = (Vec::new(), None);
+    let (mut benign_zips, mut benign) = (Vec::new(), None);
+    if *training != Training::Harmless {
+        (malware_zips, malware) = side(&packages.malware, "--ref-zip", "malware")?;
+    }
+    if *training != Training::Malware {
+        (benign_zips, benign) = side(&packages.benign, "--benign-zip", "harmless")?;
+    }
     let mut args: Vec<OsString> = vec!["light".into()];
-    args.extend(options.to_args());
-    args.push("-o".into());
-    args.push(out_file.into());
+    args.extend(options.to_args(training));
+    match training {
+        Training::Both => {}
+        Training::Malware => args.extend(["--side".into(), "malware".into()]),
+        Training::Harmless => args.extend(["--side".into(), "harmless".into()]),
+        Training::Limits { malware, harmless } => {
+            args.push("--limits".into());
+            for model in [malware, harmless] {
+                args.extend(["--model".into(), model.into()]);
+            }
+        }
+    }
+    if !matches!(training, Training::Limits { .. }) {
+        args.push("-o".into());
+        args.push(out_file.into());
+    }
     let has_zips = !malware_zips.is_empty() || !benign_zips.is_empty();
     if let Some(password) = packages.password.as_ref().filter(|p| !p.is_empty())
         && has_zips
@@ -149,11 +197,13 @@ pub fn light_args(
     }
     args.extend(malware_zips);
     args.extend(benign_zips);
-    if let Some(folder) = benign {
+    if let Some(folder) = benign.as_ref()
+        && *training != Training::Harmless
+    {
         args.push("-B".into());
         args.push(folder.into());
     }
-    if let Some(folder) = malware {
+    if let Some(folder) = malware.or(benign.filter(|_| *training == Training::Harmless)) {
         args.push("--".into());
         args.push(folder.into());
     }
@@ -166,7 +216,7 @@ fn is_result(line: &str) -> bool {
     if line.contains(" written in ") {
         return false;
     }
-    if !line.contains(" different runs, ") {
+    if !line.contains(" different runs, ") && !line.ends_with(" packages measured") {
         return true;
     }
     let mut words = line.split_whitespace().skip(2);
@@ -174,17 +224,18 @@ fn is_result(line: &str) -> bool {
     done == total
 }
 
-/// Starts `packguard light`, which writes a model file to `out_file`; without blocking. The text of the result is
+/// Starts `packguard light` to do `training`; without blocking. The result names the first file written and holds
 /// what the scanner said, with only the last line of progress of each side.
 pub fn build_model(
     exe: &Path,
     options: &LightOptions,
+    training: &Training,
     packages: &Resolved,
     out_file: &Path,
     events: Sender<ToolEvent>,
 ) -> Result<Task, String> {
-    let args = light_args(options, packages, out_file)?;
-    let file = out_file.to_path_buf();
+    let args = light_args(options, training, packages, out_file)?;
+    let file = training.written(out_file).swap_remove(0);
     Ok(start(exe, args, events, move |_, said| {
         let text = said
             .iter()

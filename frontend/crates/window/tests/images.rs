@@ -1,4 +1,9 @@
-use std::{cell::RefCell, path::PathBuf, process::exit, rc::Rc};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    process::exit,
+    rc::Rc,
+};
 
 use anyhow::{Result, ensure};
 use gpui::{
@@ -13,7 +18,7 @@ use packguard_core::{
         CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, PackageResult, Started,
         TellingWord, Verdict, View as CodeView, WordAnswer,
     },
-    tools::ToolEvent,
+    tools::{ToolEvent, Training},
 };
 use packguard_window::{
     app::{Launch, PackGuard, View},
@@ -640,13 +645,15 @@ fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
         let folder = PathBuf::from("C:/Users/someone/Downloads/a long name/of a folder/packages");
         app.set_model_packages(false, vec![folder], cx);
         app.set_model_packages(true, vec!["a.zip".into(), "b.zip".into()], cx);
+        let out = "C:/Users/someone/AppData/Local/PackGuard/light.model";
+        app.made_training(Training::Both, Path::new(out));
         app.on_build(ToolEvent::Built {
-            file: "C:/Users/someone/AppData/Local/PackGuard/light.model".into(),
+            file: out.into(),
             text: "malware: 2112 of 2112 packages, 45210 different runs, 13 s\n\
                    harmless: 402 of 402 packages, 981204 different runs, 40 s\n\
                    code: malware 182000 pieces of 2000 packages, harmless 182000 of 400, 1 files on both sides \
                    left out\ncode: 540000 runs in 2100000 bytes, limit 0.4210, rising by 0.02 per doubling\n\
-                   held back: 1129 of 1717 malware packages caught, 8 of 402 harmless ones flagged"
+                   limits for 2% (usual): 1129 of 1717 malware packages caught, 8 of 402 harmless ones flagged"
                 .into(),
         });
     });
@@ -657,9 +664,22 @@ fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
         app.on_build(ToolEvent::Failed(
             "packguard: nothing: No such file or directory".into(),
         ));
-        app.use_model(PathBuf::from("C:/models/my.model"), cx);
+        app.use_built(cx);
+        app.set_model(
+            false,
+            Some("C:/models/a long name of a model-malware.model".into()),
+            cx,
+        );
+        app.set_model(true, None, cx);
     });
     shot(stage, "model_failed", 2000.0, cx)?;
+    stage.view.update(cx, |app, cx| app.show(View::Gates, cx));
+    stage.pass(200, cx);
+    shot(stage, "one_file", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.set_model(true, Some("C:/models/my-harmless.model".into()), cx);
+        app.show(View::Advanced, cx);
+    });
     stage.view.update(cx, |app, cx| app.show_tool(0, cx));
     shot(stage, "advanced", 0.0, cx)?;
     shot(stage, "advanced_low", 800.0, cx)?;
@@ -674,7 +694,7 @@ fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
             "C:/x/package-3".into(),
             Verdict::Safe,
         );
-        result.model = Some("4fe8d0905583b782".into());
+        result.model = Some("4fe8d0905583b782+9a01c7e2d4b6f813".into());
         result.count_model = Some(CountAnswer {
             score: -0.1874,
             threshold: 0.0,
@@ -702,6 +722,15 @@ fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
     });
     stage.pass(60, cx);
     shot(stage, "detail", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.close_detail(cx);
+        let warning = "the limits in C:/Users/someone/AppData/Local/PackGuard/light-malware.model were measured with \
+                       another harmless file, so false alarms may differ: measure them again with packguard light \
+                       --limits. In the app: Advanced, Light model, Measure limits.";
+        app.on_engine(EngineEvent::Warning(warning.into()), cx);
+    });
+    stage.pass(60, cx);
+    shot(stage, "warning", 0.0, cx)?;
     stage.view.update(cx, |app, cx| {
         app.close_detail(cx);
         app.show(View::List, cx);

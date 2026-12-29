@@ -43,25 +43,38 @@ can be chosen on the Setup page. They are read in memory and never unpacked to d
 
 ## Light mode
 
-A scan in light mode judges with one **model file** alone. The model holds counts of what malware and harmless
-packages look like, so no references are needed, loaded or asked for.
+A scan in light mode judges with two **model files** alone: a **malware file** and a **harmless file**, which works
+as the veto against false alarms. They hold counts of what such packages look like, so no references are needed,
+loaded or asked for. Each file is trained on its own, so one can be trained again without touching the other.
 
-**Build a model** on Advanced, under **Light model** (`packguard light`). It is used like calibrating:
+**Make the files** on Advanced, under **Light model** (`packguard light`):
 
 1. Malware and harmless packages come from the reference set chosen on Setup, or from your own zips or one folder
    for each side.
 2. Choose the **view**: what the model reads of JavaScript. **AST** (the syntax tree, the default), **Normalised**
    (tokens with names made the same) or **Raw** (the bytes as they are). The other options of the command are below it,
    at the scanner's defaults.
-3. **Build model…** asks where the file goes, shows the progress and can be stopped. At the end it shows what the
-   scanner says about the model (how much was counted, the limits, how many held-back packages were caught and
-   flagged) or its error message.
+3. Press one of the buttons. Each asks where to write, shows the progress and can be stopped.
 
-**Use it** with the button **Use it for scans**, or choose **Light** as the mode in the scan panel and then a model
-file. The model fixes how code is read and where the limits are, so the other scan options are shown as
-unavailable; only the threads still count. Stage 2 works as in known mode: it judges the packages Stage 1 flagged.
-A flagged package whose report holds no code is never put to Stage 2, which would call an empty report clean; it stays
-flagged, not confirmed. The box of a package names the model by its checksum.
+| Button | Writes |
+|---|---|
+| Train both files… | `name-malware.model` and `name-harmless.model`, with their limits |
+| Only the malware file… | the file you name; it has no limits yet |
+| Only the harmless file… | the file you name; the malware file's limits no longer fit it |
+| Measure limits | the limits of the two files chosen on the page, into the malware file (`--limits`) |
+
+After training one side alone, **measure the limits** before a scan: choose the two files, and choose packages that
+neither file counted. Without limits a scan does not start; with limits measured with another harmless file it runs
+and warns that false alarms may differ. Merging files counted in parts (`--merge`) is for the command line only.
+
+**Scan** with the button **Use it for scans**, or choose **Light** as the mode in the scan panel and then the two
+files. **False alarms (%)** sets the share of harmless packages that may be flagged: 0.1, 0.5, 1, 2 (usual), 3, 5 or
+10. Lower means fewer false alarms and less malware caught. The files fix how code is read, so the other scan options
+are shown as unavailable; only the threads still count. Stage 2 works as in known mode: it judges the packages Stage 1
+flagged. A flagged package whose report holds no code is never put to Stage 2, which would call an empty report clean;
+it stays flagged, not confirmed. The box of a package names the two files by their checksums.
+
+An app that remembers a single model file from before asks for the two files again.
 
 ## Stage 2
 
@@ -76,7 +89,7 @@ The app checks the SHA-256 of every copied file before Stage 2 starts, and refus
 
 | Shown as | Meaning |
 |---|---|
-| Not flagged | Stage 1 found nothing close enough to known malware, and none of its switched-on rules fired. In light mode: the model did not flag it |
+| Not flagged | Stage 1 found nothing close enough to known malware, and none of its switched-on rules fired. In light mode: the model files did not flag it |
 | Cleared by Stage 2 | Stage 1 flagged it, Stage 2 judged it a false alarm |
 | Malicious | Stage 1 flagged it and Stage 2 confirmed it |
 | Flagged, not confirmed | Stage 1 flagged it and Stage 2 did not run (off, not installed or failed) |

@@ -8,6 +8,7 @@ use packguard_core::{
     history::ScanRecord,
     options::{CleanMode, Command, Kind, LightView, OPTIONS, OptionInfo, Value},
     references::{FULL_NEEDS_BYTES, HALF_NEEDS_BYTES, ReferenceSet},
+    tools::Training,
 };
 
 use crate::{
@@ -163,6 +164,17 @@ impl PackGuard {
     /// Draws the control of a scan option on the page: as in the panel, plus the field of the AST view and the files
     /// of a calibration and a model.
     fn scan_control(&self, info: &'static OptionInfo, cx: &mut Context<Self>) -> AnyElement {
+        if info.flag == "--model" {
+            let blocked = self.settings.options.unavailable(info.flag, true).is_some();
+            return div()
+                .w(px(300.0))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(self.model_line(false, blocked, true, cx))
+                .child(self.model_line(true, blocked, true, cx))
+                .into_any_element();
+        }
         if info.kind == Kind::Path {
             let flag = info.flag;
             let file = match self.settings.options.value(flag) {
@@ -193,13 +205,7 @@ impl PackGuard {
                     line.child(quiet_button(
                         flag,
                         "Choose…",
-                        cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            if flag == "--model" {
-                                this.pick_model(cx);
-                            } else {
-                                this.pick_calibration(cx);
-                            }
-                        }),
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.pick_calibration(cx)),
                     ))
                 })
                 .when(file.is_some() && !blocked, |line| {
@@ -227,13 +233,75 @@ impl PackGuard {
             .into_any_element()
     }
 
-    /// Puts every option of a scan back to the scanner's default for the mode. The chosen model file stays.
+    /// Puts every option of a scan back to the scanner's default for the mode. The chosen model files stay.
     fn restore_defaults(&mut self, cx: &mut Context<Self>) {
         let mode = self.settings.options.mode;
-        let model = self.settings.options.model.take();
+        let malware = self.settings.options.malware_model.take();
+        let harmless = self.settings.options.harmless_model.take();
         self.settings.options = packguard_core::options::ScanOptions::for_mode(mode);
-        self.settings.options.model = model;
+        self.settings.options.malware_model = malware;
+        self.settings.options.harmless_model = harmless;
         self.set_option("--mode", mode_value(mode), cx);
+    }
+
+    /// Draws one of the two model files that light mode reads: its name and the buttons that change it, with one that
+    /// forgets the file when `clearable` is set. The buttons do nothing when `blocked` is set.
+    pub(crate) fn model_line(
+        &self,
+        harmless: bool,
+        blocked: bool,
+        clearable: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let options = &self.settings.options;
+        let (label, file, choose, clear) = if harmless {
+            (
+                "Harmless",
+                &options.harmless_model,
+                "choose harmless model",
+                "clear harmless model",
+            )
+        } else {
+            (
+                "Malware",
+                &options.malware_model,
+                "choose malware model",
+                "clear malware model",
+            )
+        };
+        let name = file.as_ref().map_or_else(
+            || "none".to_owned(),
+            |file| {
+                let name = file.file_name().unwrap_or_default();
+                name.to_string_lossy().into_owned()
+            },
+        );
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(note(label).w(px(66.0)).flex_none())
+            .child(note(name).flex_1().min_w_0().truncate())
+            .when(blocked, |line| {
+                line.child(button(choose, "Choose…", Tone::Plain, None))
+            })
+            .when(!blocked, |line| {
+                line.child(quiet_button(
+                    choose,
+                    "Choose…",
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.pick_model(harmless, cx)),
+                ))
+            })
+            .when(clearable && file.is_some() && !blocked, |line| {
+                line.child(quiet_button(
+                    clear,
+                    "Clear",
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.set_model(harmless, None, cx);
+                    }),
+                ))
+            })
+            .into_any_element()
     }
 
     /// Asks for a calibration file.
@@ -282,7 +350,7 @@ impl PackGuard {
             .into_any_element(),
             options.into_any_element(),
             div().flex().child(start).into_any_element(),
-            tool_text(&self.calibration, "Written to ", cx, |this, cx| {
+            tool_text(&self.calibration, "Written to ", "Use it for scans", cx, |this, cx| {
                 if let Some(Ok(file)) = &this.calibration.result {
                     let file = packguard_core::options::Value::Path(Some(file.into()));
                     this.set_option("-C", file, cx);
@@ -419,29 +487,92 @@ impl PackGuard {
                 reason.or(problem),
             ));
         }
-        let start = button(
-            "build model",
-            if is_running { "Stop" } else { "Build model…" },
-            if is_running { Tone::Danger } else { Tone::Main },
-            press(cx.listener(|this, _: &ClickEvent, _, cx| this.press_build(cx))),
+        let start = |id: &'static str,
+                     text: &'static str,
+                     tone: Tone,
+                     training: Training,
+                     cx: &mut Context<Self>| {
+            let listener = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.press_build(training.clone(), cx);
+            });
+            button(id, text, tone, press(listener))
+        };
+        let buttons = div().flex().flex_wrap().gap(px(8.0));
+        let buttons = if is_running {
+            buttons.child(button(
+                "stop model",
+                "Stop",
+                Tone::Danger,
+                press(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.press_build(Training::Both, cx);
+                })),
+            ))
+        } else {
+            buttons
+                .child(start(
+                    "build model",
+                    "Train both files…",
+                    Tone::Main,
+                    Training::Both,
+                    cx,
+                ))
+                .child(start(
+                    "build malware",
+                    "Only the malware file…",
+                    Tone::Plain,
+                    Training::Malware,
+                    cx,
+                ))
+                .child(start(
+                    "build harmless",
+                    "Only the harmless file…",
+                    Tone::Plain,
+                    Training::Harmless,
+                    cx,
+                ))
+        };
+        let measure = button(
+            "measure limits",
+            "Measure limits",
+            Tone::Plain,
+            (!is_running)
+                .then(|| press(cx.listener(|this, _: &ClickEvent, _, cx| this.press_limits(cx))))
+                .flatten(),
         );
+        let limits = card()
+            .child(self.model_line(false, false, true, cx))
+            .child(self.model_line(true, false, true, cx))
+            .child(note(
+                "Measure limits finds from which score a package is flagged, for these two files, and writes that \
+                 into the malware file. Choose packages above that neither file counted.",
+            ))
+            .child(div().flex().child(measure));
         vec![
             note(
-                "Counts what malware and harmless packages look like and writes one model file. A scan \
-                 in light mode needs that file alone, without any references. With the full references \
-                 this takes about a minute or two.",
+                "Counts what malware and harmless packages look like, into one model file for each. A scan in \
+                 light mode needs those two files, without any references. With the full references this takes \
+                 a few minutes.",
             )
             .into_any_element(),
             packages.into_any_element(),
             options.into_any_element(),
-            div().flex().child(start).into_any_element(),
-            tool_text(&self.building, "Written to ", cx, |this, cx| {
-                if let Some(Ok(file)) = &this.building.result {
-                    let file = file.into();
-                    this.use_model(file, cx);
-                }
-            })
+            buttons.into_any_element(),
+            note(
+                "Training both writes name-malware.model and name-harmless.model. Training one side leaves the \
+                 other file as it is: measure the limits again before a scan, for a new malware file has none and a \
+                 new harmless file does not fit the old ones.",
+            )
             .into_any_element(),
+            tool_text(
+                &self.building,
+                "Written to ",
+                "Use it for scans",
+                cx,
+                |this, cx| this.use_built(cx),
+            )
+            .into_any_element(),
+            heading("Limits of the two files").into_any_element(),
+            limits.into_any_element(),
         ]
     }
 
@@ -521,7 +652,7 @@ impl PackGuard {
     /// Draws the control of an option of a model.
     fn model_control(&self, info: &'static OptionInfo, cx: &mut Context<Self>) -> AnyElement {
         if info.handled.is_some() {
-            return note("Chosen when you press Build model")
+            return note("Chosen when you press a Train button")
                 .w(px(260.0))
                 .into_any_element();
         }
@@ -1131,6 +1262,7 @@ fn choice_line(
 fn tool_text(
     tool: &Tool,
     done: &'static str,
+    use_text: &'static str,
     cx: &mut Context<PackGuard>,
     on_use: fn(&mut PackGuard, &mut Context<PackGuard>),
 ) -> impl IntoElement {
@@ -1148,7 +1280,7 @@ fn tool_text(
                 )
                 .child(div().flex().child(button(
                     "use result",
-                    "Use it for scans",
+                    use_text,
                     Tone::Plain,
                     press(cx.listener(move |this, _: &ClickEvent, _, cx| on_use(this, cx))),
                 )));

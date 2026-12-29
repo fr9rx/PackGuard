@@ -4,7 +4,7 @@ use packguard_core::options::{
 };
 use packguard_core::references::{ReferenceSet, Resolved};
 use packguard_core::report::{PackageResult, Verdict};
-use packguard_core::tools::{self, ToolEvent};
+use packguard_core::tools::{self, ToolEvent, Training};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -336,11 +336,15 @@ fn model_light_mode_gets_stage2_answers() {
     let _task = tools::build_model(
         &scanner(),
         &LightOptions::default(),
+        &Training::Both,
         &packages,
         &model,
         send,
     );
     assert!(built.iter().any(|e| matches!(e, ToolEvent::Built { .. })));
+    let [malware, harmless] = &Training::Both.written(&model)[..] else {
+        panic!("two files");
+    };
     let (engine, events) = Engine::start(EngineConfig {
         scanner_exe: scanner(),
         data_dir: data,
@@ -349,7 +353,8 @@ fn model_light_mode_gets_stage2_answers() {
     });
     let mut options = ScanOptions::default();
     options.set_mode(Mode::Light);
-    options.model = Some(model);
+    options.malware_model = Some(malware.clone());
+    options.harmless_model = Some(harmless.clone());
     let scan = engine.scan(ScanRequest {
         targets: vec![Target::Path(lab.join("targets"))],
         options,
@@ -502,9 +507,17 @@ fn a_model_is_built_from_the_lab_packages_and_scans_them_without_references() {
         benign: vec![lab.join("benign")],
         password: None,
     };
-    let build = |options: &LightOptions| {
+    let [malware, harmless] = &Training::Both.written(&model)[..] else {
+        panic!("two files");
+    };
+    let limits = Training::Limits {
+        malware: malware.clone(),
+        harmless: harmless.clone(),
+    };
+    let build = |options: &LightOptions, training: &Training, out: &Path| {
         let (send, events) = mpsc::channel();
-        let _task = tools::build_model(&scanner(), options, &packages, &model, send).unwrap();
+        let _task =
+            tools::build_model(&scanner(), options, training, &packages, out, send).unwrap();
         let (mut done, mut lines) = (None, 0);
         for event in events {
             match event {
@@ -520,7 +533,7 @@ fn a_model_is_built_from_the_lab_packages_and_scans_them_without_references() {
         order: Some(99),
         ..Default::default()
     };
-    let message = build(&bad).unwrap_err();
+    let message = build(&bad, &Training::Both, &model).unwrap_err();
     assert!(message.contains("--order needs"), "{message}");
 
     let (engine, events, mut request) = setup(&data);
@@ -531,7 +544,8 @@ fn a_model_is_built_from_the_lab_packages_and_scans_them_without_references() {
     };
     request.stage2 = true;
     request.options.set_mode(Mode::Light);
-    request.options.model = Some(model.clone());
+    request.options.malware_model = Some(malware.clone());
+    request.options.harmless_model = Some(harmless.clone());
     request.targets = vec![Target::Path(lab.join("targets"))];
     let mut checksums = Vec::new();
     for view in [LightView::Ast, LightView::Raw, LightView::Normalised] {
@@ -539,10 +553,10 @@ fn a_model_is_built_from_the_lab_packages_and_scans_them_without_references() {
             view,
             ..Default::default()
         };
-        let (file, text, lines) = build(&options).unwrap();
-        assert!(file.is_file() && lines > 2);
+        let (file, text, lines) = build(&options, &Training::Both, &model).unwrap();
+        assert!(file == *malware && file.is_file() && harmless.is_file() && lines > 2);
         assert!(text.contains("malware: 3 of 3 packages"), "{text}");
-        assert!(text.contains("held back:"), "{text}");
+        assert!(text.contains("limits for 2%"), "{text}");
         assert!(!text.contains("packguard:") && !text.contains("written in"));
         let scan = engine.scan(request.clone());
         let (found, finished) = results(&events, scan);
@@ -563,9 +577,65 @@ fn a_model_is_built_from_the_lab_packages_and_scans_them_without_references() {
         assert_eq!(harmless.model, copy.model);
         checksums.push(copy.model.clone().unwrap());
     }
+    assert!(
+        checksums
+            .iter()
+            .all(|sum| sum.len() == 33 && &sum[16..17] == "+")
+    );
     checksums.sort();
     checksums.dedup();
     assert_eq!(checksums.len(), 3, "a rebuilt model is read again");
+
+    let options = LightOptions::default();
+    let scan_said = |options_of_scan: &ScanRequest| {
+        let scan = engine.scan(options_of_scan.clone());
+        let (mut warnings, mut errors, mut judged) = (Vec::new(), Vec::new(), 0);
+        loop {
+            match events.recv_timeout(Duration::from_secs(60)).unwrap() {
+                EngineEvent::Warning(text) => warnings.push(text),
+                EngineEvent::Error { message, .. } => errors.push(message),
+                EngineEvent::Verdict { result, .. } => {
+                    judged += usize::from(!matches!(result.verdict, Verdict::Failed(_)));
+                }
+                EngineEvent::Finished { scan: of, .. } if of == scan => {
+                    return (warnings.join("\n"), errors.join("\n"), judged);
+                }
+                _ => {}
+            }
+        }
+    };
+    build(&options, &Training::Both, &model).unwrap();
+    build(&options, &Training::Malware, malware).unwrap();
+    let (_, errors, judged) = scan_said(&request);
+    assert!(
+        judged == 0 && errors.contains("has no limits yet"),
+        "{errors}"
+    );
+    assert!(errors.contains("Measure limits."), "{errors}");
+
+    let (_, text, _) = build(&options, &limits, Path::new("")).unwrap();
+    assert!(text.contains("3 of 3 packages measured"), "{text}");
+    let (warnings, errors, judged) = scan_said(&request);
+    assert!(judged == 11 && errors.is_empty(), "{warnings} {errors}");
+    assert!(!warnings.contains("another harmless file"), "{warnings}");
+
+    let other = LightOptions {
+        least_count: 2,
+        ..Default::default()
+    };
+    build(&other, &Training::Harmless, harmless).unwrap();
+    for _ in 0..2 {
+        let (warnings, errors, judged) = scan_said(&request);
+        assert!(judged == 11 && errors.is_empty(), "{errors}");
+        assert!(warnings.contains("another harmless file"), "{warnings}");
+    }
+
+    request.options.harmless_model = Some(malware.clone());
+    let (_, errors, judged) = scan_said(&request);
+    assert!(
+        judged == 0 && errors.contains("both malware files"),
+        "{errors}"
+    );
 }
 
 #[test]

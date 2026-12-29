@@ -193,7 +193,7 @@ impl PackGuard {
         };
         let stage2_off = !self.settings.stage2;
         let first_gate = if self.is_light() {
-            "Stage 1: model file"
+            "Stage 1: model files"
         } else {
             "Stage 1: known malware"
         };
@@ -512,31 +512,19 @@ impl PackGuard {
             )
     }
 
-    /// Draws the model file of light mode in the panel, with what it means for the options below.
+    /// Draws the model files of light mode and its level of false alarms in the panel, with what the files mean for
+    /// the options below.
     fn model_choice(&self, cx: &mut Context<Self>) -> AnyElement {
-        let name = self.settings.options.model.as_ref().map_or_else(
-            || "none".to_owned(),
-            |file| {
-                let name = file.file_name().unwrap_or_default();
-                name.to_string_lossy().into_owned()
-            },
-        );
         div()
             .flex()
             .flex_col()
             .gap(px(4.0))
-            .child(div().child(scan_option("--model").name))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.0))
-                    .child(note(name).flex_1().min_w_0().truncate())
-                    .child(quiet_button(
-                        "panel model",
-                        "Choose…",
-                        cx.listener(|this, _: &ClickEvent, _, cx| this.pick_model(cx)),
-                    ))
+                    .justify_between()
+                    .child(scan_option("--model").name)
                     .child(quiet_button(
                         "panel build",
                         "Build…",
@@ -546,8 +534,16 @@ impl PackGuard {
                         }),
                     )),
             )
+            .child(self.model_line(false, false, false, cx))
+            .child(self.model_line(true, false, false, cx))
+            .child(div().mt(px(4.0)).child(scan_option("--false-alarms").name))
+            .child(self.option_control(scan_option("--false-alarms"), 38.0, cx))
             .child(
-                note("No references are needed. The model file decides the options below.")
+                note("Lower means fewer false alarms and less malware caught; 2 is the usual one.")
+                    .text_size(px(12.5)),
+            )
+            .child(
+                note("No references are needed. The model files decide the options below.")
                     .text_size(px(12.5)),
             )
             .into_any_element()
@@ -679,6 +675,7 @@ impl PackGuard {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let flag = info.flag;
+        let wide = if flag == "--false-alarms" { 38.0 } else { wide };
         match info.kind {
             Kind::Segments(labels) => {
                 let picked = match self.settings.options.value(flag) {

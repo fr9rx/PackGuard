@@ -230,24 +230,26 @@ struct Scan {
     failure: Option<String>,
 }
 
-type Stamp = Option<(SystemTime, u64)>;
+type Stamp = [Option<(SystemTime, u64)>; 2];
 
-/// Returns when the model file a scan in light mode reads was written and its length, so that a rebuilt one is read
-/// again; `None` in other modes.
+/// Returns when each model file a scan in light mode reads was written and its length, so that a file trained or
+/// measured again is read again; nothing in other modes.
 fn model_stamp(options: &ScanOptions) -> Stamp {
-    let model = options.model.as_ref();
-    let model = model.filter(|_| options.mode == Mode::Light)?;
-    let about = std::fs::metadata(model).ok()?;
-    Some((about.modified().ok()?, about.len()))
+    [&options.malware_model, &options.harmless_model].map(|model| {
+        let model = model.as_ref().filter(|_| options.mode == Mode::Light)?;
+        let about = std::fs::metadata(model).ok()?;
+        Some((about.modified().ok()?, about.len()))
+    })
 }
 
-/// A started scanner and what it was started with.
+/// A started scanner, what it was started with, and what it warned about while it loaded, which holds for every scan.
 struct Loaded {
     scanner: Scanner,
     args: Vec<OsString>,
     stamp: Stamp,
     generation: u64,
     ready: Option<(f64, u64, u64)>,
+    notes: Vec<String>,
 }
 
 /// The state the engine's thread owns.
@@ -358,9 +360,11 @@ impl Core {
         set: &ReferenceSet,
     ) -> Result<Vec<OsString>, String> {
         if options.mode == Mode::Light {
-            return match &options.model {
-                Some(_) => Ok(options.to_args()),
-                None => Err("Choose a model file first.".into()),
+            return match (&options.malware_model, &options.harmless_model) {
+                (Some(_), Some(_)) => Ok(options.to_args()),
+                (None, Some(_)) => Err("Choose the malware file first.".into()),
+                (Some(_), None) => Err("Choose the harmless file first.".into()),
+                (None, None) => Err("Choose the malware file and the harmless file first.".into()),
             };
         }
         let resolved = set.resolve(&self.config.reference_folders)?;
@@ -423,6 +427,7 @@ impl Core {
             stamp,
             generation,
             ready: None,
+            notes: Vec::new(),
         });
         Ok(())
     }
@@ -502,6 +507,9 @@ impl Core {
             scan: id,
             meta: meta.clone(),
         });
+        for note in self.scanner.iter().flat_map(|l| &l.notes) {
+            self.emit(EngineEvent::Warning(note.clone()));
+        }
         self.scan = Some(Scan {
             id,
             stage2,
@@ -650,7 +658,12 @@ impl Core {
             ScannerEvent::Loading { fraction, step } => {
                 self.emit(EngineEvent::Loading { fraction, step });
             }
-            ScannerEvent::Warning(text) => self.emit(EngineEvent::Warning(text)),
+            ScannerEvent::Warning(text) => {
+                if let Some(loaded) = self.scanner.as_mut().filter(|l| l.ready.is_none()) {
+                    loaded.notes.push(text.clone());
+                }
+                self.emit(EngineEvent::Warning(text));
+            }
             ScannerEvent::Ready {
                 seconds,
                 malware_packages,

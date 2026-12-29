@@ -46,7 +46,7 @@ pub fn verdict_text(verdict: &Verdict) -> &'static str {
 fn verdict_reason(result: &PackageResult) -> String {
     match &result.verdict {
         Verdict::Safe if result.model.is_some() => {
-            "Stage 1 judged this package with the model file and did not flag it. That is no proof \
+            "Stage 1 judged this package with the model files and did not flag it. That is no proof \
              that the package is harmless."
                 .into()
         }
@@ -77,10 +77,10 @@ fn three(value: Option<f64>) -> String {
     value.map_or_else(|| "–".into(), |value| format!("{value:.3}"))
 }
 
-/// Returns the line that names the model file a scan in light mode judged with, by its checksum.
+/// Returns the line that names the two model files a scan in light mode judged with, by their checksums.
 fn model_fact(result: &PackageResult) -> Option<(&'static str, String)> {
     let checksum = packguard_core::packages::clean(result.model.as_ref()?);
-    let text = format!("Light mode, model {checksum}, no references");
+    let text = format!("Light mode, models {checksum}, no references");
     Some(("Judged by", text))
 }
 

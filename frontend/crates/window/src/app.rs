@@ -20,7 +20,7 @@ use packguard_core::{
     report::{PackageResult, Verdict},
     settings::{self, Settings},
     stage2::{Setup, SetupEvent, Stage2Paths},
-    tools::{self, ToolEvent},
+    tools::{self, ToolEvent, Training},
 };
 
 use crate::{
@@ -162,6 +162,7 @@ pub struct PackGuard {
     pub(crate) has_benign: bool,
     reference_problem: Option<String>,
     model_problem: Option<String>,
+    pub(crate) trained: Option<(Vec<PathBuf>, Training)>,
     pub(crate) light_password: Entity<Field>,
     pub(crate) light_fields: HashMap<&'static str, Entity<Field>>,
     pub(crate) building: Tool,
@@ -243,6 +244,7 @@ impl PackGuard {
             has_benign: false,
             reference_problem: None,
             model_problem: None,
+            trained: None,
             light_password,
             light_fields: HashMap::new(),
             building: Tool::default(),
@@ -577,13 +579,20 @@ impl PackGuard {
     /// Looks once whether the chosen references are there and include harmless packages, and whether the chosen model
     /// file is there, so that drawing a frame need not look at the disk.
     fn look_at_references(&mut self) {
-        self.model_problem = match &self.settings.options.model {
-            None => Some(
-                "Choose a model file first, or build one on Advanced, under Light model.".into(),
+        let options = &self.settings.options;
+        let text = match (&options.malware_model, &options.harmless_model) {
+            (None, None) => Some(
+                "Choose a malware file and a harmless file first, or build both on Advanced, under Light model."
+                    .into(),
             ),
-            Some(file) if !file.is_file() => Some(format!("{} is not there.", file.display())),
-            Some(_) => None,
+            (None, Some(_)) => Some("Choose the malware file too: a light scan reads one of each.".into()),
+            (Some(_), None) => Some("Choose the harmless file too: a light scan reads one of each.".into()),
+            (Some(malware), Some(harmless)) => [malware, harmless]
+                .into_iter()
+                .find(|file| !file.is_file())
+                .map(|file| format!("{} is not there.", file.display())),
         };
+        self.model_problem = text;
         let folders = self.reference_folders();
         match self.settings.references.resolve(&folders) {
             Ok(resolved) => {
@@ -1280,36 +1289,66 @@ impl PackGuard {
             })
     }
 
-    /// Starts building a model file after asking where it goes, or stops the running build.
-    pub(crate) fn press_build(&mut self, cx: &mut Context<Self>) {
+    /// Stops the running build, or says why none can start. Returns whether one can start now.
+    fn can_build(&mut self, cx: &mut Context<Self>) -> bool {
+        cx.notify();
         if self.building.task.take().is_some() {
             self.building.result = Some(Err("Stopped.".into()));
-            cx.notify();
-            return;
+            return false;
         }
-        if let Some(problem) = self.model_number_problem(cx) {
-            self.notice = Some((problem, true));
-            cx.notify();
-            return;
-        }
-        if self.config.is_none() {
+        let problem = self.model_number_problem(cx).or_else(|| {
             let text = "packguard.exe was not found next to this program.";
-            self.notice = Some((text.into(), true));
-            cx.notify();
+            self.config.is_none().then(|| text.to_owned())
+        });
+        let is_fine = problem.is_none();
+        if let Some(problem) = problem {
+            self.notice = Some((problem, true));
+        }
+        is_fine
+    }
+
+    /// Starts training one side or both after asking where the files go, or stops the running build.
+    pub(crate) fn press_build(&mut self, training: Training, cx: &mut Context<Self>) {
+        if !self.can_build(cx) {
             return;
         }
-        let answer = cx.prompt_for_new_path(&self.data_dir, Some("light.model"));
+        let name = match training {
+            Training::Malware => "light-malware.model",
+            Training::Harmless => "light-harmless.model",
+            _ => "light.model",
+        };
+        let answer = cx.prompt_for_new_path(&self.data_dir, Some(name));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(file))) = answer.await else {
                 return;
             };
-            this.update(cx, |this, cx| this.build_model(&file, cx)).ok();
+            this.update(cx, |this, cx| this.build_model(training, &file, cx))
+                .ok();
         })
         .detach();
     }
 
-    /// Counts the chosen packages into a model file at `file`, freeing the references first.
-    pub fn build_model(&mut self, file: &Path, cx: &mut Context<Self>) {
+    /// Measures the limits of the two files that scans read, on the packages chosen on the model page.
+    pub(crate) fn press_limits(&mut self, cx: &mut Context<Self>) {
+        if !self.can_build(cx) {
+            return;
+        }
+        let options = &self.settings.options;
+        let (Some(malware), Some(harmless)) = (
+            options.malware_model.clone(),
+            options.harmless_model.clone(),
+        ) else {
+            let text = "Choose the malware file and the harmless file first.";
+            self.notice = Some((text.into(), true));
+            return;
+        };
+        let training = Training::Limits { malware, harmless };
+        self.build_model(training, Path::new(""), cx);
+    }
+
+    /// Does one job of `packguard light` with the chosen packages, freeing the references first. `file` is where
+    /// it writes, which measuring limits does not use.
+    pub fn build_model(&mut self, training: Training, file: &Path, cx: &mut Context<Self>) {
         let Some(config) = self.config.clone() else {
             return;
         };
@@ -1320,10 +1359,12 @@ impl PackGuard {
         let started = tools::build_model(
             &config.scanner_exe,
             &self.settings.light,
+            &training,
             &self.model_packages(),
             file,
             sender,
         );
+        self.trained = Some((training.written(file), training));
         self.runs += 1;
         let run = self.runs;
         self.building = Tool {
@@ -1348,33 +1389,70 @@ impl PackGuard {
         if let ToolEvent::Built { file, text } = event {
             self.building.task = None;
             self.building.summary = text;
-            self.building.result = Some(Ok(file.display().to_string()));
+            let written = self
+                .trained
+                .as_ref()
+                .map_or_else(|| vec![file], |(files, _)| files.clone());
+            let names: Vec<String> = written.iter().map(|f| f.display().to_string()).collect();
+            self.building.result = Some(Ok(names.join(" and ")));
             self.look_at_references();
         } else {
             Self::take_tool_event(&mut self.building, event);
         }
     }
 
-    /// Makes the next scans use light mode with this model file.
-    pub fn use_model(&mut self, file: PathBuf, cx: &mut Context<Self>) {
+    /// Makes the next scans use light mode with what the last build wrote.
+    pub fn use_built(&mut self, cx: &mut Context<Self>) {
+        let Some((files, training)) = self.trained.clone() else {
+            return;
+        };
         self.settings.options.set_mode(Mode::Light);
-        self.set_option("--model", Value::Path(Some(file)), cx);
-        self.notice = Some((
-            "The next scans use light mode with this model.".into(),
-            false,
-        ));
+        let text = match (training, files.as_slice()) {
+            (Training::Both, [malware, harmless]) => {
+                self.set_model(false, Some(malware.clone()), cx);
+                self.set_model(true, Some(harmless.clone()), cx);
+                "The next scans use light mode with these files."
+            }
+            (Training::Malware, [file]) => {
+                self.set_model(false, Some(file.clone()), cx);
+                "Chosen as the malware file. Measure the limits before a scan."
+            }
+            (Training::Harmless, [file]) => {
+                self.set_model(true, Some(file.clone()), cx);
+                "Chosen as the harmless file. Measure the limits before a scan."
+            }
+            _ => {
+                self.set_option("--mode", Value::Segment(2), cx);
+                "The next scans use light mode with these files."
+            }
+        };
+        self.notice = Some((text.into(), false));
     }
 
-    /// Asks for the model file that light mode reads.
-    pub(crate) fn pick_model(&mut self, cx: &mut Context<Self>) {
+    /// Takes the malware file or the harmless file that light mode reads, or forgets it.
+    pub fn set_model(&mut self, harmless: bool, file: Option<PathBuf>, cx: &mut Context<Self>) {
+        let options = &mut self.settings.options;
+        if harmless {
+            options.harmless_model = file;
+        } else {
+            options.malware_model = file;
+        }
+        self.look_at_references();
+        self.save();
+        self.show_numbers(cx);
+        cx.notify();
+    }
+
+    /// Asks for the malware file or the harmless file that light mode reads.
+    pub(crate) fn pick_model(&mut self, harmless: bool, cx: &mut Context<Self>) {
         let answer = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
             prompt: Some("Use".into()),
         });
-        let take = |this: &mut Self, mut paths: Vec<PathBuf>, cx: &mut Context<Self>| {
-            this.set_option("--model", Value::Path(paths.pop()), cx);
+        let take = move |this: &mut Self, mut paths: Vec<PathBuf>, cx: &mut Context<Self>| {
+            this.set_model(harmless, paths.pop(), cx);
         };
         self.take_paths(answer, take, cx);
     }

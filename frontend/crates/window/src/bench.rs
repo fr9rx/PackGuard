@@ -1,4 +1,8 @@
-use std::{fmt::Write as _, path::PathBuf, time::Instant};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 use gpui::{Context, point, px};
 use packguard_core::{
@@ -8,6 +12,7 @@ use packguard_core::{
         CommandAnswer, CountAnswer, FlaggedChunk, InstallTrace, PackageResult, Stage2Answer,
         Verdict, WordAnswer,
     },
+    tools::Training,
 };
 
 use crate::app::{PackGuard, Phase, View};
@@ -160,8 +165,16 @@ impl PackGuard {
     /// Goes back to known mode with no model and no own packages for one, for tests that share a data folder.
     pub fn forget_light_mode(&mut self, cx: &mut Context<Self>) {
         self.settings.light = Default::default();
-        self.settings.options.model = None;
+        self.settings.options.malware_model = None;
+        self.settings.options.harmless_model = None;
+        self.settings.options.false_alarms = 2.0;
+        self.trained = None;
         self.set_option("--mode", Value::Segment(0), cx);
+    }
+
+    /// Takes the next build result as that of this job writing to `out_file`, without running it, for tests.
+    pub fn made_training(&mut self, training: Training, out_file: &Path) {
+        self.trained = Some((training.written(out_file), training));
     }
 
     /// Scrolls the shown page down by so many pixels, for tests.

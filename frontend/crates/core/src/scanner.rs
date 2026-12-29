@@ -139,6 +139,15 @@ fn step_text(line: &Line) -> String {
     format!("{what} the {set} references, {} view", line.view)
 }
 
+/// Returns a message of the scanner, with where to do in the app what it asks to do on the command line.
+fn in_app_words(message: &str) -> String {
+    let mut text = message.trim_start_matches("packguard: ").to_owned();
+    if text.contains("packguard light --limits") {
+        text.push_str(". In the app: Advanced, Light model, Measure limits.");
+    }
+    text
+}
+
 /// Turns one line of output into an event; unknown lines give `None`.
 fn parse(text: &str, progress: &mut Progress) -> Option<ScannerEvent> {
     let line: Line = match serde_json::from_str(text) {
@@ -154,7 +163,7 @@ fn parse(text: &str, progress: &mut Progress) -> Option<ScannerEvent> {
             fraction: progress.advance(&line),
             step: step_text(&line),
         },
-        "warning" => ScannerEvent::Warning(line.message),
+        "warning" => ScannerEvent::Warning(in_app_words(&line.message)),
         "ready" => ScannerEvent::Ready {
             seconds: line.seconds,
             threads: line.threads,
@@ -173,7 +182,7 @@ fn parse(text: &str, progress: &mut Progress) -> Option<ScannerEvent> {
             path: line.path,
             files: line.files,
         },
-        "fatal" => ScannerEvent::Fatal(line.message),
+        "fatal" => ScannerEvent::Fatal(in_app_words(&line.message)),
         _ => return None,
     })
 }
