@@ -33,6 +33,32 @@ rule browser_logins_taken
         3 of them and (web.send or socket or chat.send or pack)
 }
 
+rule tools_of_thieves
+{
+    meta:
+        group = "tokens and files"
+        about = "Needs a module that opens what Windows has locked for its user, such as the passwords of a browser"
+        points = 7
+    strings:
+        $lock = /"(@primno\/dpapi|win-dpapi|node-dpapi|@bitgo-forks\/dpapi|dpapi-addon)" *:/ in manifest
+    condition:
+        $lock
+}
+
+rule tools_that_do_not_fit
+{
+    meta:
+        group = "tokens and files"
+        about = "Needs modules to read databases, to send things and to stay in touch, all at once"
+        points = 5
+    strings:
+        $database = /"(sqlite3|better-sqlite3|sql\.js)" *:/ in manifest
+        $request = /"(request|axios|node-fetch|form-data)" *:/ in manifest
+        $socket = /"(socket\.io-client|clipboardy|screenshot-desktop|node-machine-id|node-global-key-listener|child_process|child-process)" *:/ in manifest
+    condition:
+        all of them
+}
+
 rule discord_login_taken
 {
     meta:
@@ -299,10 +325,225 @@ rule started_unseen_on_install
         about = "Starts something at install that goes on unseen in the background"
         points = 6
     strings:
-        $start = /start +(\/min +)?\/b +(node|cmd|powershell|npm)/ nocase in commands
-        $nohup = /nohup +[a-z.\/]/ in commands
+        $start = /"(pre|post)?install" *: *"[^"]{0,80}start +(\/min +)?\/b / nocase in manifest
+        $nohup = /"(pre|post)?install" *: *"[^"]{0,80}nohup +[a-z.\/]/ in manifest
+        $both = /"(pre|post)?install" *: *"(node|bun|sh|bash) [^"&]{1,60}[^&]& *["a-z]/ in manifest
         $quiet = />? *\/dev\/null +2>&1 *&/ in commands
         $quiet_short = /&> *\/dev\/null *&/ in commands
+    condition:
+        any of them
+}
+
+rule shell_script_on_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs a script for the command line of the machine when it is installed"
+        points = 4
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,60}((sh|bash|zsh) +(-[a-z]+ +)?[^" ]{1,40}\.sh|\.\/[^" ]{1,40}\.sh|[a-z0-9_-]{1,30}\.(bat|cmd|ps1))/ in manifest
+    condition:
+        $hook
+}
+
+rule catcher_in_install_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Names a service that shows what anybody sends it in the command that runs when it is installed"
+    strings:
+        $site = /(webhook\.site|pipedream\.net|requestbin|burpcollaborator|oastify\.com|interact\.sh|\.oast\.|dnslog|requestcatcher|beeceptor|canarytokens|ngrok|bxss\.|xss\.report|requestrepo)/ nocase in commands
+    condition:
+        $site
+}
+
+rule bare_address_and_machine
+{
+    meta:
+        group = "exfiltration"
+        about = "Holds the address of a machine that has no name, only a number, and collects facts about the machine it runs on"
+        points = 5
+    condition:
+        text.ip and (machine.name or env.all or text.own_address) and not server and not page.change
+}
+
+rule catcher_named
+{
+    meta:
+        group = "exfiltration"
+        about = "Holds the address of a service that shows whatever anybody sends it"
+        points = 3
+    condition:
+        text.catcher
+}
+
+rule own_main_file_on_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs the file that others are meant to load already when it is installed"
+        points = 6
+    strings:
+        $hook = /"(pre|post)?install" *: *"([^"]{0,60}[;&|] *)?(node|bun) +(\.\/)?(index|main|app)(\.[cm]?js)? *["; &|>]/ in manifest
+    condition:
+        $hook
+}
+
+rule plain_file_on_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs a file with a name that says nothing when it is installed"
+        points = 4
+    strings:
+        $hook = /"(pre|post)?install" *: *"([^"]{0,60}[;&|] *)?(node|bun) +(\.\/)?(setup|init|test|loader|config|util|helper|build|start|run|lib|request|pre|post|script|hook|check|compile)[a-z0-9_-]{0,14}(\.[cm]?js)? *["; &|>]/ in manifest
+    condition:
+        $hook
+}
+
+rule runs_before_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs something before it is installed, when nothing of it is there to be prepared yet"
+        points = 4
+    strings:
+        $before = /"preinstall" *: *"[^"]{0,40}(node|bun|sh|bash|python3?|cmd|powershell|npm run) / in manifest
+    condition:
+        $before
+}
+
+rule two_install_scripts
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs something both before and after it is installed"
+        points = 5
+    strings:
+        $first = /"preinstall" *: *"[^}]*"(post)?install" *: *"/ in manifest
+        $last = /"(post)?install" *: *"[^}]*"preinstall" *: *"/ in manifest
+    condition:
+        any of them
+}
+
+rule code_in_install_command
+{
+    meta:
+        group = "hidden code"
+        about = "Carries code inside the command that runs when it is installed, and that code sends, starts or decodes something"
+    strings:
+        $node = /(node|bun) +(-e|--eval|-p|-pe) [^\n]*(eval\(|Buffer\.from|exec|spawn|https?\W{1,3}\)|fetch\(|atob\(|dns|webhook)/ in commands
+        $python = /python3? +-c [^\n]*(exec|urllib|requests|socket|base64)/ in commands
+        $perl = /(perl|ruby|php) +-[er] [^\n]*(exec|system|socket|http)/ in commands
+    condition:
+        any of them
+}
+
+rule encoded_install_command
+{
+    meta:
+        group = "hidden code"
+        about = "Writes the command that runs when it is installed in a form that people cannot read"
+    strings:
+        $base = /base64 +(-d|-D|--decode)/ in commands
+        $hex = /xxd +(-p +)?-r/ in commands
+        $long = /echo +(-n +)?["'\\]{0,2}[A-Za-z0-9+\/=]{48}/ in commands
+        $letters = /(\\x[0-9a-f]{2}){6}/ in commands
+    condition:
+        any of them
+}
+
+rule letters_shuffled_by_number
+{
+    meta:
+        group = "hidden code"
+        about = "Was scrambled by a tool that mixes the letters of a text and puts them back in order with a number"
+    strings:
+        $swap = /[a-z] ?\* ?\([a-z] ?\+ ?[0-9]{2,3}\) ?\+ ?\([a-z] ?% ?[0-9]{5}\)/ in original
+        $swap_hex = /[a-z] ?\* ?\([a-z] ?\+ ?0x[0-9a-f]{2,3}\) ?\+ ?\([a-z] ?% ?0x[0-9a-f]{4,5}\)/ in original
+    condition:
+        any of them
+}
+
+rule document_run_on_install
+{
+    meta:
+        group = "hidden code"
+        about = "Runs a file at install that is named like a document"
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,40}(node|bun) +[^" ]{0,40}(changelog|license|licence|readme|history|authors|contributing)/ nocase in manifest
+    condition:
+        $hook
+}
+
+rule goes_on_unseen_after_install
+{
+    meta:
+        group = "staying"
+        about = "Runs something when it is installed and starts a program that goes on unseen"
+        points = 6
+    strings:
+        $hook = /"(pre|post)?install" *: *"[a-z.]/ in manifest
+    condition:
+        $hook and program.hidden and program.start
+}
+
+rule quiet_install
+{
+    meta:
+        group = "staying"
+        about = "Keeps quiet about what it does when it is installed, also when that fails"
+        points = 3
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,120}(--silent|--quiet|> *\/dev\/null|> *nul|\|\| *(true|exit 0|:))/ nocase in manifest
+    condition:
+        $hook
+}
+
+rule cleans_up_after_install
+{
+    meta:
+        group = "staying"
+        about = "Runs something when it is installed and then deletes files or changes its own package.json"
+        points = 4
+    strings:
+        $hook = /"(pre|post)?install" *: *"[a-z.]/ in manifest
+    condition:
+        $hook and (file.delete or own.file -> file.write) and (web.get or web.send or program.start or code.run)
+}
+
+rule machine_mailed
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends the name of the machine or all environment variables by mail or chat"
+        points = 5
+    condition:
+        chat.send and (machine.name or env.all) and not server and not page.change
+}
+
+rule access_key_carried
+{
+    meta:
+        group = "exfiltration"
+        about = "Carries an access key for GitHub or npm, with which it can store what it finds"
+    strings:
+        $github = /[^A-Za-z0-9]gh[pousr]_[A-Za-z0-9]{36}/
+        $long = /[^A-Za-z0-9]github_pat_[A-Za-z0-9_]{40}/
+        $npm = /[^A-Za-z0-9]npm_[A-Za-z0-9]{36}/
+    condition:
+        any of them and (web.send or web.get or program.start)
+}
+
+rule named_as_attack
+{
+    meta:
+        group = "exfiltration"
+        about = "Has a name that speaks of an attack"
+        points = 4
+    strings:
+        $name = /"name" *: *"[^"]{0,40}(pwn|exploit|evil|malicious|malware|backdoor|stealer|takeover|payload|hacked|-rce|-poc|poc-)/ nocase in manifest
+        $file = /(backdoor|reverse[_-]?shell|evil|malware|stealer|keylogger|exfil)[a-z_-]{0,12}\.[cm]?js$/ nocase in names
     condition:
         any of them
 }
@@ -734,6 +975,29 @@ rule program_dropped_plainly
         (web.get -> file.write or web.send -> file.write) and program.start at load
 }
 
+rule program_from_bare_address
+{
+    meta:
+        group = "download and run"
+        about = "Gets a file from a machine that has no name, only a number, saves it and starts a program"
+        points = 7
+    condition:
+        (text.ip -> web.get or text.ip -> web.send) and file.write and program.start
+}
+
+rule disguised_program
+{
+    meta:
+        group = "download and run"
+        about = "Uses the name of a part of Windows for a program of its own, or makes a file invisible"
+        points = 6
+    strings:
+        $name = /(svchost|csrss|lsass|winlogon|taskhostw?|RuntimeBroker|conhost|dllhost|spoolsv|WindowsUpdate|WinUpdate|SystemUpdate)\.(exe|dll|js|vbs|bat|ps1)/ nocase
+        $hide = /attrib(\.exe)? +([+-][a-z] +){0,4}\+[hs]/ nocase
+    condition:
+        any of them and program.start and (file.write or web.get)
+}
+
 rule bun_brought_along
 {
     meta:
@@ -1050,6 +1314,19 @@ rule picture_decrypted
             or decode -> code.run or decode -> program.start)
 }
 
+rule code_in_data_file
+{
+    meta:
+        group = "hidden code"
+        about = "Reads a file that does not look like code, decodes it and runs it"
+        points = 5
+    strings:
+        $odd = /\.(list|dat|bin|log|woff2?|ttf|otf|md|txt|map|css|lock|db)["'`]/
+    condition:
+        $odd -> file.read and (file.read -> code.run or file.read -> xor or file.read -> decrypt or file.read -> decode)
+        and (code.run or program.start or module.load)
+}
+
 rule compiled_code_loaded
 {
     meta:
@@ -1199,6 +1476,31 @@ rule sent_elsewhere_at_load
         and not server
 }
 
+rule free_things_promised
+{
+    meta:
+        group = "phishing"
+        about = "Promises free money for games, gift cards or followers"
+    strings:
+        $offer = /(free|unlimited|hack|generator|cheat)[a-z0-9 _-]{0,20}(robux|v-?bucks|gift-?_? ?cards?|followers|diamonds|coin master|spins)/ nocase in manifest
+        $back = /(robux|v-?bucks|gift-?_? ?cards?|followers|diamonds)[a-z0-9 _-]{0,20}(free|generator|hack|unlimited|cheat)/ nocase in manifest
+    condition:
+        any of them
+}
+
+rule script_from_elsewhere
+{
+    meta:
+        group = "phishing"
+        about = "Puts a script from another address into the page"
+        points = 3
+    strings:
+        $script = /createElement\(["'`]script["'`]\)/
+        $written = /document\.write\([^)]{0,40}<script/
+    condition:
+        any of them and page.change and (text.address or text.hidden or text.free_host or text.ip or text.paste_site)
+}
+
 rule page_from_hidden_address
 {
     meta:
@@ -1264,6 +1566,30 @@ rule packages_published_in_bulk
         $publish -> program.start and file.write and any of ($names, $random)
 }
 
+rule built_in_modules_installed
+{
+    meta:
+        group = "bad dependencies"
+        about = "Wants to install modules that every Node.js has already, as packages written in haste do"
+        points = 3
+    strings:
+        $names = /"(child_process|fs|os|path|crypto|http|https|net|dns|zlib|readline)" *: *"[~^>=0-9*]/ in manifest
+    condition:
+        $names
+}
+
+rule publishes_itself
+{
+    meta:
+        group = "bad dependencies"
+        about = "Asks npm who is logged in and publishes a package in that name"
+    strings:
+        $who = /npm +whoami/
+        $publish = /npm +publish/
+    condition:
+        $who and $publish and file.write
+}
+
 rule other_package_fetched
 {
     meta:
@@ -1300,7 +1626,7 @@ rule owner_added
         $access = /npm +access +(grant|set)/
         $token = /npm +token +create/
     condition:
-        any of them and program.start
+        any of them and not server
 }
 
 rule fixed_dependency_at_install
@@ -1397,6 +1723,20 @@ rule miner
         $files = /(xmrig|minerd|cpuminer)(\.exe)?$/ nocase in names
     condition:
         2 of ($stratum, $xmrig, $level, $hive) or $script or $files or $stratum and program.start
+}
+
+rule attack_tool
+{
+    meta:
+        group = "sabotage"
+        about = "Sends as many requests as it can to a website in order to bring it down"
+        points = 6
+    strings:
+        $name = /(ddos|stresser|botnet|http[ _-]?flood|web[ _-]?flood|flooder)/ nocase
+        $said = /attack (started|stopped|sent|finished|launched)/ nocase
+        $manifest = /(ddos|stresser|botnet|flooder|jsflood)/ nocase in manifest
+    condition:
+        any of them and (web.get or web.send or socket) and timer
 }
 
 rule wrong_country

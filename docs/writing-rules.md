@@ -50,7 +50,7 @@ Where to look:
 |---|---|
 | nothing, or `in code` | The JavaScript of the package, after the work of scrambling tools has been taken off, with what is encoded in it |
 | `in original` | The same JavaScript exactly as it was written |
-| `in commands` | What the install scripts run |
+| `in commands` | What the install scripts run, with what the started shell files run. A part that only starts a file of the package, such as `node setup.js`, is left out, because that file is read as code. Look for such a part `in manifest` |
 | `in names` | The names of all files, one per line |
 | `in manifest` | The file `package.json` |
 

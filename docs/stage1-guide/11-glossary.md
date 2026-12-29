@@ -47,6 +47,10 @@ threads have enough work [3].
 **`benign_ncd`, `benign_match`.** Report fields: a chunk's distance to, and the file of, its closest
 benign reference [5].
 
+**Behaviour map.** What a whole package does, as light mode sees it: which of 64 kinds of things (*actions*) it can do, which run as soon as
+it is loaded, whose result goes into what (*flows*), and 29 *facts* about the package. A scanned map is compared with the maps in the two
+model files (`src/behaviour.c`) [4].
+
 **`benign_vetoed`.** Report field: how many chunks of a package were within their threshold but were
 not closer to malware than to benign code by the margin [3, 5].
 
@@ -301,7 +305,8 @@ scanning it with the rest; the basis of calibrate mode [5].
 
 **liblzma.** The library from the xz project that implements LZMA and LZMA2; PackGuard links it statically [4].
 
-**Light mode.** A plan, not built: scan with one model file and no references at all [10].
+**Light mode.** `--mode light` (v21): scans with two model files, one made from malware and one from harmless packages, and no references at
+all. The harmless file is the veto [4, 10].
 
 **`load_references_from()`.** Builds a reference set from a folder or from zips: read, deduplicate, drop boilerplate,
 cache C(x), build the LZJD index [3, 4].

@@ -42,6 +42,8 @@ The parts share no package name and no file.
 | `with_rules.sh` | Puts rules into the malware file, measures the limits again and scans whole sets |
 | `next_rules.sh`, `retry.py` | One round of rules from start to end: try them on every counted package, weigh them, make the maps again, measure. `retry.py` tries only the rules that changed |
 | `all_maps.sh`, `weigh_all.sh` | The same in two halves: the first makes the maps of every finished batch, the second tries all rules on every counted package, weighs them and measures. `weigh_again.sh` tries them only on packages that are new |
+| `try_changed.py`, `changed_round.sh` | Brings the answers for all counted packages up to date after rules were added or changed, by trying only those, and tries all rules on harmless packages collected since |
+| `weigh_trial.py` | Compares ways of weighing the rules, with the scores of the other checks, without a new scan |
 | `scan_table.py`, `groups.py` | What was flagged, by which check, and by group of attack |
 | `scores.py`, `evidence.py` | Whether the checks do better with a limit each or with one limit on their evidence together |
 | `package_facts.py` | Facts about a package that need no look at its code, such as "no readme", to try as part of its map |
