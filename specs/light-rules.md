@@ -48,6 +48,26 @@ the same limits. 50 of those are caught by the maps alone. What else was learned
 - a limit that rises with the size of a package makes no difference for maps;
 - the first trial let arguments beyond the parameters of a function flow into its whole body. The scanner does not, and is as good.
 
+### Facts about the whole package
+
+A map also holds 29 facts that need no look at the code (`src/facts.h`): that a package is tiny, has no readme, names no repository, starts JavaScript at install, has tests, brings a compiled program, and so on. No fact alone means
+harm. Together with what the code does they tell a package that somebody made for others from one that only has to be installed once. They count like actions when two maps are compared. Without a valid `package.json` there are none.
+
+How they were chosen, so that the check set did not choose them: the counted malware was split by date, and maps of what was published before a day were tried on names that first appeared in the months after it, three times. Malware
+caught by the maps alone where 1 to 2% of harmless packages are flagged, as a mean:
+
+| | Jul to Sep 2025 | Oct to mid-Dec 2025 | Mid-Dec 2025 to mid-Mar 2026 |
+|---|---|---|---|
+| Actions and flows | 72.5% | 65.8% | 64.5% |
+| **With the facts** | **86.8%** | **86.5%** | **82.8%** |
+
+All checks of light mode together, trial with 13,649 harmless packages, at 2% false alarms: the check set goes from 88.8 to 90.3%, the newest malware from 68.0 to 74.3%, and at 1% false alarms from 59.4 to 68.8%. What else was tried on
+the same scores (`experiments/v21/scripts/evidence.py`) and left out:
+
+- **marks of scrambled code as further facts** help the maps alone, by 3 to 5 points for malware without an install script, but nothing next to the rules that look for the same marks;
+- **weighing rare actions more, and 10, 20 or 40 near maps instead of 5:** better on the split by date, no better or worse with all checks together;
+- **adding up the evidence of all checks** instead of a limit for each: 82.7 to 88.5% on the check set against 89.4%, and no more than 1 point better on the newest malware.
+
 ## Rules
 
 - **Written rules** in the style of YARA: name, group, a description, what to look for, and a condition. A rule can ask for texts, for patterns, for actions of the map and for flows between them.

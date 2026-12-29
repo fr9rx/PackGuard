@@ -6,7 +6,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 cd "$1"
 lists="$2" malware="$3" harmless="$4" rules="$5"
 date +%T
-cat "$lists/count_m.txt" "$lists/added_m.txt" > listed_m.txt
+touch found_m.txt
+cat "$lists/count_m.txt" "$lists/added_m.txt" found_m.txt > listed_m.txt
 for done in "$HOME"/pg-light/manifest/batch_*.verified; do
     batch="$(basename "$done" .verified)"
     find "$HOME/pg-light/parts/count/benign/${batch#batch_}" -name '*.tgz' | sort | sed 's/^/H /'
