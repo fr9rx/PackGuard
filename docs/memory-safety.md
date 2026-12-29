@@ -29,6 +29,12 @@ The scanner is C, but it follows Rust's ownership and borrowing rules by convent
 | `scan_batch()` | the batch's target files and, in one `view_scores` per view, the chunk pointers, scores, timings and near lists (group rows live only inside `score_malware()`) | `write_package()` builds report rows and the matched-package list that borrow target text, paths, near lists, group and package names | rows freed in `write_package()`, the rest at the end of `scan_batch()`; nothing reads a borrow after its owner is freed |
 | `calibrate()` | both `reference_side`s (one `reference_set` per measured view each, plus the package map), the samples, the group rows, one verdict row per sampled package and the open CSV | the sampled packages are not read again: `view_batch.chunks` borrows chunks from the reference sets themselves, and verdict rows borrow package names | `free_batch()` when a sample is done, then `free_side()` |
 | `package_report` | nothing | everything, for the duration of `write_report()` | |
+| `side_file` | everything read from or written to one model file for light mode: counts, words, maps, the text of the rules and the limits | `side_files_join()` and `light_open_sides()` copy what they keep, so both files can be freed once a model is open | `side_file_free()` |
+| `light_model` | the joined counts and the count models over them, the maps of both sides, the rules and the limits | all threads of a scan read it, nobody writes to it | `light_close()`, after the pool is gone |
+| `rule_set` | a copy of the source, and the rules, texts and steps, which refer to each other by index | each `rule_finds` and the steps of a report borrow it | `rules_free()` |
+| `package_text` | the install trace, the code, the map and the finds of one package | `rule_finds` borrows the rules of the model and owns the file names it noted | `free_package_text()` |
+| `light_verdict` | the names of the best files, one byte per telling word and one per rule | reports borrow it until they are written | `free_light_verdict()`, also when `light_judge()` failed |
+| `behaviour_add()` | one record per syntax node and per name of the file, in arrays of fixed size | the code, for the duration of the call; the map belongs to the caller and holds no pointers | at the end of the call, on every path |
 
 Rules the code keeps:
 
@@ -44,6 +50,8 @@ The threads are started once, in `load_references()`, and kept in a pool until `
 
 - **A pass over the references** (`run_pass()`): caching C(x), building digests, finding each digest value's slot in the index, or scoring one target chunk's candidates. Threads claim blocks with an atomic `fetch_add`: 64 references, or 16 candidates when scoring.
 - **A batch of target chunks** (`score_chunks()`): each thread claims whole chunks with an atomic `fetch_add` and ranks and scores each one alone with its own worker.
+
+Light mode has no references and uses a pool of its own. There a thread claims a whole package with an atomic `fetch_add`, reads it and judges it. This holds for `scan_light()`, for counting in `build_light()` and for `packguard rules --check`. The model is read-only, each package has its own slot in the batch, and the reports and counts are put together on the main thread, in the order of the packages, after `pool_run()` has returned.
 
 Rules:
 

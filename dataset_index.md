@@ -405,10 +405,16 @@ were left out then too, and none is dated after 2026-10-12 (`experiments/v20/res
 |---|---|---|---|
 | Locked test | 668, dated 2026-05-20 to 2026-10-12 | 3,000 (1.07 GB of JavaScript) | Opened once, at the end |
 | Check | 596, dated 2026-03-14 to 2026-05-19 | 3,000 (1.16 GB of JavaScript) | Every choice and every limit |
-| To count | 5,096 (812 MB of JavaScript), older or undated (445) | Batches of 2 GB unpacked. Batch 0: 1,552 packages, 367 MB of JavaScript. Growing to 15 GB first | The two model files |
+| To count | 5,096 (812 MB of JavaScript), older or undated (445) | Batches of 2 GB unpacked, collected until 150 GB. By the end of 2026-12-29 about 30,000 packages with 42 GB were kept. The counts of code use the first 13,649, the maps 26,096 | The two model files |
 
 What to know about it: the 445 undated malware packages may be newer than the test. 296 random packages left the check set because they share a file with the test, so packages made from templates are rarer in it
-than on npm. "Harmless" means not on a list of malware when they were drawn: nobody read them.
+than on npm. "Harmless" means not on a list of malware when they were drawn: nobody read them before.
+
+**Wrong labels found on the harmless side to count:** rules matched 5 packages that were then read. 2 were malware that nobody had reported; they now count as malware (`found_m.txt`) and were reported to GitHub, which runs npm. 2 were tests or
+placeholders of security researchers and 1 stayed unclear; these 3 are left out. The names are on the VPS only.
+
+**Since 2026-12-30 the collector looks at one in three names with a scope** (`@name/...`). npm says how often such a name is downloaded only one name at a time, and that held up everything else. So packages with a scope are rarer among
+those collected later. The check set and the locked test were drawn before and are not touched by this.
 
 ### v21 malware that npm deleted
 
@@ -433,6 +439,7 @@ up to 20 MiB) is in `~/pg-light/raw/datadog_lib/` (2.2 GB) and not used yet eith
 - The original archives of 87 malware references that only start a `.js` file. The stored copies lack the command that starts it, so v19 could not measure tracing on them. All 87 are in the DataDog dataset.
 
 - DataDog `compromised_lib` samples: real libraries with injected code, need a diff against the clean version. Fetched for v21, see above, not cleaned yet.
+- About 100 GB of training data of Stage 2, harmless and malware mixed, which the owner will pass on. Before any use: which of its packages are in the locked test, the check set or the older test sets?
 - Backstabber's Knife Collection and MalwareBench: only for institutes and verified researchers, so out of reach (owner, 2026-12-29).
 - DataDog zips over 20 MiB, and npm-zoo (7 packages, doubtful labels).
 - MalOSS: the repository has package-name lists only; samples come from the authors.

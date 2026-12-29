@@ -4,7 +4,7 @@ This chapter opens every source file of Stage 1. Keep the file open next to the 
 each file: what it is for, its data structures, its key functions, how it uses threads and
 memory, and a short excerpt. The order goes from the bottom of the stack (platform, chunks,
 compression) to the top (scanner, report, `main`), so each file only uses things you have
-already seen. Sections 4.1 to 4.13 cover the core scanner. Sections 4.14 to 4.24 cover the parts
+already seen. Sections 4.1 to 4.13 cover the core scanner. Sections 4.14 to 4.27 cover the parts
 added on top of it, in the order they can be read on their own.
 
 | File | Purpose |
@@ -24,13 +24,16 @@ added on top of it, in the order they can be read on their own.
 | `main.c` | Command line, batching, the per-package decision |
 | `decide.c` | The arithmetic of a verdict, shared by scan and calibrate (section 4.16) |
 | `calibrate.c` | Choose the decision rule from the references alone (section 4.17) |
-| `count_model.c`, `count_model_data.c`, `script_model_data.c` | The count models and their built-in tables (section 4.18) |
-| `grammar.c`, `grammar_model_data.c` | Code shapes: the built-in rules and a second set of tables (section 4.19) |
+| `count_model.c`, `model_file.c` | The count models, and the file `packguard.model` with their tables (section 4.18) |
+| `grammar.c` | Code shapes: rules and a second set of tables from the same file (section 4.19) |
 | `shape_text.c` | Writes a code shape as text a person can read (section 4.20) |
 | `archive.c`, `zip.c`, `tgz.c`, `inflate.c` | Read zips and `.tgz` packages in memory (section 4.21) |
 | `jobs.c`, `message.c` | The `--jobs` protocol, error messages and progress (section 4.22) |
 | `commands.c`, `jsloads.c`, `trace.c` | Follow what install scripts start (section 4.23) |
-| `platform_names.c`, `word_points.c` and their `_data.c` files | Names that stay visible, and points for telling words (section 4.24) |
+| `platform_names.c`, `platform_names_data.c`, `word_points.c` | Names that stay visible, and points for telling words (section 4.24) |
+| `light.c`, `light_build.c`, `side_file.c`, `package_text.c` | Light mode: judging with two model files, making them (section 4.25) |
+| `behaviour.c`, `facts.c` | Behaviour maps and facts about a package (section 4.26) |
+| `rules.c`, `pattern.c`, `rule_tool.c` | Written rules (section 4.27) |
 
 ## 4.0 Conventions used everywhere
 
@@ -1253,7 +1256,7 @@ the reference sets.
 **The decision worth defending:** the choice is made by a rule written down before the numbers exist,
 on data that is not the test set, and "change nothing" (R1) is always a possible answer.
 
-## 4.18 `count_model.c` and `count_model_data.c`: the count model
+## 4.18 `count_model.c` and `packguard.model`: the count model
 
 ### The problem it solves
 
@@ -1261,10 +1264,11 @@ NCD only recognises code that is close to some reference. The count model asks a
 does this code follow the **habits** of malware or of harmless code? It keeps statistics, not samples.
 Chapter 5, section 5.16, explains the idea and what it measured; here is how the code does it.
 
-### The tables are part of the program
+### The tables are a file next to the program
 
-`count_model_data.c` is generated source: a list of 141 token words and one big array of numbers. A
-`count_model_data` struct ties them to the settings:
+Until v20 the tables were generated C source and part of the program. Since v21 they are in one file, `packguard.model`, which the build copies next to `packguard.exe` and which `model_file_read()` loads at the
+start. The numbers in it did not change. So counts can be made anew without building the program again, which is what light mode needs (section 4.25). For each model the file holds a list of 141 token words and one
+big array of numbers. A `count_model_data` struct ties them to the settings:
 
 | Field | Shipped value |
 |---|---|
@@ -1361,15 +1365,15 @@ and repeated blocks dropped, which is how the counted code was read. `count_mode
 the symbol array and the ring buffer and frees both before returning.
 
 **The decision worth defending:** there is no training in the machine-learning sense, no weights and
-no floating-point parameters that nobody can check. The tables are plain counts, small enough to be
-compiled into the program, and the same input always gives the same score. Be just as clear about the
+no floating-point parameters that nobody can check. The tables are plain counts in one small file,
+and the same input always gives the same score. Be just as clear about the
 limit: on the test sets it added no catch, and it flags harmless code that went through
 `javascript-obfuscator` (chapter 5, section 5.16; `experiments/v17/README.md`).
 
 ### The second pair of tables: visible names
 
 A table only fits the text it was counted from. When v20 left names visible (section 4.24), the text changed, so the packages were
-counted again: `fixed_model_data.c`, with the same struct.
+counted again. The second pair is in the same file, with the same struct.
 
 | Field | v17, hidden names | v20, visible names (known mode) |
 |---|---|---|
@@ -1392,9 +1396,9 @@ number, just not a meaningful one.
 
 ### Models that read bytes
 
-The same code holds a second kind of model, `script_count_model`, for install commands (`--script-model`;
-chapter 5, section 5.21). Its tables are generated C source, `script_model_data.c`, written by
-`experiments/v19/src/write_script_model.c`. Only the symbols differ:
+The same code runs a second kind of model, for install commands (`--script-model`;
+chapter 5, section 5.21). Its tables were made by `experiments/v19/src/write_script_model.c` and are in
+`packguard.model` too. Only the symbols differ:
 
 - **`words` is `NULL`.** There is no word list and no tokenizer: each byte of the text is one symbol.
 - **129 symbols** (`COUNT_MODEL_BYTES`). `count_model_byte()` gives every ASCII byte its own number, and
@@ -1410,7 +1414,7 @@ The tables, `unpack()`, the mixing of contexts and the ring buffer are those abo
 (the first `own_len` bytes of `install_trace.commands`) and on those found behind them. The better
 window wins, and the report prints its text, so you can see which characters were judged.
 
-## 4.19 `grammar.c` and `grammar_model_data.c`: code shapes
+## 4.19 `grammar.c`: code shapes
 
 ### The problem it solves
 
@@ -1420,7 +1424,7 @@ is off by default (`--grammar 0`).
 
 ### The data
 
-`grammar_model_data.c` holds a second model, `js_grammar_model`: the same 141 words, 256 rules, 45,845
+`packguard.model` holds another model for this: the same 141 words, 256 rules, 45,845
 runs in 148,164 bytes, 1 symbol of context, windows of 1,024 tokens, threshold 0.1208. A rule is two
 symbols:
 
@@ -1871,7 +1875,7 @@ words from the full text, then hides them if the count model wants the older tex
 
 ### Points: `word_points.c`
 
-`js_word_points` holds words, their points and one threshold, again as generated source (`word_points_data.c`). A word's points are
+A `word_points_data` holds words, their points and one threshold, read from `packguard.model` like the tables of the count models. A word's points are
 
 ```
 points = log2( share of malware packages that use it / share of harmless packages that use it )
@@ -1885,9 +1889,110 @@ points = log2( share of malware packages that use it / share of harmless package
 
 **Software reality.** Repeated blocks are dropped from the text *after* the words were marked. Dropping them first would lose a word that stands only in a repeated block.
 
-`score_javascript()` in `main.c` does all of this on the main thread, next to the count model. `write_package()` adds one more "or" to the verdict: `word_score > js_word_points.threshold`.
+`score_javascript()` in `main.c` does all of this on the main thread, next to the count model. `write_package()` adds one more "or" to the verdict: `word_score > word_limit`, which comes from `model_points_limit()`.
 
 **The decision worth defending:** no weight was set by hand and none was learned by an optimiser. Each is one division of two counts, and anybody can check it.
+
+## 4.25 `light.c`, `light_build.c`, `side_file.c`: light mode
+
+### The problem it solves
+
+Known mode needs the malware itself on the user's disk and over a minute of loading. Light mode (`--mode light`) reads two files of counts instead: a **malware file** and a **harmless file**. Chapter 10, section 10.3, explains the idea
+and what it measured; here is how the code does it.
+
+### Two files that know nothing of each other
+
+`packguard.model` stores malware and harmless counts side by side in one table. For light mode the owner wanted to be able to make either side anew alone, so `side_file.c` has a format with one side per file. `side_files_join()` puts two of them together
+when a scan starts: it walks through both sorted tables at once, like merging two sorted lists, and gives every run its two counts. What comes out is an ordinary `count_model_data`, and `count_model.c` scores with it as in section 4.18. It
+does not know where the numbers came from.
+
+**Hardware picture:** a differential amplifier with two separate inputs. Either probe can be replaced alone; the output is always the difference.
+
+**Software reality.** The harmless file is the veto in exactly this sense. A piece of code that harmless packages use too gets a high probability from both sides, and its gain is about 0.
+
+The malware file also holds the **limits**, one set per share of false alarms, and the checksum of the harmless file they were measured with. With another harmless file a scan still runs, but it warns.
+
+### Making and measuring
+
+`build_light()` reads packages in batches on the thread pool and adds them to the counts on the main thread, in the order of the packages, so the number of threads never changes a file. `measure_light()` scores packages that neither file has
+counted and looks for the limits: every check gets the same share of the false alarms, and all together stay within what was asked. Harmless packages that a rule flags use up some of that share.
+
+### One package
+
+`light_read()` reads a package once, and `light_judge()` asks every check. Any of them can flag it:
+
+| Check | Asks |
+|---|---|
+| Code | the best window of 128 tokens, against a limit that may rise with the size of the package |
+| Telling words | the sum of their points (section 4.24) |
+| Install commands | the count model of bytes |
+| Started code | the same as "code", only for files that an install script starts, with a limit of its own |
+| Behaviour map | how much more it is like malware maps than like harmless ones (section 4.26) |
+| Rules | one strong rule, or 10 points of weak ones (section 4.27) |
+
+`scan_light()` gives each thread whole packages: reading, judging and, for a flagged package, listing its code for Stage 2. The model is read-only, so the threads share it without a lock.
+
+**The decision worth defending:** a limit for each check, not one limit for the sum of all evidence. Adding the evidence up was tried and caught less.
+
+## 4.26 `behaviour.c` and `facts.c`: connecting the dots
+
+### The problem it solves
+
+A window of 128 tokens is like one scene of a film. Reading a file is harmless and sending a request is harmless. Sending away *what was read* is not, and that connection can lie a thousand lines apart.
+
+### The map
+
+```c
+typedef struct {
+    uint64_t actions;
+    uint64_t at_load;
+    uint64_t facts;
+    uint64_t flows[BEHAVIOUR_ACTIONS];
+} behaviour_map;
+```
+
+There are 64 actions, one bit each: `env.all`, `file.read`, `web.send`, `program.start`, and kinds of text such as `text.wallet_files`. `actions` says what the package does, `at_load` what runs as soon as a file is loaded, and bit `b` of
+`flows[a]` that the result of `a` goes into `b`. `facts` holds what `package_facts()` says about `package.json`, the file names and the sizes.
+
+**Hardware picture:** a routing matrix. Row `a`, column `b` says whether output `a` is wired to input `b`.
+
+### How a file becomes a map
+
+1. `js_parse()` makes the syntax tree and `js_names_find()` says which declaration each name belongs to.
+2. Every node gets 64 bits: which actions have a result that arrives here. `flow_of()` works them out from the children, so the bits rise from the leaves to the root. A variable keeps the bits of whatever was assigned to it, a function the
+   bits of what it returns.
+3. When a call stands for an action, `act()` sets its bit and one flow for every bit that arrives in its arguments.
+4. Variables can be used before the line that fills them. So `follow_data()` repeats the walk until nothing changes, at most 5 times.
+
+Nothing is run, and where a name can mean two things both count. That makes some maps say too much, on both sides alike.
+
+### Comparing
+
+`behaviour_likeness()` compares a map with all maps of both files: the bits two maps share, divided by the bits they have together (the **Jaccard index**, which LZJD uses too). The mean of the 5 nearest on each side counts, and the score is
+malware minus harmless. A comparison is a few dozen `AND`s and bit counts, so tens of thousands of maps take milliseconds.
+
+**The decision worth defending:** whole maps are compared, no weights are learned. `behaviour_steps()` only explains a verdict afterwards.
+
+## 4.27 `rules.c` and `pattern.c`: written rules
+
+### The problem it solves
+
+Counts know what was common. People know what is wrong: "sends all environment variables to a chat". Rules let them say it. The language is that of YARA, plus actions and flows of the map ([`docs/writing-rules.md`](../writing-rules.md)).
+
+### Reading and searching
+
+`rules_parse()` turns the text into rules, texts and **steps**. A condition becomes a list of steps with each operator behind its operands (`env.all -> web.send`, `$hook`, `and`), which `rule_matches()` works off with a small stack. That is
+how a pocket calculator with reverse Polish notation works. Mistakes are reported with line and column.
+
+`rules_search()` looks for the plain texts of all rules in one pass: a table of 65,536 bits says for each pair of letters whether any text begins with it, so most places are passed over at once. Each pattern then gets a pass of its own, with a
+table of the same kind.
+
+`pattern.c` turns a pattern into an automaton in which every letter of the pattern is one place, at most 255. The set of places that are reached so far is 256 bits, and each letter of the data moves all of them at once. So the time grows evenly with the data,
+whatever the pattern is. Engines that try one way after another, as JavaScript's own does, can take minutes on patterns such as `(a+)+$`.
+
+**Hardware picture:** a shift register with feedback taps: one clock per input letter, whatever is stored in it.
+
+**The decision worth defending:** a rule file can come from a stranger and a package always does. Neither may be able to hang the scanner.
 
 ## Exercises
 
