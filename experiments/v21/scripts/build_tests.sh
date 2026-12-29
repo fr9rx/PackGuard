@@ -37,4 +37,14 @@ one side_files_join_check tests/side_files_join_test/side_files_join_check.c &
 wait
 one ast_js_ex_check tests/ast_js_ex_test/ast_js_ex_check.c &
 one string_token_check tests/string_token_test/string_token_check.c &
+one behaviour_add_check tests/behaviour_add_test/behaviour_add_check.c &
 wait
+one behaviour_likeness_check tests/behaviour_likeness_test/behaviour_likeness_check.c &
+one package_facts_check tests/package_facts_test/package_facts_check.c &
+one manifest_filled_check tests/manifest_filled_test/manifest_filled_check.c &
+wait
+for name in build_light_test run_rule_tool_test rules_parse_test scan_light_test; do
+    if python3 "tests/$name/check.py" "$out/packguard" > "$out/run/$name.txt" 2>&1; then echo "PASS $name"; else echo "FAIL $name"; grep -v ^PASS "$out/run/$name.txt" | tail -5; fi
+done
+"$out/packguard" rules --model tests/build_light_test/made/few-malware.model --set rules/light.txt -o "$out/run/rules.model"
+python3 experiments/v21/scripts/hostile.py "$out/packguard" "$out/run/rules.model" tests/build_light_test/made/few-harmless.model --work "$out/run/hostile" --threads "${JOBS:-3}" --seconds 120
