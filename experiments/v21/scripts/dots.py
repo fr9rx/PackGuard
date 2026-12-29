@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import checks
 import curves
 import maps
+import try_rules
 import veto
 
 FEWEST = 5
@@ -184,11 +185,55 @@ def measure(rows, order, extra, splits, levels=(1.0, 1.5, 2.0, 2.5, 3.0)):
     return [curves.between([(m[0], m[k]) for m in middle], at) for k in (1, 2) for at in (1.5, 2.0)]
 
 
+def by_rules(known, packages, path, names):
+    """
+    Returns for each package the points of the rules it matches: how many bits more common the match is among counted malware
+    than among counted harmless packages. Rules that say too little, or that hardly any counted malware matches, give nothing.
+    """
+    rules, points = try_rules.read_rules(path, names), []
+    counted = {s: [try_rules.facts(files, names) for files in known[s]] for s in "MH"}
+    for _, _, code in rules:
+        hits = {s: sum(bool(eval(code, {"has": has})) for has in counted[s]) for s in "MH"}
+        bits = math.log2((hits["M"] + 0.5) / (len(counted["M"]) + 1) / ((hits["H"] + 0.5) / (len(counted["H"]) + 1)))
+        points.append(bits if hits["M"] >= 3 and bits >= 1 else 0.0)
+    return [sum(p for p, (_, _, code) in zip(points, rules) if p and eval(code, {"has": has}))
+            for has in (try_rules.facts(files, names) for files in packages)]
+
+
 def trial(job):
     """Measures one kind of features with one way of scoring on one set of check packages, and returns the line to print."""
-    name, rows, order, packages, known, kinds, way, growth, splits = job
+    name, rows, order, packages, known, kinds, way, growth, splits, rules, names, out = job
     if way is None:
         label, got = "light mode today", measure(rows, order, (), splits)
+    elif way in ("rules", "rules+maps"):
+        for p, x in zip(order["M"] + order["H"], by_rules(known, packages, rules, names)):
+            rows[p]["rules"] = x
+        extra = ["rules:0"]
+        if way == "rules+maps":
+            counted = [[features(files, kinds) for files in known[s]] for s in "MH"]
+            for p, x in zip(order["M"] + order["H"], by_likeness(*counted, [features(files, kinds) for files in packages])):
+                rows[p]["dots"] = x
+            extra.append("dots:" + growth)
+            if out:
+                with open(os.path.join(out, name + ".tsv"), "w", encoding="utf-8", newline="\n") as f:
+                    columns = list(rows[order["M"][0]])
+                    f.write("\t".join(columns) + "\n")
+                    f.writelines("\t".join(str(rows[p][c]) for c in columns) + "\n" for s in "MH" for p in order[s])
+        label, got = way + " " + "+".join(kinds), measure(rows, order, extra, splits)
+    elif way in ("each", "both"):
+        counted = [[set(x) for x in {frozenset(features([f], kinds)) for files in known[s] for f in files}] for s in "MH"]
+        parts = [[frozenset(features([f], kinds)) for f in files] for files in packages]
+        different = list(set().union(*parts))
+        score = dict(zip(different, by_likeness(*counted, different)))
+        for p, some in zip(order["M"] + order["H"], parts):
+            rows[p]["each"] = max((score[x] for x in some), default=-1.0)
+        extra = ["each:" + growth]
+        if way == "both":
+            counted = [[features(files, kinds) for files in known[s]] for s in "MH"]
+            for p, x in zip(order["M"] + order["H"], by_likeness(*counted, [features(files, kinds) for files in packages])):
+                rows[p]["dots"] = x
+            extra.append("dots:" + growth)
+        label, got = way + " " + "+".join(kinds), measure(rows, order, extra, splits)
     else:
         counted = [[features(files, kinds) for files in known[s]] for s in "MH"]
         tested = [features(files, kinds) for files in packages]
@@ -211,12 +256,18 @@ def main():
     parser.add_argument("--check", nargs="+", required=True)
     parser.add_argument("--kinds", nargs="+", default=["signs", "signs+load+flows", "signs+load+flows+pairs", "signs+load+flows+pairs+file"])
     parser.add_argument("--ways", nargs="+", default=list(WAYS))
+    parser.add_argument("--part", type=float, nargs=2, default=[1.0, 1.0], help="use only this part of the malware and harmless maps")
+    parser.add_argument("--out", help="folder for the tables with the new scores, written by the way rules+maps")
+    parser.add_argument("--rules", help="rules as try_rules.py reads them, for the ways rules and rules+maps")
     parser.add_argument("--growth", default="0")
     parser.add_argument("--splits", type=int, default=2)
     parser.add_argument("--jobs", type=int, default=4)
     given = parser.parse_args()
     load = lambda name: maps.read(os.path.join(given.folder, name + ".tsv"))[1]
+    names = maps.read(os.path.join(given.folder, given.malware[0] + ".tsv"))[0]
     known = {s: [p[2] for name in names for p in load(name)] for s, names in (("M", given.malware), ("H", given.harmless))}
+    for s, part in zip("MH", given.part):
+        known[s] = random.Random(3).sample(known[s], int(len(known[s]) * part))
     print("counted", len(known["M"]), "malware and", len(known["H"]), "harmless maps", flush=True)
     jobs = []
     for pair in given.check:
@@ -226,8 +277,8 @@ def main():
         order = {s: sorted(p for p in rows if p[0] == s and p in found) for s in "MH"}
         packages = [found[p] for s in "MH" for p in order[s]]
         print("%-14s %d malware, %d harmless" % (name, len(order["M"]), len(order["H"])), flush=True)
-        jobs.append((name, rows, order, packages, known, (), None, given.growth, given.splits))
-        jobs += [(name, rows, order, packages, known, tuple(kinds.split("+")), way, given.growth, given.splits)
+        jobs.append((name, rows, order, packages, known, (), None, given.growth, given.splits, given.rules, names, None))
+        jobs += [(name, rows, order, packages, known, tuple(kinds.split("+")), way, given.growth, given.splits, given.rules, names, given.out)
                  for kinds in given.kinds for way in given.ways]
     with multiprocessing.Pool(given.jobs) as pool:
         for line in pool.imap(trial, jobs):
