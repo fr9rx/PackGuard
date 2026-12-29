@@ -1,0 +1,39 @@
+rule any_command { strings: $a = /[^ ]/ in commands condition: $a }
+rule command_runs_file { strings: $a = /node +[^-]/ in commands condition: $a }
+rule command_web { strings: $a = /https?:|curl|wget|nslookup|ping / in commands condition: $a }
+rule command_inline { strings: $a = /node +-e|sh +-c|python/ in commands condition: $a }
+rule version_99 { strings: $a = /"version" *: *"[0-9]*99[0-9]*\./ in manifest condition: $a }
+rule version_large { strings: $a = /"version" *: *"[1-9][0-9]+\./ in manifest condition: $a }
+rule web_dependency { strings: $a = /ependencies" *: *\{[^}]*"(https?|git)[+:]/ in manifest condition: $a }
+rule plain_web_dependency { strings: $a = /ependencies" *: *\{[^}]*"http:/ in manifest condition: $a }
+rule has_dependencies { strings: $a = /"dependencies" *: *\{[^}]*":/ in manifest condition: $a }
+rule has_bin { strings: $a = /"bin" *:/ in manifest condition: $a }
+rule has_main { strings: $a = /"main" *:/ in manifest condition: $a }
+rule has_repository { strings: $a = /"repository" *:/ in manifest condition: $a }
+rule no_js { strings: $a = /\.[cm]?jsx?$/ nocase in names condition: not $a }
+rule has_ts { strings: $a = /[^d]\.tsx?$/ in names condition: $a }
+rule has_dts { strings: $a = /\.d\.[cm]?ts$/ in names condition: $a }
+rule has_html { strings: $a = /\.html?$/i in names condition: $a }
+rule has_py { strings: $a = /\.py$/ in names condition: $a }
+rule has_shell { strings: $a = /\.(sh|bat|cmd|ps1|vbs)$/i in names condition: $a }
+rule has_binary { strings: $a = /\.(exe|dll|so|node|scr|bin|dylib|elf|jar|msi)$/i in names condition: $a }
+rule has_archive { strings: $a = /\.(zip|rar|7z|gz|asar|tar)$/i in names condition: $a }
+rule has_picture { strings: $a = /\.(png|jpe?g|ico|gif|svg|webp|woff2?)$/i in names condition: $a }
+rule has_modules { strings: $a = /node_modules\// in names condition: $a }
+rule has_tests { strings: $a = /^(test|tests|__tests__|spec)\// in names condition: $a }
+rule has_readme { strings: $a = /^readme/i in names condition: $a }
+rule few_files { strings: $a = /\n[^\n]+\n[^\n]+\n[^\n]+\n/ in names condition: not $a }
+rule marker_names { strings: $a = /_0x[0-9a-f]{4}/ condition: $a }
+rule long_blank { strings: $a = /[ \t]{150}[^ \t\r\n]/ condition: $a }
+rule invisible { strings: $a = /(\xEF\xB8[\x80-\x8F]|\xF3\xA0[\x84-\x87][\x80-\xBF]|\xE3\x85\xA4|\xEF\xBE\xA0){6}/ condition: $a }
+rule jsx_or_react { strings: $a = "createElement" $b = "useState" condition: any of them }
+rule express_like { strings: $a = "express" $b = "listen(" condition: all of them }
+rule uses_constructor { strings: $a = /[Ff]unction[^a-z]{1,4}constructor/ condition: $a }
+rule poc_words { strings: $a = "bug bounty" nocase $b = "dependency confusion" nocase $c = "security research" nocase $d = "proof of concept" nocase $e = "hackerone" nocase condition: any of them }
+rule poc_manifest { strings: $a = "bug bounty" nocase in manifest $b = "dependency confusion" nocase in manifest $c = "security research" nocase in manifest $d = "proof of concept" nocase in manifest $e = "hackerone" nocase in manifest $f = "placeholder" nocase in manifest condition: any of them }
+rule telegram { strings: $a = "api.telegram.org" $b = "telegraf" $c = "node-telegram-bot-api" condition: any of them }
+rule wallet_words { strings: $a = "privateKey" $b = "mnemonic" $c = "secretKey" $d = "PublicKey" $e = "ethers" $f = "web3" $g = "solana" condition: 2 of them }
+rule whatsapp { strings: $a = "baileys" nocase $b = "whatsapp" nocase $c = "newsletterFollow" condition: any of them }
+rule discord { strings: $a = "discord" nocase condition: $a }
+rule password_page { strings: $a = "password" nocase condition: $a and (page.change or page.redirect) }
+rule empty_map { condition: not (env.all or env.one or env.secret or machine.name or home.folder or file.read or file.list or web.get or web.send or dns or program.start or code.run or module.load or file.write or decode or encode or characters or xor or timer or socket or server or page.change or page.redirect or secret.name or text.address or text.long_code or text.known_address) }

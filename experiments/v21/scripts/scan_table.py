@@ -75,4 +75,5 @@ def main():
         print(f"{failed} packages could not be read")
 
 
-main()
+if __name__ == "__main__":
+    main()
