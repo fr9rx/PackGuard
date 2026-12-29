@@ -36,6 +36,10 @@ false alarms.
 **The two sides grow at a fixed ratio.** More malware catches more and raises more false alarms; more harmless code does the opposite. The ratio of harmless to malware code that catches the most at 2% false
 alarms is measured on the check set (`experiments/v21/scripts/ratio.py`), and again at each step of growth, because it may move. When one side grows, the other grows with it at that ratio.
 
+**The ratio for now is 2 pieces of harmless code per piece of malware code** (owner, 2026-12-29). With 4.2 million harmless pieces, 1.9 to 1 caught 64.7% at 2% false alarms, 2.7 to 1 caught 64.0% and 4.1 to
+1 caught 61.6%; every lower ratio caught less as well. Those gaps are small, and the higher ratios were made by using less malware, so it is a starting point (`experiments/v21/results/ratio_first.json`,
+`ratio_high.json`). The whole old malware set has 29.6 million pieces, so it needs about 59 million harmless ones, roughly 400 MB of JavaScript.
+
 **What is counted is a choice** (added by the owner on 2026-12-29). `packguard light` takes the features a scan already has, and the file remembers them, so a scan with that file reads code
 in the same way:
 
