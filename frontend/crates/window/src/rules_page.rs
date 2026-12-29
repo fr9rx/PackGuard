@@ -44,7 +44,7 @@ const PLACE_HELP: [&str; 5] = [
     "Looks in the names of all files, one per line.",
     "Looks in the file package.json.",
 ];
-const JOINTS: [(&str, &str, bool); 9] = [
+const JOINTS: [(&str, &str, bool); 10] = [
     ("and", "and", false),
     ("or", "or", false),
     ("not", "not", true),
@@ -52,6 +52,7 @@ const JOINTS: [(&str, &str, bool); 9] = [
     ("at load", "at load", false),
     ("any text", "any of them", true),
     ("all texts", "all of them", true),
+    ("little else", "actions < 15", true),
     ("(", "(", true),
     (")", ")", false),
 ];
@@ -60,8 +61,9 @@ const INTRO: &str = "Written rules in the malware file, used by scans in light m
                      the file until you save.";
 const CONDITION_HELP: &str = "Says when the rule matches: names of actions and texts, with and, or, not and brackets \
                               between them. \"env.all -> web.send\" means that what the first one gives goes into \
-                              the second; \"at load\" behind an action means as soon as the package is loaded. The \
-                              guide docs/writing-rules.md of PackGuard explains all of it.";
+                              the second; \"at load\" behind an action means as soon as the package is loaded; \
+                              \"actions < 15\" means that the package does fewer than 15 kinds of things. The guide \
+                              docs/writing-rules.md of PackGuard explains all of it.";
 
 type Pick = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
