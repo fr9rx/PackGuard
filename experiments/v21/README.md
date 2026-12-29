@@ -36,12 +36,16 @@ The parts share no package name and no file.
 | `digest.py`, `left_by_group.py` | Describe packages in words: what they call, short texts, what they do |
 | `packguard rules --check <rules> -` | Tries rules on a list of packages, one line for each |
 | `rule_table.py`, `rule_hits.py` | How many malware names and harmless packages each rule matches, and which ones |
-| `set_points.py` | Gives every rule the weight that the counts say |
+| `still_missed.py` | Lists the counted malware that neither its map finds, when nothing of its own name is counted, nor a rule, by group of attack. `hard.py` did this before maps held facts |
+| `hidden_signs.py`, `identity.py` | How often code is hidden in a certain way, and how often a package pretends to be another one, on both sides |
+| `set_points.py` | Gives every rule the weight that the counts say. With `--alarms` rules may be strong that are wrong more often than once in 5,000, those first that catch the most malware for each harmless package |
 | `with_rules.sh` | Puts rules into the malware file, measures the limits again and scans whole sets |
 | `next_rules.sh`, `retry.py` | One round of rules from start to end: try them on every counted package, weigh them, make the maps again, measure. `retry.py` tries only the rules that changed |
+| `all_maps.sh`, `weigh_all.sh` | The same in two halves: the first makes the maps of every finished batch, the second tries all rules on every counted package, weighs them and measures. `weigh_again.sh` tries them only on packages that are new |
 | `scan_table.py`, `groups.py` | What was flagged, by which check, and by group of attack |
 | `scores.py`, `evidence.py` | Whether the checks do better with a limit each or with one limit on their evidence together |
 | `package_facts.py` | Facts about a package that need no look at its code, such as "no readme", to try as part of its map |
+| `hostile.py`, `build_tests.sh` | 62 packages made to keep the scanner busy, and all tests under the sanitizers |
 | `same_modes.py` | Checks that Known and New still give the results of v20 |
 | `company.py`, `company_gain.py` | Tried and left out: does a package share its author, repository, files or dependencies with known malware? |
 

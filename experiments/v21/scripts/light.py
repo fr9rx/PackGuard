@@ -16,6 +16,7 @@ import tarfile
 import threading
 import time
 import urllib.parse
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for folder in ("v2", "v9", "v19", "v20"):
@@ -418,11 +419,13 @@ def downloads_reason(name, downloads, popular):
     return None
 
 
-def drawn_rows(npm, names, part, staging, popular=None, start=0, workers=WORKERS):
+def drawn_rows(npm, names, part, staging, popular=None, start=0, workers=WORKERS, scoped_every=1):
     """
     Yields one row per name of the iterator names, in its order, the first
     numbered start. Each row's package file is staging/<number>.tgz. With
-    popular, the "Benign means" rule applies.
+    popular, the "Benign means" rule applies. Then npm answers how often a name
+    with a scope is downloaded only one name at a time and 45 times a minute,
+    so scoped_every looks at only one in so many of them, chosen by the name.
     """
     os.makedirs(staging, exist_ok=True)
     for old in os.listdir(staging):
@@ -453,6 +456,8 @@ def drawn_rows(npm, names, part, staging, popular=None, start=0, workers=WORKERS
                     reason = banned.get(norm(name))
                     if not reason and popular is not None and not name.startswith("@"):
                         reason = downloads_reason(name, counts.get(name), popular)
+                    if not reason and popular is not None and name.startswith("@") and name not in popular and zlib.crc32(name.encode("utf-8", "surrogatepass")) % scoped_every:
+                        reason = "name with a scope, passed over to save questions about downloads"
                     row = row_of(i, name, part, reason)
                     if reason:
                         pending.append(row)

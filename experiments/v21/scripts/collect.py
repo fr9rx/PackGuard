@@ -84,6 +84,8 @@ def main():
     ap.add_argument("--staging", default=os.path.join(light.BASE, "staging", "count"))
     ap.add_argument("--disk-gb", type=float, default=150)
     ap.add_argument("--free-gb", type=float, default=100)
+    ap.add_argument("--workers", type=int, default=24, help="names looked at side by side; the connections to npm stay at %d" % light.CONNECTIONS)
+    ap.add_argument("--scoped-every", type=int, default=3, help="looks at one in so many names with a scope")
     args = ap.parse_args()
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     os.makedirs(args.out, exist_ok=True)
@@ -118,7 +120,8 @@ def main():
         with open(os.path.join(light.BASE, "lists", "count_order.txt"),encoding="utf-8", errors="surrogatepass") as order, \
                 open(args.manifest, "a") as manifest, open(shared_path, "a") as shared:
             names = (line.rstrip("\n") for line in itertools.islice(order, start, None))
-            rows = light.drawn_rows(npm, names, "count", args.staging, popular=popular, start=start)
+            rows = light.drawn_rows(npm, names, "count", args.staging, popular=popular, start=start, workers=args.workers,
+                                    scoped_every=args.scoped_every)
             for row in rows:
                 hashes = row.pop("hashes", None)
                 staged = os.path.join(args.staging, "%d.tgz" % row["i"])

@@ -77,6 +77,36 @@ def flags(row, chosen):
     return strong or ([name for name, _ in weak] if sum(p for _, p in weak) >= LIMIT else [])
 
 
+def spend(chosen, malware, harmless, hard, alarms, worth):
+    """
+    Makes more rules strong while the rules together flag at most alarms percent of the harmless packages. Each time the one
+    that catches the most names of hard malware per harmless package that it adds, as long as that is at least worth.
+    Returns the new list of choose().
+    """
+    chosen = list(chosen)
+    room = len(harmless) * alarms / 100
+    left_m = [r for r in malware if r[0] in hard and not flags(r, chosen)]
+    left_h = [r for r in harmless if not flags(r, chosen)]
+    names = sorted({own for r in left_m for own in r[3]})
+    while True:
+        best = None
+        for own in names:
+            for bound in BOUNDS:
+                gain = len({n for _, n, a, x in left_m if own in x and a < bound})
+                cost = sum(own in x and a < bound for _, _, a, x in left_h)
+                if gain >= SURE_NAMES and gain >= worth * cost and len(harmless) - len(left_h) + cost <= room:
+                    best = max(best or (0, 0, 0, "", 0), (gain / (cost + 1), gain, bound, own, cost))
+        if best is None:
+            return chosen
+        _, gain, bound, own, cost = best
+        print("%-32s made strong%s: %d more names of hard malware, %d more harmless" % (
+            own, " below %d actions" % bound if bound < BOUNDS[0] else "", gain, cost))
+        chosen = [c for c in chosen if c[1] != own or (c[2] is not None and bound < BOUNDS[0])]
+        chosen.append((own if bound == BOUNDS[0] else own + "_alone", own, None, bound))
+        left_m = [r for r in left_m if not flags(r, chosen)]
+        left_h = [r for r in left_h if not flags(r, chosen)]
+
+
 def read_paths(path):
     """Returns the lines of a file as a set, or an empty set without a file."""
     if path is None:
@@ -98,6 +128,8 @@ def main():
     parser.add_argument("--harmless", required=True)
     parser.add_argument("--leave-out", help="paths of counted harmless packages that turned out to be malware")
     parser.add_argument("--hard", help="paths of the malware that the maps miss")
+    parser.add_argument("--alarms", type=float, default=0, help="percent of the harmless packages that rules may flag; 0 keeps to one in 5,000 for each")
+    parser.add_argument("--worth", type=float, default=1, help="names of hard malware that a harmless package more has to bring")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     left_out, hard = read_paths(args.leave_out), read_paths(args.hard)
@@ -105,6 +137,8 @@ def main():
     with open(args.rules, encoding="utf-8") as f:
         blocks = {re.search(r"rule (\w+)", b).group(1): b for b in re.findall(r"^rule \w+\n\{\n.*?^\}\n", f.read(), re.M | re.S)}
     chosen = choose(blocks, malware, harmless)
+    if args.alarms > 0:
+        chosen = sorted(spend(chosen, malware, harmless, hard, args.alarms, args.worth), key=lambda c: list(blocks).index(c[1]))
     caught = [r for r in malware if flags(r, chosen)]
     wrong = [w for w in (flags(r, chosen) for r in harmless) if w]
     weak = {name for name, _, points, _ in chosen if points is not None}
