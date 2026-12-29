@@ -50,8 +50,8 @@ false alarms.
 **The two sides grow at a fixed ratio.** More malware catches more and raises more false alarms; more harmless code does the opposite. The ratio of harmless to malware code that catches the most at 2% false
 alarms is measured on the check set (`experiments/v21/scripts/ratio.py`), and again at each step of growth, because it may move. When one side grows, the other grows with it at that ratio.
 
-**The ratio is at least 4 pieces of harmless code per piece of malware code**, measured on 2026-12-29 on 596 malware and 3,000 harmless packages that no file counted. The owner had started at 2 to 1, the
-best one on the small old data (`experiments/v21/results/ratio_first.json`, `ratio_high.json`), and waited for the test at 4 to 1. Malware caught where the given share of harmless packages is really flagged,
+**The ratio is 4 pieces of harmless code per piece of malware code** (locked by the owner on 2026-12-29), measured on 596 malware and 3,000 harmless packages that no file counted. Harmless code is easy to
+find, so malware sets the pace: for every new piece of malware, 4 new harmless pieces are counted. The owner had started at 2 to 1, the best one on the small old data (`experiments/v21/results/ratio_first.json`, `ratio_high.json`), and waited for the test at 4 to 1. Malware caught where the given share of harmless packages is really flagged,
 as the mean of 20 random splits into a half that chooses the limits and a half that is judged (`experiments/v21/scripts/curves.py`):
 
 | Malware pieces | Harmless pieces | Ratio | At 1% | At 1.5% | At 2% |
@@ -140,6 +140,20 @@ measured speed (7.5 MB of unpacked packages a second) 1 TB takes 37 hours of dow
 
 Everything else there still holds, above all its section "Safety".
 
+## Malware from more sources
+
+On 2026-12-29 the owner opened the search to sources that `light-mode-data.md` does not name. Backstabber's Knife Collection and MalwareBench are out of reach: they want an institute or a verified researcher.
+
+| Source | What it gives | Script |
+|---|---|---|
+| Deleted npm packages | The public reports of the [OpenSSF](https://github.com/ossf/malicious-packages) name malicious packages and versions; a public registry mirror still holds some of the files. Reports about reward farming and spam are left out | `more_malware.py`, `add_malware.py` |
+| DataDog `compromised_lib` | 1,448 real libraries that somebody took over. Most of their code is harmless, so only what differs from the clean version may count as malware | Not built yet |
+
+- **Real samples only.** Nothing written by a language model or by us goes into the counted malware.
+- The new packages go through the same rules as the first ones, and share no name, file or code shape with any package of the test and check parts.
+- **What was reported after the check set begins (2026-03-14) takes no part in measuring on it**, because sister packages of the attacks that judge the scanner would make it look better than it is.
+- Packages that npm still serves were probably taken over, not made to do harm. They are set aside like `compromised_lib`.
+
 ## Limits
 
 - Stage 1 stays compression-only: counts and fixed rules, no neural network, no learned weights.
@@ -159,7 +173,7 @@ The file format, the names of options, how counts are pruned, how the limit depe
 
 ## Stop and ask before
 
-- using a malware source that `light-mode-data.md` does not name;
+- using a malware source that needs an account, an application or a payment (public ones are free to use since 2026-12-29);
 - leaving less than 100 GB free on the server;
 - deleting anything this task did not make;
 - reporting a package to npm or anyone else.
