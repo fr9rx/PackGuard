@@ -33,4 +33,5 @@ wait
 one shape_text_check tests/shape_text_test/shape_text_check.c &
 one word_points_find_check tests/word_points_find_test/word_points_find_check.c &
 one crc32_bytes_check tests/crc32_bytes_test/crc32_bytes_check.c &
+one side_files_join_check tests/side_files_join_test/side_files_join_check.c &
 wait
