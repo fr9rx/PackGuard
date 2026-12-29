@@ -14,7 +14,10 @@
 #define SHARES       5
 #define SEEN         4
 #define CLIPS        4
-#define CODE_RULES   (2 + COSTS + SHARES + SEEN + CLIPS)
+#define LENGTHS      5
+#define TOLLS        5
+#define FIRST_LENGTH (2 + COSTS + SHARES + SEEN + CLIPS)
+#define CODE_RULES   (FIRST_LENGTH + LENGTHS + TOLLS)
 #define WORD_CHOICES 3
 #define WORD_GATES   5
 #define WORD_RULES   (WORD_CHOICES * WORD_GATES)
@@ -24,6 +27,8 @@ static const double costs[COSTS] = {0.5, 0.75, 1.0, 1.5, 2.0, 2.5};
 static const double shares[SHARES] = {0.5, 0.6, 0.7, 0.8, 0.9};
 static const uint32_t seen[SEEN] = {1, 2, 4, 16};
 static const double clips[CLIPS] = {1.0, 2.0, 3.0, 5.0};
+static const size_t lengths[LENGTHS] = {16, 32, 64, 256, 512};
+static const double tolls[TOLLS] = {0.1, 0.25, 0.5, 1.0, 1.5};
 static const double word_least[WORD_CHOICES] = {0.0, 2.0, 4.0};
 static const double word_gates[WORD_GATES] = {-INFINITY, 0.0, 0.1, 0.2, 0.4};
 
@@ -146,6 +151,30 @@ static double rate_windows(const token_facts *f, size_t window, double *best)
     return top;
 }
 
+/*
+ * Raises best, one score per rule, from FIRST_LENGTH on: first the mean gain of
+ * the best window of each of lengths[], then for each of tolls[] the most bits
+ * that a stretch of any length gives when every token of it costs that toll.
+ */
+static void rate_lengths(const token_facts *f, double *best)
+{
+    for (int i = 0; i < LENGTHS; i++) {
+        double sum = 0, *top = &best[FIRST_LENGTH + i];
+        for (size_t at = 0; at < f->count; at++) {
+            sum += f->gain[at] - (at >= lengths[i] ? f->gain[at - lengths[i]] : 0.0);
+            if (at + 1 >= lengths[i] || at + 1 == f->count)
+                *top = fmax(*top, sum / (double)lengths[i]);
+        }
+    }
+    for (int i = 0; i < TOLLS; i++) {
+        double sum = 0, *top = &best[FIRST_LENGTH + LENGTHS + i];
+        for (size_t at = 0; at < f->count; at++) {
+            sum = fmax(0.0, sum + f->gain[at] - tolls[i]);
+            *top = fmax(*top, sum);
+        }
+    }
+}
+
 /* Returns 1 when trace says that install scripts start the JavaScript file called name, directly or through another one. */
 static int is_begun(const install_trace *trace, const char *name)
 {
@@ -186,6 +215,8 @@ static int judge(const light_model *model, trial_job *job)
             file->file_size = collapse_repeats_ex(file->buffer, file->file_size, model->file.view.fixed_names);
         rc = find_facts(model->code, file->buffer, file->file_size, &facts);
         double top = rc == 0 ? rate_windows(&facts, model->file.code->window, job->code) : 0;
+        if (rc == 0)
+            rate_lengths(&facts, job->code);
         job->tokens += facts.count;
         if (rc == 0 && is_begun(trace, relative_to(text.code.items[i].path, job->line + 2))) {
             size_t window = model->file.code->window, tokens = facts.count < window ? facts.count : window;
@@ -286,6 +317,10 @@ int main(int argc, char **argv)
         printf("\tseen>=%u", (unsigned)seen[i]);
     for (int i = 0; i < CLIPS; i++)
         printf("\tclip%g", clips[i]);
+    for (int i = 0; i < LENGTHS; i++)
+        printf("\twindow%zu", lengths[i]);
+    for (int i = 0; i < TOLLS; i++)
+        printf("\tstretch%g", tolls[i]);
     for (int g = 0; g < WORD_GATES; g++)
         for (int c = 0; c < WORD_CHOICES; c++)
             printf("\twords%g_gate%g", word_least[c], g == 0 ? -1.0 : word_gates[g]);

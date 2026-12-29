@@ -60,7 +60,7 @@ def main():
                 done = subprocess.run([program, "scan", "--mode", "light", "--model", model, "--model", given.harmless_model,
                                        "--false-alarms", level, "-j", given.threads, "--jobs"],
                                       input="".join(p + "\n" for p in paths), capture_output=True, text=True)
-                for line in done.stdout.splitlines():
+                for line in filter(None, done.stdout.split("\n")):
                     event = json.loads(line)
                     if event["event"] == "failed":
                         failed += 1
