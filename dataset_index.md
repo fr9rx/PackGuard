@@ -7,7 +7,7 @@ Where the PackGuard datasets live.
 | | |
 |---|---|
 | Location | `data/v1/malware_js_0.zip` to `malware_js_f.zip` in this repository: 16 zips, 123.8 MiB |
-| Extract | Inside WSL only: `unzip -P infected data/v1/malware_js_0.zip -d <dir>`. On Windows, antivirus quarantines the files and many paths exceed 260 characters. |
+| Extract | Inside WSL or on the project server only: `unzip -P infected data/v1/malware_js_0.zip -d <dir>`. On Windows, antivirus quarantines the files and many paths exceed 260 characters. |
 | Layout | `<code-shape-id>/<package>@<version>/<file>.js`, in the zip named after the first character of `<code-shape-id>` |
 | Size | 5,904 packages, 39,119 JavaScript files, about 708 MiB extracted |
 | Built | 2026-10-23 |
@@ -97,7 +97,7 @@ The original sample stays in the v1 reference set and only the transformed copy 
 | | |
 |---|---|
 | Location | `data/v2/malware_js_0.zip` to `malware_js_f.zip` in this repository: 16 zips, 123 MiB (5.4–10.6 MiB each) |
-| Extract | Inside WSL only: `unzip -P infected data/v2/malware_js_0.zip -d <dir>` |
+| Extract | Inside WSL or on the project server only: `unzip -P infected data/v2/malware_js_0.zip -d <dir>` |
 | Layout | `<code-shape-id>/<package>@<version>/<file>`, in the zip named after the first character of `<code-shape-id>`. Files are `.js`, `.cjs`, `.mjs` and `install_scripts.txt` |
 | Size | 6,500 packages in 6,500 code shapes, 38,623 files, 654 MiB of content (807 MiB on disk extracted) |
 | Built | 2026-10-26 by `experiments/v2/scripts/build_dataset.py` (committed, unlike the v1 builder) |

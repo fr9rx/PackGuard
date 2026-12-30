@@ -96,7 +96,7 @@ endpoint, so the old version in the references no longer matches".
 Most samples in the DataDog dataset that PackGuard uses are of a simpler kind: a package
 created only to attack, with a plausible name, published, and taken down after some
 time. DataDog labels these `malicious_intent`. They are often small: the median v1
-package holds about 2.9 KB of JavaScript (`dataset_index.md`, "Size profile").
+package holds about 2.9 KiB of JavaScript (`dataset_index.md`, "Size profile").
 
 ## 1.4 Where the payload runs: install scripts
 
