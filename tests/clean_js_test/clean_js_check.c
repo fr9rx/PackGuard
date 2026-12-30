@@ -997,7 +997,8 @@ static void check_payload_limit(void)
 
 /*
  * Checks that a file of 400 names, whose FNV-1a hashes agree in their low 16
- * bits, comes back as a copy and not as NULL.
+ * bits, comes back as a copy and not as NULL. Up to v20 names were found by that
+ * hash, and such a file could not be cleaned.
  */
 static void check_hash_collisions(void)
 {

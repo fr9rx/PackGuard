@@ -3,6 +3,7 @@
 #include "chunker.h"
 #include "commands.h"
 #include "jsloads.h"
+#include "keyed_hash.h"
 #include "manifest.h"
 #include "message.h"
 #include "normalise.h"
@@ -10,15 +11,24 @@
 #include "platform.h"
 #include "scanner.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define PROGRAM_PROBE 512u
-#define ITEM_SLOTS    4096u
-#define MAX_RUNS      (2 * TRACE_MAX_SPELLINGS + 2)
-#define MANIFEST_NAME "package.json"
-#define MODULES_NAME  "node_modules"
+#define PROGRAM_PROBE  512u
+#define ITEM_SLOTS     4096u
+#define MAX_RUNS       (2 * TRACE_MAX_SPELLINGS + 2)
+#define MOST_UNPACKING (UINT64_C(2) << 30)
+#define MOST_WORDS     4000000u
+#define PATH_WORDS     16u
+#define WORD_BYTES     64u
+#define MOST_CODE      ((size_t)32 << 20)
+#define SEEN_SLOTS     4096u
+#define PUSHED_SLOTS   65536u
+#define DEEPEST_CODE   8
+#define MANIFEST_NAME  "package.json"
+#define MODULES_NAME   "node_modules"
 
 static const char too_far[] = "it is more than three steps away";
 static const char is_outside[] = "it lies outside the package";
@@ -31,13 +41,14 @@ static const char is_program[] = "it is a compiled program";
 static const char is_unreadable[] = "it is too large or cannot be read";
 static const char is_too_much[] = "the install scripts start more than a scan follows";
 
-/* Something to follow: how it is run, who starts it, whether a command does or only may, and its path, or a script's name. */
+/* Something to follow: how it is run, who starts it, if a command does, only may, or a text names it, and its path or script. */
 typedef struct {
     command_kind kind;
     size_t from;
     int is_load;
     int is_started;
     int is_guess;
+    int is_mention;
     char *path;
     char *folder;
 } target;
@@ -74,10 +85,22 @@ typedef struct {
     size_t to;
 } item_link;
 
-/* The state of following one package: its names, its package.json, what is left to follow, what was found and where it is. */
+/* The state of following one package: how far, its names, its package.json, what is left, what was found and where it is. */
 typedef struct {
     install_trace *out;
     const package_source *source;
+    int most_steps;
+    uint64_t unpacking;
+    size_t words;
+    size_t parsed;
+    uint64_t seen[SEEN_SLOTS];
+    uint64_t *pushed;
+    int depth;
+    int has_own_names;
+    int has_imports;
+    int wants_manifest;
+    unsigned char *own_name;
+    size_t own_name_len;
     name_list disk;
     const name_list *names;
     int has_names;
@@ -173,8 +196,7 @@ void list_name(name_list *list, const char *name, uint64_t size)
     list->items[list->count++] = (listed_name){copy, size};
 }
 
-/* Sorts list with compare_listed() and keeps one of each name. */
-static void sort_names(name_list *list)
+void sort_names(name_list *list)
 {
     size_t kept = 0;
     if (list->count > 1)
@@ -233,6 +255,11 @@ static void list_folder(name_list *list, const char *root, const char *folder, i
     }
     free_names(names, count);
     free(path);
+}
+
+void list_package_folder(name_list *list, const char *root)
+{
+    list_folder(list, root, "", 0);
 }
 
 /* Returns 1 when path names node_modules, whatever the case of its letters, otherwise 0. */
@@ -409,9 +436,11 @@ static int is_here(const char *s, size_t n)
  * script_folder is the folder of the shell file the command is in, which
  * "%~dp0" and "$(dirname $0)" stand for. Returns NULL with the reason in
  * *reason when the path leaves the package or holds a variable, and with
- * *reason NULL when memory runs out.
+ * *reason NULL when memory runs out. With is_plain set path is a name in
+ * JavaScript or in single quotes, where '$', '%', '*' and '`' are letters like
+ * others.
  */
-static char *join_path(const char *folder, const char *path, const char *script_folder, const char **reason)
+static char *join_path(const char *folder, const char *path, const char *script_folder, int is_plain, const char **reason)
 {
     static const char here_shell[] = "$(dirname";
     static const char here_batch[] = "%~dp0";
@@ -423,7 +452,7 @@ static char *join_path(const char *folder, const char *path, const char *script_
         for (const char *p = parts[k]; *p != '\0' && *reason == NULL;) {
             size_t n = strcspn(p, "/\\");
             int is_shell = strncmp(p, here_shell, sizeof here_shell - 1) == 0;
-            if (is_shell || strncmp(p, here_batch, sizeof here_batch - 1) == 0) {
+            if (!is_plain && (is_shell || strncmp(p, here_batch, sizeof here_batch - 1) == 0)) {
                 n = is_shell ? strcspn(p, ")") : sizeof here_batch - 1;
                 p += n + (is_shell && p[n] == ')');
                 memcpy(out, script_folder, base);
@@ -436,9 +465,9 @@ static char *join_path(const char *folder, const char *path, const char *script_
                 while (len > 0 && out[len - 1] != '/')
                     len--;
                 len -= len > 0;
-            } else if (!is_here(p, n)) {
-                if (memchr(p, '$', n) != NULL || memchr(p, '%', n) != NULL || memchr(p, '`', n) != NULL
-                    || memchr(p, '*', n) != NULL)
+            } else if (is_plain ? n > 1 || (n == 1 && *p != '.') : !is_here(p, n)) {
+                if (!is_plain && (memchr(p, '$', n) != NULL || memchr(p, '%', n) != NULL || memchr(p, '`', n) != NULL
+                                  || memchr(p, '*', n) != NULL))
                     *reason = is_variable;
                 if (len > 0)
                     out[len++] = '/';
@@ -593,7 +622,7 @@ static void push_loads(tracer *tr, const unsigned char *code, size_t len, size_t
         const char *reason;
         if (*load->path == '/' || *load->path == '\\')
             continue;
-        char *path = join_path(load->from_cwd ? run_folder : file_folder, load->path, "", &reason);
+        char *path = join_path(load->from_cwd ? run_folder : file_folder, load->path, "", tr->source->is_whole, &reason);
         if (path == NULL && reason != NULL)
             continue;
         push_target(tr, (target){.kind = COMMAND_JS, .from = from, .is_load = 1, .is_started = is_started, .path = path,
@@ -602,21 +631,52 @@ static void push_loads(tracer *tr, const unsigned char *code, size_t len, size_t
     free_loads(&loads);
 }
 
+static void push_mentions(tracer *tr, const unsigned char *code, size_t len, size_t from, int is_started,
+                          const char *file_folder, const char *run_folder, int step);
+
+/*
+ * Adds the file that command c of item from starts when what looks like a
+ * variable in it is part of the name, as in node 'a$1.js', to what is followed
+ * next, if the package has it and path, what c starts otherwise, is another one.
+ */
+static void push_as_written(tracer *tr, const command *c, const char *path, size_t from)
+{
+    const char *reason;
+    size_t first;
+    if (strpbrk(c->target, "$%`*") == NULL && strpbrk(c->folder, "$%`*") == NULL)
+        return;
+    char *name = join_path(c->folder, c->target, "", 1, &reason);
+    char *folder = name != NULL ? join_path(c->folder, "", "", 1, &reason) : NULL;
+    tr->failed |= (name == NULL || folder == NULL) && reason == NULL;
+    need_names(tr, "");
+    if (folder != NULL && *name != '\0' && !tr->failed && (path == NULL || strcmp(path, name) != 0)
+        && find_names(tr, name, &first) > 0) {
+        push_target(tr, (target){.kind = c->kind, .from = from, .is_started = 1, .is_guess = 1, .path = name, .folder = folder});
+        return;
+    }
+    free(name);
+    free(folder);
+}
+
 /*
  * Reads the count parts of text, commands that run in folder and belong to item
  * from (SIZE_MAX for the install scripts), step steps away from those: appends
  * the ones that are judged as commands to tr->commands and adds what the
- * others start to what is followed next.
+ * others start to what is followed next. With is_sure 0 they come from a call in
+ * JavaScript: none is judged as a command, because that code is judged itself,
+ * and nothing is noted about what cannot be followed.
  */
 static void study_commands(tracer *tr, size_t from, const unsigned char *text, const text_part *parts, size_t count,
-                           const char *folder, const char *script_folder, int step)
+                           const char *folder, const char *script_folder, int step, int is_sure)
 {
     command_list list = {0};
     size_t judged_len = 0;
     unsigned char *judged = NULL;
     if (sort_commands(text, parts, count, folder, &list) == 0)
         judged = judged_commands(text, count > 0 ? parts[count - 1].end : 0, &list, &judged_len);
-    if (judged != NULL) {
+    for (size_t i = 0; !is_sure && i < list.count; i++)
+        list.items[i].guess = 1;
+    if (judged != NULL && is_sure) {
         push_text(&tr->commands, judged, judged_len);
         if (judged_len > 0 && judged[judged_len - 1] != '\n')
             push_byte(&tr->commands, '\n');
@@ -636,13 +696,17 @@ static void study_commands(tracer *tr, size_t from, const unsigned char *text, c
                 note_unread(tr, c->target, from, c->kind == COMMAND_UNREAD ? is_language : is_far_script);
             continue;
         }
-        char *run_folder = join_path(c->folder, "", script_folder, &reason);
+        char *run_folder = join_path(c->folder, "", script_folder, 0, &reason);
+        if (run_folder == NULL && reason == is_variable && tr->source->is_whole && c->kind == COMMAND_CODE)
+            run_folder = join_path(c->folder, "", "", 1, &reason);
         char *path = NULL;
         if (c->kind == COMMAND_SCRIPT)
             path = join_text(c->target, "", "");
         else if (c->kind != COMMAND_CODE)
-            path = join_path(c->folder, c->target, script_folder, &reason);
-        if (step >= TRACE_MAX_STEPS) {
+            path = join_path(c->folder, c->target, script_folder, 0, &reason);
+        if (tr->source->is_whole && c->kind != COMMAND_SCRIPT && c->kind != COMMAND_CODE)
+            push_as_written(tr, c, path, from);
+        if (step >= tr->most_steps) {
             if (path != NULL && !c->guess && !is_followed(tr, c->kind, path))
                 note_unread(tr, c->target, from, too_far);
             free(path);
@@ -652,6 +716,7 @@ static void study_commands(tracer *tr, size_t from, const unsigned char *text, c
             free(path);
         } else if (c->kind == COMMAND_CODE && run_folder != NULL) {
             push_loads(tr, (const unsigned char *)c->target, strlen(c->target), from, 1, run_folder, run_folder);
+            push_mentions(tr, (const unsigned char *)c->target, strlen(c->target), from, 1, run_folder, run_folder, step);
         } else if (path != NULL) {
             push_target(tr, (target){.kind = c->kind, .from = from, .is_started = 1, .is_guess = c->guess, .path = path,
                                      .folder = run_folder != NULL ? run_folder : join_text("", "", "")});
@@ -703,6 +768,26 @@ static int fits_budget(tracer *tr, uint64_t size)
 }
 
 /*
+ * Returns 1 when the npm package file may be unpacked once more to look for
+ * files. Three steps always may. When everything is followed, only the first time
+ * is free of a limit: all of them together may unpack MOST_UNPACKING bytes, so
+ * that a long chain of files in a large package cannot keep a scan busy. Returns
+ * 0 when too little is left, and notes that something was not followed.
+ */
+static int may_open(tracer *tr)
+{
+    uint64_t work = tr->source->files->work;
+    if (!tr->source->is_whole)
+        return 1;
+    if (tr->unpacking > 0 && tr->unpacking + work > MOST_UNPACKING) {
+        tr->too_many = 1;
+        return 0;
+    }
+    tr->unpacking += work > 0 ? work : 1;
+    return 1;
+}
+
+/*
  * Reads the count files called names into extra, sorted, leaving out those
  * that a scan has read already and those that cannot be read or are too large.
  * names is sorted here.
@@ -718,13 +803,15 @@ static void read_files(tracer *tr, const char **names, size_t count, archive *ex
             || (source->files != NULL && archive_find(source->files, names[i]) != SIZE_MAX))
             continue;
         size_t at = source->files != NULL ? find_exactly(tr->names, names[i]) : SIZE_MAX;
-        if (at != SIZE_MAX && !fits_budget(tr, tr->names->items[at].size + strlen(names[i])))
+        if (at != SIZE_MAX && !fits_budget(tr, tr->names->items[at].size + strlen(names[i]))) {
+            tr->too_many |= source->is_whole;
             continue;
+        }
         names[kept++] = names[i];
     }
     if (source->files != NULL) {
         wanted_names wanted = {names, kept};
-        if (kept > 0)
+        if (kept > 0 && may_open(tr))
             archive_open_tgz(extra, source->path, is_named_file, &wanted);
         return;
     }
@@ -733,6 +820,8 @@ static void read_files(tracer *tr, const char **names, size_t count, archive *ex
         archive_file file = {0};
         if (path != NULL && fits_budget(tr, disk_size(path)))
             file.data = read_file(path, &file.size);
+        else if (path != NULL && path_size(path) > tr->budget)
+            tr->too_many |= source->is_whole;
         if (file.data != NULL && archive_add(extra, names[i], 0, file) != 0) {
             free(file.data);
             tr->failed = 1;
@@ -767,10 +856,29 @@ static primitive_hits code_hits(const unsigned char *data, size_t len)
     return hits;
 }
 
+/*
+ * Returns 1 when size bytes of code may be parsed here. When everything is
+ * followed, all files together may have MOST_CODE bytes. Returns 0 when too
+ * little is left, and notes that something was not followed.
+ */
+static int may_parse(tracer *tr, size_t size)
+{
+    if (!tr->source->is_whole)
+        return 1;
+    if (size > MOST_CODE - tr->parsed) {
+        tr->too_many = 1;
+        return 0;
+    }
+    tr->parsed += size;
+    return 1;
+}
+
 /* Reads the JavaScript file that item at stands for, step steps away from the install scripts and run in folder. */
 static void study_code(tracer *tr, size_t at, const archive_file *file, const char *folder, int step)
 {
     trace_item *item = &tr->out->items[at];
+    if (!may_parse(tr, file->size))
+        return;
     item->hits = code_hits(file->data, file->size);
     if (!is_scanned_js(item->name)) {
         archive_file copy = {.size = file->size, .data = malloc(file->size ? file->size : 1)};
@@ -783,8 +891,10 @@ static void study_code(tracer *tr, size_t at, const archive_file *file, const ch
     }
     char *own_folder = folder_of(item->name);
     tr->failed |= own_folder == NULL;
-    if (step < TRACE_MAX_STEPS && !tr->failed)
+    if (step < tr->most_steps && !tr->failed) {
         push_loads(tr, file->data, file->size, at, 0, own_folder, folder);
+        push_mentions(tr, file->data, file->size, at, 0, own_folder, folder, step);
+    }
     free(own_folder);
 }
 
@@ -850,6 +960,46 @@ static command_kind own_kind(const archive_file *file)
     return strstr(program, "sh") != NULL ? COMMAND_SHELL : COMMAND_UNREAD;
 }
 
+/*
+ * Returns 0 when no code starts like the len bytes at data, because a control
+ * character or a byte that is no UTF-8 stands first or right behind the first
+ * word, as in compiled programs, archives and pictures. Otherwise returns 1.
+ */
+static int starts_like_code(const unsigned char *data, size_t len)
+{
+    size_t at = 0;
+    while (at < len && (data[at] == '_' || data[at] == '$' || (data[at] >= '0' && data[at] <= '9')
+                        || ((data[at] | 32) >= 'a' && (data[at] | 32) <= 'z')))
+        at++;
+    if (at == len)
+        return 1;
+    unsigned char c = data[at];
+    if (c < 0x80)
+        return c != 0x7f && (c >= ' ' || (c >= '\t' && c <= '\r'));
+    size_t more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : 1;
+    int is_text = c >= 0xc2 && c <= 0xf4 && len - at > more;
+    for (size_t k = 1; is_text && k <= more; k++)
+        is_text = (data[at + k] & 0xc0) == 0x80;
+    return is_text;
+}
+
+/*
+ * Returns 1 when file, which code only names in a text, is JavaScript by its
+ * name or by its content, otherwise 0.
+ */
+static int could_run(tracer *tr, const char *name, const archive_file *file)
+{
+    if (is_scanned_js(name))
+        return 1;
+    if (!starts_like_code(file->data, file->size))
+        return 0;
+    if (!may_parse(tr, file->size < JAVASCRIPT_PROBE ? file->size : JAVASCRIPT_PROBE))
+        return 0;
+    int rc = is_javascript(file->data, file->size);
+    tr->failed |= rc < 0;
+    return rc > 0;
+}
+
 /* Records that item from loads item to. */
 static void add_link(tracer *tr, size_t from, size_t to)
 {
@@ -877,9 +1027,12 @@ static void start_file(tracer *tr, const target *t, const char *name, const arch
     if (t->kind == COMMAND_JS && len > 5 && compare_folded(name + len - 5, ".json") == 0)
         return;
     if (t->kind == COMMAND_JS && len > 5 && compare_folded(name + len - 5, ".node") == 0) {
-        note_unread(tr, name, t->from, is_program);
+        if (!t->is_mention)
+            note_unread(tr, name, t->from, is_program);
         return;
     }
+    if (t->is_mention && (file == NULL || !could_run(tr, name, file)))
+        return;
     if (file == NULL) {
         note_unread(tr, name, t->from, is_unreadable);
         return;
@@ -900,6 +1053,8 @@ static void start_file(tracer *tr, const target *t, const char *name, const arch
         at = add_item(tr, kind, name, t->from, NULL);
     if (at == SIZE_MAX)
         return;
+    if (is_new)
+        tr->out->items[at].step = step;
     tr->out->items[at].is_started |= t->is_started;
     if (t->is_load && !t->is_started)
         add_link(tr, t->from, at);
@@ -913,7 +1068,7 @@ static void start_file(tracer *tr, const target *t, const char *name, const arch
         tr->failed |= script_folder == NULL || text == NULL;
         text_part whole = {text_len, is_batch ? TEXT_BATCH : TEXT_SHELL};
         if (!tr->failed)
-            study_commands(tr, at, text, &whole, 1, t->folder, script_folder, step);
+            study_commands(tr, at, text, &whole, 1, t->folder, script_folder, step, 1);
         free(script_folder);
         free(text);
     }
@@ -985,7 +1140,7 @@ static void read_script(tracer *tr, const target *t, int step)
     for (size_t i = 0; i < ends.count; i++)
         parts[i] = (text_part){ends.ends[i], TEXT_SCRIPT};
     if (at != SIZE_MAX)
-        study_commands(tr, at, text, parts, ends.count, "", "", step);
+        study_commands(tr, at, text, parts, ends.count, "", "", step, 1);
     free(text);
     free(before);
     free(after);
@@ -1032,7 +1187,7 @@ static void find_main(tracer *tr, const char *folder, const archive_file *manife
     if (len > 1) {
         const char *reason;
         text[len - 1] = '\0';
-        path = join_path(folder, (const char *)text, "", &reason);
+        path = join_path(folder, (const char *)text, "", tr->source->is_whole, &reason);
         tr->failed |= path == NULL && reason == NULL;
         tr->wants_modules |= path != NULL && names_modules(path) && tr->source->files == NULL && !tr->has_modules;
     }
@@ -1125,6 +1280,230 @@ static void find_mains(tracer *tr, const target_list *now, place *places)
     archive_free(&extra);
     free(names);
     free(uses);
+}
+
+/* Returns 1 when the mention that hash stands for was looked up a short while ago, and otherwise 0, and remembers it. */
+static int was_seen(tracer *tr, uint64_t hash)
+{
+    uint64_t *slot = &tr->seen[hash % SEEN_SLOTS];
+    int is_same = *slot == hash;
+    *slot = hash;
+    return is_same;
+}
+
+/*
+ * Returns 1 when the mention that hash, which is not 0, stands for was added to
+ * what is followed before, and otherwise 0, and remembers it for good. There is
+ * room, because each is counted next and TRACE_MAX_TARGETS is the most.
+ */
+static int was_pushed(tracer *tr, uint64_t hash)
+{
+    if (tr->pushed == NULL && (tr->pushed = calloc(PUSHED_SLOTS, sizeof *tr->pushed)) == NULL) {
+        tr->failed = 1;
+        return 1;
+    }
+    size_t slot = hash % PUSHED_SLOTS;
+    while (tr->pushed[slot] != 0 && tr->pushed[slot] != hash)
+        slot = (slot + 1) % PUSHED_SLOTS;
+    int is_there = tr->pushed[slot] == hash;
+    if (!is_there && tr->target_count < TRACE_MAX_TARGETS)
+        tr->pushed[slot] = hash;
+    return is_there;
+}
+
+/* What see_mention() needs: the state, the item whose code it is or if a command holds it, the file's and the program's folder, commands. */
+typedef struct {
+    tracer *tr;
+    size_t from;
+    int is_started;
+    const char *folders[2];
+    out_buffer commands;
+} mention_view;
+
+/*
+ * Adds the file that word names in a text, counted from folder, to what is
+ * followed next when the package has it. Only a word that starts with "./" or
+ * "../" may leave out the ending or name a folder. is_plain is as for
+ * join_path().
+ */
+static void follow_word(const mention_view *view, const char *word, const char *folder, int is_plain)
+{
+    tracer *tr = view->tr;
+    const char *reason;
+    place found = {0};
+    size_t first, len = strlen(word), dots;
+    if (len > 5 && (compare_folded(word + len - 5, ".json") == 0 || compare_folded(word + len - 5, ".node") == 0))
+        return;
+    while (*word == '/' || *word == '\\')
+        word++;
+    dots = strspn(word, ".");
+    int is_path = dots > 0 && dots < 3 && (word[dots] == '/' || word[dots] == '\\');
+    tr->words += (1 + (strlen(folder) + len) / WORD_BYTES) * (is_path ? PATH_WORDS : 1);
+    if (tr->words > MOST_WORDS) {
+        tr->too_many = 1;
+        return;
+    }
+    char *path = join_path(folder, word, "", is_plain, &reason);
+    uint64_t hash = path != NULL ? keyed_hash((uint64_t)(is_path + 2 * view->is_started), path, strlen(path)) | 1 : 0;
+    tr->failed |= path == NULL && reason == NULL;
+    if (path == NULL || *path == '\0' || strcmp(path, folder) == 0 || was_seen(tr, hash)) {
+        free(path);
+        return;
+    }
+    target t = {.kind = COMMAND_JS, .from = view->from, .is_load = 1, .is_started = view->is_started, .is_guess = 1,
+                .is_mention = 1, .path = path};
+    if (is_path)
+        find_target(tr, &t, &found);
+    int is_there = is_path ? found.count > 0 || found.manifests.count > 0 : find_names(tr, path, &first) > 0;
+    int is_unlisted = tr->source->files == NULL && !tr->has_modules && names_modules(path);
+    if ((!is_there && !is_unlisted) || is_followed(tr, COMMAND_JS, path) || was_pushed(tr, hash) || !count_target(tr)) {
+        free(path);
+        return;
+    }
+    t.folder = join_text(view->folders[1], "", "");
+    push_target(tr, t);
+}
+
+/* Returns 1 when text stands in the package.json of the package or could, written with escapes, otherwise 0. */
+static int is_in_manifest(const tracer *tr, const char *text)
+{
+    size_t n = strlen(text);
+    for (size_t i = 0; tr->manifest != NULL && i < tr->manifest_len; i++) {
+        size_t left = tr->manifest_len - i;
+        if ((left >= n && memcmp(tr->manifest + i, text, n) == 0) || (left >= 2 && memcmp(tr->manifest + i, "\\u", 2) == 0))
+            return 1;
+    }
+    return 0;
+}
+
+/* Reads from the package.json, once, under which names code of the package can load files that only the package.json says. */
+static void need_own_names(tracer *tr)
+{
+    static const char *const names[] = {"name"};
+    string_ends ends;
+    unsigned char *text = NULL;
+    size_t len = 0;
+    if (tr->has_own_names)
+        return;
+    tr->has_own_names = 1;
+    need_manifest(tr);
+    tr->has_imports = is_in_manifest(tr, "\"imports\"");
+    if (!is_in_manifest(tr, "\"exports\""))
+        return;
+    tr->failed |= manifest_strings(tr->manifest, tr->manifest_len, NULL, names, 1, &text, &len, &ends) != 0;
+    if (len > 1) {
+        text[len - 1] = '/';
+        tr->own_name = text;
+        tr->own_name_len = len;
+    } else {
+        free(text);
+    }
+}
+
+/* Returns the value of the hexadecimal digit c, or -1 when it is none. */
+static int hex_digit(char c)
+{
+    static const char digits[] = "0123456789abcdef";
+    const char *at = c != '\0' ? strchr(digits, fold(c)) : NULL;
+    return at != NULL ? (int)(at - digits) : -1;
+}
+
+/* Follows the name text from the folder of the file and from that of the program, with is_plain as for join_path(). */
+static void follow_from_both(const mention_view *view, const char *text, int is_plain)
+{
+    follow_word(view, text, view->folders[0], is_plain);
+    if (strcmp(view->folders[0], view->folders[1]) != 0)
+        follow_word(view, text, view->folders[1], is_plain);
+}
+
+/*
+ * Follows the name text in every way it can be meant: as it is, as part of a
+ * command, where "$PWD/a.js" is "a.js", and as import reads it, for which a name
+ * is an address: "./a%2Ejs?b" is "./a.js" there, and line breaks do not count.
+ */
+static void follow_name(const mention_view *view, const char *text)
+{
+    char name[MENTION_MOST + 1];
+    size_t n = 0;
+    follow_from_both(view, text, 1);
+    if (strpbrk(text, "$%`") != NULL)
+        follow_from_both(view, text, 0);
+    if (strpbrk(text, "?#%\t\r\n") == NULL)
+        return;
+    for (const char *p = text; *p != '\0' && *p != '?' && *p != '#' && n < MENTION_MOST; p++) {
+        if (*p == '\t' || *p == '\r' || *p == '\n')
+            continue;
+        int high = *p == '%' ? hex_digit(p[1]) : -1;
+        int low = high >= 0 ? hex_digit(p[2]) : -1;
+        int is_byte = low >= 0 && high + low > 0;
+        name[n++] = is_byte ? (char)(high * 16 + low) : *p;
+        p += is_byte ? 2 : 0;
+    }
+    name[n] = '\0';
+    follow_from_both(view, name, 1);
+}
+
+/* mention_sink that follows a name, and keeps a command with a byte in front that says where its paths start. */
+static void see_mention(void *context, const char *text, int is_command, int from_file)
+{
+    mention_view *view = context;
+    tracer *tr = view->tr;
+    if (tr->failed)
+        return;
+    if (is_command) {
+        push_byte(&view->commands, from_file ? 'f' : 'r');
+        push_text(&view->commands, (const unsigned char *)text, strlen(text) + 1);
+        return;
+    }
+    follow_name(view, text);
+    size_t own = tr->own_name_len;
+    if ((*text == '#' && tr->has_imports)
+        || (own > 0 && strncmp(text, (const char *)tr->own_name, own - 1) == 0 && (text[own - 1] == '/' || text[own - 1] == '\0')))
+        tr->wants_manifest = 1;
+}
+
+/*
+ * Follows what the JavaScript of item from, step steps away from the install
+ * scripts, names in its strings, when all of the package is followed: files, and
+ * commands that it runs. from, is_started and the folders are as for
+ * push_loads(). A name such as "#a" or "<own name>/a" can stand for a file that
+ * only the package.json says, so the texts in there are looked at as well.
+ */
+static void push_mentions(tracer *tr, const unsigned char *code, size_t len, size_t from, int is_started,
+                          const char *file_folder, const char *run_folder, int step)
+{
+    mention_view view = {.tr = tr, .from = from, .is_started = is_started, .folders = {file_folder, run_folder}};
+    if (!tr->source->is_whole || tr->failed)
+        return;
+    if (tr->depth == DEEPEST_CODE) {
+        tr->too_many = 1;
+        return;
+    }
+    tr->depth++;
+    need_names(tr, "");
+    need_own_names(tr);
+    int had_manifest = tr->wants_manifest, is_one_folder = strcmp(file_folder, run_folder) == 0;
+    tr->failed |= find_mentions(code, len, see_mention, &view) != 0 || view.commands.failed;
+    for (size_t at = 0; at < view.commands.len && !tr->failed;) {
+        const char *text = (const char *)view.commands.data + at + 1;
+        int runs = view.commands.data[at] == 'f' || is_one_folder ? 1 : 2;
+        text_part whole = {strlen(text), TEXT_SCRIPT};
+        for (int k = 0; k < runs && !tr->failed; k++)
+            study_commands(tr, from, (const unsigned char *)text, &whole, 1, view.folders[k], file_folder, step, 0);
+        at += whole.end + 2;
+    }
+    free(view.commands.data);
+    if (tr->wants_manifest && !had_manifest && !tr->failed) {
+        mention_view own = {.tr = tr, .from = from, .is_started = is_started, .folders = {"", ""}};
+        out_buffer object = {0};
+        push_byte(&object, '(');
+        push_text(&object, tr->manifest, tr->manifest_len);
+        push_byte(&object, ')');
+        tr->failed |= object.failed || find_mentions(object.data, object.len, see_mention, &own) != 0;
+        free(object.data);
+        free(own.commands.data);
+    }
+    tr->depth--;
 }
 
 /*
@@ -1278,11 +1657,11 @@ static void follow_step(tracer *tr, int step)
     free(now.items);
 }
 
-/* Gives every JavaScript item the keywords of what it loads too, then judges the ones that commands start. */
-static void judge_items(tracer *tr)
+/* Gives every JavaScript item the keywords of what it loads, up to steps files away, then judges the ones that commands start. */
+static void judge_items(tracer *tr, int steps)
 {
     install_trace *out = tr->out;
-    for (int step = 0; step < TRACE_MAX_STEPS; step++)
+    for (int step = 0; step < steps; step++)
         for (size_t i = tr->link_count; i-- > 0;) {
             trace_item *from = &out->items[tr->links[i].from];
             from->hits = primitives_union(from->hits, out->items[tr->links[i].to].hits);
@@ -1297,13 +1676,15 @@ static void judge_items(tracer *tr)
 int trace_install(install_trace *out, const unsigned char *text, const text_part *parts, size_t count,
                   const package_source *source)
 {
-    tracer tr = {.out = out, .source = source, .budget = ARCHIVE_MAX_TAR_KEPT};
+    int is_whole = source != NULL && source->is_whole, step = 1;
+    tracer tr = {.out = out, .source = source, .most_steps = is_whole ? INT_MAX : TRACE_MAX_STEPS, .budget = ARCHIVE_MAX_TAR_KEPT};
     *out = (install_trace){0};
-    study_commands(&tr, SIZE_MAX, text, parts, count, "", "", 0);
+    study_commands(&tr, SIZE_MAX, text, parts, count, "", "", 0, 1);
     out->own_len = tr.commands.len;
-    for (int step = 1; step <= TRACE_MAX_STEPS && !tr.failed; step++)
+    for (; step <= tr.most_steps && tr.next.count > 0 && !tr.failed; step++)
         follow_step(&tr, step);
-    judge_items(&tr);
+    judge_items(&tr, step > TRACE_MAX_STEPS ? step : TRACE_MAX_STEPS);
+    out->is_partial = tr.too_many;
     if (tr.too_many)
         add_item(&tr, TRACE_UNREAD, "", SIZE_MAX, is_too_much);
     out->commands = take_bytes(&tr.commands, &out->commands_len);
@@ -1314,11 +1695,21 @@ int trace_install(install_trace *out, const unsigned char *text, const text_part
     }
     free(tr.next.items);
     free(tr.links);
+    free(tr.own_name);
+    free(tr.pushed);
     free(tr.manifest);
     free_name_list(&tr.disk);
     if (failed)
         complain("following the install scripts ran out of memory");
     return failed ? -1 : 0;
+}
+
+int is_started_js(const install_trace *trace, const char *name)
+{
+    for (size_t i = 0; i < trace->count; i++)
+        if (trace->items[i].kind == TRACE_JS && strcmp(trace->items[i].name, name) == 0)
+            return trace->items[i].step <= TRACE_MAX_STEPS || !is_scanned_js(name);
+    return 0;
 }
 
 const char *trace_kind_name(trace_kind kind)

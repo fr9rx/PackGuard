@@ -28,6 +28,12 @@ pub fn scanner_exe() -> Option<PathBuf> {
         .or_else(|| find_upwards("build/packguard.exe").filter(|p| p.is_file()))
 }
 
+/// Returns the malware file and the harmless file for light mode that come with the scanner `exe`, each if it is there.
+pub fn shipped_light_files(exe: &Path) -> [Option<PathBuf>; 2] {
+    ["light-malware.model", "light-harmless.model"]
+        .map(|name| Some(exe.with_file_name(name)).filter(|file| file.is_file()))
+}
+
 /// Looks for `relative` in every folder above this program and above the current folder.
 pub fn find_upwards(relative: &str) -> Option<PathBuf> {
     let starts = [env::current_exe().ok(), env::current_dir().ok()];

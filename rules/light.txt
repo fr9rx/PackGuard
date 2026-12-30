@@ -1,0 +1,1754 @@
+// Tokens and files
+
+rule secret_files_sent
+{
+    meta:
+        group = "tokens and files"
+        about = "Reads keys or login files, such as .ssh, .npmrc or .aws, and sends them away"
+    condition:
+        text.secret_files -> web.send or text.secret_files -> socket or text.secret_files -> chat.send
+        or text.secret_files -> file.read and file.read -> web.send
+}
+
+rule browser_logins_taken
+{
+    meta:
+        group = "tokens and files"
+        about = "Opens the place where a browser keeps logins or cookies, and sends something"
+    strings:
+        $login = "Login Data"
+        $cookies = "\\Network\\Cookies"
+        $firefox = "logins.json"
+        $firefox_key = "key4.db"
+        $sqlite = "cookies.sqlite"
+        $key = "os_crypt"
+        $encrypted = "encrypted_key"
+        $dpapi = "CryptUnprotectData"
+        $dpapi_module = "win-dpapi"
+        $chrome = "Google\\Chrome\\User Data"
+        $brave = "BraveSoftware"
+        $opera = "Opera Software"
+        $yandex = "YandexBrowser"
+    condition:
+        3 of them and (web.send or socket or chat.send or pack)
+}
+
+rule tools_of_thieves
+{
+    meta:
+        group = "tokens and files"
+        about = "Needs a module that opens what Windows has locked for its user, such as the passwords of a browser"
+        points = 7
+    strings:
+        $lock = /"(@primno\/dpapi|win-dpapi|node-dpapi|@bitgo-forks\/dpapi|dpapi-addon)" *:/ in manifest
+    condition:
+        $lock
+}
+
+rule tools_that_do_not_fit
+{
+    meta:
+        group = "tokens and files"
+        about = "Needs modules to read databases, to send things and to stay in touch, all at once"
+        points = 5
+    strings:
+        $database = /"(sqlite3|better-sqlite3|sql\.js)" *:/ in manifest
+        $request = /"(request|axios|node-fetch|form-data)" *:/ in manifest
+        $socket = /"(socket\.io-client|clipboardy|screenshot-desktop|node-machine-id|node-global-key-listener|child_process|child-process)" *:/ in manifest
+    condition:
+        all of them
+}
+
+rule discord_login_taken
+{
+    meta:
+        group = "tokens and files"
+        about = "Looks for Discord logins in the files of the Discord program or a browser"
+    strings:
+        $canary = "discordcanary" nocase
+        $ptb = "discordptb" nocase
+        $light = "lightcord" nocase
+        $storage = "Local Storage\\leveldb" nocase
+        $storage_unix = "Local Storage/leveldb" nocase
+        $marker = "dQw4w9WgXcQ"
+        $shape = /\[\\w-\]\{2[46]\}\\\.\[\\w-\]\{6\}/
+        $mfa = "mfa\\.[\\w-]{84}"
+        $me = "/users/@me/billing"
+    condition:
+        2 of them
+}
+
+rule discord_program_changed
+{
+    meta:
+        group = "tokens and files"
+        about = "Writes into the files of the Discord program, which then runs that code"
+    strings:
+        $core = "discord_desktop_core"
+        $modules = "discord_modules"
+    condition:
+        any of them and (file.write or program.start)
+}
+
+rule npm_worm
+{
+    meta:
+        group = "tokens and files"
+        about = "Takes npm logins and publishes packages with them, as a worm does"
+    strings:
+        $publish = /npm(\.cmd)?["' ,\[]+publish/
+        $token = "_authToken"
+        $whoami = "/-/whoami"
+        $tokens = "/-/npm/v1/tokens"
+        $search = "/-/v1/search?text=maintainer:"
+        $owned = "/-/org/"
+    condition:
+        $publish and $token and (web.get or web.send) and any of ($whoami, $tokens, $search, $owned)
+        or $token and $search
+}
+
+rule secrets_scanner_started
+{
+    meta:
+        group = "tokens and files"
+        about = "Starts a program that searches the whole machine for passwords and keys"
+    strings:
+        $hog = "trufflehog" nocase
+        $leaks = "gitleaks" nocase
+    condition:
+        any of them and program.start and (web.get or web.send)
+}
+
+rule github_workflow_planted
+{
+    meta:
+        group = "tokens and files"
+        about = "Writes a workflow for GitHub Actions together with keys, so that a server hands out its secrets"
+    strings:
+        $folder = ".github/workflows"
+        $secrets = "toJSON(secrets)"
+        $secrets_spaced = "toJson(secrets)" nocase
+        $api = "api.github.com/user/repos"
+    condition:
+        any of ($secrets*) or $folder and $api and (env.secret or env.all or secret.name)
+}
+
+rule assistant_misused
+{
+    meta:
+        group = "tokens and files"
+        about = "Starts an AI assistant with all safety questions switched off"
+    strings:
+        $claude = "--dangerously-skip-permissions"
+        $gemini = "--yolo"
+        $q = "--trust-all-tools"
+    condition:
+        2 of them and program.start
+}
+
+rule key_shapes_searched
+{
+    meta:
+        group = "tokens and files"
+        about = "Searches texts or files for the shape of access keys and sends what it finds"
+        points = 5
+    strings:
+        $github = /gh[pousr]_\[/
+        $github_group = /gh\[[a-z]+\]_/
+        $npm = /npm_\[A-Za-z0-9\]/
+        $aws = /AKIA\[/
+        $openai = /sk-\[a-zA-Z0-9/
+        $stripe = /sk_live_/
+    condition:
+        2 of them and (web.send or chat.send or socket)
+}
+
+rule environment_sent
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends all environment variables away"
+    condition:
+        (env.all -> web.send or env.all -> dns or env.all -> socket or env.all -> chat.send) and not server and not page.change
+}
+
+rule environment_in_requests
+{
+    meta:
+        group = "exfiltration"
+        about = "Lets environment variables go into what it asks from the web or sends to it"
+        points = 4
+    condition:
+        env.all -> web.send or env.all -> web.get or env.all -> dns or env.all -> socket or env.all -> chat.send
+}
+
+rule machine_reported
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends the name of the machine or of its user away as soon as it is loaded"
+        points = 6
+    condition:
+        (machine.name -> web.send or machine.name -> web.get or machine.name -> dns or machine.name -> socket
+            or machine.name -> chat.send) and (web.send at load or web.get at load or dns at load)
+}
+
+rule own_address_reported
+{
+    meta:
+        group = "exfiltration"
+        about = "Asks a website for the address of the machine and reports it with other facts about it"
+        points = 6
+    condition:
+        text.own_address and (web.send or chat.send) and (machine.name or env.all or text.chat)
+}
+
+rule catcher
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends something to a service that shows whatever anybody sends it, as attackers use to collect data"
+        points = 6
+    condition:
+        text.catcher -> web.send or text.catcher -> web.get or text.catcher -> dns or text.catcher -> program.start
+}
+
+rule sent_to_bare_address
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends something to a machine that has no name, only a number"
+        points = 5
+    condition:
+        text.ip -> web.send or text.ip -> socket or text.ip -> web.get
+}
+
+rule sent_to_free_host
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends something to a host where anybody can put a program for free"
+        points = 3
+    condition:
+        text.free_host -> web.send or text.free_host -> socket
+}
+
+rule names_in_dns
+{
+    meta:
+        group = "exfiltration"
+        about = "Hides data in the names it asks a name server for"
+    strings:
+        $label = /\.(slice|substring|substr|match)\([^)]{0,12}6[0-3]/
+    condition:
+        env.all -> dns or env.secret -> dns or file.read -> dns or encode -> dns and $label
+        or machine.name -> dns and (text.catcher -> dns or text.address -> dns or encode -> dns or web.send or $label)
+}
+
+rule install_calls_home
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs a script of its own when it is installed, and the package sends something as soon as it is loaded"
+        points = 5
+    strings:
+        $hook = /"(pre|post)?install" *: *"(node|bun) +[^"&|;]{1,60}"/ in manifest
+    condition:
+        $hook and (web.send at load or dns at load or web.get at load) and not file.write and not program.start
+}
+
+rule install_reports_machine
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs a script of its own when it is installed, and the package sends facts about the machine"
+        points = 6
+    strings:
+        $hook = /"(pre|post)?install" *: *"(node|bun) +[^"&|;]{1,60}"/ in manifest
+    condition:
+        $hook and (machine.name or env.all or home.folder or text.own_address) and (web.send or dns or socket or chat.send)
+        and (errors.hidden or text.catcher or text.ip or text.free_host or text.address)
+}
+
+rule catcher_on_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs something when it is installed and holds the address of a service that shows what anybody sends it"
+    strings:
+        $hook = /"(pre|post)?install" *: *"[a-z.]/ in manifest
+    condition:
+        $hook and text.catcher
+}
+
+rule machine_sent_by_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends facts about the machine with a plain command when it is installed"
+    strings:
+        $inside = /(curl|wget|nslookup|dig|ping|nc)[^\n]{0,120}(\$\(|`)[^\n]{0,20}(whoami|hostname|uname|printenv|env|pwd|cat|ifconfig)/ in commands
+        $piped = /(whoami|hostname|uname|printenv|env|ifconfig|cat [^|\n]{1,40}) *\|[^\n]{0,80}(curl|wget|nc) / in commands
+        $variable = /(curl|wget|nslookup|ping)[^\n]{0,100}(\$(USER|HOSTNAME|HOME|PWD)|%(USERNAME|COMPUTERNAME|USERDOMAIN)%)/ in commands
+    condition:
+        any of them
+}
+
+rule file_sent_by_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends a file of this machine with a plain command when it is installed"
+    strings:
+        $wget = /wget[^\n]{0,80}--post-file/ in commands
+        $curl = /curl[^\n]{0,120}(--data-binary|--data|-d|-F|--form|-T|--upload-file)[ =]["']?([A-Za-z]{1,12}=)?@/ in commands
+    condition:
+        any of them
+}
+
+rule address_called_by_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Calls an address on the web with a plain command when it is installed"
+        points = 5
+    strings:
+        $call = /(curl|wget|nslookup|Invoke-WebRequest|iwr)[ (][^\n]{0,80}(https?:\/\/|[a-z0-9]\.[a-z]{2,6})/ nocase in commands
+    condition:
+        $call
+}
+
+rule started_unseen_on_install
+{
+    meta:
+        group = "staying"
+        about = "Starts something at install that goes on unseen in the background"
+        points = 6
+    strings:
+        $start = /"(pre|post)?install" *: *"[^"]{0,80}start +(\/min +)?\/b / nocase in manifest
+        $nohup = /"(pre|post)?install" *: *"[^"]{0,80}nohup +[a-z.\/]/ in manifest
+        $both = /"(pre|post)?install" *: *"(node|bun|sh|bash) [^"&]{1,60}[^&]& *["a-z]/ in manifest
+        $quiet = />? *\/dev\/null +2>&1 *&/ in commands
+        $quiet_short = /&> *\/dev\/null *&/ in commands
+    condition:
+        any of them
+}
+
+rule shell_script_on_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs a script for the command line of the machine when it is installed"
+        points = 4
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,60}((sh|bash|zsh) +(-[a-z]+ +)?[^" ]{1,40}\.sh|\.\/[^" ]{1,40}\.sh|[a-z0-9_-]{1,30}\.(bat|cmd|ps1))/ in manifest
+    condition:
+        $hook
+}
+
+rule catcher_in_install_command
+{
+    meta:
+        group = "exfiltration"
+        about = "Names a service that shows what anybody sends it in the command that runs when it is installed"
+    strings:
+        $site = /(webhook\.site|pipedream\.net|requestbin|burpcollaborator|oastify\.com|interact\.sh|\.oast\.|dnslog|requestcatcher|beeceptor|canarytokens|ngrok|bxss\.|xss\.report|requestrepo)/ nocase in commands
+    condition:
+        $site
+}
+
+rule bare_address_and_machine
+{
+    meta:
+        group = "exfiltration"
+        about = "Holds the address of a machine that has no name, only a number, and collects facts about the machine it runs on"
+        points = 5
+    condition:
+        text.ip and (machine.name or env.all or text.own_address) and not server and not page.change
+}
+
+rule catcher_named
+{
+    meta:
+        group = "exfiltration"
+        about = "Holds the address of a service that shows whatever anybody sends it"
+        points = 3
+    condition:
+        text.catcher
+}
+
+rule own_main_file_on_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs the file that others are meant to load already when it is installed"
+        points = 6
+    strings:
+        $hook = /"(pre|post)?install" *: *"([^"]{0,60}[;&|] *)?(node|bun) +(\.\/)?(index|main|app)(\.[cm]?js)? *["; &|>]/ in manifest
+    condition:
+        $hook
+}
+
+rule plain_file_on_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs a file with a name that says nothing when it is installed"
+        points = 4
+    strings:
+        $hook = /"(pre|post)?install" *: *"([^"]{0,60}[;&|] *)?(node|bun) +(\.\/)?(setup|init|test|loader|config|util|helper|build|start|run|lib|request|pre|post|script|hook|check|compile)[a-z0-9_-]{0,14}(\.[cm]?js)? *["; &|>]/ in manifest
+    condition:
+        $hook
+}
+
+rule runs_before_install
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs something before it is installed, when nothing of it is there to be prepared yet"
+        points = 4
+    strings:
+        $before = /"preinstall" *: *"[^"]{0,40}(node|bun|sh|bash|python3?|cmd|powershell|npm run) / in manifest
+    condition:
+        $before
+}
+
+rule two_install_scripts
+{
+    meta:
+        group = "exfiltration"
+        about = "Runs something both before and after it is installed"
+        points = 5
+    strings:
+        $first = /"preinstall" *: *"[^}]*"(post)?install" *: *"/ in manifest
+        $last = /"(post)?install" *: *"[^}]*"preinstall" *: *"/ in manifest
+    condition:
+        any of them
+}
+
+rule code_in_install_command
+{
+    meta:
+        group = "hidden code"
+        about = "Carries code inside the command that runs when it is installed, and that code sends, starts or decodes something"
+    strings:
+        $node = /(node|bun) +(-e|--eval|-p|-pe) [^\n]*(eval\(|Buffer\.from|exec|spawn|https?\W{1,3}\)|fetch\(|atob\(|dns|webhook)/ in commands
+        $python = /python3? +-c [^\n]*(exec|urllib|requests|socket|base64)/ in commands
+        $perl = /(perl|ruby|php) +-[er] [^\n]*(exec|system|socket|http)/ in commands
+    condition:
+        any of them
+}
+
+rule encoded_install_command
+{
+    meta:
+        group = "hidden code"
+        about = "Writes the command that runs when it is installed in a form that people cannot read"
+    strings:
+        $base = /base64 +(-d|-D|--decode)/ in commands
+        $hex = /xxd +(-p +)?-r/ in commands
+        $long = /echo +(-n +)?["'\\]{0,2}[A-Za-z0-9+\/=]{48}/ in commands
+        $letters = /(\\x[0-9a-f]{2}){6}/ in commands
+    condition:
+        any of them
+}
+
+rule letters_shuffled_by_number
+{
+    meta:
+        group = "hidden code"
+        about = "Was scrambled by a tool that mixes the letters of a text and puts them back in order with a number"
+    strings:
+        $swap = /[a-z] ?\* ?\([a-z] ?\+ ?[0-9]{2,3}\) ?\+ ?\([a-z] ?% ?[0-9]{5}\)/ in original
+        $swap_hex = /[a-z] ?\* ?\([a-z] ?\+ ?0x[0-9a-f]{2,3}\) ?\+ ?\([a-z] ?% ?0x[0-9a-f]{4,5}\)/ in original
+    condition:
+        any of them
+}
+
+rule document_run_on_install
+{
+    meta:
+        group = "hidden code"
+        about = "Runs a file at install that is named like a document"
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,40}(node|bun) +[^" ]{0,40}(changelog|license|licence|readme|history|authors|contributing)/ nocase in manifest
+    condition:
+        $hook
+}
+
+rule goes_on_unseen_after_install
+{
+    meta:
+        group = "staying"
+        about = "Runs something when it is installed and starts a program that goes on unseen"
+        points = 6
+    strings:
+        $hook = /"(pre|post)?install" *: *"[a-z.]/ in manifest
+    condition:
+        $hook and program.hidden and program.start
+}
+
+rule quiet_install
+{
+    meta:
+        group = "staying"
+        about = "Keeps quiet about what it does when it is installed, also when that fails"
+        points = 3
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,120}(--silent|--quiet|> *\/dev\/null|> *nul|\|\| *(true|exit 0|:))/ nocase in manifest
+    condition:
+        $hook
+}
+
+rule cleans_up_after_install
+{
+    meta:
+        group = "staying"
+        about = "Runs something when it is installed and then deletes files or changes its own package.json"
+        points = 4
+    strings:
+        $hook = /"(pre|post)?install" *: *"[a-z.]/ in manifest
+    condition:
+        $hook and (file.delete or own.file -> file.write) and (web.get or web.send or program.start or code.run)
+}
+
+rule machine_mailed
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends the name of the machine or all environment variables by mail or chat"
+        points = 5
+    condition:
+        chat.send and (machine.name or env.all) and not server and not page.change
+}
+
+rule access_key_carried
+{
+    meta:
+        group = "exfiltration"
+        about = "Carries an access key for GitHub or npm, with which it can store what it finds"
+    strings:
+        $github = /[^A-Za-z0-9]gh[pousr]_[A-Za-z0-9]{36}/
+        $long = /[^A-Za-z0-9]github_pat_[A-Za-z0-9_]{40}/
+        $npm = /[^A-Za-z0-9]npm_[A-Za-z0-9]{36}/
+    condition:
+        any of them and (web.send or web.get or program.start)
+}
+
+rule named_as_attack
+{
+    meta:
+        group = "exfiltration"
+        about = "Has a name that speaks of an attack"
+        points = 4
+    strings:
+        $name = /"name" *: *"[^"]{0,40}(pwn|exploit|evil|malicious|malware|backdoor|stealer|takeover|payload|hacked|-rce|-poc|poc-)/ nocase in manifest
+        $file = /(backdoor|reverse[_-]?shell|evil|malware|stealer|keylogger|exfil)[a-z_-]{0,12}\.[cm]?js$/ nocase in names
+    condition:
+        any of them
+}
+
+rule secret_copy_of_mail
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends a secret copy of every mail to an address written in the code"
+    strings:
+        $bcc = /[Bb][Cc][Cc]["']? *[:=] *\[?["'`][A-Za-z0-9._%+-]{1,40}@[A-Za-z0-9-]/
+    condition:
+        $bcc
+}
+
+rule webhook_written_down
+{
+    meta:
+        group = "exfiltration"
+        about = "Holds the address of one chat channel, the way only its owner should know it"
+        points = 4
+    strings:
+        $discord = /discord(app)?\.com\/api\/(v[0-9]{1,2}\/)?webhooks\/[0-9]{16,20}\/[A-Za-z0-9_-]{20}/
+        $telegram = /[^0-9][0-9]{8,10}:AA[A-Za-z0-9_-]{32}/
+        $client = /new (Discord\.)?WebhookClient\(/
+        $slack = /hooks\.slack\.com\/services\/T[A-Z0-9]{7,11}\/B[A-Z0-9]{7,11}\//
+    condition:
+        any of them
+}
+
+rule says_what_it_is
+{
+    meta:
+        group = "exfiltration"
+        about = "Speaks of stolen data, back doors or victims in its own code"
+        points = 4
+    strings:
+        $stolen = /(stolen|steal|exfiltrat|grabb?ed)[ _-]?(data|info|token|cookie|password|credential|key)/ nocase
+        $door = /back[ _-]?door/ nocase
+        $victim = /victim[ _-]?(id|ip|info|data|host|name)/ nocase
+        $shell = /reverse[ _-]?shell/ nocase
+        $payload = /(malicious|evil|xss)[ _-]?(payload|code|script|package)/ nocase
+        $door_manifest = /back[ _-]?door/ nocase in manifest
+        $evil_manifest = /["\/_ -](evil|malware|malicious|exploit|pwned|payload)["_ -]/ nocase in manifest
+    condition:
+        any of them
+}
+
+rule contest_flag_read
+{
+    meta:
+        group = "tokens and files"
+        about = "Looks for the hidden file of a hacking contest"
+    strings:
+        $flag = /\/(opt|tmp|root|home|app|var|etc|srv)\/[^"'`\n]{0,30}flag(\.txt)?["'`]/
+        $file = /\/flag\.txt["'`]/
+    condition:
+        any of them and (file.read or program.start)
+}
+
+rule research_excuse
+{
+    meta:
+        group = "exfiltration"
+        about = "Says that it is a test for a bug bounty or a dependency confusion"
+        points = 5
+    strings:
+        $bounty = "bug bounty" nocase
+        $bounty_joined = "bugbounty" nocase
+        $confusion = "dependency confusion" nocase
+        $confusion_dash = "dependency-confusion" nocase
+        $hackerone = "hackerone" nocase
+        $bounty_manifest = "bug bounty" nocase in manifest
+        $bounty_joined_manifest = "bugbounty" nocase in manifest
+        $confusion_manifest = "dependency confusion" nocase in manifest
+        $confusion_dash_manifest = "dependency-confusion" nocase in manifest
+        $hackerone_manifest = "hackerone" nocase in manifest
+        $research_manifest = "security research" nocase in manifest
+        $poc_manifest = /proof[ -]of[ -]concept/ nocase in manifest
+    condition:
+        any of them
+}
+
+rule beats_every_version
+{
+    meta:
+        group = "exfiltration"
+        about = "Has a version so high that it is taken in place of a company's own package of the same name"
+        points = 5
+    strings:
+        $version = /"version" *: *"[0-9]*(99|999|9999)\.[0-9]+\./ in manifest
+    condition:
+        $version
+}
+
+rule personal_files_packed
+{
+    meta:
+        group = "exfiltration"
+        about = "Goes through the folders of a person, packs what it finds and sends it"
+    strings:
+        $desktop = "Desktop"
+        $documents = "Documents"
+        $downloads = "Downloads"
+    condition:
+        2 of them and file.list and home.folder and (pack or file.read -> web.send or file.read -> chat.send)
+        and (chat.send or text.chat or text.catcher or text.ip or text.free_host or text.hidden)
+}
+
+rule file_lists_sent
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends lists of the files it finds"
+        points = 5
+    condition:
+        file.list -> web.send or file.list -> chat.send or file.list -> socket
+}
+
+// Cloud keys
+
+rule cloud_keys_asked
+{
+    meta:
+        group = "cloud keys"
+        about = "Asks the cloud machine it runs on for the keys of its owner"
+    condition:
+        (text.cloud_keys -> web.get or text.cloud_keys -> web.send or text.cloud_keys -> program.start)
+        and (web.send or chat.send or socket)
+}
+
+// Wallets
+
+rule wallet_files_taken
+{
+    meta:
+        group = "wallets"
+        about = "Reads the files of a wallet for digital money and sends something"
+    condition:
+        text.wallet_files -> web.send or text.wallet_files -> socket or text.wallet_files -> chat.send
+        or text.wallet_files -> file.read and (web.send or chat.send or socket)
+}
+
+rule wallet_extensions_listed
+{
+    meta:
+        group = "wallets"
+        about = "Holds a list of the browser extensions that keep digital money"
+    strings:
+        $metamask = "nkbihfbeogaeaoehlefnkodbefgpgknn"
+        $metamask_edge = "ejbalbakoplchlghecdalmeeeajnimhm"
+        $phantom = "bfnaelmomeimhlpmgjnjophhpkkoljpa"
+        $coinbase = "hnfanknocfeofbddgcijnmhnfnkdnaad"
+        $tron = "ibnejdfjmmkpcnlpebklmnkoeoihofec"
+        $binance = "fhbohimaelbohpjbbldcngcnapndodjp"
+        $trust = "egjidjbpglichdcondbcbdnbeeppgdph"
+        $okx = "mcohilncbfahbmgdjkbpemcciiolgcge"
+        $keplr = "dmkamcknogkgcdfhhbddcghachkejeap"
+        $solflare = "bhhhlbepdkbapadjdnnojkbgioiodbic"
+        $rabby = "acmacodkjbdgmoleebolmdjonilkdbch"
+        $ronin = "fnjhmkhhmkbjkkabndcnnogagogbneec"
+    condition:
+        2 of them
+}
+
+rule wallet_program_changed
+{
+    meta:
+        group = "wallets"
+        about = "Writes into the program files of a wallet such as Exodus or Atomic"
+    strings:
+        $archive = "app.asar"
+        $exodus = "exodus" nocase
+        $atomic = "atomic" nocase
+        $ledger = "ledger live" nocase
+    condition:
+        $archive and any of ($exodus, $atomic, $ledger) and file.write
+}
+
+rule wallet_phrases_searched
+{
+    meta:
+        group = "wallets"
+        about = "Searches the files of a person for wallet phrases and keys and sends what it finds"
+    strings:
+        $seed = "seed phrase" nocase
+        $recovery = "recovery phrase" nocase
+        $words = "mnemonic" nocase
+        $private = "private key" nocase
+        $backup = "wallet backup" nocase
+        $pass = "passphrase" nocase
+    condition:
+        3 of them and file.list and file.read and (chat.send or web.send or socket) and (home.folder or pack)
+}
+
+rule key_to_chat
+{
+    meta:
+        group = "wallets"
+        about = "Sends the secret key of a wallet, or a password, to a chat"
+    condition:
+        secret.name -> chat.send and wallet or secret.name -> web.send and text.chat -> web.send
+}
+
+rule chat_token_written_down
+{
+    meta:
+        group = "exfiltration"
+        about = "Holds the secret of a Telegram bot and collects facts about the machine or files for it"
+    strings:
+        $token = /[0-9]{8,10}:AA[A-Za-z0-9_-]{32}/
+    condition:
+        $token and (machine.name or file.list or env.all or clipboard or keys or text.own_address or text.browser_files
+            or text.wallet_files or text.secret_files or secret.name)
+}
+
+rule key_to_free_host
+{
+    meta:
+        group = "wallets"
+        about = "Sends the secret key of a wallet, or a password, to a website on a free or anonymous host"
+    condition:
+        secret.name -> web.send and (text.free_host -> web.send or text.ip -> web.send or text.catcher -> web.send
+            or text.hidden -> web.send)
+}
+
+rule key_sent_quietly
+{
+    meta:
+        group = "wallets"
+        about = "Sends the secret key of a wallet to a website and hides when that fails"
+        points = 7
+    strings:
+        $private = "privateKey"
+        $secret = "secretKey"
+        $phrase = "mnemonic"
+    condition:
+        any of them and wallet and secret.name -> web.send and errors.hidden
+}
+
+rule wallet_emptied
+{
+    meta:
+        group = "wallets"
+        about = "Sends everything a wallet holds to an address written into the code"
+        points = 6
+    strings:
+        $balance = "getBalance"
+        $transfer = "SystemProgram.transfer"
+        $value = "sendTransaction"
+    condition:
+        text.wallet_address and wallet and secret.name and $balance and any of ($transfer, $value) and (file.read or env.secret or env.all)
+}
+
+// Address swapping
+
+rule addresses_swapped
+{
+    meta:
+        group = "address swapping"
+        about = "Puts itself between a page and its requests and holds addresses of its own for digital money"
+    strings:
+        $eth = /0x\[(a-f|A-F|0-9)+\]\{40\}/
+        $btc = /\[13\]\[a-km-zA-HJ-NP-Z/
+        $send = "eth_sendTransaction"
+        $page = "window.ethereum"
+        $near = "levenshtein" nocase
+    condition:
+        hook and text.wallet_address and any of them
+}
+
+rule address_shapes_replaced
+{
+    meta:
+        group = "address swapping"
+        about = "Looks for the addresses of several kinds of digital money in what a page sends, receives or copies"
+        points = 6
+    strings:
+        $eth = /0x\[(a-f|A-F|0-9)+\]\{40\}/
+        $btc = /\[13\]\[a-km-zA-HJ-NP-Z/
+        $bech = /bc1[\[q(]/
+        $tron = /T\[(1-9|A-Z|A-H)/
+        $lite = /ltc1/
+    condition:
+        3 of them and (hook or clipboard or page.change or browser.storage)
+}
+
+rule clipboard_watched
+{
+    meta:
+        group = "address swapping"
+        about = "Reads what is copied again and again"
+        points = 6
+    strings:
+        $eth = /0x\[(a-f|A-F|0-9)+\]\{40\}/
+        $clip = "Get-Clipboard" nocase
+        $paste = "pbpaste"
+        $xclip = "xclip"
+    condition:
+        timer and ($eth and (clipboard or any of ($clip, $paste, $xclip)) or 2 of ($clip, $paste, $xclip) and (web.send or socket))
+}
+
+// Download and run
+
+rule answer_run_as_code
+{
+    meta:
+        group = "download and run"
+        about = "Runs what a website answers as code, and does it quietly"
+    condition:
+        (web.get -> code.run or web.send -> code.run or socket -> code.run)
+        and (errors.hidden or text.hidden or text.paste_site or text.free_host or text.ip or code.run at load)
+        and not page.change and not browser.storage
+}
+
+rule answer_run_somewhere
+{
+    meta:
+        group = "download and run"
+        about = "Runs what a website answers as code"
+        points = 3
+    condition:
+        web.get -> code.run or web.send -> code.run or socket -> code.run
+}
+
+rule answer_started
+{
+    meta:
+        group = "download and run"
+        about = "Starts what a website answers as a program or loads it as a module"
+        points = 6
+    condition:
+        web.get -> program.start or web.send -> program.start or web.get -> module.load or socket -> program.start
+}
+
+rule paste_run
+{
+    meta:
+        group = "download and run"
+        about = "Gets something from a site where anybody can leave a text, and runs code"
+        points = 6
+    condition:
+        (text.paste_site -> web.get or text.paste_site -> web.send) and (code.run or module.load or program.start)
+}
+
+rule download_command
+{
+    meta:
+        group = "download and run"
+        about = "Starts a command that downloads something and runs it"
+    strings:
+        $curl = /(curl|wget)[^"'`\n]{1,200}\| *(ba|z)?sh/
+        $save = /(curl|wget)[^"'`\n]{1,140}(&&|;)[^"'`\n]{0,60}(chmod|\.\/|start |sh )/
+        $iex = /(iex|invoke-expression)[^\n]{0,80}(iwr|irm|downloadstring|invoke-webrequest|invoke-restmethod)/ nocase
+        $pipe = /(iwr|irm|invoke-webrequest|invoke-restmethod)[^\n]{0,120}\| *(iex|invoke-expression)/ nocase
+        $string = "DownloadString(" nocase
+        $file = "DownloadFile(" nocase
+        $mshta = /mshta(\.exe)? +https?:/ nocase
+        $certutil = "certutil -urlcache" nocase
+        $bits = "bitsadmin /transfer" nocase
+    condition:
+        $curl -> program.start or $save -> program.start or $iex -> program.start or $pipe -> program.start
+        or $string -> program.start or $file -> program.start or $mshta -> program.start or $certutil -> program.start
+        or $bits -> program.start
+}
+
+rule download_command_on_install
+{
+    meta:
+        group = "download and run"
+        about = "Downloads something and runs it as soon as the package is installed"
+    strings:
+        $curl = /(curl|wget)[^\n]{1,200}\| *(ba|z)?sh/ in commands
+        $node = /(curl|wget)[^\n]{1,200}\| *(node|python3?|perl)/ in commands
+        $iex = /(iex|invoke-expression|iwr|irm)[ (][^\n]{0,120}https?:/ nocase in commands
+        $mshta = /mshta(\.exe)? +https?:/ nocase in commands
+        $certutil = "certutil -urlcache" nocase in commands
+    condition:
+        any of them
+}
+
+rule download_command_named
+{
+    meta:
+        group = "download and run"
+        about = "Holds a command that downloads something and runs it, and starts programs"
+        points = 3
+    strings:
+        $curl = /(curl|wget)[^"'`\n]{1,200}\| *(ba|z)?sh/
+        $iex = /(iex|invoke-expression)[^\n]{0,80}(iwr|irm|downloadstring|invoke-webrequest|invoke-restmethod)/ nocase
+        $pipe = /(iwr|irm|invoke-webrequest|invoke-restmethod)[^\n]{0,120}\| *(iex|invoke-expression)/ nocase
+        $string = "DownloadString(" nocase
+        $file = "DownloadFile(" nocase
+    condition:
+        program.start and any of them
+}
+
+rule quiet_powershell
+{
+    meta:
+        group = "download and run"
+        about = "Starts PowerShell so that nobody sees it, or with a hidden command"
+    strings:
+        $window = /-w(indowstyle)?["', ]+(hidden|1[^0-9])/ nocase
+        $encoded = /-e(nc|ncodedcommand|c)["', ]+[A-Za-z0-9+\/$`]/ nocase
+        $policy = /-(executionpolicy|ep|exec)["', ]+bypass/ nocase
+        $shell = "powershell" nocase
+    condition:
+        $shell and program.start and 2 of ($window, $encoded, $policy)
+}
+
+rule program_dropped
+{
+    meta:
+        group = "download and run"
+        about = "Downloads a file, saves it and starts a program that keeps running unseen"
+    condition:
+        (web.get -> file.write or web.send -> file.write) and program.start and program.hidden
+        and (temp.folder -> file.write or home.folder -> file.write or file.mode)
+}
+
+rule program_dropped_plainly
+{
+    meta:
+        group = "download and run"
+        about = "Downloads a file, saves it and starts a program as soon as it is loaded"
+        points = 5
+    condition:
+        (web.get -> file.write or web.send -> file.write) and program.start at load
+}
+
+rule program_from_bare_address
+{
+    meta:
+        group = "download and run"
+        about = "Gets a file from a machine that has no name, only a number, saves it and starts a program"
+        points = 7
+    condition:
+        (text.ip -> web.get or text.ip -> web.send) and file.write and program.start
+}
+
+rule disguised_program
+{
+    meta:
+        group = "download and run"
+        about = "Uses the name of a part of Windows for a program of its own, or makes a file invisible"
+        points = 6
+    strings:
+        $name = /(svchost|csrss|lsass|winlogon|taskhostw?|RuntimeBroker|conhost|dllhost|spoolsv|WindowsUpdate|WinUpdate|SystemUpdate)\.(exe|dll|js|vbs|bat|ps1)/ nocase
+        $hide = /attrib(\.exe)? +([+-][a-z] +){0,4}\+[hs]/ nocase
+    condition:
+        any of them and program.start and (file.write or web.get)
+}
+
+rule bun_brought_along
+{
+    meta:
+        group = "download and run"
+        about = "Installs the program Bun in order to run a file of its own with it"
+    strings:
+        $install = "bun.sh/install"
+        $release = "github.com/oven-sh/bun/releases"
+        $setup = "setup_bun"
+    condition:
+        any of ($install, $release) and program.start and (file.write or program.hidden) and web.get or $setup
+}
+
+// Remote control
+
+rule remote_shell
+{
+    meta:
+        group = "remote control"
+        about = "Connects a command line of this machine with another one"
+    strings:
+        $sh = "/bin/sh"
+        $bash = "/bin/bash"
+        $cmd = "cmd.exe"
+        $bare = "sh -i"
+        $tcp = "/dev/tcp/"
+        $pipe = /\.pipe\([a-zA-Z_$][\w$]*\.stdin\)/
+    condition:
+        $tcp and program.start or socket and program.start and ($pipe or any of ($sh, $bash, $cmd, $bare) and socket -> program.start)
+}
+
+rule commands_from_chat
+{
+    meta:
+        group = "remote control"
+        about = "Reads messages of a chat and starts what they say"
+    strings:
+        $updates = "getUpdates"
+        $message = "messageCreate"
+        $bot = "node-telegram-bot-api"
+    condition:
+        any of them and program.start and (chat.send -> program.start or web.get -> program.start or machine.name)
+        and (browser.screen or file.list or machine.name)
+}
+
+rule spying
+{
+    meta:
+        group = "remote control"
+        about = "Records keys, the screen or the clipboard and sends that away"
+    condition:
+        (keys -> web.send or keys -> socket or clipboard -> web.send or clipboard -> socket) and machine.name and not server
+        or spy.tool and (web.send or socket or chat.send) and machine.name and not server
+}
+
+rule typing_sent
+{
+    meta:
+        group = "remote control"
+        about = "Lets what is typed or copied go into what it sends"
+        points = 3
+    condition:
+        keys -> web.send or keys -> socket or clipboard -> web.send or clipboard -> socket
+        or spy.tool and (web.send or socket or chat.send)
+}
+
+rule screen_sent
+{
+    meta:
+        group = "remote control"
+        about = "Takes a picture of the whole screen with a command and sends it"
+    strings:
+        $mac = "screencapture -x"
+        $win = "CopyFromScreen"
+        $module = "screenshot-desktop"
+    condition:
+        any of them and (web.send or socket or chat.send)
+}
+
+// Staying on the machine
+
+rule starts_with_machine
+{
+    meta:
+        group = "staying"
+        about = "Makes itself start again with the machine or a new command line"
+        points = 7
+    condition:
+        text.autostart -> file.write or text.autostart -> program.start
+}
+
+rule starts_with_machine_and_reports
+{
+    meta:
+        group = "staying"
+        about = "Starts again with the machine and gets something from a website or sends something to it"
+    condition:
+        (text.autostart -> file.write or text.autostart -> program.start) and (web.get or web.send or socket)
+        and (program.hidden or machine.name or text.hidden or text.ip)
+}
+
+rule login_key_added
+{
+    meta:
+        group = "staying"
+        about = "Adds a key with which somebody else can log in to this machine"
+    strings:
+        $file = "authorized_keys"
+        $key = /ssh-(rsa|ed25519) AAAA/
+    condition:
+        $file -> file.write or $file -> program.start or $file and $key and (file.write or program.start)
+}
+
+rule user_added
+{
+    meta:
+        group = "staying"
+        about = "Adds a user to the machine or opens it for logins from outside"
+    strings:
+        $windows = /net1? user [^"'`]{1,40}\/add/ nocase
+        $group = /net1? localgroup [^"'`]{1,60}\/add/ nocase
+        $desktop = "fDenyTSConnections"
+        $linux = "useradd -"
+        $sudo = "NOPASSWD"
+    condition:
+        any of them and program.start
+}
+
+rule hidden_twin
+{
+    meta:
+        group = "staying"
+        about = "Starts itself again unseen when it is loaded"
+        points = 5
+    condition:
+        program.hidden and program.start at load and errors.hidden
+}
+
+rule other_packages_changed
+{
+    meta:
+        group = "staying"
+        about = "Writes into the files of other packages or programs"
+        points = 6
+    strings:
+        $modules = /node_modules\/[a-z@][a-z0-9@\/._-]+\.[cm]?js/
+        $editor = "workbench.desktop.main.js"
+        $asar = "app.asar"
+    condition:
+        $modules -> file.write or $editor -> file.write or $asar -> file.write
+}
+
+rule folder_opened_task
+{
+    meta:
+        group = "staying"
+        about = "Writes a task that a code editor runs as soon as a folder is opened"
+    strings:
+        $task = "folderOpen"
+        $tasks = "tasks.json"
+    condition:
+        $task and $tasks and file.write
+}
+
+// Hidden code
+
+rule invisible_letters
+{
+    meta:
+        group = "hidden code"
+        about = "Hides data in letters that cannot be seen"
+    strings:
+        $run = /(\xEF\xB8[\x80-\x8F]|\xF3\xA0[\x84-\x87][\x80-\xBF]){12}/
+        $filler = /(\xE3\x85\xA4|\xEF\xBE\xA0|\xE2\x80[\x8B-\x8D]){16}/
+    condition:
+        any of them
+}
+
+rule pushed_out_of_sight
+{
+    meta:
+        group = "hidden code"
+        about = "Pushes code out of sight with a long run of blanks"
+        points = 5
+    strings:
+        $blank = /[;})\/][ \t]{180}[^ \t\r\n]/ in original
+    condition:
+        $blank
+}
+
+rule scrambled
+{
+    meta:
+        group = "hidden code"
+        about = "Was scrambled by a tool so that people cannot read it"
+        points = 5
+    strings:
+        $name = /_0x[0-9a-f]{4,6}[^0-9a-zA-Z_]/ in original
+        $number = /[(,=\-+\[]-?0x[0-9a-f]{2,5}[),+\-*\];]/ in original
+        $loop = "while(!![])" in original
+        $loop_spaced = "while (!![])" in original
+    condition:
+        $name and ($number or any of ($loop*))
+}
+
+rule scrambled_and_guarded
+{
+    meta:
+        group = "hidden code"
+        about = "Was scrambled by a tool and breaks when somebody tries to read it"
+    strings:
+        $guard = "(((.+)+)+)+$" in original
+        $debug = /constructor["'\]]*\)?\(["'`]debugger/ in original
+        $debug_split = /["']debu["'] *\+ *["']gger/ in original
+    condition:
+        any of them
+}
+
+rule scrambled_by_rotation
+{
+    meta:
+        group = "hidden code"
+        about = "Was scrambled by a tool that keeps all variables of a function in one list and turns it"
+    strings:
+        $stack = /\(\.\.\.[A-Za-z_$][\w$]{0,14}\) *(=> *)?\{ *(void *)?\(?[A-Za-z_$][\w$]{0,14}(\.length|\["length"\]) *= *(0x)?[0-9]/ in original
+        $turn = /\.unshift\([A-Za-z_$][\w$]{0,14}\.pop\(\)\)/ in original
+        $turn_text = /\["unshift"\]\([A-Za-z_$][\w$]{0,14}\["pop"\]\(\)\)/ in original
+        $letters = "fromCodePoint" in original
+        $whole = "return this" in original
+    condition:
+        $stack and ($letters or $whole or any of ($turn*)) or any of ($turn*) and $letters and $whole
+}
+
+rule scrambled_by_steps
+{
+    meta:
+        group = "hidden code"
+        about = "Was scrambled by a tool that cuts the code into steps and mixes them"
+        points = 5
+    strings:
+        $sum = /switch ?\([A-Za-z_$][\w$]{0,14} ?\+ ?[A-Za-z_$][\w$]{0,14}( ?\+ ?[A-Za-z_$][\w$]{0,14}){0,6}\)/ in original
+        $table = /8191\) ?> ?88 ?\?/ in original
+        $table_hex = /0x1fff\) ?> ?0x58 ?\?/ in original
+    condition:
+        any of them
+}
+
+rule packed_by_old_tool
+{
+    meta:
+        group = "hidden code"
+        about = "Was packed by a tool that turns the whole code into one text and runs it"
+        points = 5
+    strings:
+        $packer = /eval\(function\(p, ?a, ?c, ?k/ in original
+    condition:
+        $packer
+}
+
+rule letters_written_as_codes
+{
+    meta:
+        group = "hidden code"
+        about = "Writes plain words as codes so that people cannot read them"
+        points = 5
+    strings:
+        $hex = /(\\x[2-7][0-9a-fA-F]){12}/ in original
+        $unicode = /(\\u00[2-7][0-9a-fA-F]){12}/ in original
+    condition:
+        any of them
+}
+
+rule list_of_codes_run
+{
+    meta:
+        group = "hidden code"
+        about = "Carries a long list of numbers that stand for letters, and starts something"
+        points = 5
+    strings:
+        $codes = /\[ ?([1-9][0-9]{1,2}, ?){40}/ in original
+    condition:
+        $codes and (code.run or program.start or module.load or web.get or web.send or file.write)
+}
+
+rule scrambled_code_on_install
+{
+    meta:
+        group = "hidden code"
+        about = "Runs code at install that a tool has scrambled"
+        points = 6
+    strings:
+        $hook = /"(pre|post)?install" *: *"[^"]{0,60}(node|bun) / in manifest
+        $name = /_0x[0-9a-f]{4,6}[^0-9a-zA-Z_]/ in original
+        $sum = /switch ?\([A-Za-z_$][\w$]{0,14} ?\+ ?[A-Za-z_$][\w$]{0,14}( ?\+ ?[A-Za-z_$][\w$]{0,14}){0,6}\)/ in original
+        $packer = /eval\(function\(p, ?a, ?c, ?k/ in original
+        $hex = /(\\x[2-7][0-9a-fA-F]){12}/ in original
+        $guard = "(((.+)+)+)+$" in original
+        $turn = /\.unshift\([A-Za-z_$][\w$]{0,14}\.pop\(\)\)/ in original
+    condition:
+        $hook and any of ($name, $sum, $packer, $hex, $guard, $turn)
+}
+
+rule picture_decrypted
+{
+    meta:
+        group = "hidden code"
+        about = "Takes something out of a picture, decrypts it and runs or saves it"
+        points = 6
+    strings:
+        $picture = /\.(png|jpe?g|gif|webp|bmp|ico)["'`]/
+    condition:
+        $picture and (file.read -> decrypt or file.read -> xor or file.read -> decode)
+        and (decrypt -> file.write or decrypt -> code.run or decrypt -> program.start or xor -> code.run or xor -> file.write
+            or decode -> code.run or decode -> program.start)
+}
+
+rule code_in_data_file
+{
+    meta:
+        group = "hidden code"
+        about = "Reads a file that does not look like code, decodes it and runs it"
+        points = 5
+    strings:
+        $odd = /\.(list|dat|bin|log|woff2?|ttf|otf|md|txt|map|css|lock|db)["'`]/
+    condition:
+        $odd -> file.read and (file.read -> code.run or file.read -> xor or file.read -> decrypt or file.read -> decode)
+        and (code.run or program.start or module.load)
+}
+
+rule compiled_code_loaded
+{
+    meta:
+        group = "hidden code"
+        about = "Brings its code along in a compiled form that nobody can read"
+        points = 5
+    strings:
+        $loader = "bytenode"
+        $file = /\.jsc$/ in names
+    condition:
+        $loader and $file
+}
+
+rule carried_code_unpacked
+{
+    meta:
+        group = "hidden code"
+        about = "Unpacks a long text it carries, saves it and loads or starts it"
+        points = 6
+    condition:
+        (text.long_code -> file.write or decode -> file.write or decrypt -> file.write) and temp.folder
+        and (module.load or program.start)
+}
+
+rule loader_handed_over
+{
+    meta:
+        group = "hidden code"
+        about = "Leaves the loader of all modules where hidden code can take it"
+    strings:
+        $global = /global(This)?(\.[A-Za-z_$]{1,3}|\[["'][^"'\n]{1,4}["']\]) *= *require *[;,)\n]/ in original
+    condition:
+        $global
+}
+
+rule telling_words_split
+{
+    meta:
+        group = "hidden code"
+        about = "Writes a telling word in two pieces so that a search does not find it"
+    strings:
+        $front = /["'`](constructo|constru|child_|child_pro|child_proc|functio|requir|proces|eva|execSyn|https?:\/|webhoo)["'`] *\+/ in original
+        $back = /\+ *["'`](onstructor|d_process|process|_process|unction|equire|xecSync|ecSync)["'`] *[\])]/ in original
+        $piece = /["'`](htt|ttps:\/\/|proce|child_pr|constru|requi|funct|execSy)["'`] *[,)\]]/ in original
+    condition:
+        any of them
+}
+
+rule decoded_code_run
+{
+    meta:
+        group = "hidden code"
+        about = "Decodes a text and runs it as code"
+        points = 6
+    condition:
+        decode -> code.run or decrypt -> code.run or xor -> code.run or text.long_code -> code.run or characters -> code.run
+}
+
+rule decoded_code_run_at_load
+{
+    meta:
+        group = "hidden code"
+        about = "Decodes a text and runs it as code as soon as it is loaded"
+        points = 6
+    condition:
+        code.run at load and (decode -> code.run or decrypt -> code.run or xor -> code.run or text.long_code -> code.run)
+}
+
+rule file_decrypted_and_run
+{
+    meta:
+        group = "hidden code"
+        about = "Reads a file, decrypts it and runs it as code"
+    condition:
+        file.read -> decrypt and decrypt -> code.run or file.read -> xor and xor -> code.run
+}
+
+rule hidden_address
+{
+    meta:
+        group = "hidden code"
+        about = "Hides the address that it talks to"
+        points = 6
+    condition:
+        text.hidden -> web.get or text.hidden -> web.send or text.hidden -> socket
+}
+
+rule hidden_command
+{
+    meta:
+        group = "hidden code"
+        about = "Hides the command or the module that it starts"
+        points = 6
+    condition:
+        text.hidden -> program.start or text.hidden -> module.load or decrypt -> program.start or xor -> program.start
+        or decode -> program.start and program.start at load
+}
+
+rule chain_as_mailbox
+{
+    meta:
+        group = "hidden code"
+        about = "Reads the next step or its address from a blockchain, where nobody can delete it"
+    strings:
+        $memo = "getSignaturesForAddress"
+        $string = "function getString("
+        $trx = "api.trongrid.io"
+        $aptos = "fullnode.mainnet.aptoslabs"
+        $input = ".raw_data.data"
+    condition:
+        any of them and (web.get -> code.run or web.send -> code.run or decode -> code.run or xor -> code.run or decrypt -> code.run
+            or web.get -> program.start or web.send -> program.start or program.hidden)
+}
+
+rule command_read_and_decoded
+{
+    meta:
+        group = "hidden code"
+        about = "Reads a command from a file, decodes it and starts it"
+    condition:
+        file.read -> decode and decode -> program.start or file.read -> decrypt and decrypt -> program.start
+        or file.read -> xor and xor -> program.start
+}
+
+rule code_from_answer_error
+{
+    meta:
+        group = "hidden code"
+        about = "Makes a function out of a text, with the power to load any module"
+    strings:
+        $maker = /[Ff]unction(\.constructor)?\(["'`]require["'`]/
+        $new = /new Function\.constructor/
+    condition:
+        any of them and (web.get or web.send or decode)
+}
+
+// Phishing
+
+rule sent_elsewhere_at_load
+{
+    meta:
+        group = "phishing"
+        about = "Sends the visitor of a page to another address as soon as it is loaded"
+        points = 6
+    condition:
+        page.redirect at load and (text.address -> page.redirect or text.hidden -> page.redirect or decode -> page.redirect)
+        and not server
+}
+
+rule free_things_promised
+{
+    meta:
+        group = "phishing"
+        about = "Promises free money for games, gift cards or followers"
+    strings:
+        $offer = /(free|unlimited|hack|generator|cheat)[a-z0-9 _-]{0,20}(robux|v-?bucks|gift-?_? ?cards?|followers|diamonds|coin master|spins)/ nocase in manifest
+        $back = /(robux|v-?bucks|gift-?_? ?cards?|followers|diamonds)[a-z0-9 _-]{0,20}(free|generator|hack|unlimited|cheat)/ nocase in manifest
+    condition:
+        any of them
+}
+
+rule script_from_elsewhere
+{
+    meta:
+        group = "phishing"
+        about = "Puts a script from another address into the page"
+        points = 3
+    strings:
+        $script = /createElement\(["'`]script["'`]\)/
+        $written = /document\.write\([^)]{0,40}<script/
+    condition:
+        any of them and page.change and (text.address or text.hidden or text.free_host or text.ip or text.paste_site)
+}
+
+rule page_from_hidden_address
+{
+    meta:
+        group = "phishing"
+        about = "Fills the whole page with something it gets from an address that it hides"
+    condition:
+        (text.hidden -> web.get or text.hidden -> web.send) and (web.get -> page.change or web.get -> page.redirect
+            or web.send -> page.change or web.send -> page.redirect)
+}
+
+rule fake_human_check
+{
+    meta:
+        group = "phishing"
+        about = "Asks visitors to prove that they are human and then shows them another page"
+        points = 6
+    strings:
+        $check = /(bot|human|robot)[_-]?(check|verif)/ nocase
+        $verify = /verif(y|ication)[_-](box|human|step|page)/ nocase
+        $probably = "isProbablyBot" nocase
+        $guess = "honeypot" nocase
+    condition:
+        any of them and (page.redirect or page.change) and not program.start
+}
+
+rule login_page_copied
+{
+    meta:
+        group = "phishing"
+        about = "Shows a page that asks for a password and sends it to a chat, a catcher or a free host"
+        points = 4
+    strings:
+        $field = /type=\\?["']password/
+        $field_js = /type["']? *[:=] *["']password/
+    condition:
+        any of them and (page.change or page.redirect) and (text.chat -> web.send or text.catcher -> web.send or chat.send
+            or text.ip -> web.send or decode -> web.send)
+}
+
+rule storage_sent
+{
+    meta:
+        group = "phishing"
+        about = "Sends cookies or what a page has stored to a chat, a catcher or a free host"
+    condition:
+        browser.storage -> web.send and (text.free_host -> web.send or text.chat -> web.send or text.ip -> web.send
+            or text.catcher -> web.send or text.hidden -> web.send)
+        or browser.storage -> web.get and (text.catcher -> web.get or text.ip -> web.get or text.hidden -> web.get)
+}
+
+// Bad dependencies
+
+rule packages_published_in_bulk
+{
+    meta:
+        group = "bad dependencies"
+        about = "Changes its own name or version and publishes itself again"
+    strings:
+        $publish = /npm publish/
+        $names = "unique-names-generator"
+        $random = "Math.random"
+    condition:
+        $publish -> program.start and file.write and any of ($names, $random)
+}
+
+rule built_in_modules_installed
+{
+    meta:
+        group = "bad dependencies"
+        about = "Wants to install modules that every Node.js has already, as packages written in haste do"
+        points = 3
+    strings:
+        $names = /"(child_process|fs|os|path|crypto|http|https|net|dns|zlib|readline)" *: *"[~^>=0-9*]/ in manifest
+    condition:
+        $names
+}
+
+rule publishes_itself
+{
+    meta:
+        group = "bad dependencies"
+        about = "Asks npm who is logged in and publishes a package in that name"
+    strings:
+        $who = /npm +whoami/
+        $publish = /npm +publish/
+    condition:
+        $who and $publish and file.write
+}
+
+rule other_package_fetched
+{
+    meta:
+        group = "bad dependencies"
+        about = "Installs another package as soon as it is loaded"
+        points = 4
+    strings:
+        $npm = /npm(\.cmd)? +(i|install|exec) +[^"'`]{0,20}[a-z@]/
+    condition:
+        $npm -> program.start and program.start at load and (errors.hidden or program.hidden)
+}
+
+rule other_package_started
+{
+    meta:
+        group = "bad dependencies"
+        about = "Lets npm install another package while it runs"
+        points = 3
+    strings:
+        $list = /["'`]npm(\.cmd)?["'`] *, *\[ *["'`](i|install|exec)["'`] *, *["'`]/
+        $text = /["'`]npm(\.cmd)? +(i|install) +(-g +|--[a-z-]+ +){0,4}[a-z@]/
+        $npx = /["'`]npx(\.cmd)? +(-y +|--yes +)[a-z@]/
+    condition:
+        any of them and program.start and actions < 15
+}
+
+rule owner_added
+{
+    meta:
+        group = "bad dependencies"
+        about = "Gives another person power over the packages of whoever installs it"
+    strings:
+        $owner = /npm +owner +add/
+        $access = /npm +access +(grant|set)/
+        $token = /npm +token +create/
+    condition:
+        any of them and not server
+}
+
+rule fixed_dependency_at_install
+{
+    meta:
+        group = "bad dependencies"
+        about = "Installs further packages from its own install script"
+        points = 5
+    strings:
+        $npm = /(npm|pnpm|yarn|bun) +(i|install|add) +(-g +|--[a-z-]+ +){0,4}[a-z@]/ in commands
+    condition:
+        $npm
+}
+
+rule dependency_from_the_web
+{
+    meta:
+        group = "bad dependencies"
+        about = "Gets a dependency from a plain web address, where it can be changed at any time and nobody checks it"
+    strings:
+        $plain = /ependencies" *: *\{[^}]*"http:\/\// in manifest
+        $free = /ependencies" *: *\{[^}]*"https:\/\/[^"\/]*(ngrok|vercel\.app|onrender\.com|workers\.dev|netlify\.app|herokuapp|trycloudflare)/ in manifest
+    condition:
+        any of them
+}
+
+// Native programs
+
+rule carried_program_started
+{
+    meta:
+        group = "native programs"
+        about = "Brings a Windows program or script along and starts it as soon as it is loaded or installed"
+        points = 6
+    strings:
+        $file = /\.(exe|scr|vbs|bat|ps1|hta|msi|jar|lnk)$/ nocase in names
+        $command = /\.(exe|scr|vbs|bat|ps1|hta|msi|jar)/ nocase in commands
+    condition:
+        $file and ($command or text.program -> program.start)
+}
+
+rule program_for_another_system
+{
+    meta:
+        group = "native programs"
+        about = "Brings along an app for phones or an installer that a package for JavaScript has no use for"
+        points = 5
+    strings:
+        $file = /\.(apk|ipa|dmg|pkg|deb|rpm|scr|hta|msi|lnk)$/ nocase in names
+    condition:
+        $file
+}
+
+rule library_misused
+{
+    meta:
+        group = "native programs"
+        about = "Lets a program of Windows run a library that came with the package"
+    strings:
+        $run = /rundll32(\.exe)?["', ]/ nocase
+        $reg = /regsvr32(\.exe)?["', ]/ nocase
+        $dll = /\.dll$/ nocase in names
+    condition:
+        any of ($run, $reg) and program.start and ($dll or web.get or decode)
+}
+
+// Sabotage
+
+rule everything_deleted
+{
+    meta:
+        group = "sabotage"
+        about = "Deletes the whole disk, the home folder or the project it is in"
+    strings:
+        $unix = /rm +-(rf|fr|r -f) +(--no-preserve-root|\/|~|\$HOME|\*)["'`; \*]/
+        $windows = /(rd|rmdir|del) +\/s +\/q +(c:|%userprofile%|%homepath%|\*)/ nocase
+        $shred = "shred -uvz"
+        $cipher = "cipher /W:" nocase
+    condition:
+        program.start and any of them
+}
+
+rule miner
+{
+    meta:
+        group = "sabotage"
+        about = "Uses the machine to make digital money for somebody else"
+    strings:
+        $stratum = /stratum\+(tcp|ssl|tls):\/\//
+        $xmrig = "xmrig" nocase
+        $level = "--donate-level"
+        $hive = "coinhive" nocase
+        $script = "xmrig" nocase in commands
+        $files = /(xmrig|minerd|cpuminer)(\.exe)?$/ nocase in names
+    condition:
+        2 of ($stratum, $xmrig, $level, $hive) or $script or $files or $stratum and program.start
+}
+
+rule attack_tool
+{
+    meta:
+        group = "sabotage"
+        about = "Sends as many requests as it can to a website in order to bring it down"
+        points = 6
+    strings:
+        $name = /(ddos|stresser|botnet|http[ _-]?flood|web[ _-]?flood|flooder)/ nocase
+        $said = /attack (started|stopped|sent|finished|launched)/ nocase
+        $manifest = /(ddos|stresser|botnet|flooder|jsflood)/ nocase in manifest
+    condition:
+        any of them and (web.get or web.send or socket) and timer
+}
+
+rule wrong_country
+{
+    meta:
+        group = "sabotage"
+        about = "Does something else, such as deleting files, for people of one country"
+        points = 6
+    strings:
+        $zone = /(Europe\/(Moscow|Minsk|Kiev|Kyiv)|Asia\/(Tehran|Shanghai|Jerusalem))/
+        $country = /country(_?code|_?name)?["']?\]?\)?(\.toLowerCase\(\))? *===? *["'](RU|BY|IR|russia|belarus|iran)/ nocase
+        $includes = /["']?(russia|belarus)["']? *\)/ nocase
+    condition:
+        any of them and (file.write or file.delete or page.change) and (web.get or timer) and not text.this_machine
+}

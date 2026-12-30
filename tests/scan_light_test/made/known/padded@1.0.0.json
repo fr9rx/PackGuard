@@ -1,0 +1,32 @@
+{
+  "package": "padded",
+  "version": "1.0.0",
+  "score": 0.0000,
+  "score_raw": 0.7714,
+  "score_normalized": 0.0000,
+  "score_view": "normalized",
+  "normalized_match": { "file": "groupA/invoice@1.0.0/index.js", "package": "invoice@1.0.0", "start": 0, "ncd": 0.0000 },
+  "threshold": 0.7000,
+  "flagged": true,
+  "names": "fixed",
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": -0.1111,
+  "count_threshold": 0.6866,
+  "count_flagged": false,
+  "count_match": { "file": "index.js", "token": 88, "tokens": 256 },
+  "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "benign_vetoed": 0,
+  "seconds": 0.0055,
+  "matched_packages": [
+    { "package": "invoice@1.0.0", "group": "groupA", "ncd": 0.7714, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.7714, "threshold": 0.7000, "flagged": false, "match": { "file": "groupA/invoice@1.0.0/index.js", "package": "invoice@1.0.0", "start": 0 }, "benign_ncd": 0.8986, "benign_match": "slugs@1.4.0/index.js", "text": "\"use strict\"\r\n\r\nconst RATES = {full: 0.25, low: 0.1, none: 0}\r\n\r\nfunction unusedA01() { return null; }\r\nfunction unusedA02() { return null; }\r\nfunction unusedA03() { return null; }\r\nfunction unusedA04() { return null; }\r\nfunction unusedA05() { return null; }\r\nfunction unusedA06() { return null; }\r\nfunction unusedA07() { return null; }\r\nfunction unusedA08() { return null; }\r\n\r\nfunction rowAmount(row) {\r\n    const cost = Number(row.cost)\r\n    const count = Number(row.count)\r\n    if (!Number.isFinite(cost) || !Number.isFinite(count)) {\r\n        throw new Error(\"bad row: \" + JSON.stringify(row))\r\n    }\r\n    return Math.round(cost * count * 1000) / 1000\r\n}\r\n\r\nfunction unusedB01() { return null; }\r\nfunction unusedB02() { return null; }\r\nfunction unusedB03() { return null; }\r\nfunction unusedB04() { return null; }\r\nfunction unusedB05() { return null; }\r\nfunction unusedB06() { return null; }\r\nfunction unusedB07() { return null; }\r\nfunction unusedB08() { return null; }\r\n\r\nfunction rowTax(row) {\r\n    const pct = RATES[row.kind] !== undefined ? RATES[row.kind] : RATES.full\r\n    return Math.round(rowAmount(row) * pct * 1000) / 1000\r\n}\r\n\r\nfunction unusedC01() { return null; }\r\nfunction unusedC02() { return null; }\r\nfunction unusedC03() { return null; }\r\nfunction unusedC04() { return null; }\r\nfunction unusedC05() { return null; }\r\nfunction unusedC06() { return null; }\r\nfunction unusedC07() { return null; }\r\nfunction unusedC08() { return null; }\r\n\r\nfunction totals(bill) {\r\n    let sum = 0\r\n    let duty = 0\r\n    for (const row of bill.rows) {\r\n        sum += rowAmount(row)\r\n        duty += rowTax(row)\r\n    }\r\n    sum = Math.round(sum * 1000) / 1000\r\n    duty = Math.round(duty * 1000) / 1000\r\n    return {\r\n        client: bill.client,\r\n        count: bill.rows.length,\r\n        sum: sum,\r\n        duty: duty,\r\n        total: Math.round((sum + duty) * 1000) / 1000\r\n    }\r\n}\r\n\r\nfunction unusedD01() { return null; }\r\nfunction unusedD02() { return null; }\r\nfunction unusedD03() { return null; }\r\nfunction unusedD04() { return null; }\r\nfunction unusedD05() { return null; }\r\nfunction unusedD06() { return null; }\r\nfunction unusedD07() { return null; }\r\nfunction unusedD08() { return null; }\r\n\r\nfunction money(amount, unit) {\r\n    return unit + \" \" + amount.toFixed(3).replace(/(\\d)(?=(\\d{3})+$)/g, \"_\")\r\n}\r\n\r\nfunction unusedE01() { return null; }\r\nfunction unusedE02() { return null; }\r\nfunction unusedE03() { return null; }\r\nfunction unusedE04() { return null; }\r\nfunction unusedE05() { return null; }\r\nfunction unusedE06() { return null; }\r\nfunction unusedE07() { return null; }\r\nfunction unusedE08() { return null; }\r\n\r\nfunction report(bill, unit) {\r\n    const t = totals(bill)\r\n    console.log(\"Bill for \" + t.client + \" [\" + t.count + \" rows]\")\r\n    console.log(\"  sum   \" + money(t.sum, unit))\r\n    console.log(\"  duty  \" + money(t.duty, unit))\r\n    console.log(\"  total \" + money(t.total, unit))\r\n    return t\r\n}\r\n\r\nmodule.exports = {rowAmount, rowTax, totals, money, report}\r\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 684, "ncd": 0.0000, "match": "groupA/invoice@1.0.0/index.js", "benign_ncd": 0.6520, "benign_match": "slugs@1.4.0/index.js", "threshold": 0.6500, "flagged": true }
+  ]
+}

@@ -4,8 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_DEPTH 512
-
 /* A growable byte buffer. */
 typedef struct {
     unsigned char *data;
@@ -13,7 +11,7 @@ typedef struct {
     size_t cap;
 } byte_buf;
 
-/* What manifest_strings() looks for, what it found of it so far, and room for the key at hand. */
+/* What manifest_strings() looks for, what it found of it so far, and room for the key at hand and for open brackets. */
 typedef struct {
     const char *section;
     const char *const *names;
@@ -21,6 +19,7 @@ typedef struct {
     byte_buf value[MANIFEST_MAX_NAMES];
     int set[MANIFEST_MAX_NAMES];
     byte_buf key;
+    byte_buf open;
 } member_search;
 
 /* Read position in the JSON text, and whether memory ran out. */
@@ -207,49 +206,24 @@ static int parse_number(cursor *c)
     return 0;
 }
 
-/* Parses the JSON value at c, keeping nothing. Returns 0 on success, -1 if invalid. */
-static int skip_value(cursor *c, int depth)
+/* Parses the key of an object member at c and the colon behind it, keeping nothing. Returns 0 on success, -1 if invalid. */
+static int skip_key(cursor *c)
 {
-    if (depth > MAX_DEPTH)
+    skip_ws(c);
+    if (parse_string(c, NULL) != 0)
         return -1;
     skip_ws(c);
-    if (c->p >= c->end)
+    if (c->p >= c->end || *c->p != ':')
         return -1;
-    unsigned char ch = *c->p;
-    if (ch == '"')
+    c->p++;
+    return 0;
+}
+
+/* Parses the string, number, true, false or null at c, keeping nothing. Returns 0 on success, -1 if it is none. */
+static int skip_plain(cursor *c)
+{
+    if (*c->p == '"')
         return parse_string(c, NULL);
-    if (ch == '{' || ch == '[') {
-        unsigned char close = ch == '{' ? '}' : ']';
-        c->p++;
-        skip_ws(c);
-        if (c->p < c->end && *c->p == close) {
-            c->p++;
-            return 0;
-        }
-        for (;;) {
-            if (ch == '{') {
-                skip_ws(c);
-                if (parse_string(c, NULL) != 0)
-                    return -1;
-                skip_ws(c);
-                if (c->p >= c->end || *c->p != ':')
-                    return -1;
-                c->p++;
-            }
-            if (skip_value(c, depth + 1) != 0)
-                return -1;
-            skip_ws(c);
-            if (c->p >= c->end)
-                return -1;
-            if (*c->p == close) {
-                c->p++;
-                return 0;
-            }
-            if (*c->p != ',')
-                return -1;
-            c->p++;
-        }
-    }
     static const char *const words[] = {"true", "false", "null"};
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
         size_t n = strlen(words[i]);
@@ -259,6 +233,59 @@ static int skip_value(cursor *c, int depth)
         }
     }
     return parse_number(c);
+}
+
+/*
+ * Moves c past every bracket in open that closes behind a value, and past the
+ * comma and the key in front of the next value. Returns 0 on success, -1 if
+ * invalid.
+ */
+static int close_brackets(cursor *c, byte_buf *open)
+{
+    while (open->len > 0) {
+        unsigned char close = open->data[open->len - 1];
+        skip_ws(c);
+        if (c->p >= c->end || (*c->p != close && *c->p != ','))
+            return -1;
+        if (*c->p++ != close)
+            return close == '}' ? skip_key(c) : 0;
+        open->len--;
+    }
+    return 0;
+}
+
+/*
+ * Parses the JSON value at c, keeping nothing. Like npm it reads any depth of
+ * nesting: the closing brackets that are still to come are in open, which is
+ * emptied first, and not on the C stack. Returns 0 on success, -1 if invalid or
+ * memory runs out (then c->oom is set).
+ */
+static int skip_value(cursor *c, byte_buf *open)
+{
+    open->len = 0;
+    do {
+        skip_ws(c);
+        if (c->p >= c->end)
+            return -1;
+        if (*c->p == '{' || *c->p == '[') {
+            unsigned char close = *c->p++ == '{' ? '}' : ']';
+            if (append(open, &close, 1) != 0) {
+                c->oom = 1;
+                return -1;
+            }
+            skip_ws(c);
+            if (c->p >= c->end || *c->p != close) {
+                if (close == '}' && skip_key(c) != 0)
+                    return -1;
+                continue;
+            }
+        } else if (skip_plain(c) != 0) {
+            return -1;
+        }
+        if (close_brackets(c, open) != 0)
+            return -1;
+    } while (open->len > 0);
+    return 0;
 }
 
 /* Returns 1 when the key at hand of s is name, otherwise 0. */
@@ -277,7 +304,7 @@ static size_t name_index(const member_search *s)
 }
 
 /*
- * Parses the object at c (depth levels deep) member by member. With inside
+ * Parses the object at c member by member. With inside
  * set it is the object to search: string members with one of the names of s
  * are decoded into s->value and s->set says whether the last one was a
  * string. Otherwise it is the top-level object, and each member called
@@ -285,7 +312,7 @@ static size_t name_index(const member_search *s)
  * inside set. Returns 0 on success, -1 if invalid or out of memory (then
  * c->oom is set).
  */
-static int parse_object(cursor *c, int depth, int inside, member_search *s)
+static int parse_object(cursor *c, int inside, member_search *s)
 {
     skip_ws(c);
     if (c->p >= c->end || *c->p != '{')
@@ -315,19 +342,19 @@ static int parse_object(cursor *c, int depth, int inside, member_search *s)
                 if (parse_string(c, &s->value[found]) != 0)
                     return -1;
                 s->set[found] = 1;
-            } else if (skip_value(c, depth + 1) != 0) {
+            } else if (skip_value(c, &s->open) != 0) {
                 return -1;
             }
         } else if (!inside && has_key(s, s->section)) {
             for (size_t i = 0; i < s->count; i++)
                 s->set[i] = 0;
             if (c->p < c->end && *c->p == '{') {
-                if (depth + 1 > MAX_DEPTH || parse_object(c, depth + 1, 1, s) != 0)
+                if (parse_object(c, 1, s) != 0)
                     return -1;
-            } else if (skip_value(c, depth + 1) != 0) {
+            } else if (skip_value(c, &s->open) != 0) {
                 return -1;
             }
-        } else if (skip_value(c, depth + 1) != 0) {
+        } else if (skip_value(c, &s->open) != 0) {
             return -1;
         }
 
@@ -360,7 +387,7 @@ int manifest_strings(const unsigned char *json, size_t len, const char *section,
     byte_buf text = {0};
     int rc = 0;
 
-    int valid = parse_object(&c, 1, section == NULL, &s) == 0;
+    int valid = parse_object(&c, section == NULL, &s) == 0;
     if (c.oom) {
         rc = -1;
         goto done;
@@ -384,9 +411,79 @@ int manifest_strings(const unsigned char *json, size_t len, const char *section,
 done:
     free(text.data);
     free(s.key.data);
+    free(s.open.data);
     for (size_t i = 0; i < count; i++)
         free(s.value[i].data);
     return rc;
+}
+
+/* Returns 1 when the JSON value in p[0..len), which is valid, is something other than "", {}, [], 0, false or null. */
+static int has_content(const unsigned char *p, size_t len)
+{
+    cursor inside = {p + 1, p + len, 0};
+    if (*p == '"')
+        return len > 2;
+    if (*p == '{' || *p == '[') {
+        skip_ws(&inside);
+        return *inside.p != '}' && *inside.p != ']';
+    }
+    if (*p == '-' || (*p >= '0' && *p <= '9')) {
+        for (size_t i = 0; i < len && p[i] != 'e' && p[i] != 'E'; i++)
+            if (p[i] >= '1' && p[i] <= '9')
+                return 1;
+        return 0;
+    }
+    return *p == 't';
+}
+
+int manifest_filled(const unsigned char *json, size_t len, const char *const *names, size_t count, uint64_t *filled)
+{
+    *filled = 0;
+    if (count > 64)
+        return -1;
+    cursor c = {json, json + len, 0};
+    if (len >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF)
+        c.p += 3;
+    member_search s = {.names = names, .count = count};
+    uint64_t found = 0;
+    skip_ws(&c);
+    int is_open = c.p < c.end && *c.p == '{';
+    c.p += is_open;
+    skip_ws(&c);
+    int is_valid = is_open && c.p < c.end && *c.p == '}';
+    int more = is_open && !is_valid;
+    while (more) {
+        s.key.len = 0;
+        skip_ws(&c);
+        if (parse_string(&c, &s.key) != 0)
+            break;
+        skip_ws(&c);
+        if (c.p >= c.end || *c.p++ != ':')
+            break;
+        skip_ws(&c);
+        const unsigned char *value = c.p;
+        if (skip_value(&c, &s.open) != 0)
+            break;
+        size_t i = name_index(&s);
+        if (i < count)
+            found = (found & ~(UINT64_C(1) << i)) | (uint64_t)has_content(value, (size_t)(c.p - value)) << i;
+        skip_ws(&c);
+        is_valid = c.p < c.end && *c.p == '}';
+        more = c.p < c.end && *c.p == ',';
+        c.p += more;
+    }
+    free(s.key.data);
+    free(s.open.data);
+    if (is_valid) {
+        c.p++;
+        skip_ws(&c);
+    }
+    if (c.oom)
+        return -1;
+    if (!is_valid || c.p != c.end)
+        return 1;
+    *filled = found;
+    return 0;
 }
 
 int install_scripts(const unsigned char *json, size_t len, unsigned char **out, size_t *out_len, string_ends *ends)

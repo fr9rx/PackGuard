@@ -1,0 +1,29 @@
+{
+  "package": "withscript",
+  "version": "1.0.0",
+  "score": 0.2471,
+  "score_raw": 0.2471,
+  "score_view": "raw",
+  "threshold": 0.7000,
+  "flagged": true,
+  "names": "fixed",
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": null,
+  "count_threshold": 0.6866,
+  "count_flagged": false,
+  "script_model": { "score": -0.7133, "threshold": 0.0000, "flagged": false, "keywords": false, "text": "echo \"building calendar tables\"\n" },
+  "install_trace": { "flagged": false, "votes": false, "items": [
+    { "name": "scripts/tables.js", "kind": "unread", "reason": "the package has no such file" }
+  ] },
+  "benign_vetoed": 0,
+  "seconds": 0.0008,
+  "matched_packages": [
+    { "package": "calendar@2.0.0", "group": "groupB", "ncd": 0.2471, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "package.json", "kind": "install_script", "start": 0, "ncd": 0.2471, "threshold": 0.5000, "flagged": true, "match": { "file": "groupB/calendar@2.0.0/install_scripts.txt", "package": "calendar@2.0.0", "start": 0 }, "benign_ncd": 0.9966, "benign_match": "calendar@2.0.0/index.js", "text": "echo \"building calendar tables\" && node scripts/tables.js --year 2026 --locale fr\n" }
+  ],
+  "normalized_chunks": []
+}

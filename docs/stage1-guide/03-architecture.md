@@ -286,7 +286,7 @@ In detail:
 7. **Count model.** `job->habit.score > count_model_threshold()`. The benign references have no say
    here; the model has its own benign counts.
 8. **Points for telling words**, with `--word-points 1`: the points of all telling words of the package,
-   added up, are above the limit (`word_points_sum() > js_word_points.threshold`; chapter 5, section 5.23).
+   added up, are above the limit (`word_points_sum() > model_points_limit()`; chapter 5, section 5.23).
 9. **`matched_packages`**: every reference package that was the closest match of at least one
    non-ignored raw chunk, with its lowest NCD and how many chunks it matched, closest first.
 

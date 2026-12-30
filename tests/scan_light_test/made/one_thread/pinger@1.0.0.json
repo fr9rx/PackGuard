@@ -1,0 +1,18 @@
+{
+  "package": "pinger",
+  "version": "1.0.0",
+  "mode": "light",
+  "model": "02400fc22cb5907a+1ba9eb3afee983f2",
+  "flagged": false,
+  "score": null,
+  "names": "fixed",
+  "count_score": -0.1874,
+  "count_threshold": 0.0000,
+  "count_flagged": false,
+  "count_match": { "file": "index.js", "token": 0, "tokens": 208 },
+  "word_points": { "score": 0.0000, "threshold": 0.0000, "flagged": false, "words": [] },
+  "started_code": { "score": null, "threshold": 0.0000, "flagged": false },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "seconds": 0.0003,
+  "chunks": []
+}

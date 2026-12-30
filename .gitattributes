@@ -3,4 +3,5 @@ tests/** -text
 frontend/vendor/** -text
 frontend/stage2/** -text
 *.ttf binary
+*.model binary
 *.sh text eol=lf

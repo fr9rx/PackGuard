@@ -8,12 +8,13 @@
 
 #define NO_WORD    UINT16_MAX
 #define SHAPE_ROOM 256u
+#define PROBES_MOST 512u
 
 /* One run of symbols: its number, how often each side held it, what followed it there and how many different ones. */
 typedef struct {
     uint64_t run;
     uint32_t count[2];
-    uint32_t followed[2];
+    uint64_t followed[2];
     uint32_t distinct[2];
 } run_node;
 
@@ -68,9 +69,32 @@ static int read_number(const count_model_data *data, size_t *at, uint64_t *out)
 }
 
 /*
+ * Returns 1 when node, the slot of run in m, is at most PROBES_MOST slots from
+ * where the search for it begins, otherwise 0. The table is at most half full,
+ * so only runs that were chosen to land in the same slots are further away.
+ */
+static int is_near(const count_model *m, const run_node *node, uint64_t run)
+{
+    return (((size_t)(node - m->nodes) - (size_t)mix(run)) & (m->cap - 1)) <= PROBES_MOST;
+}
+
+/*
+ * Returns 1 when at most PROBES_MOST slots of m in a row are in use, otherwise 0.
+ * The search for a run that m does not hold ends at the next empty slot, so this
+ * is how long it can take.
+ */
+static int has_gaps(const count_model *m)
+{
+    size_t in_a_row = 0;
+    for (size_t i = 0; i < m->cap + PROBES_MOST && in_a_row <= PROBES_MOST; i++)
+        in_a_row = m->nodes[i & (m->cap - 1)].run != 0 ? in_a_row + 1 : 0;
+    return in_a_row <= PROBES_MOST;
+}
+
+/*
  * Fills the empty nodes of m from its packed table. A run's context is the
  * run without its last symbol, which is shorter and so was read before.
- * Returns 0, or -1 when the table is damaged.
+ * Returns 0, or -1 when the table is damaged or was made to be slow.
  */
 static int unpack(count_model *m)
 {
@@ -84,6 +108,8 @@ static int unpack(count_model *m)
             return -1;
         run += step;
         run_node *node = find_run(m, run);
+        if (!is_near(m, node, run))
+            return -1;
         node->run = run;
         uint64_t before = run >> m->bits;
         run_node *context = before == 0 ? &m->start : find_run(m, before);
@@ -91,11 +117,11 @@ static int unpack(count_model *m)
             return -1;
         for (int side = 0; side < 2; side++) {
             node->count[side] = (uint32_t)count[side];
-            context->followed[side] += (uint32_t)count[side];
+            context->followed[side] += count[side];
             context->distinct[side] += count[side] > 0;
         }
     }
-    return at == m->data->table_bytes ? 0 : -1;
+    return at == m->data->table_bytes && has_gaps(m) ? 0 : -1;
 }
 
 count_model *count_model_open(const count_model_data *data)
@@ -136,6 +162,16 @@ void count_model_free(count_model *model)
 double count_model_threshold(const count_model *model)
 {
     return model->data->threshold;
+}
+
+double limit_rise(double growth, size_t total, size_t window)
+{
+    return growth != 0 && total > window ? growth * log2((double)total / (double)window) : 0.0;
+}
+
+double count_model_limit(const count_model *model, size_t total)
+{
+    return model->data->threshold + limit_rise(model->data->growth, total, model->data->window);
 }
 
 int count_model_has_grammar(const count_model *model)
@@ -274,20 +310,19 @@ static int find_shapes(const count_model *m, const symbol_list *s, count_window 
     return 0;
 }
 
-int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best)
+/* Scores the symbols of one file as count_model_score() describes. */
+static int score_symbols(const count_model *model, const symbol_list *symbols, count_window *best)
 {
     size_t window = model->data->window;
-    size_t room = model->data->words == NULL ? len + 1 : len / 2 + 1;
-    symbol_list symbols = {malloc(room * sizeof *symbols.items), 0};
     double *bits = malloc(window * sizeof *bits);
-    int found = symbols.items == NULL || bits == NULL || read_symbols(model, stream, len, &symbols) != 0 ? -1 : 0;
-    size_t count = 0, token = 0;
-    for (size_t at = 0; found == 0 && at < symbols.count; at++)
-        count += token_count(model, symbols.items[at]);
+    int found = bits == NULL ? -1 : 0;
+    size_t count = 0, token = 0, total = best->total;
+    for (size_t at = 0; at < symbols->count; at++)
+        count += token_count(model, symbols->items[at]);
     double sum = 0;
-    for (size_t at = 0; found >= 0 && at < symbols.count; at++) {
-        double gain = token_gain(model, symbols.items, at);
-        for (size_t end = token + token_count(model, symbols.items[at]); token < end; token++) {
+    for (size_t at = 0; found >= 0 && at < symbols->count; at++) {
+        double gain = token_gain(model, symbols->items, at);
+        for (size_t end = token + token_count(model, symbols->items[at]); token < end; token++) {
             sum += gain;
             if (token >= window)
                 sum -= bits[token % window];
@@ -301,11 +336,38 @@ int count_model_score(const count_model *model, const unsigned char *stream, siz
         }
     }
     if (found == 1 && model->rules != NULL && best->score > model->data->threshold
-        && find_shapes(model, &symbols, best) != 0)
+        && find_shapes(model, symbols, best) != 0)
         found = -1;
-    free(symbols.items);
+    best->total = total + count;
     free(bits);
     return found;
+}
+
+int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best)
+{
+    size_t room = model->data->words == NULL ? len + 1 : len / 2 + 1;
+    symbol_list symbols = {malloc(room * sizeof *symbols.items), 0};
+    int found = -1;
+    if (symbols.items != NULL && read_symbols(model, stream, len, &symbols) == 0)
+        found = score_symbols(model, &symbols, best);
+    free(symbols.items);
+    return found;
+}
+
+int count_model_score_symbols(const count_model *model, const uint16_t *symbols, size_t count, count_window *best)
+{
+    symbol_list list = {(uint16_t *)symbols, count};
+    return score_symbols(model, &list, best);
+}
+
+int keep_window(count_window *best, const count_window *own)
+{
+    size_t total = best->total + own->total;
+    int is_better = own->score > best->score;
+    if (is_better)
+        *best = *own;
+    best->total = total;
+    return is_better;
 }
 
 char *count_model_shape_text(const count_model *model, const count_shape *shape)

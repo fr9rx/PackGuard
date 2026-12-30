@@ -1,0 +1,1 @@
+{"name": "good-13", "scripts": {"install": "node-gyp rebuild --jobs 13"}}

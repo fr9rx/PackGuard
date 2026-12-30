@@ -65,9 +65,9 @@ static void add_file(archive *files, name_list *list, const char *name, const ch
 /*
  * random_packages <count> <seed>: follows the install scripts of count packages
  * in memory whose files hold random pieces of commands and code that start
- * each other, checks that every item has a starter before it and that no file
- * is followed twice, and prints how many items there were. Meant to run under
- * AddressSanitizer and UndefinedBehaviorSanitizer.
+ * each other, every second one to the end, checks that every item has a starter
+ * before it and that no file is followed twice, and prints how many items there
+ * were. Meant to run under AddressSanitizer and UndefinedBehaviorSanitizer.
  */
 int main(int argc, char **argv)
 {
@@ -87,7 +87,7 @@ int main(int argc, char **argv)
                          names[next_random(&state) % 6], "node b.dat; npm run y", "sh c.sh && npm run x");
         add_file(&files, &list, "package.json", manifest, (size_t)n);
         archive_sort(&files);
-        package_source source = {"not-on-disk.tgz", &files, &list};
+        package_source source = {"not-on-disk.tgz", &files, &list, (int)(i % 2)};
         text_part parts[3];
         size_t len = random_text(text, &state), at = 0;
         for (size_t k = 0; k < 3; k++) {

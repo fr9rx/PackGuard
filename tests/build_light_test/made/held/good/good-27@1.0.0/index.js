@@ -1,0 +1,15 @@
+const text0 = require('fs').readFileSync('README.md', 'utf8');
+const text42 = require('fs').readFileSync('README.md', 'utf8');
+module.exports.size83 = list.length;
+const h99 = require('https');
+const list31 = [1, 2, 3].map(x => x * 2);
+const text86 = require('fs').readFileSync('README.md', 'utf8');
+const list65 = [1, 2, 3].map(x => x * 2);
+module.exports.size28 = list.length;
+module.exports.size27 = list.length;
+const text62 = require('fs').readFileSync('README.md', 'utf8');
+const list47 = [1, 2, 3].map(x => x * 2);
+const text70 = require('fs').readFileSync('README.md', 'utf8');
+module.exports.size36 = list.length;
+const h26 = require('https');
+module.exports.size10 = list.length;

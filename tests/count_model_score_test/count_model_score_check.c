@@ -1,6 +1,7 @@
 #define WRITE_MODEL_PARTS_ONLY
 #include "../../experiments/v17/src/write_model.c"
 
+#include "../../experiments/v21/tables/tables.h"
 #include "../../src/ast_view.h"
 #include "../../src/count_model.h"
 
@@ -8,6 +9,8 @@
 #define ORDER 3
 #define WINDOW 20u
 #define LENGTH 3000u
+#define SLOW_WORDS 30000u
+#define SLOW_CAP   ((size_t)1 << 17)
 
 static int failures;
 
@@ -185,6 +188,63 @@ static void check_fixed_model(void)
     check("four symbols before the last do not fit in a run's number", count_model_open(&bad) == NULL);
 }
 
+/* Returns where the search for run begins in a table of cap slots, as count_model.c mixes it. */
+static size_t home_of(uint64_t run, size_t cap)
+{
+    run = (run ^ run >> 30) * 0xbf58476d1ce4e5b9u;
+    run = (run ^ run >> 27) * 0x94d049bb133111ebu;
+    return (size_t)(run ^ run >> 31) & (cap - 1);
+}
+
+/*
+ * Opens a table of every single word and as many pairs of words and returns 1
+ * when that works, otherwise 0. The pairs are any with kind 0. With kind 1 all
+ * of them belong into the same 64 slots, and with kind 2 each into a slot of its
+ * own, one behind the other without a gap.
+ */
+static int opens_pairs(int kind)
+{
+    static char text[SLOW_WORDS][8];
+    static const char *words[SLOW_WORDS];
+    static unsigned char is_taken[SLOW_CAP], packed[SLOW_WORDS * 16 + 8];
+    size_t len = 0, count = 0;
+    uint64_t last = 0;
+    memset(is_taken, 0, sizeof is_taken);
+    for (size_t i = 0; i < SLOW_WORDS; i++) {
+        snprintf(text[i], sizeof text[i], "%05zu", i);
+        words[i] = text[i];
+    }
+    for (uint64_t run = 1; count < 2 * SLOW_WORDS && run >> 32 == 0; run++) {
+        size_t home = home_of(run, SLOW_CAP);
+        int is_pair = run > SLOW_WORDS;
+        if (is_pair && ((run & 0xffff) == 0 || (run & 0xffff) > SLOW_WORDS || run >> 16 > SLOW_WORDS))
+            continue;
+        if (is_pair && ((kind == 0 && run % 4999 != 0) || (kind == 1 && home >= 64)
+                        || (kind == 2 && (home >= SLOW_WORDS || is_taken[home]))))
+            continue;
+        is_taken[home] |= (unsigned char)is_pair;
+        for (uint64_t step = run - last; step > 0; step >>= 7)
+            packed[len++] = (unsigned char)((step & 0x7f) | (step >= 0x80 ? 0x80 : 0));
+        packed[len++] = 1;
+        packed[len++] = 1;
+        last = run;
+        count++;
+    }
+    uint64_t *table = calloc(len / 8 + 1, sizeof *table);
+    if (table == NULL)
+        return 0;
+    for (size_t i = 0; i < len; i++)
+        table[i / 8] |= (uint64_t)packed[i] << (i % 8 * 8);
+    count_model_data data = {.words = words, .word_count = SLOW_WORDS, .table = table, .table_bytes = len, .runs = count,
+                             .order = 2, .window = WINDOW};
+    count_model *m = count_model_open(&data);
+    int opens = m != NULL;
+    printf("     %zu runs in %zu bytes\n", count, len);
+    count_model_free(m);
+    free(table);
+    return opens;
+}
+
 /*
  * Compares count_model_probability() and count_model_score() with v15's
  * models on made-up tokens, checks that damaged tables are refused, and
@@ -279,6 +339,9 @@ int main(void)
     bad = data;
     bad.order = COUNT_MODEL_MAX_ORDER + 1;
     check("an order that is too high is refused", count_model_open(&bad) == NULL);
+    check("a table of ordinary pairs opens", opens_pairs(0));
+    check("one whose pairs all belong into the same slots is refused", !opens_pairs(1));
+    check("one whose pairs leave no gap is refused", !opens_pairs(2));
 
     check_shipped("hidden names", &js_count_model);
     check_shipped("fixed names", &js_fixed_count_model);

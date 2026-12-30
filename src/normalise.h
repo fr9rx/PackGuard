@@ -8,11 +8,12 @@
 #define COLLAPSE_MIN_BYTES 16u
 #define COLLAPSE_MIN_COUNT 3u
 
-/* Decoded payloads found in one JavaScript file, each a malloc'd buffer. */
+/* Decoded payloads found in one JavaScript file, each a malloc'd buffer; is_partial is set when a limit left some out. */
 typedef struct {
     unsigned char *data[PAYLOAD_MAX_COUNT];
     size_t len[PAYLOAD_MAX_COUNT];
     size_t count;
+    int is_partial;
 } payload_list;
 
 /*
@@ -71,16 +72,21 @@ void find_payloads(const unsigned char *data, size_t len, payload_list *out);
  * Appends to out, which the caller has set up, the payloads of data at one
  * level, without searching the decoded bytes again: the whole buffer when it
  * is one encoded payload, otherwise every encoded string literal in the order
- * found, stopping once out holds PAYLOAD_MAX_COUNT payloads. Payloads are
+ * found. Behind the last of PAYLOAD_MAX_COUNT payloads the search goes on
+ * until one more is found, which only sets out->is_partial. Payloads are
  * recognised as find_payloads() describes.
  */
 void find_direct_payloads(const unsigned char *data, size_t len, payload_list *out);
 
 /*
  * Hands the malloc'd payload s of n bytes to list, which then owns it.
- * Returns 1 on success, or 0 after freeing s when list is full.
+ * Returns 1 on success, or 0 after freeing s when list is full, which also sets
+ * list->is_partial.
  */
 int add_payload(payload_list *list, unsigned char *s, size_t n);
+
+/* Returns 1 when list is full and is known to be partial, so that looking for more changes nothing, otherwise 0. */
+int payloads_full(const payload_list *list);
 
 /* Frees every payload in list and resets it to empty. */
 void free_payloads(payload_list *list);

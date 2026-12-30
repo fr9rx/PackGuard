@@ -1,6 +1,7 @@
 #define GRAMMAR_SCORE_PARTS_ONLY
 #include "../../experiments/v18/src/grammar_score.c"
 
+#include "../../experiments/v21/tables/tables.h"
 #include "../../src/count_model.h"
 
 #define WORDS  6u
@@ -206,8 +207,10 @@ int main(void)
     check("tokens never counted are scored", count_model_score(m, (unsigned char *)stream, len, &best) == 1
                                              && isfinite(best.score));
     count_window kept = best;
-    check("a file that is no better changes nothing",
-          count_model_score(m, (unsigned char *)stream, len / 2, &best) == 0 && memcmp(&kept, &best, sizeof best) == 0);
+    int is_better = count_model_score(m, (unsigned char *)stream, len / 2, &best);
+    check("a file that is no better only adds its size", is_better == 0 && best.total > kept.total);
+    best.total = kept.total;
+    check("a file that is no better changes nothing else", memcmp(&kept, &best, sizeof best) == 0);
     best = (count_window){.score = -INFINITY};
     check("an empty file has no window", count_model_score(m, (unsigned char *)stream, 0, &best) == 0);
     count_model_free(m);

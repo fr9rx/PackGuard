@@ -81,10 +81,29 @@ typedef struct {
     int flagged;
 } report_started;
 
+/* One thing a package does that speaks for malware: an action, the one its result goes into (or NULL), and for how many bits. */
+typedef struct {
+    const char *action;
+    const char *into;
+    double points;
+} report_step;
+
+/* One rule that is true for the package: what it says about itself, the file with its first text (or NULL), and its weight. */
+typedef struct {
+    const char *name;
+    const char *group;
+    const char *about;
+    const char *file;
+    int is_strong;
+    int points;
+} report_rule;
+
 /* Stage 1 result for one package, as written by write_report(). */
 typedef struct {
     const char *package;
     const char *version;
+    const char *mode;
+    const char *model;
     double score;
     int has_score;
     double score_raw;
@@ -136,6 +155,26 @@ typedef struct {
     int script_keywords;
     const unsigned char *script_text;
     size_t script_text_len;
+    int has_started_code;
+    double started_code_score;
+    double started_code_threshold;
+    int started_code_flagged;
+    const char *started_code_file;
+    int has_behaviour;
+    int behaviour_known;
+    double behaviour_score;
+    double behaviour_threshold;
+    int behaviour_flagged;
+    size_t behaviour_in_parts;
+    const report_step *steps;
+    size_t step_count;
+    int has_rules;
+    int rule_points;
+    int rule_limit;
+    int rules_flagged;
+    const char *rules_missed;
+    const report_rule *rules;
+    size_t rule_count;
     int has_trace;
     int trace_flagged;
     int trace_votes;
@@ -167,7 +206,9 @@ typedef struct {
 
 /*
  * Writes r to out as the JSON object stage 2 reads:
- * package, version, score (null when has_score is 0), ignored_small_chunks
+ * package, version, mode, model and flagged (only when mode is not NULL, that
+ * is for a scan with a model file alone: "light", the checksum of that file and
+ * the verdict), score (null when has_score is 0), ignored_small_chunks
  * and ignored_small_norm_chunks (each only when positive: raw and normalised
  * chunks left out for being short), low_confidence (only when set), threshold and flagged
  * (only when has_threshold is set; flagged is r->flagged, the OR of the
@@ -205,6 +246,29 @@ typedef struct {
  * null without commands, the score above which the package is flagged, whether
  * it is, whether the primitive rule, which then has no vote on them, flags the
  * commands, and the text of that window, left out when script_text is NULL),
+ * started_code (only when has_started_code is set, in light mode: {score,
+ * threshold, flagged, file}, the bits per token by which the code that install
+ * scripts start looks more like malware than like harmless code, null when they
+ * start none, that is when started_code_file is NULL, the score above which the
+ * package is flagged, whether it is, and the file with that code, left out
+ * without one),
+ * behaviour (only when has_behaviour is set, in light mode with maps of what
+ * packages do: {score, threshold, flagged, in_parts, steps}, how much more the
+ * package does what known malware does than what known harmless packages do, from
+ * -1 to 1, null when behaviour_known is 0 because it has no code or nothing is
+ * known of it, the score above which it is flagged, whether it is, how many files
+ * were too large to be looked at as a whole, so that data going from one part to
+ * another is not seen, left out when it is 0, and what it does or has
+ * that speaks most for malware, in the given order, as {action, into, points}: an
+ * action or a fact about the package, the action its result goes into, left out
+ * when it is NULL, and the bits by which that is more common among malware),
+ * rules (only when has_rules is set, in light mode with rules in the malware
+ * file: {points, limit, flagged, unfinished, because, matched}, the points of the
+ * weak rules that are true for the package, how many of them flag it, whether the
+ * rules flag it, true and rules_missed when that says why part of the package was
+ * not searched, which flags it too, both left out when it is NULL, and these rules
+ * as {name, group, about, strong, points, file}, where points is 0 for a strong
+ * one, which flags alone, and file is left out when it is NULL),
  * install_trace (only when has_trace is set: {flagged, votes, items}, whether
  * the primitive rule flags a JavaScript file that an install script starts,
  * whether that counts towards flagged, and one entry per file or package.json
@@ -216,12 +280,13 @@ typedef struct {
  * margin), seconds (scan time, only when has_seconds is set),
  * matched_packages (only when matched is not NULL: a list of {package,
  * group, ncd, chunks} in the given order), then one entry per chunk with
- * file, kind (when not NULL), start, ncd, rule_ncd (only when has_rule is
+ * file, kind (when not NULL), start, ncd (only when match_file is not NULL, that
+ * is when the chunk was compared with references), rule_ncd (only when has_rule is
  * set: the distance the rule judged, null when too few groups were near),
  * threshold and flagged (each only when has_threshold is set; a chunk's
  * flagged is its own rule result, so an ignored chunk can show flagged
- * without counting towards the package), ignored (only when set), match {file, package
- * (when match_package is not NULL), start}, benign_ncd and benign_match
+ * without counting towards the package), ignored (only when set), match (as ncd:
+ * {file, package (when match_package is not NULL), start}), benign_ncd and benign_match
  * (only when the chunk has_benign), near (only when the chunk has
  * near_count > 0: a list of {group, ncd}, closest first) and text; and,
  * when norm_chunks is not NULL, normalized_chunks: one entry per normalised

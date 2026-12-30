@@ -1,0 +1,35 @@
+secret_files_sent | stealing | T_SECRETS>SEND or T_SECRETS>SOCKET or T_SECRETS>CHAT
+browser_data_sent | stealing | T_BROWSER>SEND or T_BROWSER>SOCKET or T_BROWSER>CHAT or (T_BROWSER>READ and SEND)
+wallet_files_sent | stealing | T_WALLETS>SEND or T_WALLETS>SOCKET or T_WALLETS>CHAT or (T_WALLETS>READ and SEND)
+whole_environment_sent | stealing | ENV_ALL>SEND or ENV_ALL>GET or ENV_ALL>DNS or ENV_ALL>SOCKET or ENV_ALL>CHAT
+machine_name_sent | exfiltration | HOST_ID>SEND or HOST_ID>GET or HOST_ID>DNS or HOST_ID>SOCKET or HOST_ID>CHAT
+file_to_chat | exfiltration | READ>CHAT or (T_CHAT>SEND and READ>SEND)
+chat_address | exfiltration | T_CHAT>SEND or T_CHAT>GET
+request_catcher | exfiltration | T_CATCHER>SEND or T_CATCHER>GET or T_CATCHER>DNS
+plain_ip_address | exfiltration | T_IP>SEND or T_IP>GET or T_IP>SOCKET
+own_address_asked_and_sent | exfiltration | T_WHOAMI and SEND and (HOST_ID or ENV_ALL or T_CHAT)
+cloud_keys | cloud | T_CLOUD>GET or T_CLOUD>SEND
+key_to_free_host | wallets | SECRET_NAME>SEND and T_FREE>SEND
+key_to_chat | wallets | SECRET_NAME>SEND and (T_CHAT>SEND or CHAT)
+key_to_unknown_host | wallets | SECRET_NAME>SEND and WALLET and T_URL>SEND
+address_swap | browser | HOOK and T_ADDRESS
+hooked_wallet | browser | HOOK and WALLET and T_ADDRESS
+answer_run_as_code | download and run | GET>EVAL or SEND>EVAL or SOCKET>EVAL
+answer_loaded | download and run | GET>DYNLOAD or SEND>DYNLOAD
+paste_run_as_code | download and run | T_PASTE>EVAL or T_FREE>EVAL
+download_then_start | download and run | GET>WRITE and T_PROGRAM and EXEC>@ and DETACHED
+download_shell | download and run | T_SHELL>EXEC and (T_IP>EXEC or T_PASTE>EXEC or T_FREE>EXEC or T_CATCHER>EXEC or T_URL>EXEC)
+hidden_address | hidden code | T_HIDDEN>GET or T_HIDDEN>SEND or T_HIDDEN>SOCKET
+hidden_command | hidden code | T_HIDDEN>EXEC or T_HIDDEN>DYNLOAD
+hidden_code_run | hidden code | T_LONG>EVAL or DECRYPT>EVAL or XOR>EVAL
+decoded_code_run | hidden code | DECODE>EVAL or CHARS>EVAL
+decrypted_command | hidden code | DECRYPT>EXEC or XOR>EXEC or DECODE>EXEC
+remote_command | remote control | SOCKET>EXEC or GET>EXEC or SEND>EXEC
+keys_sent | remote control | KEYS>SEND or KEYS>GET or KEYS>SOCKET
+clipboard_sent | remote control | CLIPBOARD>SEND or CLIPBOARD>SOCKET
+spying_tools | remote control | SPY and (SOCKET or SEND) and HOST_ID
+starts_with_the_machine | staying | T_AUTOSTART>WRITE or T_AUTOSTART>EXEC
+quiet_background_program | staying | DETACHED and EXEC@ and NO_CATCH
+chain_as_mailbox | hidden code | T_CHAIN>GET and (EVAL or EXEC)
+redirect_at_load | phishing | T_URL>REDIRECT and REDIRECT@ and not LISTEN
+storage_sent | phishing | STORAGE>SEND and (T_FREE or T_CHAT or T_IP or T_CATCHER)

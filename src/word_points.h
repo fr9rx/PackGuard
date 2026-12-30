@@ -5,12 +5,13 @@
 
 #define TELLING_WORD_MAX 48u
 
-/* Telling words in strcmp() order, the points of each, and the sum above which a package is flagged. */
+/* Telling words in strcmp() order, their points (log2 of how many times as common they are in malware), and the limit. */
 typedef struct {
     const char *const *words;
     const double *points;
     size_t count;
     double threshold;
+    double growth;
 } word_points_data;
 
 /* A word found in a package: its text for people, what it is ("name", "module" or "string") and its points. */
@@ -19,14 +20,6 @@ typedef struct {
     const char *kind;
     double points;
 } telling_word;
-
-/*
- * The points that are shipped. A word's points are log2 of the share of
- * malware packages that use it over the share of harmless ones, counted by
- * experiments/v20/scripts/measure.py and never set by hand, so 3 points mean 8
- * times as common in malware.
- */
-extern const word_points_data js_word_points;
 
 /*
  * Returns 1 when the token s (n bytes) of a stream that ast_js_ex() wrote with

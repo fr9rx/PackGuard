@@ -5,11 +5,11 @@
 
 /*
  * Prints "packguard: ", the formatted text and a line break to stderr, and
- * keeps the text (cut at 1 KiB) for last_complaint(). Main thread only.
+ * keeps the text (cut at 1 KiB) for last_complaint() on the same thread.
  */
 void complain(const char *format, ...);
 
-/* Returns the text of the last complain() since forget_complaint(), or "" when there was none. */
+/* Returns the text of this thread's last complain() since forget_complaint(), or "" when there was none. */
 const char *last_complaint(void);
 
 /* Makes last_complaint() return "" until the next complain(). */

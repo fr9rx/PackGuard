@@ -1,13 +1,14 @@
 #include "jsscope.h"
 
 #include "jslex.h"
+#include "keyed_hash.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 /* One distinct identifier text: its hash, where it first stands, and its length. */
 typedef struct {
-    uint32_t hash;
+    uint64_t hash;
     uint32_t start;
     uint32_t len;
 } name_text;
@@ -22,8 +23,7 @@ typedef struct {
 /*
  * What is needed only while the names are found: the distinct identifier
  * texts with a hash table over them, a hash table from scope and name to
- * binding, the text number of every identifier, and how many more occupied
- * slots may be looked at before the names count as chosen to collide.
+ * binding, and the text number of every identifier.
  */
 typedef struct {
     js_names *out;
@@ -34,7 +34,6 @@ typedef struct {
     name_slot *slots;
     uint32_t slot_mask;
     uint32_t *name_of;
-    uint64_t probes;
     int failed;
 } name_finder;
 
@@ -94,45 +93,17 @@ static uint32_t next_in_tree(const js_names *names, uint32_t n)
     return 0;
 }
 
-/* Returns the 32-bit FNV-1a hash of len bytes of s. */
-static uint32_t hash_text(const unsigned char *s, uint32_t len)
-{
-    uint32_t h = UINT32_C(2166136261);
-    for (uint32_t i = 0; i < len; i++)
-        h = (h ^ s[i]) * UINT32_C(16777619);
-    return h;
-}
-
-/* Returns the hash of a name in a scope. */
-static uint32_t hash_pair(uint32_t scope, uint32_t name)
-{
-    uint32_t h = scope * UINT32_C(2654435761) ^ name * UINT32_C(2246822519);
-    return h ^ h >> 15;
-}
-
-/* Counts one occupied slot of a hash table that had to be passed. Returns 0, and stops the search, when there were too many. */
-static int may_probe(name_finder *f)
-{
-    if (f->probes == 0) {
-        f->failed = 1;
-        f->out->collides = 1;
-        return 0;
-    }
-    f->probes--;
-    return 1;
-}
-
 /* Returns the number of the text of identifier n, giving a new text the next number. */
 static uint32_t number_text(name_finder *f, uint32_t n)
 {
     const js_node *node = &f->out->nodes[n];
     const unsigned char *s = f->out->src + node->start;
     uint32_t len = node->end - node->start;
-    uint32_t h = hash_text(s, len);
-    uint32_t pos = h & f->text_mask;
+    uint64_t h = keyed_hash(0, s, len);
+    uint32_t pos = (uint32_t)h & f->text_mask;
     while (f->text_table[pos] != 0) {
         const name_text *t = &f->texts[f->text_table[pos]];
-        if ((t->hash == h && t->len == len && memcmp(f->out->src + t->start, s, len) == 0) || !may_probe(f))
+        if (t->hash == h && t->len == len && memcmp(f->out->src + t->start, s, len) == 0)
             return f->text_table[pos];
         pos = (pos + 1) & f->text_mask;
     }
@@ -144,8 +115,8 @@ static uint32_t number_text(name_finder *f, uint32_t n)
 /* Returns the slot of name in scope, which is empty when the scope does not declare it. */
 static name_slot *find_slot(name_finder *f, uint32_t scope, uint32_t name)
 {
-    uint32_t pos = hash_pair(scope, name) & f->slot_mask;
-    while (f->slots[pos].binding != 0 && (f->slots[pos].scope != scope || f->slots[pos].name != name) && may_probe(f))
+    uint32_t pos = (uint32_t)keyed_hash((uint64_t)scope << 32 | name, NULL, 0) & f->slot_mask;
+    while (f->slots[pos].binding != 0 && (f->slots[pos].scope != scope || f->slots[pos].name != name))
         pos = (pos + 1) & f->slot_mask;
     return &f->slots[pos];
 }
@@ -534,7 +505,6 @@ int js_names_find(const unsigned char *src, const js_tree *tree, js_names *out)
     uint32_t size = table_size(identifiers);
     f.text_mask = size - 1;
     f.slot_mask = size * 2 - 1;
-    f.probes = (uint64_t)identifiers * 32 + 4096;
     f.text_count = 1;
     f.texts = malloc((size_t)(identifiers + 1) * sizeof *f.texts);
     f.text_table = calloc(size, sizeof *f.text_table);
@@ -556,11 +526,8 @@ done:
     free(f.slots);
     free(f.text_table);
     free(f.texts);
-    if (f.failed) {
-        int collides = out->collides;
+    if (f.failed)
         js_names_free(out);
-        out->collides = collides;
-    }
     return f.failed ? -1 : 0;
 }
 

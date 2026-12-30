@@ -41,8 +41,14 @@ CASES = {
     "nesting_at_limit": b'{"a":' + b"[" * 511 + b"]" * 511 + b',"scripts":{"preinstall":"deep"}}',
     "nesting_over_limit": b'{"a":' + b"[" * 512 + b"]" * 512 + b',"scripts":{"preinstall":"deep"}}',
     "nesting_far_over_limit": b'{"a":' + b"[" * 10000 + b"]" * 10000 + b',"scripts":{"preinstall":"deep"}}',
+    "nesting_mixed": b'{"a":' + b'[{"b":' * 5000 + b"[]" + b"},1]" * 5000 + b',"scripts":{"preinstall":"deep"}}',
+    "invalid_wrong_bracket": b'{"a":[[1}],"scripts":{"preinstall":"x"}}',
+    "invalid_missing_key": b'{"a":[{"b":1,}],"scripts":{"preinstall":"x"}}',
+    "invalid_open": b'{"scripts":{"preinstall":"x"},"a":' + b"[" * 3000,
     "empty_file": b"",
 }
+
+DEEP = {"nesting_over_limit", "nesting_far_over_limit", "nesting_mixed"}
 
 fails = 0
 for name, data in CASES.items():
@@ -52,7 +58,7 @@ for name, data in CASES.items():
         f.write(data)
     subprocess.run([CHECK, src, out], check=True)
     got = open(out, "rb").read()
-    want = install_scripts(data)
+    want = b"deep\n" if name in DEEP else install_scripts(data)
     ok = got == want
     fails += not ok
     print(f"{'ok  ' if ok else 'DIFF'} {name}: {got[:80]!r}" + ("" if ok else f" python {want[:80]!r}"))

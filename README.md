@@ -62,8 +62,14 @@ PackGuard/
 │   ├── platform_names.c / .h   # Names and strings that the platform fixes and that stay visible in the views
 │   ├── platform_names_data.c   # Those names, read from Node and the browser by experiment v20
 │   ├── word_points.c / .h      # Points for telling words: how much more often malware uses each
-│   ├── word_points_data.c      # Those points, counted by experiment v20
-│   ├── *_model_data.c          # The counts and rules of the count models, made by experiments v17 to v20
+│   ├── light.c / .h            # Light mode: judges packages with two model files, without references
+│   ├── light_build.c / .h      # Makes those files, measures their limits, adds files up
+│   ├── model_file.c, side_file.c, byte_io.c  # The model files themselves
+│   ├── behaviour.c / .h        # Behaviour maps: what a package does and whose result goes into what
+│   ├── facts.c / .h            # Facts about a package from package.json, file names and sizes
+│   ├── rules.c, pattern.c      # Rules in the style of YARA, and the engine that finds their patterns
+│   ├── rule_tool.c / .h        # packguard rules: show, change and try rules
+│   ├── package_text.c / .h     # Everything that is read of one package for light mode
 │   ├── manifest.c / .h         # Install scripts (preinstall, install, postinstall) from package.json
 │   ├── commands.c / .h         # What each command of an install script starts
 │   ├── jsloads.c / .h          # Which files of its own package a JavaScript file loads
@@ -74,7 +80,8 @@ PackGuard/
 │   ├── jobs.c / .h             # The JSON lines of --jobs
 │   ├── message.c / .h          # Error messages and loading progress
 │   ├── report.c / .h           # JSON output per package
-│   ├── platform.c / .h         # Threads, directory walk, clock (POSIX and Win32)
+│   ├── platform.c / .h         # Threads, directory walk, clock, replacing a file safely (POSIX and Win32)
+│   ├── keyed_hash.c / .h       # Hashes with a random key, so that a package cannot make its names collide
 │   ├── packguard.manifest      # Windows: UTF-8 code page, long paths
 │   └── ai_filter.c / .h        # Stage 2 inference in C (planned; the CLI runs the Python filter)
 ├── training/
@@ -83,6 +90,9 @@ PackGuard/
 │   ├── v1/                     # Baseline training and export scripts
 │   └── v2/                     # Recommended model, installer and stage2_filter.py
 ├── frontend/                   # The Windows app (Rust, GPUI): runs the C scanner and stage 2, with installer
+├── models/packguard.model      # The counts of the count models that known mode uses, read when the scanner starts
+├── models/light-*.model        # The malware file and the harmless file of light mode
+├── rules/light.txt             # The rules of light mode as text
 ├── data/v1/malware_js_*.zip    # v1 malware set, 16 encrypted zips, see dataset_index.md
 ├── data/v2/malware_js_*.zip    # v2 malware set (install scripts, tuned ratio), 16 encrypted zips
 ├── tests/                      # Test inputs and outputs, one folder per function
@@ -183,11 +193,15 @@ build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tole
                 [--clean off|only|both] [--fixed-names 0|1] [--ref-zip path]... [--benign-zip path]... \
                 [--zip-password text] [-o calibration.json] <reference_dir>
 build/packguard clean <file>
+build/packguard scan --mode light [--model malware.model --model harmless.model] \
+                [--false-alarms percent] [-j threads] [-o report.json | -d report_dir | --jobs] <package_path>...
+build/packguard light ...    # makes the two files of light mode, see "Light mode" below
+build/packguard rules ...    # shows, changes and tries the rules in a malware file
 ```
 
 | Option | Meaning |
 |---|---|
-| `--mode` | `known` (v6): raw + normalised views, CDC on the normalised view, payload files and repeat collapsing, thresholds 0.70 raw / 0.65 normalised / 0.50 install scripts and, with `-B`, benign margins 0.10 / 0.07 and benign prefilter `-q 64`, and normalised chunks under 256 bytes left out (`-M 256`, since v11). `new`: raw NCD plus behavioural primitives, no normalised view, at 0.50. Options after `--mode` override it. |
+| `--mode` | `light` (v21): judges with two model files and no references, see [Light mode](#light-mode); of the options below only `-j`, `-o`, `-d` and `--jobs` apply to it. `known` (v6): raw + normalised views, CDC on the normalised view, payload files and repeat collapsing, thresholds 0.70 raw / 0.65 normalised / 0.50 install scripts and, with `-B`, benign margins 0.10 / 0.07 and benign prefilter `-q 64`, and normalised chunks under 256 bytes left out (`-M 256`, since v11). `new`: raw NCD plus behavioural primitives, no normalised view, at 0.50. Options after `--mode` override it. |
 | `-j` | Worker threads, started once per run (default: all logical processors) |
 | `-p` | LZJD prefilter: run NCD only on this many most similar reference chunks per chunk (default 256; `0` scores every reference, the exact brute-force mode) |
 | `-m` | Leave JavaScript chunks shorter than this many bytes out of the package score (default 256; `0` scores every chunk) |
@@ -250,11 +264,11 @@ On the command line, Stage 2 runs on a folder of reports: `stage2_filter.py --re
 
 **What install scripts start.** With `--trace 1`, the default in `--mode known`, the scanner follows those commands to what they start, without running anything. A JavaScript file is compared and counted whatever it is called, so `node build.dat` no longer hides it, and the keyword rule reads it together with the local files it loads. The lines of a shell file and of an `npm run` script count as more install commands. Whatever cannot be followed (a file that is not in the package, a Python program) becomes a line in the report and never flags. `install_trace` lists it all: `items` with `name`, `kind` (`js`, `shell`, `script` or `unread`), `from`, `hits` and `flagged` or `reason`. **The keyword rule on started files has no vote** (`"votes": false`): it flagged 99 of 591 harmless packages, because downloading a program in a `postinstall` file is ordinary.
 
-**Count model of install commands.** With `--script-model 1`, the default in `--mode known`, a second count model judges those commands: two tables of which character follows which three in the install commands of malware and of harmless packages (`src/script_model_data.c`). `script_model` gives its `score`, `threshold`, `flagged`, the `text` of the best window, and in `keywords` what the keyword rule says, which then has no vote. Of 207 malware packages that Stage 1 misses by distance it catches 185, the keyword rule 173, and it flags 7 instead of 18 of 1,302 harmless ones. **It does not recognise "download and run"** such as `curl … | sh`, which the keyword rule does; `--script-model 0` brings that rule back. See [`experiments/v19/`](experiments/v19/README.md).
+**Count model of install commands.** With `--script-model 1`, the default in `--mode known`, a second count model judges those commands: two tables of which character follows which three in the install commands of malware and of harmless packages (in `models/packguard.model`). `script_model` gives its `score`, `threshold`, `flagged`, the `text` of the best window, and in `keywords` what the keyword rule says, which then has no vote. Of 207 malware packages that Stage 1 misses by distance it catches 185, the keyword rule 173, and it flags 7 instead of 18 of 1,302 harmless ones. **It does not recognise "download and run"** such as `curl … | sh`, which the keyword rule does; `--script-model 0` brings that rule back. See [`experiments/v19/`](experiments/v19/README.md).
 
 **Names that stay visible.** With `--fixed-names 1`, the default in `--mode known` since v20, the views hide only what the author of a package can choose. `require('child_process').exec('curl …' + os.hostname())` becomes `require ("child_process" ).exec ("CMD" +I .hostname ())`, no longer `require (S ).I (S +I .I ())`. The 929 names and 59 modules come from Node and Chrome themselves, not from malware ([`src/platform_names.h`](src/platform_names.h)), and a name counts only where the author has no choice: after a dot, as a key, as an imported name, or as one of 66 globals such as `fetch`. Of strings, only the names of built-in modules are written out; others show at most their kind (`"WEB"`, `"IP"`, `"CMD"`, `"SECRET"`). On 2,000 malware packages with their own name hidden from the references it catches 1,753 instead of 1,717, and it flags 152 instead of 134 of 1,949 harmless ones: **more malware, and more false alarms**, one below the limit set beforehand. On the six test sets it catches the same 1,822 of 1,846 malware packages and flags 44 instead of 34 of 600 harmless ones; on 960 random npm packages it flags 168 instead of 170. `--fixed-names 0` brings the old view back. A `calibration.json` from before v20 was measured with hidden names; a scan that uses it warns, and running `calibrate` again fixes that. See [`experiments/v20/`](experiments/v20/README.md).
 
-**Points for telling words.** `--word-points 1` adds up points for 11 words that malware uses at least 16 times as often as harmless packages, such as `userInfo`, `"dns"` and `execSync` (`src/word_points_data.c`): log2 of the two shares, counted once per package and never below 0. The report lists the words found. It is **off by default**, because it caught 13 packages that everything else misses and the limit was 20.
+**Points for telling words.** `--word-points 1` adds up points for 11 words that malware uses at least 16 times as often as harmless packages, such as `userInfo`, `"dns"` and `execSync` (in `models/packguard.model`): log2 of the two shares, counted once per package and never below 0. The report lists the words found. It is **off by default**, because it caught 13 packages that everything else misses and the limit was 20.
 
 **Tiny chunks.** Short JavaScript files are mostly compiled-TypeScript stubs and other boilerplate; they caused half of the benign false alarms in the v2 test. Chunks under `-m` bytes (default 256) are still scored and still appear in `chunks` with their text and match, but they are marked `"ignored": true` and do not set the package score. Install-script chunks are never ignored, whatever their size. If every chunk of a package is an ignored JavaScript chunk, the largest one sets the score and the report adds `"low_confidence": true`, so every package still has a score for stage 2. Normalised-view chunks under `-M` bytes (256 in `--mode known`) are marked `"ignored": true` in `normalized_chunks` the same way and counted in `ignored_small_norm_chunks`; they never set the verdict or `score_normalized`, and there is no fallback for them, since the raw view still scores the package. In v10 they caused half of the benign false alarms (`experiments/v11/`).
 
@@ -266,9 +280,9 @@ On the command line, Stage 2 runs on a folder of reports: `stage2_filter.py --re
 
 **De-obfuscation.** `--clean only` takes the work of `javascript-obfuscator` off every JavaScript file, in the references and in the scanned packages, before any view reads it: string tables (rotated, base64, RC4) are decoded and every string put back, operators and calls come out of lookup objects, and strings cut into pieces, reversed or written as character codes become one string, in every file. A constant string given to `eval` or `Function` is scanned as a file of its own. PackGuard never runs the code; it recognises the patterns and does their arithmetic itself. It removes the tool's functions only when every name and text in them is the tool's own, so that malware cannot hide in what is dropped. `--clean both` judges the original as well, as `<file>` next to `<file>#clean`. `packguard clean <file>` prints the cleaned code. It is **off by default**, and reports are then unchanged; when it is on, the report adds `clean` with the number of files changed, solved and unsolved. On benign code obfuscated with four versions of the tool 99.5% of the strings come back, and 609 of 634 malware packages with a string table are solved. Of 200 benign packages rewritten by the tool 10 are flagged instead of 151; after its high preset, which is not solved, 41 of 100 instead of 49. On the test sets it changes little: 1,799 instead of 1,802 of 1,846 malware packages caught, the same 33 of 600 benign ones flagged. With `only`, a file that cannot be cleaned no longer matches its cleaned copies in the references, which is how the three were lost. See [`experiments/v14/`](experiments/v14/README.md).
 
-**Count model.** `--count-model 1`, the default in `--mode known`, judges JavaScript without looking for a copy. Two tables, counted once from the p100 references and built into the program (`src/count_model_data.c`, about 0.4 MB), say how often each piece of a syntax tree follows the three before it in malware and in harmless code. Each file is read as a syntax tree in windows of 1,024 pieces, and `count_score` is the number of bits per piece that the malware table saves in the best window. Above `count_threshold` (0.1852) the package is flagged, whatever the distances and the benign references say. Nothing is trained; it is counting and compression. `count_match` names the file and the window. **What it adds is narrow:** on the test sets it catches no malware package that the other checks miss, and flags 34 instead of 33 of 600 benign packages. Its gain is code rewritten by `javascript-obfuscator`: 200 instead of 169 of 200 known malware packages, but harmless packages rewritten by that tool are then flagged too, 200 instead of 162 of 200, and Stage 2 does not correct that: it called all 24 of 24 such packages malicious. With `--clean only` it is 18 of 200 for the tool's default settings. See [`experiments/v17/`](experiments/v17/README.md). These numbers belong to the tables of v17, which read hidden names and are used with `--fixed-names 0`. The default since v20 is a second pair, counted the same way from text with visible names (`src/fixed_model_data.c`): windows of 256 pieces and a threshold of 0.6866.
+**Count model.** `--count-model 1`, the default in `--mode known`, judges JavaScript without looking for a copy. Two tables, counted once from the p100 references and kept in `models/packguard.model`, which lies next to the program, say how often each piece of a syntax tree follows the three before it in malware and in harmless code. Each file is read as a syntax tree in windows of 1,024 pieces, and `count_score` is the number of bits per piece that the malware table saves in the best window. Above `count_threshold` (0.1852) the package is flagged, whatever the distances and the benign references say. Nothing is trained; it is counting and compression. `count_match` names the file and the window. **What it adds is narrow:** on the test sets it catches no malware package that the other checks miss, and flags 34 instead of 33 of 600 benign packages. Its gain is code rewritten by `javascript-obfuscator`: 200 instead of 169 of 200 known malware packages, but harmless packages rewritten by that tool are then flagged too, 200 instead of 162 of 200, and Stage 2 does not correct that: it called all 24 of 24 such packages malicious. With `--clean only` it is 18 of 200 for the tool's default settings. See [`experiments/v17/`](experiments/v17/README.md). These numbers belong to the tables of v17, which read hidden names and are used with `--fixed-names 0`. The default since v20 is a second pair, counted the same way from text with visible names and kept in the same file: windows of 256 pieces and a threshold of 0.6866.
 
-**Grammar.** With `--grammar 1` the count model reads whole code shapes in place of single pieces. 256 rules, learned once from malware and harmless code together and built into the program (`src/grammar_model_data.c`), join pieces of the syntax tree that often stand next to each other, such as `process.I.I`. For a package the model flags, `count_shapes` names the shapes that weighed most, close to code: `I` is any name, `S` a string, `N` a number ([legend](docs/running-guide.md#reading-code-shapes)). They explain the score and have no vote. It is **off by default**, also in `--mode known`, because a gain is not proven: at equal false alarms the model catches 37 instead of 16 of 278 malware packages that Stage 1 misses, but the 95% interval of the difference reaches from −8 to +39. On the test sets the result is the same 1,821 of 1,846, with 36 instead of 34 of 600 harmless packages flagged. See [`experiments/v18/`](experiments/v18/README.md).
+**Grammar.** With `--grammar 1` the count model reads whole code shapes in place of single pieces. 256 rules, learned once from malware and harmless code together and kept in `models/packguard.model`, join pieces of the syntax tree that often stand next to each other, such as `process.I.I`. For a package the model flags, `count_shapes` names the shapes that weighed most, close to code: `I` is any name, `S` a string, `N` a number ([legend](docs/running-guide.md#reading-code-shapes)). They explain the score and have no vote. It is **off by default**, also in `--mode known`, because a gain is not proven: at equal false alarms the model catches 37 instead of 16 of 278 malware packages that Stage 1 misses, but the 95% interval of the difference reaches from −8 to +39. On the test sets the result is the same 1,821 of 1,846, with 36 instead of 34 of 600 harmless packages flagged. See [`experiments/v18/`](experiments/v18/README.md).
 
 **Content-defined chunking.** `-c 1` cuts large files at boundaries chosen by a gear-style rolling hash (2/8/16 KiB minimum/average/maximum) instead of fixed offsets, so an insertion or deleted block does not shift every later boundary. `-c 2` applies that only to the normalised view; `-c 0` is the fixed 8 KiB/4 KiB windows of v3. On the v4 mangling benchmark, CDC on the raw view lost recall on padded samples, while CDC on the normalised view alone added a small gain; see [`experiments/v4/`](experiments/v4/README.md).
 
@@ -287,6 +301,38 @@ Comparing a chunk's digest with every reference digest still cost more than the 
 | plus the inverted LZJD index (current) | 43 s | 25 s | 68 s | 1.74 GB |
 
 The index costs about 10 s at load and raises peak memory while it is built; scanning is 2.7× faster.
+
+### Light mode
+
+`--mode light` (v21) needs no malware on your computer. In place of references it reads two **model files** that hold counts, not code:
+
+| File | Holds |
+|---|---|
+| **Malware file** | How often malware uses each piece of code, which telling words it uses, what whole malware packages do (*behaviour maps*), written **rules**, and the limits |
+| **Harmless file** | The same counts and maps for harmless packages. It is the veto: what harmless packages do as well speaks against an alarm |
+
+Both come with PackGuard: a scan reads `light-malware.model` and `light-harmless.model` next to the program unless others are named with `--model`. Each file is made without looking at the other, so either can be made anew or grown alone. A package is flagged when one of these checks is above its limit or a rule matches: its code, its telling words, its install commands, the code those start, and its behaviour map.
+
+- **Behaviour maps** connect the dots. A map holds 64 kinds of things a package can do, which of them run as soon as it is loaded, and whose result goes into what: "reads all environment variables, and that goes into what it sends". It also holds 29 facts about the package, such as "no readme". A package is flagged when it is much more like the nearest malware maps than like the nearest harmless ones.
+- **Rules** are written like those of YARA and can ask for texts, patterns, actions and flows. A strong rule flags alone, weak ones add points. You can add your own, in the app or in a text file: [`docs/writing-rules.md`](docs/writing-rules.md). The ones that ship are in [`rules/light.txt`](rules/light.txt).
+- **You choose how strict it is.** `--false-alarms` takes 0.1, 0.5, 1, 2 (usual), 3, 5 or 10: the percent of harmless packages that the limits should let through as false alarms. Fewer false alarms always mean less malware caught. The rules alone flag 1.7% of the check set, so 0.1, 0.5 and 1 give the same limits with the files that ship.
+- **What to expect.** On a locked test that was opened once at the end it caught 80.5% of 668 malware packages and flagged 2.9% of 3,000 random npm packages. The goal was 95% at 2%, so light mode is an option and known mode stays the default. A package that it does not flag is not proven harmless.
+
+```bash
+build/packguard scan --mode light <package_path>...
+```
+
+To make your own files:
+
+```bash
+build/packguard light --side malware  -o malware.model  <malware_dir>       # count each side alone
+build/packguard light --side harmless -o harmless.model <harmless_dir>
+build/packguard light --limits --model malware.model --model harmless.model -B <other_harmless> <other_malware>
+build/packguard scan --mode light --model malware.model --model harmless.model <package_path>...
+build/packguard light --merge -o all.model part1.model part2.model          # add up files of the same side
+```
+
+`--limits` needs packages that neither file has counted, otherwise the limits come out wrong. How it was built and measured: [`experiments/v21/`](experiments/v21/README.md).
 
 ### 5. Train the AI filter
 

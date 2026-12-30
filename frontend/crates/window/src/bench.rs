@@ -1,15 +1,24 @@
-use std::{fmt::Write as _, path::PathBuf, time::Instant};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
-use gpui::Context;
+use gpui::{Context, point, px};
 use packguard_core::{
     engine::EngineEvent,
+    options::Value,
     report::{
         CommandAnswer, CountAnswer, FlaggedChunk, InstallTrace, PackageResult, Stage2Answer,
         Verdict, WordAnswer,
     },
+    tools::Training,
 };
 
-use crate::app::{PackGuard, Phase, View};
+use crate::{
+    app::{PackGuard, Phase, View},
+    rules::Rules,
+};
 
 pub const SCAN: u64 = u64::MAX;
 
@@ -153,6 +162,43 @@ impl PackGuard {
     /// Picks which command's options the Advanced page shows, for tests.
     pub fn show_tool(&mut self, tool: usize, cx: &mut Context<Self>) {
         self.page = tool;
+        cx.notify();
+    }
+
+    /// Goes back to known mode with no model and no own packages for one, for tests that share a data folder.
+    pub fn forget_light_mode(&mut self, cx: &mut Context<Self>) {
+        self.settings.light = Default::default();
+        self.settings.options.malware_model = None;
+        self.settings.options.harmless_model = None;
+        self.settings.options.false_alarms = 2.0;
+        self.trained = None;
+        self.set_option("--mode", Value::Segment(0), cx);
+    }
+
+    /// Takes the next build result as that of this job writing to `out_file`, without running it, for tests.
+    pub fn made_training(&mut self, training: Training, out_file: &Path) {
+        self.trained = Some((training.written(out_file), training));
+    }
+
+    /// Scrolls the shown page down by so many pixels, for tests.
+    pub fn scroll_page(&mut self, down: f32, cx: &mut Context<Self>) {
+        self.page_scroll.set_offset(point(px(0.0), px(-down)));
+        cx.notify();
+    }
+
+    /// Lets the next frame count as an ordinary one however long ago the last was, for tests that save pictures.
+    pub fn forget_time(&mut self) {
+        self.last_frame = None;
+    }
+
+    /// Returns what the page of rules shows, for tests.
+    pub fn rules(&self) -> &Rules {
+        &self.rules
+    }
+
+    /// Scrolls the page of rules down by so many pixels from where it is, for tests.
+    pub fn scroll_rules(&mut self, down: f32, cx: &mut Context<Self>) {
+        self.rules.list.scroll_by(px(down));
         cx.notify();
     }
 

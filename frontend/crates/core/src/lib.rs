@@ -1,3 +1,4 @@
+pub mod actions;
 pub mod engine;
 pub mod history;
 pub mod http;
@@ -8,6 +9,8 @@ pub mod paths;
 pub mod proc;
 pub mod references;
 pub mod report;
+pub mod rule_jobs;
+pub mod rules;
 pub mod scanner;
 pub mod settings;
 pub mod stage2;

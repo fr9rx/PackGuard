@@ -5,8 +5,8 @@ use gpui::{
     point, prelude::*, px, rgb, rgba, uniform_list,
 };
 use packguard_core::report::{
-    CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, Started, TellingWord,
-    Verdict, View, WordAnswer,
+    BehaviourAnswer, CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, RuleHit,
+    RulesAnswer, Started, StartedAnswer, Step, TellingWord, Verdict, View, WordAnswer,
 };
 use packguard_glass::PanelStyle;
 
@@ -28,6 +28,8 @@ const BOX_WIDTH: f32 = 720.0;
 const SHAPE_LETTERS: usize = 130;
 const COMMAND_LETTERS: usize = 120;
 const STARTED_SHOWN: usize = 4;
+const STEPS_SHOWN: usize = 4;
+const RULES_SHOWN: usize = 4;
 const SHAPES_TITLE: &str = "What weighed most in the count model's score";
 const SHAPES_NOTE: &str = "Shapes of code and their weight. None of them is a reason on its own.";
 
@@ -45,6 +47,11 @@ pub fn verdict_text(verdict: &Verdict) -> &'static str {
 /// Returns what a verdict means and rests on, in a sentence or two.
 fn verdict_reason(result: &PackageResult) -> String {
     match &result.verdict {
+        Verdict::Safe if result.model.is_some() => {
+            "Stage 1 judged this package with the model files and did not flag it. That is no proof \
+             that the package is harmless."
+                .into()
+        }
         Verdict::Safe => {
             "Stage 1 found nothing close enough to known malware. That is no proof that the \
                           package is harmless."
@@ -70,6 +77,13 @@ fn verdict_reason(result: &PackageResult) -> String {
 /// Returns a number with three decimals, or a dash.
 fn three(value: Option<f64>) -> String {
     value.map_or_else(|| "–".into(), |value| format!("{value:.3}"))
+}
+
+/// Returns the line that names the two model files a scan in light mode judged with, by their checksums.
+fn model_fact(result: &PackageResult) -> Option<(&'static str, String)> {
+    let checksum = packguard_core::packages::clean(result.model.as_ref()?);
+    let text = format!("Light mode, models {checksum}, no references");
+    Some(("Judged by", text))
 }
 
 /// Returns what the JavaScript count model found, in one line; a higher score is worse. The file's name comes from the
@@ -171,13 +185,27 @@ fn trace_facts(trace: &InstallTrace) -> Vec<(&'static str, String)> {
     facts
 }
 
-/// Returns the lines on install scripts: what the count model says about their commands and what they start.
+/// Returns what light mode says about the code that install scripts start, in one line; `None` when they start none.
+fn started_code_text(answer: &StartedAnswer) -> Option<String> {
+    let (score, limit) = (answer.score?, answer.threshold);
+    Some(if answer.flagged {
+        let file = file_text(&answer.file);
+        format!("flagged: built like malware, {score:.3} (limit {limit:.3}), in {file}")
+    } else {
+        format!("did not flag, {score:.3} (limit {limit:.3})")
+    })
+}
+
+/// Returns the lines on install scripts: what the count models say about their commands and about the code they start,
+/// and what they start.
 fn script_facts(result: &PackageResult) -> Vec<(&'static str, String)> {
     let model = result.script_model.as_ref();
     let mut facts: Vec<_> = model
         .map(|answer| ("Install-command count model", command_text(answer)))
         .into_iter()
         .collect();
+    let started = result.started_code.as_ref().and_then(started_code_text);
+    facts.extend(started.map(|text| ("Code started at install", text)));
     facts.extend(result.install_trace.iter().flat_map(trace_facts));
     facts
 }
@@ -217,6 +245,126 @@ fn word_facts(answer: &WordAnswer) -> Vec<(&'static str, String)> {
         };
         let text = format!("{}{more}", shown.join(", "));
         facts.push(("Words and their points", text));
+    }
+    facts
+}
+
+/// Returns what a package does or has in words, such as "reads a file, and the result is sent to the web" or "has no
+/// readme". Names that this version of the app does not know are shown as they are.
+fn step_text(step: &Step) -> String {
+    use packguard_core::actions::{fact_text, text};
+    let said = |name: &str| {
+        let known = text(name).or_else(|| fact_text(name)).map(String::from);
+        known.unwrap_or_else(|| packguard_core::packages::clean(name))
+    };
+    let result = |into: &String| format!(", and the result {}", into_text(into, said(into)));
+    let more = step.into.as_ref().map(result).unwrap_or_default();
+    format!("{}{more}", said(&step.action))
+}
+
+/// Returns where the result of an action goes: into what the action called `name` does, which is `said` in words.
+fn into_text(name: &str, said: String) -> String {
+    match name {
+        "web.send" => "is sent to the web".into(),
+        "web.get" => "is part of a web address it fetches".into(),
+        "code.run" => "is run as code".into(),
+        "program.start" => "is started as a program".into(),
+        "file.write" => "is written to a file".into(),
+        "file.read" => "says which file it reads".into(),
+        _ => format!("is used where it {said}"),
+    }
+}
+
+/// Returns the lines on what the whole package does, compared with known malware and known harmless packages. A package
+/// that does nothing known has none, unless a file was too large to be looked at as a whole.
+fn behaviour_facts(answer: &BehaviourAnswer) -> Vec<(&'static str, String)> {
+    let mut facts = Vec::new();
+    if let Some(score) = answer.score {
+        let limit = answer.threshold;
+        let said = if answer.flagged {
+            "flagged: does what known malware does"
+        } else {
+            "did not flag"
+        };
+        let text = format!("{said}, {score:.3} (limit {limit:.3})");
+        facts.push(("What the package does", text));
+    }
+    if !answer.steps.is_empty() {
+        let shown: Vec<String> = answer
+            .steps
+            .iter()
+            .take(STEPS_SHOWN)
+            .map(step_text)
+            .collect();
+        facts.push(("Most like malware", shown.join("; ")));
+    }
+    if answer.in_parts > 0 {
+        let files = match answer.in_parts {
+            1 => "1 file".into(),
+            n => format!("{n} files"),
+        };
+        let text = format!(
+            "{files} of more than 8 MiB. Data that goes from one part of such a file to another is not seen"
+        );
+        facts.push(("Read in parts", text));
+    }
+    facts
+}
+
+/// Returns a written rule that is true for a package: its name, what it says about itself, and where its first text is.
+fn rule_hit_text(rule: &RuleHit) -> String {
+    let clean = packguard_core::packages::clean;
+    let about = if rule.about.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", clean(&rule.about))
+    };
+    let file = rule.file.as_ref();
+    let place = file.map(|file| format!(" (in {})", file_text(file)));
+    format!("{}{about}{}", clean(&rule.name), place.unwrap_or_default())
+}
+
+/// Returns the lines on the written rules: whether they flag the package and why, the true ones with what each says about
+/// itself, strong ones first, and why part of the package was not searched for them.
+fn rules_facts(answer: &RulesAnswer) -> Vec<(&'static str, String)> {
+    let (points, limit) = (answer.points, answer.limit);
+    let said = if answer.matched.iter().any(|rule| rule.strong) {
+        "flagged: a rule that is enough on its own is true".into()
+    } else if answer.flagged && answer.unfinished && points < limit {
+        "flagged: not all of it could be searched, and filler can hide code that way".into()
+    } else if answer.flagged {
+        format!("flagged: the rules that are true have {points} points together (limit {limit})")
+    } else if answer.matched.is_empty() {
+        "did not flag: none is true".into()
+    } else {
+        format!("did not flag, {points} points (limit {limit})")
+    };
+    let mut facts = vec![("Written rules", said)];
+    if !answer.matched.is_empty() {
+        let shown: Vec<String> = answer
+            .matched
+            .iter()
+            .take(RULES_SHOWN)
+            .map(rule_hit_text)
+            .collect();
+        let hidden = answer.total.saturating_sub(shown.len() as u64);
+        let more = if hidden > 0 {
+            format!("; and {hidden} more")
+        } else {
+            String::new()
+        };
+        facts.push(("Rules that are true", format!("{}{more}", shown.join("; "))));
+    }
+    if answer.unfinished {
+        let why = if answer.because.is_empty() {
+            "a limit was reached".into()
+        } else {
+            packguard_core::packages::clean(&answer.because)
+        };
+        let text = format!(
+            "Part of the package was not searched, because {why}. True ones may be missing"
+        );
+        facts.push(("Rules not finished", text));
     }
     facts
 }
@@ -573,8 +721,12 @@ impl PackGuard {
             .as_ref()
             .map_or(&[][..], |answer| &answer.shapes);
         let words = result.word_points.as_ref().map(word_facts);
-        let added_height =
-            facts_height(&script_facts(result)) + facts_height(&words.unwrap_or_default());
+        let behaviour = result.behaviour.as_ref().map(behaviour_facts);
+        let rules = result.rules.as_ref().map(rules_facts);
+        let added_height = facts_height(&script_facts(result))
+            + facts_height(&words.unwrap_or_default())
+            + facts_height(&rules.unwrap_or_default())
+            + facts_height(&behaviour.unwrap_or_default());
         let scrolls = !shapes.is_empty() || added_height > 0.0;
         let tall = if result.chunks.is_empty() {
             356.0 + shapes_height(shapes) + added_height
@@ -652,7 +804,7 @@ impl PackGuard {
 
     /// Lists what the verdict rests on.
     fn facts(&self, result: &PackageResult) -> impl IntoElement {
-        let mut facts: Vec<(&'static str, String)> = Vec::new();
+        let mut facts: Vec<(&'static str, String)> = model_fact(result).into_iter().collect();
         if result.score.is_some() {
             let limit = three(result.threshold);
             let view = match result.score_view.as_deref() {
@@ -664,7 +816,7 @@ impl PackGuard {
                 "Distance to known malware",
                 format!("{} (raw limit {limit}{view})", three(result.score)),
             ));
-        } else if !matches!(result.verdict, Verdict::Failed(_)) {
+        } else if result.model.is_none() && !matches!(result.verdict, Verdict::Failed(_)) {
             let text = "No JavaScript and no install scripts";
             facts.push(("Distance to known malware", text.into()));
         }
@@ -689,6 +841,8 @@ impl PackGuard {
             facts.push(("JavaScript count model", count_text(answer)));
         }
         facts.extend(result.word_points.iter().flat_map(word_facts));
+        facts.extend(result.behaviour.iter().flat_map(behaviour_facts));
+        facts.extend(result.rules.iter().flat_map(rules_facts));
         if let Some(answer) = &result.stage2 {
             facts.push((
                 "Stage 2: probability of malware",
@@ -936,6 +1090,129 @@ mod tests {
     }
 
     #[test]
+    fn code_started_at_install_has_a_line_of_its_own_only_when_there_is_some() {
+        let mut result = PackageResult::bare(1, "a", "1.0.0", "a".into(), Verdict::Safe);
+        assert!(script_facts(&result).is_empty());
+        let mut answer = StartedAnswer {
+            score: Some(0.81),
+            threshold: 0.35,
+            flagged: true,
+            file: "setup\u{202e}.js".into(),
+        };
+        result.started_code = Some(answer.clone());
+        let facts = script_facts(&result);
+        assert_eq!(facts[0].0, "Code started at install");
+        assert_eq!(
+            facts[0].1,
+            "flagged: built like malware, 0.810 (limit 0.350), in setup\u{fffd}.js"
+        );
+        answer.flagged = false;
+        assert!(started_code_text(&answer).is_some_and(|text| text.starts_with("did not flag")));
+        answer.score = None;
+        result.started_code = Some(answer);
+        assert!(script_facts(&result).is_empty());
+    }
+
+    #[test]
+    fn what_a_package_does_is_told_in_words() {
+        let step = |action: &str, into: Option<&str>| Step {
+            action: action.into(),
+            into: into.map(String::from),
+            points: 2.0,
+        };
+        let mut answer = BehaviourAnswer {
+            score: Some(0.21),
+            threshold: 0.08,
+            flagged: true,
+            in_parts: 1,
+            steps: vec![
+                step("env.all", Some("web.send")),
+                step("file.list", Some("file.read")),
+                step("package.no_readme", None),
+                step("a new\u{202e} one", None),
+                step("dns", None),
+            ],
+        };
+        let facts = behaviour_facts(&answer);
+        assert_eq!(facts[0].0, "What the package does");
+        assert_eq!(
+            facts[0].1,
+            "flagged: does what known malware does, 0.210 (limit 0.080)"
+        );
+        assert_eq!(
+            facts[1].1,
+            "reads all environment variables, and the result is sent to the web; \
+             lists a folder, and the result says which file it reads; \
+             has no readme; \
+             a new\u{fffd} one"
+        );
+        assert!(facts[2].0 == "Read in parts" && facts[2].1.starts_with("1 file of more"));
+        assert_eq!(
+            step_text(&step("env.all", Some("pack"))),
+            "reads all environment variables, and the result is used where it packs or unpacks files"
+        );
+        answer.flagged = false;
+        answer.steps.clear();
+        let facts = behaviour_facts(&answer);
+        assert!(facts.len() == 2 && facts[0].1.starts_with("did not flag"));
+        answer.score = None;
+        assert_eq!(behaviour_facts(&answer)[0].0, "Read in parts");
+        answer.in_parts = 0;
+        assert!(behaviour_facts(&answer).is_empty());
+    }
+
+    #[test]
+    fn the_written_rules_say_why_they_flag() {
+        let rule = |name: &str, strong: bool, file: Option<&str>| RuleHit {
+            name: name.into(),
+            about: "sends\u{202e} keys".into(),
+            strong,
+            points: 4,
+            file: file.map(String::from),
+        };
+        let mut answer = RulesAnswer {
+            points: 12,
+            limit: 10,
+            flagged: true,
+            unfinished: false,
+            because: String::new(),
+            matched: vec![rule("a_b", false, Some("index.js"))],
+            total: 3,
+        };
+        let facts = rules_facts(&answer);
+        assert_eq!(
+            facts[0].1,
+            "flagged: the rules that are true have 12 points together (limit 10)"
+        );
+        assert_eq!(
+            facts[1].1,
+            "a_b: sends\u{fffd} keys (in index.js); and 2 more"
+        );
+        answer.matched[0] = rule("c", true, None);
+        answer.total = 1;
+        let facts = rules_facts(&answer);
+        assert!(facts[0].1.contains("enough on its own") && facts[1].1 == "c: sends\u{fffd} keys");
+        answer = RulesAnswer {
+            limit: 10,
+            unfinished: true,
+            ..RulesAnswer::default()
+        };
+        let facts = rules_facts(&answer);
+        assert_eq!(facts[0].1, "did not flag: none is true");
+        assert!(facts.len() == 2 && facts[1].0 == "Rules not finished");
+        assert!(facts[1].1.contains("a limit was reached"));
+        answer.flagged = true;
+        answer.because = "it has\u{202e} too many files".into();
+        let facts = rules_facts(&answer);
+        assert!(facts[0].1.starts_with("flagged: not all of it could be"));
+        assert!(
+            facts[1]
+                .1
+                .contains("because it has\u{fffd} too many files.")
+        );
+    }
+
+    #[test]
     fn telling_words_are_listed_with_their_points_and_the_rest_counted() {
         let word = |word: &str, kind: &str, points: f64| TellingWord {
             word: word.into(),
@@ -990,6 +1267,16 @@ mod tests {
         assert_eq!(shapes_height(&[]), 0.0);
         let words = format!("{SHAPES_TITLE} {SHAPES_NOTE}").to_lowercase();
         assert!(!words.contains("malicious") && !words.contains("verdict"));
+    }
+
+    #[test]
+    fn a_result_of_light_mode_names_its_model_and_was_judged() {
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        assert!(model_fact(&result).is_none());
+        result.model = Some("4fe8d0905583b782".into());
+        assert!(model_fact(&result).unwrap().1.contains("4fe8d0905583b782"));
+        let text = verdict_reason(&result);
+        assert!(text.contains("did not flag") && !text.contains("known malware"));
     }
 
     #[test]

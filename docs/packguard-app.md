@@ -106,10 +106,26 @@ match at a distance of 0.0, the benign check does not help, and Stage 2 says 92.
 so this will be seen often. Adding the originals of copied packages to the benign references would address it.
 That changes detection data and is left to the owner.
 
+## Light mode in the app (v21, 2026-12-30)
+
+Spec: [`../specs/light-rules.md`](../specs/light-rules.md). How to use it: [`../frontend/README.md`](../frontend/README.md#light-mode).
+
+- **Scanning needs no setup.** The two model files come with the installer and lie next to the scanner. Settings hold a
+  path only when the user chose files of their own.
+- **The rules page holds no copy of the language.** Every check of a rule is a run of `packguard rules --check --json`, so
+  the page and a scan can never disagree. What the page adds is finding a rule's place in the text and changing only that
+  part, so comments and spacing of all other rules stay.
+- **A save cannot damage a file.** The scanner writes the new malware file beside the old one and moves it over in one
+  step. The file that comes with PackGuard is never changed.
+- **Trying rules** runs only the rules on the chosen packages, in batches, and nothing of a package is run.
+- **Why a package was flagged** is shown with the rules that are true for it, strong ones first, next to what the counts
+  and the map say.
+
 ## Independent reviews
 
 | Review | Found | Now |
 |---|---|---|
+| Light mode, C core and app, v21 | 6 problems, and 5 more in a second look at the fixes. The worst: a save of rules that was cut short damaged the malware file, a package could switch off its own behaviour map or hide from the rules behind filler text, and the app never said which rule had flagged a package | All fixed, nine of them with a test |
 | C core, after step 1 | 29 crafted archives that could hide a file, names outside the memory limit, an over-long line that ended `--jobs` silently | All fixed, each with a test |
 | Whole app against the spec, at the end | 15 problems. The worst: code bundled inside a package was never judged and never mentioned, Stage 2 ran after a failed self-test, packages got lost when the scanner died, a package chose the name it was shown under | All fixed, most with a test |
 

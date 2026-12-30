@@ -72,14 +72,14 @@ typedef struct {
     uint32_t scope_cap;
     int has_with;
     int has_error;
-    int collides;
 } js_names;
 
 /*
  * Finds out which declaration every identifier of tree means and stores it
  * in *out. src is the text the tree was parsed from; out borrows both, which
- * must outlive it. The time is linear in the size of the tree, and nothing
- * here recurses.
+ * must outlive it. The time is linear in the size of the tree, also when the
+ * names were chosen to make a hash table slow, because its hash has a secret
+ * key (keyed_hash()), and nothing here recurses.
  *
  * For every node reached from the root:
  *   parent    the node around it, 0 for the root
@@ -112,9 +112,8 @@ typedef struct {
  * an escape, and has_error when it has a JS_ERROR node, behind which uses
  * can be missing.
  *
- * Returns 0 on success, or -1 with *out empty but for collides, which is
- * set when the names were chosen to collide in a hash table and not when
- * memory ran out. Release it with js_names_free().
+ * Returns 0 on success, or -1 with *out empty when memory ran out. Release it
+ * with js_names_free().
  */
 int js_names_find(const unsigned char *src, const js_tree *tree, js_names *out);
 

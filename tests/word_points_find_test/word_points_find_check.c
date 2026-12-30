@@ -1,3 +1,4 @@
+#include "../../experiments/v21/tables/tables.h"
 #include "ast_view.h"
 #include "platform_names.h"
 #include "word_points.h"
@@ -41,7 +42,7 @@ static void check_find(void)
 {
     static const char *const words[] = {"\"CMD\"", "\"WEB\"", "\"child_process\"", "exec", "execSync", "process"};
     static const double points[] = {4, 2, 8, 0.5, 16, 0.25};
-    const word_points_data data = {words, points, 6, 10};
+    const word_points_data data = {words, points, 6, 10, 0};
     unsigned char found[6] = {0};
     check("no code has no points", points_of(&data, "", found) == 0);
     check("a name counts once, however often it occurs",
@@ -74,7 +75,7 @@ static void check_find(void)
           && strcmp(list[2].text, "web address") == 0 && strcmp(list[3].text, "exec") == 0
           && strcmp(list[3].kind, "name") == 0);
     check("no marks give an empty list", word_points_list(&data, (unsigned char[6]){0}, list) == 0);
-    const word_points_data none = {words, points, 0, 1};
+    const word_points_data none = {words, points, 0, 1, 0};
     word_points_find(&none, (const unsigned char *)"exec ", 5, found);
     check("an empty list of words finds nothing", word_points_sum(&none, found) == 0);
 }

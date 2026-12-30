@@ -97,7 +97,7 @@ pub struct Field {
     before: Vec<(SharedString, Range<usize>)>,
     lines: Rc<Vec<WrappedLine>>,
     bounds: Option<Bounds<Pixels>>,
-    scrolled: Pixels,
+    scrolled: Point<Pixels>,
     selecting: bool,
 }
 
@@ -124,7 +124,7 @@ impl Field {
             before: Vec::new(),
             lines: Rc::default(),
             bounds: None,
-            scrolled: px(0.0),
+            scrolled: Point::default(),
             selecting: false,
         }
     }
@@ -148,6 +148,14 @@ impl Field {
         self.clear(cx);
         self.text = text.into().replace("\r\n", "\n").into();
         self.selected = self.text.len()..self.text.len();
+    }
+
+    /// Returns the text in front of the selection and behind it.
+    pub fn around(&self) -> (&str, &str) {
+        (
+            &self.text[..self.selected.start],
+            &self.text[self.selected.end..],
+        )
     }
 
     fn cursor(&self) -> usize {
@@ -270,7 +278,7 @@ impl Field {
 
     fn offset_at_mouse(&self, mouse: Point<Pixels>) -> usize {
         self.bounds.map_or(0, |bounds| {
-            self.offset_at(mouse - bounds.origin + point(px(0.0), self.scrolled))
+            self.offset_at(mouse - bounds.origin + self.scrolled)
         })
     }
 
@@ -280,7 +288,7 @@ impl Field {
     }
 
     /// Puts text in place of the selection.
-    fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.replace_text_in_range(None, text, window, cx);
     }
 
@@ -509,7 +517,7 @@ impl EntityInputHandler for Field {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let range = self.range_from_utf16(&range);
-        let at = bounds.origin + self.position(range.start) - point(px(0.0), self.scrolled);
+        let at = bounds.origin + self.position(range.start) - self.scrolled;
         Some(Bounds::new(at, size(px(2.0), px(LINE))))
     }
 
@@ -536,7 +544,8 @@ impl EntityInputHandler for Field {
     }
 }
 
-/// The text itself, with its selection and cursor.
+/// The text itself, with its selection and cursor. A long line follows the cursor while it is typed into, and shows its
+/// start otherwise.
 struct FieldText {
     field: Entity<Field>,
 }
@@ -611,16 +620,24 @@ impl Element for FieldText {
             .shape_text(text, font_size, &runs, width, None)
             .map(|lines| lines.into_vec())
             .unwrap_or_default();
+        let is_focused = self.field.read(cx).focus.is_focused(window);
         self.field.update(cx, |field, _| {
             field.lines = Rc::new(lines);
             field.bounds = Some(bounds);
             let cursor = if field.text.is_empty() {
-                px(0.0)
+                Point::default()
             } else {
-                field.position(field.cursor()).y
+                field.position(field.cursor())
             };
-            let lowest = cursor + px(LINE) - bounds.size.height;
-            field.scrolled = field.scrolled.min(cursor).max(lowest).max(px(0.0));
+            let lowest = cursor.y + px(LINE) - bounds.size.height;
+            let last = cursor.x + px(2.0) - bounds.size.width;
+            let old = field.scrolled;
+            field.scrolled.y = old.y.min(cursor.y).max(lowest).max(px(0.0));
+            field.scrolled.x = if is_focused && field.rows == 1 {
+                old.x.min(cursor.x).max(last).max(px(0.0))
+            } else {
+                px(0.0)
+            };
         });
     }
 
@@ -641,7 +658,7 @@ impl Element for FieldText {
             cx,
         );
         let field = self.field.read(cx);
-        let origin = bounds.origin - point(px(0.0), field.scrolled);
+        let origin = bounds.origin - field.scrolled;
         let (lines, selected) = (field.lines.clone(), field.selected.clone());
         let is_empty = field.text.is_empty();
         let from = field.position(selected.start);

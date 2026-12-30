@@ -2,6 +2,7 @@
 
 #include "clean_pass.h"
 #include "jslex.h"
+#include "platform.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -124,16 +125,13 @@ static void *zeroed(size_t count, size_t size, int *failed)
 
 /*
  * Prepares a pass over len bytes of data with their tree. Index 0 of every
- * array stands for "none". Returns 0 on success, -1 if memory runs out or,
- * with c->limit set, when the names were chosen to make this slow; the pass
- * is to be released with close_pass() either way.
+ * array stands for "none". Returns 0 on success, -1 if memory runs out; the
+ * pass is to be released with close_pass() either way.
  */
 static int open_pass(clean_pass *c, const unsigned char *data, size_t len, const js_tree *tree, clean_stats *stats)
 {
     *c = (clean_pass){.src = data, .len = len, .nodes = tree->nodes, .stats = stats};
-    int named = js_names_find(data, tree, &c->names) == 0;
-    c->limit = !named && c->names.collides;
-    if (!named || const_pool_init(&c->pool, len * 6 + ((size_t)1 << 20)) != 0)
+    if (js_names_find(data, tree, &c->names) != 0 || const_pool_init(&c->pool, len * 6 + ((size_t)1 << 20)) != 0)
         return -1;
     size_t nodes = tree->count;
     int failed = 0;
@@ -231,6 +229,7 @@ static pass_result run_pass(const unsigned char *data, size_t len, size_t limit,
         c.tool = *tool;
         if (c.names.has_error) {
             result = PASS_SYNTAX;
+            stats->is_partial = tree.is_too_deep;
         } else {
             clean_evaluate(&c);
             uint32_t solved = c.limit || c.failed ? 0 : clean_find_tables(&c);
@@ -248,8 +247,6 @@ static pass_result run_pass(const unsigned char *data, size_t len, size_t limit,
             *tool = c.tool;
             result = c.failed ? PASS_MEMORY : c.limit ? PASS_LIMIT : changed ? PASS_CHANGED : PASS_UNCHANGED;
         }
-    } else if (c.limit) {
-        result = PASS_LIMIT;
     }
     close_pass(&c);
     js_tree_free(&tree);
@@ -287,7 +284,8 @@ static unsigned char *copy_bytes(const unsigned char *data, size_t len, size_t *
     return copy;
 }
 
-unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stats, size_t *out_len)
+/* Does what clean_js() promises, without waiting for other large files. */
+static unsigned char *clean_text(const unsigned char *data, size_t len, clean_stats *stats, size_t *out_len)
 {
     size_t limit = len * 4 + ((size_t)64 << 10);
     unsigned char *text = NULL;
@@ -327,13 +325,25 @@ unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stat
     }
     if (gave_up) {
         int is_input = result == PASS_SYNTAX && stats->passes == 1 && first == PASS_SYNTAX;
+        int is_too_deep = stats->is_partial;
         size_t passes = stats->passes;
         *stats = (clean_stats){.passes = passes, .reason = is_input ? CLEAN_SYNTAX : result == PASS_SYNTAX
                                                                                       ? CLEAN_BAD_RESULT : CLEAN_LIMIT};
         stats->unsolved = !is_input || shows_rotation(data, len);
+        stats->is_partial = !is_input || is_too_deep;
     }
     stats->solved = tool && !stats->unsolved;
     *out_len = text_len;
+    return text;
+}
+
+unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stats, size_t *out_len)
+{
+    if (len > BIG_WORK_BYTES)
+        big_work_begin();
+    unsigned char *text = clean_text(data, len, stats, out_len);
+    if (len > BIG_WORK_BYTES)
+        big_work_end();
     return text;
 }
 
@@ -392,27 +402,34 @@ static void add_code_strings(const unsigned char *data, size_t len, size_t *room
     int found = 0;
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
         found |= has_word(data, len, words[i]);
+    list->is_partial |= found && len > CLEAN_MAX_BYTES;
     if (!found || len > CLEAN_MAX_BYTES || js_parse(data, len, &tree) != 0)
         return;
     if (open_pass(&c, data, len, &tree, &stats) == 0) {
         c.guessing = 1;
         clean_evaluate(&c);
-        for (uint32_t n = 1; n < c.names.node_count && list->count < PAYLOAD_MAX_COUNT; n++) {
+        for (uint32_t n = 1; n < c.names.node_count && !payloads_full(list); n++) {
             uint32_t code = c.state[n] & NODE_SEEN ? code_argument(&c, n) : 0;
             uint32_t v = code != 0 ? clean_value(&c, code) : 0;
             size_t text_len;
             out_buffer text = {0};
-            if (v == 0 || !const_is_text(&c.pool, v) || c.pool.items[v].length > *room)
+            if (v == 0 || !const_is_text(&c.pool, v))
                 continue;
+            if (c.pool.items[v].length > *room) {
+                list->is_partial = 1;
+                continue;
+            }
             const_write_utf8(&c.pool, v, &text);
             unsigned char *bytes = take_bytes(&text, &text_len);
             if (bytes != NULL && text_len >= CODE_MIN_BYTES && text_len <= *room) {
                 *room -= text_len;
                 add_payload(list, bytes, text_len);
             } else {
+                list->is_partial |= bytes != NULL && text_len > *room;
                 free(bytes);
             }
         }
+        list->is_partial |= c.limit;
     }
     close_pass(&c);
     js_tree_free(&tree);
@@ -425,11 +442,15 @@ static void add_code_strings(const unsigned char *data, size_t len, size_t *room
  */
 static void collect_clean(const unsigned char *data, size_t len, int depth, size_t *room, payload_list *list)
 {
-    if (depth >= PAYLOAD_MAX_DEPTH || list->count >= PAYLOAD_MAX_COUNT)
+    if (depth >= PAYLOAD_MAX_DEPTH || payloads_full(list))
         return;
     size_t first = list->count;
     find_direct_payloads(data, len, list);
+    if (len > BIG_WORK_BYTES)
+        big_work_begin();
     add_code_strings(data, len, room, list);
+    if (len > BIG_WORK_BYTES)
+        big_work_end();
     size_t last = list->count;
     for (size_t p = first; p < last; p++) {
         clean_stats stats;
@@ -439,6 +460,7 @@ static void collect_clean(const unsigned char *data, size_t len, int depth, size
             free(list->data[p]);
             list->data[p] = clean;
             list->len[p] = clean_len;
+            list->is_partial |= stats.is_partial;
         }
         collect_clean(list->data[p], list->len[p], depth + 1, room, list);
     }

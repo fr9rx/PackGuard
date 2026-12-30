@@ -1,0 +1,22 @@
+rule does { condition: env.all }
+rule does_not { condition: not env.all }
+rule at_load { condition: env.all at load }
+rule flow { condition: env.all -> web.send }
+rule text { strings: $a = "example.invalid/drop" condition: $a }
+rule text_flow { strings: $a = "example.invalid/drop" condition: $a -> web.send }
+rule text_flow_pattern { strings: $a = /example\.[a-z]+\/dr.p/ condition: $a -> web.send }
+rule nocase { strings: $a = "EXAMPLE.INVALID/DROP" nocase condition: $a }
+rule nocase_pattern { strings: $a = /EXAMPLE\.IN[A-Z]+\/DROP/ nocase condition: $a }
+rule case_counts { strings: $a = "EXAMPLE.INVALID/DROP" condition: $a }
+rule hidden { strings: $a = "a text inside of base64" condition: $a }
+rule command { strings: $a = "example.invalid/setup" in commands condition: $a }
+rule name { strings: $a = /^lib\/deep\/[a-z]+\.dat$/ in names condition: $a }
+rule manifest { strings: $a = "\"license\": \"none\"" in manifest condition: $a }
+rule two_of { strings: $a = "first word" $b = "second word" $c = "third word" condition: 2 of them }
+rule all_of { strings: $a = "first word" $b = "second word" $c = "third word" condition: all of them }
+rule both { strings: $a = "first word" condition: $a and env.all or file.read and $a }
+rule no_action { condition: actions < 1 }
+rule one_action { condition: actions < 2 and not actions < 1 }
+off rule never { condition: env.all or not env.all }
+rule weak_four { meta: points = 4 strings: $a = "first word" condition: $a }
+rule weak_six { meta: points = 6 strings: $a = "third word" condition: $a }

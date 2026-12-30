@@ -3,7 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-static char last_text[1024];
+static _Thread_local char last_text[1024];
 static progress_listener progress_to;
 
 void complain(const char *format, ...)

@@ -193,8 +193,10 @@ static uint32_t fail_node(js_parser *p)
 /* Counts one more level of nesting, which p->depth-- ends. Returns 0 when the code is nested too deeply, otherwise 1. */
 static int enter(js_parser *p)
 {
-    if (p->depth >= JS_MAX_DEPTH)
+    if (p->depth >= JS_MAX_DEPTH) {
+        p->tree.is_too_deep = 1;
         return 0;
+    }
     p->depth++;
     return 1;
 }

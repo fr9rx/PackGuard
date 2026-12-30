@@ -223,8 +223,11 @@ static void write_chunks(const report_out *out, const package_report *r)
             put(out, ", \"kind\": ");
             put_string(out, c->kind);
         }
-        putf(out, ", \"start\": %zu, \"ncd\": ", c->start);
-        put_number(out, c->ncd);
+        putf(out, ", \"start\": %zu", c->start);
+        if (c->match_file != NULL) {
+            put(out, ", \"ncd\": ");
+            put_number(out, c->ncd);
+        }
         write_rule_ncd(out, c->has_rule, c->rule_ncd);
         if (c->has_threshold) {
             put(out, ", \"threshold\": ");
@@ -233,13 +236,15 @@ static void write_chunks(const report_out *out, const package_report *r)
         }
         if (c->ignored)
             put(out, ", \"ignored\": true");
-        put(out, ", \"match\": { \"file\": ");
-        put_string(out, c->match_file);
-        if (c->match_package != NULL) {
-            put(out, ", \"package\": ");
-            put_string(out, c->match_package);
+        if (c->match_file != NULL) {
+            put(out, ", \"match\": { \"file\": ");
+            put_string(out, c->match_file);
+            if (c->match_package != NULL) {
+                put(out, ", \"package\": ");
+                put_string(out, c->match_package);
+            }
+            putf(out, ", \"start\": %zu }", c->match_start);
         }
-        putf(out, ", \"start\": %zu }", c->match_start);
         if (c->has_benign) {
             put(out, ", \"benign_ncd\": ");
             put_number(out, c->benign_ncd);
@@ -309,6 +314,74 @@ static void write_script_model(const report_out *out, const package_report *r)
     put(out, " }");
 }
 
+/* Writes ', "started_code": {...}' of r to out. */
+static void write_started_code(const report_out *out, const package_report *r)
+{
+    put(out, ",\n  \"started_code\": { \"score\": ");
+    put_number(out, r->started_code_file != NULL ? r->started_code_score : NAN);
+    put(out, ", \"threshold\": ");
+    put_number(out, r->started_code_threshold);
+    putf(out, ", \"flagged\": %s", r->started_code_flagged ? "true" : "false");
+    if (r->started_code_file != NULL) {
+        put(out, ", \"file\": ");
+        put_string(out, r->started_code_file);
+    }
+    put(out, " }");
+}
+
+/* Writes ', "behaviour": {...}' of r to out. */
+static void write_behaviour(const report_out *out, const package_report *r)
+{
+    put(out, ",\n  \"behaviour\": { \"score\": ");
+    put_number(out, r->behaviour_known ? r->behaviour_score : NAN);
+    put(out, ", \"threshold\": ");
+    put_number(out, r->behaviour_threshold);
+    putf(out, ", \"flagged\": %s", r->behaviour_flagged ? "true" : "false");
+    if (r->behaviour_in_parts > 0)
+        putf(out, ", \"in_parts\": %zu", r->behaviour_in_parts);
+    put(out, ", \"steps\": [");
+    for (size_t i = 0; i < r->step_count; i++) {
+        put(out, i ? ",\n    { \"action\": " : "\n    { \"action\": ");
+        put_string(out, r->steps[i].action);
+        if (r->steps[i].into != NULL) {
+            put(out, ", \"into\": ");
+            put_string(out, r->steps[i].into);
+        }
+        put(out, ", \"points\": ");
+        put_number(out, r->steps[i].points);
+        put(out, " }");
+    }
+    put(out, r->step_count ? "\n  ] }" : "] }");
+}
+
+/* Writes ', "rules": {...}' of r to out. */
+static void write_rules(const report_out *out, const package_report *r)
+{
+    putf(out, ",\n  \"rules\": { \"points\": %d, \"limit\": %d, \"flagged\": %s", r->rule_points, r->rule_limit,
+         r->rules_flagged ? "true" : "false");
+    if (r->rules_missed != NULL) {
+        put(out, ", \"unfinished\": true, \"because\": ");
+        put_string(out, r->rules_missed);
+    }
+    put(out, ", \"matched\": [");
+    for (size_t i = 0; i < r->rule_count; i++) {
+        const report_rule *rule = &r->rules[i];
+        put(out, i ? ",\n    { \"name\": " : "\n    { \"name\": ");
+        put_string(out, rule->name);
+        put(out, ", \"group\": ");
+        put_string(out, rule->group);
+        put(out, ", \"about\": ");
+        put_string(out, rule->about);
+        putf(out, ", \"strong\": %s, \"points\": %d", rule->is_strong ? "true" : "false", rule->points);
+        if (rule->file != NULL) {
+            put(out, ", \"file\": ");
+            put_string(out, rule->file);
+        }
+        put(out, " }");
+    }
+    put(out, r->rule_count ? "\n  ] }" : "] }");
+}
+
 /* Writes ', "install_trace": {...}' of r to out. */
 static void write_trace(const report_out *out, const package_report *r)
 {
@@ -343,6 +416,7 @@ static int write_to(const report_out *out, const package_report *r)
 {
     if (out->file == NULL || r == NULL || (r->chunks == NULL && r->count > 0)
         || (r->started == NULL && r->started_count > 0) || (r->words == NULL && r->word_count > 0)
+        || (r->steps == NULL && r->step_count > 0) || (r->rules == NULL && r->rule_count > 0)
         || (r->matched == NULL && r->matched_count > 0) || (r->norm_chunks == NULL && r->norm_count > 0)
         || (r->ast_chunks == NULL && r->ast_count > 0) || (r->count_shapes == NULL && r->count_shape_count > 0))
         return -1;
@@ -351,6 +425,13 @@ static int write_to(const report_out *out, const package_report *r)
     put_string(out, r->package);
     put(out, ",\n  \"version\": ");
     put_string(out, r->version);
+    if (r->mode != NULL) {
+        put(out, ",\n  \"mode\": ");
+        put_string(out, r->mode);
+        put(out, ",\n  \"model\": ");
+        put_string(out, r->model);
+        putf(out, ",\n  \"flagged\": %s", r->flagged ? "true" : "false");
+    }
     put(out, ",\n  \"score\": ");
     if (r->has_score)
         put_number(out, r->score);
@@ -436,6 +517,12 @@ static int write_to(const report_out *out, const package_report *r)
         write_words(out, r);
     if (r->has_script_model)
         write_script_model(out, r);
+    if (r->has_started_code)
+        write_started_code(out, r);
+    if (r->has_behaviour)
+        write_behaviour(out, r);
+    if (r->has_rules)
+        write_rules(out, r);
     if (r->has_trace)
         write_trace(out, r);
     if (r->has_benign)

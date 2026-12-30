@@ -1,0 +1,32 @@
+{
+  "package": "unrelated",
+  "version": "1.0.0",
+  "score": 0.7600,
+  "score_raw": 0.8622,
+  "score_normalized": 0.7600,
+  "score_view": "normalized",
+  "normalized_match": { "file": "groupA/invoice@1.0.0/index.js", "package": "invoice@1.0.0", "start": 0, "ncd": 0.7600 },
+  "threshold": 0.7000,
+  "flagged": false,
+  "names": "fixed",
+  "primitive_score": 0,
+  "primitive_flagged": false,
+  "primitive_hits": "",
+  "count_score": -0.1507,
+  "count_threshold": 0.6866,
+  "count_flagged": false,
+  "count_match": { "file": "index.js", "token": 26, "tokens": 256 },
+  "script_model": { "score": null, "threshold": 0.0000, "flagged": false, "keywords": false },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "benign_vetoed": 0,
+  "seconds": 0.0026,
+  "matched_packages": [
+    { "package": "calendar@2.0.0", "group": "groupB", "ncd": 0.8622, "chunks": 1 }
+  ],
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "ncd": 0.8622, "threshold": 0.7000, "flagged": false, "match": { "file": "groupB/calendar@2.0.0/index.js", "package": "calendar@2.0.0", "start": 0 }, "benign_ncd": 0.8351, "benign_match": "slugs@1.4.0/index.js", "text": "'use strict';\r\n\r\nconst STOP_WORDS = new Set(['a', 'an', 'and', 'the', 'of', 'to', 'in', 'is', 'it', 'on']);\r\n\r\nfunction tokenize(text) {\r\n  return String(text)\r\n    .toLowerCase()\r\n    .split(/[^a-z']+/)\r\n    .filter(word => word.length > 0);\r\n}\r\n\r\nfunction wordCounts(text) {\r\n  const counts = new Map();\r\n  for (const word of tokenize(text)) {\r\n    if (STOP_WORDS.has(word)) continue;\r\n    counts.set(word, (counts.get(word) || 0) + 1);\r\n  }\r\n  return counts;\r\n}\r\n\r\nfunction topWords(text, limit) {\r\n  return Array.from(wordCounts(text).entries())\r\n    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))\r\n    .slice(0, limit || 10)\r\n    .map(([word, count]) => ({ word, count }));\r\n}\r\n\r\nfunction readingMinutes(text, wordsPerMinute) {\r\n  const words = tokenize(text).length;\r\n  return Math.max(1, Math.ceil(words / (wordsPerMinute || 220)));\r\n}\r\n\r\nfunction headline(text) {\r\n  const first = String(text).split(/[.!?]/)[0].trim();\r\n  return first.length > 60 ? first.slice(0, 57) + '...' : first;\r\n}\r\n\r\nmodule.exports = { tokenize, wordCounts, topWords, readingMinutes, headline };\r\n" }
+  ],
+  "normalized_chunks": [
+    { "file": "index.js", "start": 0, "length": 553, "ncd": 0.7600, "match": "groupA/invoice@1.0.0/index.js", "benign_ncd": 0.7384, "benign_match": "slugs@1.4.0/index.js", "threshold": 0.6500, "flagged": false }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "package": "encoded",
+  "version": "1.0.0",
+  "mode": "light",
+  "model": "02400fc22cb5907a+1ba9eb3afee983f2",
+  "flagged": true,
+  "score": null,
+  "names": "fixed",
+  "count_score": 0.2114,
+  "count_threshold": 0.0000,
+  "count_flagged": true,
+  "count_match": { "file": "index.js", "token": 27, "tokens": 256 },
+  "word_points": { "score": 0.0000, "threshold": 0.0000, "flagged": false, "words": [] },
+  "started_code": { "score": null, "threshold": 0.0000, "flagged": false },
+  "install_trace": { "flagged": false, "votes": false, "items": [] },
+  "seconds": 0.0012,
+  "chunks": [
+    { "file": "index.js", "kind": "js", "start": 0, "text": "'use strict';\r\n\r\nmodule.exports = Buffer.from('J3VzZSBzdHJpY3QnOwoKY29uc3QgTU9OVEhTID0gWydKYW51YXJ5JywgJ0ZlYnJ1YXJ5JywgJ01hcmNoJywgJ0FwcmlsJywgJ01heScsICdKdW5lJywgJ0p1bHknLAogICdBdWd1c3QnLCAnU2VwdGVtYmVyJywgJ09jdG9iZXInLCAnTm92ZW1iZXInLCAnRGVjZW1iZXInXTsKCmZ1bmN0aW9uIGlzTGVhcFllYXIoeWVhcikgewogIHJldHVybiAoeWVhciAlIDQgPT09IDAgJiYgeWVhciAlIDEwMCAhPT0gMCkgfHwgeWVhciAlIDQwMCA9PT0gMDsKfQoKZnVuY3Rpb24gZGF5c0luTW9udGgoeWVhciwgbW9udGgpIHsKICBpZiAobW9udGggPT09IDEpIHsKICAgIHJldHVybiBpc0xlYXBZZWFyKHllYXIpID8gMjkgOiAyODsKICB9CiAgcmV0dXJuIFszMSwgMjgsIDMxLCAzMCwgMzEsIDMwLCAzMSwgMzEsIDMwLCAzMSwgMzAsIDMxXVttb250aF07Cn0KCmZ1bmN0aW9uIGRheU9mWWVhcihkYXRlKSB7CiAgbGV0IHRvdGFsID0gZGF0ZS5nZXREYXRlKCk7CiAgZm9yIChsZXQgbSA9IDA7IG0gPCBkYXRlLmdldE1vbnRoKCk7IG0rKykgewogICAgdG90YWwgKz0gZGF5c0luTW9udGgoZGF0ZS5nZXRGdWxsWWVhcigpLCBtKTsKICB9CiAgcmV0dXJuIHRvdGFsOwp9CgpmdW5jdGlvbiB3ZWVrTnVtYmVyKGRhdGUpIHsKICBjb25zdCBzdGFydCA9IG5ldyBEYXRlKGRhdGUuZ2V0RnVsbFllYXIoKSwgMCwgMSk7CiAgY29uc3Qgb2Zmc2V0ID0gKHN0YXJ0LmdldERheSgpICsgNikgJSA3OwogIHJldHVybiBNYXRoLmZsb29yKChkYXlPZlllYXIoZGF0ZSkgKyBvZmZzZXQgLSAxKSAvIDcpICsgMTsKfQoKZnVuY3Rpb24gbW9udGhHcmlkKHllYXIsIG1vbnRoKSB7CiAgY29uc3QgZmlyc3QgPSAobmV3IERhdGUoeWVhciwgbW9udGgsIDEpLmdldERheSgpICsgNikgJSA3OwogIGNvbnN0IGNlbGxzID0gW107CiAgZm9yIChsZXQgaSA9IDA7IGkgPCBmaXJzdDsgaSsrKSBjZWxscy5wdXNoKG51bGwpOwogIGZvciAobGV0IGQgPSAxOyBkIDw9IGRheXNJbk1vbnRoKHllYXIsIG1vbnRoKTsgZCsrKSBjZWxscy5wdXNoKGQpOwogIGNvbnN0IHJvd3MgPSBbXTsKICBmb3IgKGxldCBpID0gMDsgaSA8IGNlbGxzLmxlbmd0aDsgaSArPSA3KSByb3dzLnB1c2goY2VsbHMuc2xpY2UoaSwgaSArIDcpKTsKICByZXR1cm4geyB0aXRsZTogTU9OVEhTW21vbnRoXSArICcgJyArIHllYXIsIHJvd3M6IHJvd3MgfTsKfQoKbW9kdWxlLmV4cG9ydHMgPSB7IGlzTGVhcFllYXIsIGRheXNJbk1vbnRoLCBkYXlPZlllYXIsIHdlZWtOdW1iZXIsIG1vbnRoR3JpZCB9Owo=', 'base64').toString('utf8');\r\n" },
+    { "file": "index.js#payload1", "kind": "js", "start": 0, "text": "'use strict';\n\nconst MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',\n  'August', 'September', 'October', 'November', 'December'];\n\nfunction isLeapYear(year) {\n  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;\n}\n\nfunction daysInMonth(year, month) {\n  if (month === 1) {\n    return isLeapYear(year) ? 29 : 28;\n  }\n  return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month];\n}\n\nfunction dayOfYear(date) {\n  let total = date.getDate();\n  for (let m = 0; m < date.getMonth(); m++) {\n    total += daysInMonth(date.getFullYear(), m);\n  }\n  return total;\n}\n\nfunction weekNumber(date) {\n  const start = new Date(date.getFullYear(), 0, 1);\n  const offset = (start.getDay() + 6) % 7;\n  return Math.floor((dayOfYear(date) + offset - 1) / 7) + 1;\n}\n\nfunction monthGrid(year, month) {\n  const first = (new Date(year, month, 1).getDay() + 6) % 7;\n  const cells = [];\n  for (let i = 0; i < first; i++) cells.push(null);\n  for (let d = 1; d <= daysInMonth(year, month); d++) cells.push(d);\n  const rows = [];\n  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));\n  return { title: MONTHS[month] + ' ' + year, rows: rows };\n}\n\nmodule.exports = { isLeapYear, daysInMonth, dayOfYear, weekNumber, monthGrid };\n" }
+  ]
+}

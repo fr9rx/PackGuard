@@ -11,7 +11,7 @@
 #define COUNT_MODEL_BYTES      129
 #define COUNT_MODEL_BYTE_WORDS 253
 
-/* A counted model as shipped: its words in strcmp() order (NULL for a model of bytes), packed counts, settings and rules. */
+/* A counted model: its words in strcmp() order (NULL for a model of bytes), packed counts, settings and rules. */
 typedef struct {
     const char *const *words;
     size_t word_count;
@@ -21,15 +21,11 @@ typedef struct {
     int order;
     size_t window;
     double threshold;
+    double growth;
     const grammar_rule *rules;
     size_t rule_count;
     int fixed_names;
 } count_model_data;
-
-extern const count_model_data js_count_model;
-extern const count_model_data js_fixed_count_model;
-extern const count_model_data js_grammar_model;
-extern const count_model_data script_count_model;
 
 /* A model unpacked for scoring. */
 typedef struct count_model count_model;
@@ -41,24 +37,18 @@ typedef struct {
     size_t times;
 } count_shape;
 
-/* The window of a file that looks most like malware: its score, first token, length in tokens and heaviest shapes. */
+/* The window that looks most like malware: its score, first token, length and heaviest shapes, and all tokens looked at. */
 typedef struct {
     double score;
     size_t first;
     size_t tokens;
+    size_t total;
     count_shape shapes[COUNT_MODEL_SHAPES];
     size_t shape_count;
 } count_window;
 
 /*
- * Unpacks data for scoring. Three JavaScript models are shipped:
- * js_count_model reads tokens and was written by
- * experiments/v17/src/write_model.c, js_fixed_count_model reads those of a
- * stream with fixed names and was written by experiments/v20/src/write_model.c,
- * js_grammar_model reads the rules of a
- * grammar and was written by experiments/v18/src/grammar_score.c. For install
- * scripts there is script_count_model, which reads bytes and was written by
- * experiments/v19/src/write_script_model.c.
+ * Unpacks data, a part of a model file (see model_file.h), for scoring.
  *
  * The symbols of a model are its words and, after them, the rules of its
  * grammar if it has one. Its table lists every run of
@@ -78,8 +68,19 @@ count_model *count_model_open(const count_model_data *data);
 /* Frees what count_model_open() returned; NULL is allowed. */
 void count_model_free(count_model *model);
 
-/* Returns the score above which a package is flagged. */
+/* Returns the score above which a package is flagged, whatever its size. */
 double count_model_threshold(const count_model *model);
+
+/*
+ * Returns the score above which a package of total tokens is flagged. A larger
+ * package has more windows and so more chances that one looks bad by accident.
+ * The limit is the threshold up to one full window and rises by the model's
+ * growth each time the package is twice as large.
+ */
+double count_model_limit(const count_model *model, size_t total);
+
+/* Returns by how much a limit with this growth per doubling is raised for total tokens and windows of window tokens. */
+double limit_rise(double growth, size_t total, size_t window);
 
 /* Returns 1 when model reads the rules of a grammar, 0 when it reads tokens. */
 int count_model_has_grammar(const count_model *model);
@@ -116,9 +117,25 @@ void count_model_probability(const count_model *model, const uint16_t *s, size_t
  * only those above 0 bits. A symbol cut by an end of the window weighs with
  * its tokens inside. Shapes explain a score and have no part in it.
  *
+ * The tokens of the file are added to best->total, which starts at 0.
+ *
  * Returns 1 when *best was replaced, 0 when not, -1 when memory runs out.
  */
 int count_model_score(const count_model *model, const unsigned char *stream, size_t len, count_window *best);
+
+/*
+ * Like count_model_score() for a file whose tokens are already symbols of
+ * model, a model without rules. A number that is no symbol is one never
+ * counted.
+ */
+int count_model_score_symbols(const count_model *model, const uint16_t *symbols, size_t count, count_window *best);
+
+/*
+ * Adds own, the best window of one more file scored from -INFINITY on, to best,
+ * that of the files before it, as if both had been scored together. Returns 1
+ * when own is the better window, otherwise 0.
+ */
+int keep_window(count_window *best, const count_window *own);
 
 /*
  * Returns shape's symbol as text close to code (see shape_text()), malloc'd,

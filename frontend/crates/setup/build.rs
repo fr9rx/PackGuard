@@ -9,7 +9,14 @@ fn main() {
     println!("cargo:rerun-if-changed=../../assets/icon.ico");
     let empty = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR")).join("empty");
     fs::write(&empty, []).expect("the build folder can be written");
-    for name in ["PACKGUARD_APP", "PACKGUARD_CORE", "PACKGUARD_UNINSTALL"] {
+    for name in [
+        "PACKGUARD_APP",
+        "PACKGUARD_CORE",
+        "PACKGUARD_MODEL",
+        "PACKGUARD_LIGHT_MALWARE",
+        "PACKGUARD_LIGHT_HARMLESS",
+        "PACKGUARD_UNINSTALL",
+    ] {
         println!("cargo:rerun-if-env-changed={name}");
         let file = env::var_os(name).map_or_else(|| empty.clone(), PathBuf::from);
         println!("cargo:rerun-if-changed={}", file.display());

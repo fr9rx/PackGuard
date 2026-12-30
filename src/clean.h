@@ -21,11 +21,12 @@ typedef enum {
     CLEAN_REASON_COUNT
 } clean_reason;
 
-/* What clean_js() did to one file: whether it changed, whether a tool's output was solved or not and why, and counts. */
+/* What clean_js() did to one file: whether it changed, was solved or not and why, whether a limit was in the way, and counts. */
 typedef struct {
     int changed;
     int solved;
     int unsolved;
+    int is_partial;
     clean_reason reason;
     size_t passes;
     size_t tables;
@@ -58,7 +59,10 @@ typedef struct {
  * it does not parse, no decoder was recognised, the checksum was not
  * understood or never fits, the table is used by other code, its own code
  * does something that the tool never writes, a limit was hit, or the result
- * did not parse any more, which would be a fault of this function.
+ * did not parse any more, which would be a fault of this function. is_partial
+ * is set when a limit, this fault or code nested deeper than the parser reads
+ * is why the result is the input, so that whoever writes a file can bring it
+ * about on purpose and hide code from what reads the result.
  * calls_left counts the calls to a recognised decoder that could not be
  * replaced.
  *
@@ -68,7 +72,9 @@ typedef struct {
  * at the end of the file as a list, which does nothing.
  *
  * The time is linear in len apart from the rotation (table length times
- * terms of the checksum, itself bounded). The result is at most
+ * terms of the checksum, itself bounded). It needs about 34 times len of memory
+ * on the way, so files of more than BIG_WORK_BYTES take turns: this waits in
+ * big_work_begin() and must not be called behind it. The result is at most
  * 4 * len + 64 KiB. When a limit is hit, when the result does not parse, or
  * when a file is larger than CLEAN_MAX_BYTES or has a syntax error, the
  * result is the input unchanged.
@@ -84,8 +90,9 @@ unsigned char *clean_js(const unsigned char *data, size_t len, clean_stats *stat
  * vm.runInNewContext, vm.runInContext, vm.Script or module._compile. Every
  * payload is itself cleaned, then searched for more, up to
  * PAYLOAD_MAX_DEPTH levels and PAYLOAD_MAX_COUNT payloads in all. The
- * constant strings together stay below 4 * len + 64 KiB. Free out with
- * free_payloads().
+ * constant strings together stay below 4 * len + 64 KiB. out->is_partial is set
+ * when one of these limits but the depth, or a payload that clean_js() reads
+ * only in part, left something out. Free out with free_payloads().
  */
 void find_clean_payloads(const unsigned char *data, size_t len, payload_list *out);
 

@@ -9,6 +9,9 @@ const MAX_SHAPE_LETTERS: usize = 200;
 const MAX_STARTED: usize = 20;
 const MAX_WORDS: usize = 10;
 const MAX_WORD_LETTERS: usize = 60;
+const MAX_STEPS: usize = 8;
+const MAX_RULES: usize = 20;
+const MAX_RULE_LETTERS: usize = 300;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
@@ -134,6 +137,65 @@ pub struct WordAnswer {
     pub total: u64,
 }
 
+/// What light mode says about the code that install scripts start: how much it looks like malware (`None` when they start
+/// none), the limit, whether that flags the package, and the file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartedAnswer {
+    pub score: Option<f64>,
+    pub threshold: f64,
+    pub flagged: bool,
+    pub file: String,
+}
+
+/// One thing a package does that speaks for malware: an action, the action its result goes into, if any, and its points.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    pub action: String,
+    pub into: Option<String>,
+    pub points: f64,
+}
+
+/// What light mode says about what the whole package does: how much more it is like known malware than like known harmless
+/// packages (`None` when it does nothing known), the limit, whether that flags it, how many files were too large to be
+/// looked at as a whole, and what speaks most for malware.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BehaviourAnswer {
+    pub score: Option<f64>,
+    pub threshold: f64,
+    pub flagged: bool,
+    pub in_parts: u64,
+    pub steps: Vec<Step>,
+}
+
+/// One written rule that is true for a package: its name, what it says about itself, whether it flags alone, the points
+/// it adds otherwise, and the file with its first text, if any.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuleHit {
+    pub name: String,
+    pub about: String,
+    pub strong: bool,
+    pub points: i64,
+    pub file: Option<String>,
+}
+
+/// What the written rules of light mode say: the points of the weak ones that are true, how many flag, whether the rules
+/// flag the package, whether part of it was not searched and why, the true ones, strong first, and how many in all.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RulesAnswer {
+    pub points: i64,
+    pub limit: i64,
+    pub flagged: bool,
+    pub unfinished: bool,
+    pub because: String,
+    pub matched: Vec<RuleHit>,
+    pub total: u64,
+}
+
 /// One flagged chunk. `text` is raw file text from `text_start` on, for other views that of the closest raw chunk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FlaggedChunk {
@@ -172,12 +234,20 @@ pub struct PackageResult {
     pub install_trace: Option<InstallTrace>,
     #[serde(default)]
     pub word_points: Option<WordAnswer>,
+    #[serde(default)]
+    pub started_code: Option<StartedAnswer>,
+    #[serde(default)]
+    pub behaviour: Option<BehaviourAnswer>,
+    #[serde(default)]
+    pub rules: Option<RulesAnswer>,
     pub benign_vetoed: u64,
     pub low_confidence: bool,
     pub seconds: f64,
     pub stage2: Option<Stage2Answer>,
     pub flagged_chunks: u64,
     pub chunks: Vec<FlaggedChunk>,
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 impl PackageResult {
@@ -200,12 +270,16 @@ impl PackageResult {
             script_model: None,
             install_trace: None,
             word_points: None,
+            started_code: None,
+            behaviour: None,
+            rules: None,
             benign_vetoed: 0,
             low_confidence: false,
             seconds: 0.0,
             stage2: None,
             flagged_chunks: 0,
             chunks: Vec::new(),
+            model: None,
         }
     }
 }
@@ -276,6 +350,8 @@ struct CountMatch {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Report {
+    mode: Option<String>,
+    model: Option<String>,
     score: Option<f64>,
     threshold: Option<f64>,
     flagged: Option<bool>,
@@ -290,6 +366,9 @@ pub struct Report {
     script_model: Option<CommandAnswer>,
     install_trace: Option<InstallTrace>,
     word_points: Option<WordAnswer>,
+    started_code: Option<StartedAnswer>,
+    behaviour: Option<BehaviourAnswer>,
+    rules: Option<RulesAnswer>,
     benign_vetoed: u64,
     low_confidence: bool,
     seconds: f64,
@@ -309,6 +388,15 @@ impl Report {
     /// Whether Stage 1 flagged the package; `None` when the report has no verdict.
     pub fn flagged(&self) -> Option<bool> {
         self.flagged
+    }
+
+    /// Whether the report holds code that Stage 2 can read. Stage 2 answers "clean" for a report without any, so such a
+    /// report must never be put to it. Blank means what Python's `strip` leaves nothing of.
+    pub fn has_code(&self) -> bool {
+        let is_blank = |letter: char| letter.is_whitespace() || ('\x1c'..='\x1f').contains(&letter);
+        self.chunks
+            .iter()
+            .any(|chunk| !chunk.text.chars().all(is_blank))
     }
 
     /// The closest known malware: the normalised view's match when that view
@@ -471,11 +559,28 @@ impl Report {
         });
         result.install_trace = self.trace();
         result.word_points = self.words();
+        result.started_code = self.started_code.clone();
+        result.behaviour = self.behaviour.clone().map(|mut answer| {
+            answer.steps.truncate(MAX_STEPS);
+            answer
+        });
+        result.rules = self.rules.clone().map(|mut answer| {
+            answer.total = answer.matched.len() as u64;
+            answer.matched.sort_by_key(|rule| !rule.strong);
+            answer.matched.truncate(MAX_RULES);
+            answer.because = answer.because.chars().take(MAX_RULE_LETTERS).collect();
+            for rule in &mut answer.matched {
+                rule.about = rule.about.chars().take(MAX_RULE_LETTERS).collect();
+            }
+            answer
+        });
         result.benign_vetoed = self.benign_vetoed;
         result.low_confidence = self.low_confidence;
         result.seconds = self.seconds;
         result.chunks = chunks;
         result.flagged_chunks = total;
+        let is_light = self.mode.as_deref() == Some("light");
+        result.model = self.model.clone().filter(|_| is_light);
     }
 }
 
@@ -570,6 +675,91 @@ mod tests {
         stored.as_object_mut().unwrap().remove("word_points");
         let old: PackageResult = serde_json::from_value(stored).unwrap();
         assert!(old.word_points.is_none());
+    }
+
+    #[test]
+    fn a_report_of_light_mode_is_read() {
+        let report = json!({
+            "package": "x", "version": "1.0.0", "mode": "light", "model": "4fe8d0905583b782", "flagged": true,
+            "score": null, "names": "fixed", "count_score": 1.5578, "count_threshold": 0.0, "count_flagged": true,
+            "count_match": { "file": "index.js", "token": 0, "tokens": 208 },
+            "word_points": { "score": 0.0, "threshold": 0.0, "flagged": false, "words": [] },
+            "started_code": { "score": 0.81, "threshold": 0.35, "flagged": true, "file": "setup.js" },
+            "behaviour": { "score": 0.21, "threshold": 0.08, "flagged": true, "steps": [
+                { "action": "env.all", "into": "web.send", "points": 5.5 }, { "action": "web.send", "points": 3.25 }
+            ] },
+            "install_trace": { "flagged": false, "votes": false, "items": [] }, "seconds": 0.0004, "chunks": []
+        });
+        let read: Report = serde_json::from_value(report.clone()).unwrap();
+        assert_eq!(read.flagged(), Some(true));
+        let result = filled(report);
+        assert_eq!(result.model.as_deref(), Some("4fe8d0905583b782"));
+        assert!(result.score.is_none() && result.chunks.is_empty());
+        assert!(
+            result
+                .count_model
+                .is_some_and(|a| a.flagged && a.file == "index.js")
+        );
+        let started = result.started_code.unwrap();
+        assert!(started.flagged && started.score == Some(0.81) && started.file == "setup.js");
+        let none = json!({ "score": null, "threshold": 0.35, "flagged": false });
+        let started = filled(json!({ "started_code": none }))
+            .started_code
+            .unwrap();
+        assert!(started.score.is_none() && started.file.is_empty());
+        let behaviour = result.behaviour.unwrap();
+        assert!(behaviour.flagged && behaviour.score == Some(0.21) && behaviour.steps.len() == 2);
+        assert_eq!(behaviour.steps[0].into.as_deref(), Some("web.send"));
+        assert!(behaviour.steps[1].into.is_none());
+        assert!(filled(json!({ "model": "x" })).model.is_none());
+        let mut stored = serde_json::to_value(filled(json!({}))).unwrap();
+        for new in ["model", "started_code", "behaviour", "rules"] {
+            stored.as_object_mut().unwrap().remove(new);
+        }
+        let old: PackageResult = serde_json::from_value(stored).unwrap();
+        assert!(old.model.is_none() && old.started_code.is_none() && old.behaviour.is_none());
+        assert!(old.rules.is_none());
+    }
+
+    #[test]
+    fn the_rules_that_are_true_are_read_strong_ones_first_and_counted() {
+        let weak = json!({ "name": "w", "group": "web", "about": "…".repeat(400), "strong": false, "points": 3 });
+        let strong = json!({
+            "name": "s", "group": "web", "about": "sends keys", "strong": true, "points": 0, "file": "index.js"
+        });
+        let mut matched = vec![weak; 30];
+        matched.push(strong);
+        let rules = json!({ "points": 90, "limit": 10, "flagged": true, "matched": matched });
+        let answer = filled(json!({ "rules": rules })).rules.unwrap();
+        assert!(answer.flagged && !answer.unfinished && answer.points == 90 && answer.limit == 10);
+        assert!(answer.total == 31 && answer.matched.len() == MAX_RULES);
+        assert!(answer.matched[0].strong && answer.matched[0].about == "sends keys");
+        assert_eq!(answer.matched[0].file.as_deref(), Some("index.js"));
+        assert_eq!(answer.matched[1].about.chars().count(), MAX_RULE_LETTERS);
+        let cut = json!({ "points": 0, "limit": 10, "flagged": true, "unfinished": true, "because": "it is large", "matched": [] });
+        let answer = filled(json!({ "rules": cut })).rules.unwrap();
+        assert!(answer.unfinished && answer.because == "it is large");
+        assert!(filled(json!({})).rules.is_none());
+    }
+
+    #[test]
+    fn the_pieces_of_a_light_report_are_code_for_stage_2_and_no_matches() {
+        let report = json!({
+            "mode": "light", "model": "x", "flagged": true,
+            "chunks": [{ "file": "index.js", "kind": "js", "start": 0, "text": "eval(x)" }]
+        });
+        let read: Report = serde_json::from_value(report.clone()).unwrap();
+        assert!(read.has_code());
+        let result = filled(report);
+        assert!(result.chunks.is_empty() && result.flagged_chunks == 0 && result.closest.is_none());
+        for chunks in [
+            json!([]),
+            json!([{ "file": "a.js", "text": "" }]),
+            json!([{ "text": " \n\t\u{1c}" }]),
+        ] {
+            let read: Report = serde_json::from_value(json!({ "chunks": chunks })).unwrap();
+            assert!(!read.has_code());
+        }
     }
 
     #[test]

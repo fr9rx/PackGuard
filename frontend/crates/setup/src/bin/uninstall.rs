@@ -4,7 +4,8 @@ use std::{env, fs, io::ErrorKind, path::Path, process};
 
 use anyhow::{Context as _, Result};
 use packguard_setup::{
-    APP, CORE, KEY_NAME, Places, UNINSTALL, UNINSTALL_KEYS, ask, has_argument, is_quiet, report,
+    APP, CORE, KEY_NAME, MODELS, Places, UNINSTALL, UNINSTALL_KEYS, ask, has_argument, is_quiet,
+    report,
 };
 use windows_registry::CURRENT_USER;
 
@@ -39,7 +40,7 @@ fn run() -> Result<()> {
         }
         with_data = answer.is_checked;
     }
-    for name in [APP, CORE] {
+    for name in [APP, CORE].into_iter().chain(MODELS) {
         remove(&places.folder.join(name))
             .context("Close PackGuard if it's open, then try again")?;
     }

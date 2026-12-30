@@ -47,6 +47,10 @@ threads have enough work [3].
 **`benign_ncd`, `benign_match`.** Report fields: a chunk's distance to, and the file of, its closest
 benign reference [5].
 
+**Behaviour map.** What a whole package does, as light mode sees it: which of 64 kinds of things (*actions*) it can do, which run as soon as
+it is loaded, whose result goes into what (*flows*), and 29 *facts* about the package. A scanned map is compared with the maps in the two
+model files (`src/behaviour.c`) [4].
+
 **`benign_vetoed`.** Report field: how many chunks of a package were within their threshold but were
 not closer to malware than to benign code by the margin [3, 5].
 
@@ -257,7 +261,7 @@ automatically on install. Read by `install_scripts()`; threshold `-s` [1, 5].
 **`install_scripts.txt`.** How reference sets store install scripts, since they never keep `package.json` [5, 7].
 
 **Install tracing.** Following what install scripts start inside their own package, at most 3 steps
-deep, without running anything (`--trace`, `trace_install()`) [4, 5].
+deep and in light mode to the end, without running anything (`--trace`, `trace_install()`) [4, 5].
 
 **`install_trace`.** The struct that holds what was followed, and the report field with `flagged`, `votes`
 and `items` [3, 4].
@@ -301,7 +305,8 @@ scanning it with the rest; the basis of calibrate mode [5].
 
 **liblzma.** The library from the xz project that implements LZMA and LZMA2; PackGuard links it statically [4].
 
-**Light mode.** A plan, not built: scan with one model file and no references at all [10].
+**Light mode.** `--mode light` (v21): scans with two model files, one made from malware and one from harmless packages, and no references at
+all. The harmless file is the veto [4, 10].
 
 **`load_references_from()`.** Builds a reference set from a folder or from zips: read, deduplicate, drop boilerplate,
 cache C(x), build the LZJD index [3, 4].
@@ -465,6 +470,10 @@ rules of the grammar [5].
 **Repeat collapsing.** See `collapse_repeats()`; option `-x 1` [5].
 
 **ROC curve.** Recall plotted against false-alarm rate for every threshold [6].
+
+**Rule.** In light mode: a written condition on texts, patterns, actions and flows, in the style of YARA. A strong rule flags a package alone, weak
+ones add points and flag together from 10 on. The rules are stored in the malware file and can be edited in the app (`src/rules.c`,
+[`docs/writing-rules.md`](../writing-rules.md)) [4].
 
 ## S
 

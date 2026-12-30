@@ -4,7 +4,8 @@ use std::{fs, path::Path, process::Command};
 
 use anyhow::{Context as _, Result, ensure};
 use packguard_setup::{
-    APP, CORE, KEY_NAME, Places, UNINSTALL, UNINSTALL_KEYS, ask, has_argument, is_quiet, report,
+    APP, CORE, KEY_NAME, MODELS, Places, UNINSTALL, UNINSTALL_KEYS, ask, has_argument, is_quiet,
+    report,
 };
 use windows::{
     Win32::{
@@ -18,9 +19,18 @@ use windows::{
 };
 use windows_registry::CURRENT_USER;
 
-static PROGRAMS: [(&str, &[u8]); 3] = [
+static PROGRAMS: [(&str, &[u8]); 6] = [
     (APP, include_bytes!(env!("PACKGUARD_APP_FILE"))),
     (CORE, include_bytes!(env!("PACKGUARD_CORE_FILE"))),
+    (MODELS[0], include_bytes!(env!("PACKGUARD_MODEL_FILE"))),
+    (
+        MODELS[1],
+        include_bytes!(env!("PACKGUARD_LIGHT_MALWARE_FILE")),
+    ),
+    (
+        MODELS[2],
+        include_bytes!(env!("PACKGUARD_LIGHT_HARMLESS_FILE")),
+    ),
     (UNINSTALL, include_bytes!(env!("PACKGUARD_UNINSTALL_FILE"))),
 ];
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -73,7 +83,7 @@ fn run() -> Result<()> {
     Ok(())
 }
 
-/// Writes the programs, the shortcuts and the entry in Windows' list of apps. COM is started once, before its only
+/// Writes the programs with the scanner's model files, the shortcuts and the entry in Windows' list of apps. COM is started once, before its only
 /// use on this thread.
 fn install(places: &Places, on_desktop: bool) -> Result<()> {
     let folder = &places.folder;

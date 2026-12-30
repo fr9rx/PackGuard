@@ -1,0 +1,2 @@
+rule weak_four { meta: points = 4 strings: $a = "first word" condition: $a }
+rule weak_six { meta: points = 6 strings: $a = "third word" condition: $a }

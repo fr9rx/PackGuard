@@ -308,6 +308,13 @@ Use a glob of package folders, as above; passing a parent folder produces one re
 parent, not one per package. Add `-o report.json` for a single report in a file instead. Use
 `--mode new` without `-B` for previously unseen campaigns.
 
+`--mode light` needs no malware and no benign set, only the two model files that come with PackGuard
+(main [`README.md`](../README.md), "Light mode"):
+
+```bash
+build/packguard scan --mode light -d ~/pg-reports ~/samples/scan/*
+```
+
 Then let stage 2 read the reports. It adds `stage2_prob` and `stage2_flagged` to each report that stage 1
 flagged and sets `flagged` to the final verdict:
 
@@ -359,6 +366,12 @@ they mean. In a JSON report:
   and the package is `flagged` when it is above `threshold`. `score` is `null` when the package has no JavaScript. The points are off by default because
   they missed their limit in v20. Only 11 words have points, and the heaviest, such as `getServers` and `userInfo`, are enough on their own, **so a
   package flagged only by them deserves a second look, not a verdict.**
+- With `--mode light` a report has `"mode": "light"` and the answers of the count model, `word_points` and `script_model` as above, and three more:
+  - `started_code` is the count model's answer for the code that the install scripts start, with the `file`.
+  - `behaviour` compares what the whole package does with the maps in the model files. `steps` lists what spoke most for malware: an `action`, what
+    it goes `into`, and its `points`.
+  - `rules` lists every rule that `matched`, with what it is `about`. A `strong` one flags alone. The `points` of the others are added up, and flag from
+    the `limit` on. `"unfinished": true` means that part of the package was not searched, and `because` says why, for example "it has more code than a scan searches". Such a package is always flagged, because filler can hide code.
 - `stage2_prob` is the stage 2 probability that the package is malicious. It is missing when stage 1
   did not flag the package, because then it was not sent to the model.
 - `flagged` is stage 1's verdict, and after stage 2 the final one: stage 1 **and** stage 2.
@@ -413,13 +426,13 @@ middle of something, and then shows a `)` or `}` that nothing opened.
 
 ### Choosing a mode
 
-| | `--mode known` | `--mode new` |
-|---|---|---|
-| Use for | renamed or mangled copies of known malware | previously unseen campaigns |
-| References | malware set plus benign set (`-B`) | malware set only |
-| Thresholds | 0.70 raw, 0.65 normalised, 0.50 install scripts | 0.50 raw |
-| Stage 1 measured | T1 97.5%, T2 94.2%, T3 94.2%, T4 96.7%, 2.2% benign flagged | 75.0% recall, 16.6% benign flagged (v5) |
-| Stage 2 | filters the remaining false alarms | optional |
+| | `--mode known` | `--mode new` | `--mode light` |
+|---|---|---|---|
+| Use for | renamed or mangled copies of known malware | previously unseen campaigns | scanning without any malware on the computer |
+| Needs | malware set plus benign set (`-B`) | malware set only | two model files |
+| Thresholds | 0.70 raw, 0.65 normalised, 0.50 install scripts | 0.50 raw | stored in the malware file; `--false-alarms` chooses how strict |
+| Stage 1 measured | T1 97.5%, T2 94.2%, T3 94.2%, T4 96.7%, 2.2% benign flagged | 75.0% recall, 16.6% benign flagged (v5) | 80.5% recall, 2.9% of random npm packages flagged ([v21](../experiments/v21/README.md)) |
+| Stage 2 | filters the remaining false alarms | optional | optional |
 
 ## 11. Run the tests
 

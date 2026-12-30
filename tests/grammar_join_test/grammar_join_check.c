@@ -1,4 +1,5 @@
 #include "../../experiments/v18/src/repair.h"
+#include "../../experiments/v21/tables/tables.h"
 #include "../../src/count_model.h"
 
 #include <stdio.h>

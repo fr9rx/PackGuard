@@ -1,4 +1,11 @@
-use std::{cell::RefCell, path::PathBuf, process::exit, rc::Rc};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    process::exit,
+    rc::Rc,
+    sync::atomic::AtomicBool,
+    time::Instant,
+};
 
 use anyhow::{Result, ensure};
 use gpui::{
@@ -10,17 +17,21 @@ use packguard_core::{
     engine::EngineEvent,
     history::ScanMeta,
     report::{
-        CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, Started, TellingWord,
-        Verdict, View as CodeView, WordAnswer,
+        CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, PackageResult, Started,
+        StartedAnswer, TellingWord, Verdict, View as CodeView, WordAnswer,
     },
+    rule_jobs::{self, Findings, RuleEvent, Tried},
+    rules::Reading,
+    tools::{ToolEvent, Training},
 };
 use packguard_window::{
-    app::{Launch, PackGuard, View},
+    app::{Launch, MODEL_PAGE, PackGuard, RULES_PAGE, View},
     bench::{SCAN, judged},
 };
 
 const WIDTH: f32 = 1400.0;
 const HEIGHT: f32 = 860.0;
+const SMALLEST: [f32; 2] = [980.0, 560.0];
 const FRAME: f32 = 1.0 / 60.0;
 
 /// Draws the window hidden with the real renderer and looks at the pixels. Every picture is also saved to
@@ -34,7 +45,7 @@ fn main() {
         packguard_window::init(cx).unwrap();
         cx.spawn(async move |cx| {
             type Test = fn(&mut Stage, &mut App) -> Result<()>;
-            let tests: [(&str, Test); 11] = [
+            let tests: [(&str, Test); 16] = [
                 ("stopped", stopped),
                 ("opening", opening),
                 ("rest", rest),
@@ -46,9 +57,21 @@ fn main() {
                 ("install_scripts", install_scripts),
                 ("telling_words", telling_words),
                 ("pages", pages),
+                ("light_mode", light_mode),
+                ("light_mode_small", light_mode_small),
+                ("rules", rules),
+                ("rules_small", rules_small),
+                ("many_rules", many_rules),
             ];
+            let wanted = std::env::args().nth(1).unwrap_or_default();
+            let tests = tests.into_iter().filter(|(name, _)| name.contains(&wanted));
             for (name, test) in tests {
-                let result = match Stage::open(name == "opening", cx).await {
+                let size = if name.ends_with("_small") {
+                    SMALLEST
+                } else {
+                    [WIDTH, HEIGHT]
+                };
+                let result = match Stage::open(name == "opening", size, cx).await {
                     Ok(mut stage) => cx.update(|cx| {
                         let result = test(&mut stage, cx);
                         let close =
@@ -85,7 +108,7 @@ struct Stage {
 
 impl Stage {
     /// Opens a hidden window without an engine and with an empty data folder.
-    async fn open(intro: bool, cx: &mut gpui::AsyncApp) -> Result<Self> {
+    async fn open(intro: bool, wanted: [f32; 2], cx: &mut gpui::AsyncApp) -> Result<Self> {
         let data_dir =
             std::env::temp_dir().join(format!("packguard-images-{}", std::process::id()));
         let launch = Launch {
@@ -100,7 +123,7 @@ impl Stage {
             .update(|cx| {
                 let bounds = Bounds {
                     origin: point(px(0.0), px(0.0)),
-                    size: size(px(WIDTH), px(HEIGHT)),
+                    size: size(px(wanted[0]), px(wanted[1])),
                 };
                 let options = WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -116,10 +139,25 @@ impl Stage {
         let mut stage = Self {
             window: window.into(),
             view,
-            size: [WIDTH, HEIGHT],
+            size: wanted,
         };
+        if wanted == SMALLEST {
+            cx.update(|cx| {
+                stage.window.update(cx, |_, window, _| {
+                    window.resize(size(px(wanted[0]), px(wanted[1])));
+                })
+            })?;
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(300))
+                .await;
+        }
         let picture = cx.update(|cx| stage.picture("size", cx))?;
         stage.size = picture.size();
+        ensure!(
+            wanted != SMALLEST || stage.size[0] < 1000.0,
+            "the window is {:?}",
+            stage.size
+        );
         Ok(stage)
     }
 
@@ -140,6 +178,7 @@ impl Stage {
 
     /// Draws the window as it is now, which lets one more frame pass, and saves the picture.
     fn picture(&mut self, name: &str, cx: &mut App) -> Result<Picture> {
+        self.view.update(cx, |view, _| view.forget_time());
         let (image, scale) = self.window.update(cx, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -594,6 +633,431 @@ fn stopped(stage: &mut Stage, cx: &mut App) -> Result<()> {
     ensure!(count("stopped before its turn") == 8, "{text}");
     stage.pass(120, cx);
     stage.picture("stopped", cx)?;
+    Ok(())
+}
+
+/// Takes pictures of the pages of light mode and of building a model, with names that end in `ending`.
+fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
+    let shot = |stage: &mut Stage, name: &str, scroll: f32, cx: &mut App| {
+        stage.view.update(cx, |app, cx| app.scroll_page(scroll, cx));
+        stage.pass(60, cx);
+        stage.picture(&format!("light_{name}{ending}"), cx)
+    };
+    stage.view.update(cx, |app, cx| {
+        app.forget_light_mode(cx);
+        app.show(View::Advanced, cx);
+        app.show_tool(MODEL_PAGE, cx);
+    });
+    let known = shot(stage, "model_page", 0.0, cx)?;
+    shot(stage, "model_page_low", 420.0, cx)?;
+    shot(stage, "model_page_end", 2000.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        let folder = PathBuf::from("C:/Users/someone/Downloads/a long name/of a folder/packages");
+        app.set_model_packages(false, vec![folder], cx);
+        app.set_model_packages(true, vec!["a.zip".into(), "b.zip".into()], cx);
+        let out = "C:/Users/someone/AppData/Local/PackGuard/light.model";
+        app.made_training(Training::Both, Path::new(out));
+        app.on_build(ToolEvent::Built {
+            file: out.into(),
+            text: "malware: 2112 of 2112 packages, 45210 different runs, 13 s\n\
+                   harmless: 402 of 402 packages, 981204 different runs, 40 s\n\
+                   code: malware 182000 pieces of 2000 packages, harmless 182000 of 400, 1 files on both sides \
+                   left out\ncode: 540000 runs in 2100000 bytes, limit 0.4210, rising by 0.02 per doubling\n\
+                   limits for 2% (usual): 1129 of 1717 malware packages caught, 8 of 402 harmless ones flagged"
+                .into(),
+        });
+    });
+    let own = shot(stage, "model_own", 0.0, cx)?;
+    ensure!(own.difference(&known) > 0.1, "the chosen packages show");
+    shot(stage, "model_result", 2000.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.on_build(ToolEvent::Failed(
+            "packguard: nothing: No such file or directory".into(),
+        ));
+        app.use_built(cx);
+        app.set_model(
+            false,
+            Some("C:/models/a long name of a model-malware.model".into()),
+            cx,
+        );
+        app.set_model(true, None, cx);
+    });
+    shot(stage, "model_failed", 2000.0, cx)?;
+    stage.view.update(cx, |app, cx| app.show(View::Gates, cx));
+    stage.pass(200, cx);
+    shot(stage, "one_file", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.set_model(true, Some("C:/models/my-harmless.model".into()), cx);
+        app.show(View::Advanced, cx);
+    });
+    stage.view.update(cx, |app, cx| app.show_tool(0, cx));
+    shot(stage, "advanced", 0.0, cx)?;
+    shot(stage, "advanced_low", 800.0, cx)?;
+    stage.view.update(cx, |app, cx| app.show(View::Setup, cx));
+    shot(stage, "setup", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.start_made_up(20, cx);
+        let mut result = PackageResult::bare(
+            3,
+            "package-3",
+            "1.0.0",
+            "C:/x/package-3".into(),
+            Verdict::Safe,
+        );
+        result.model = Some("4fe8d0905583b782+9a01c7e2d4b6f813".into());
+        result.count_model = Some(CountAnswer {
+            score: -0.1874,
+            threshold: 0.0,
+            flagged: false,
+            file: "index.js".into(),
+            shapes: Vec::new(),
+        });
+        result.word_points = Some(WordAnswer {
+            score: Some(0.0),
+            threshold: 9.8,
+            ..Default::default()
+        });
+        result.started_code = Some(StartedAnswer {
+            score: Some(0.112),
+            threshold: 0.35,
+            flagged: false,
+            file: "scripts/postinstall.js".into(),
+        });
+        app.on_engine(
+            EngineEvent::Verdict {
+                scan: SCAN,
+                result: Box::new(result),
+            },
+            cx,
+        );
+    });
+    stage.pass(200, cx);
+    shot(stage, "gates", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.open_detail(3, point(px(700.0), px(300.0)), cx);
+    });
+    stage.pass(60, cx);
+    shot(stage, "detail", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.close_detail(cx);
+        let warning = "the limits in C:/Users/someone/AppData/Local/PackGuard/light-malware.model were measured with \
+                       another harmless file, so false alarms may differ: measure them again with packguard light \
+                       --limits. In the app: Advanced, Light model, Measure limits.";
+        app.on_engine(EngineEvent::Warning(warning.into()), cx);
+    });
+    stage.pass(60, cx);
+    shot(stage, "warning", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.close_detail(cx);
+        app.show(View::List, cx);
+    });
+    stage.pass(60, cx);
+    shot(stage, "list", 0.0, cx)?;
+    Ok(())
+}
+
+/// Light mode and the model page at the usual size.
+fn light_mode(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    light_pictures(stage, "", cx)
+}
+
+/// The same at the smallest size the window can have.
+fn light_mode_small(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    light_pictures(stage, "_small", cx)
+}
+
+const RULES: &str = r#"// Rules made up for pictures.
+rule environment_to_web
+{
+    meta:
+        group = "exfiltration"
+        about = "Sends all environment variables to the web"
+    condition:
+        env.all -> web.send
+}
+
+// The address is made up.
+rule known_address
+{
+    meta:
+        group = "exfiltration"
+        about = "Has an address that known malware sends to, in its code, in its install scripts or in the names of its files, whatever it does with it"
+    strings:
+        $address = "collect.example.invalid/drop" nocase
+        $short = /https?:\/\/[a-z0-9]+\.example\.invalid\/[a-z]+/ nocase
+        $setup = "setup-example.exe" in names
+        $quiet = "example --quiet" in commands
+    condition:
+        $address -> web.send or $short -> web.send
+        or ($setup and $quiet)
+        or 3 of them
+}
+
+rule reads_when_loaded
+{
+    meta:
+        group = "suspicious"
+        about = "Reads files as soon as it is loaded"
+        points = 4
+    condition:
+        file.read at load
+}
+
+off rule a_rule_with_a_name_that_is_as_long_as_the_names_of_rules_can_be
+{
+    meta:
+        group = "suspicious"
+        points = 1
+    condition:
+        hook
+}
+"#;
+
+/// Lets a command of the real scanner run, again for a while when the scanner is being built in this moment.
+fn from_scanner(ask: impl Fn(&Path) -> Result<Reading, String>) -> Result<Reading, String> {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let exe = std::env::var_os("PACKGUARD_EXE")
+        .map_or_else(|| repo.join("build/packguard.exe"), PathBuf::from);
+    let mut answer = ask(&exe);
+    for _ in 0..20 {
+        if answer.is_ok() || exe.is_file() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        answer = ask(&exe);
+    }
+    answer
+}
+
+/// Lets the real scanner read rules.
+fn read_rules(source: &str) -> Result<Reading> {
+    from_scanner(|exe| rule_jobs::check(exe, source, &AtomicBool::new(false)))
+        .map_err(anyhow::Error::msg)
+}
+
+/// Gives the page of rules what the real scanner says about them as they are now.
+fn check_rules(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    let book = stage.view.read(cx).rules().book.as_ref();
+    let reading = read_rules(book.map_or("", |book| book.source()))?;
+    stage.view.update(cx, |app, cx| {
+        app.on_rules(RuleEvent::Checked(Ok(reading)), cx);
+    });
+    Ok(())
+}
+
+/// Makes a package that rules were tried on.
+fn tried(name: &str, points: u32, matched: &[&str], actions: &[&str]) -> Tried {
+    let owned = |names: &[&str]| names.iter().map(|name| (*name).into()).collect();
+    Tried {
+        name: name.into(),
+        version: "1.0.0".into(),
+        path: name.into(),
+        outcome: Ok(Findings {
+            matched: owned(matched),
+            points,
+            flagged: points >= 10,
+            actions: owned(actions),
+        }),
+    }
+}
+
+/// Takes pictures of the page of rules in all its states, with names that end in `ending`.
+fn rule_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
+    let shot = |stage: &mut Stage, name: &str, down: f32, cx: &mut App| {
+        stage.pass(60, cx);
+        if down != 0.0 {
+            stage.picture("rules_before", cx)?;
+            stage.view.update(cx, |app, cx| app.scroll_rules(down, cx));
+        }
+        stage.picture(&format!("rules_{name}{ending}"), cx)
+    };
+    let file = PathBuf::from("C:/Users/someone/Downloads/a long name/of a folder/light.model");
+    stage.view.update(cx, |app, cx| {
+        app.forget_light_mode(cx);
+        app.show(View::Advanced, cx);
+        app.show_tool(RULES_PAGE, cx);
+    });
+    let nothing = shot(stage, "no_file", 0.0, cx)?;
+
+    let harmless = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/build_light_test/made/few-harmless.model");
+    let wrong = from_scanner(|exe| rule_jobs::open(exe, &harmless, &AtomicBool::new(false)));
+    ensure!(wrong.is_err(), "a harmless file has no rules");
+    stage.view.update(cx, |app, cx| {
+        app.open_rules(harmless.clone(), cx);
+        app.on_rules(RuleEvent::Opened(harmless, wrong), cx);
+    });
+    shot(stage, "wrong_file", 0.0, cx)?;
+
+    let empty = read_rules("")?;
+    stage.view.update(cx, |app, cx| {
+        app.open_rules(file.clone(), cx);
+        app.on_rules(RuleEvent::Opened(file.clone(), Ok(empty)), cx);
+    });
+    shot(stage, "none", 0.0, cx)?;
+
+    let reading = read_rules(RULES)?;
+    stage.view.update(cx, |app, cx| {
+        app.open_rules(file.clone(), cx);
+        app.on_rules(RuleEvent::Opened(file.clone(), Ok(reading.clone())), cx);
+    });
+    let list = shot(stage, "list", 0.0, cx)?;
+    ensure!(list.difference(&nothing) > 1.0, "the rules are listed");
+    shot(stage, "list_end", 5000.0, cx)?;
+
+    stage.view.update(cx, |app, cx| app.open_rule(Some(1), cx));
+    shot(stage, "open", 0.0, cx)?;
+    for part in 1..6 {
+        shot(stage, &format!("open_{part}"), 380.0, cx)?;
+    }
+    stage.view.update(cx, |app, cx| {
+        app.open_rule(Some(0), cx);
+        app.toggle_actions(cx);
+        app.edit_rule(|rule| rule.condition = "env.all -> web.sent".into(), cx);
+        app.edit_rule(|rule| rule.points = 6, cx);
+        let open = app.rules().open.as_ref();
+        if let Some(field) = open.map(|open| open.condition.clone()) {
+            field.update(cx, |field, cx| field.set_text("env.all -> web.sent", cx));
+        }
+    });
+    check_rules(stage, cx)?;
+    shot(stage, "mistake", 0.0, cx)?;
+    shot(stage, "mistake_low", 420.0, cx)?;
+    shot(stage, "mistake_end", 420.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.open_rule(None, cx);
+        app.scroll_rules(-5000.0, cx);
+        app.switch_rule(3, cx);
+        app.delete_rule(2, cx);
+    });
+    check_rules(stage, cx)?;
+    shot(stage, "mistake_list", 260.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        app.open_rules("C:/models/other.model".into(), cx)
+    });
+    shot(stage, "question", 0.0, cx)?;
+    let more = read_rules(&format!("{RULES}rule one_more {{ condition: dns }}\n"))?;
+    stage.view.update(cx, |app, cx| {
+        app.on_rules(
+            RuleEvent::Imported("C:/models/rules.txt".into(), Ok(more)),
+            cx,
+        );
+    });
+    shot(stage, "question_import", 0.0, cx)?;
+    stage
+        .view
+        .update(cx, |app, cx| app.take_text_rules(false, cx));
+    check_rules(stage, cx)?;
+    stage.view.update(cx, |app, cx| {
+        let message = "packguard.exe could not be started: it is used by another program.";
+        app.on_rules(RuleEvent::Checked(Err(message.into())), cx);
+    });
+    shot(stage, "failure", 0.0, cx)?;
+    check_rules(stage, cx)?;
+    let changed = shot(stage, "taken_over", 0.0, cx)?;
+    ensure!(changed.difference(&list) > 0.1, "the lower edge is there");
+    trying_pictures(stage, &shot, cx)
+}
+
+type Shot<'a> = &'a dyn Fn(&mut Stage, &str, f32, &mut App) -> Result<Picture>;
+
+/// Takes the pictures of rules being tried on packages.
+fn trying_pictures(stage: &mut Stage, shot: Shot, cx: &mut App) -> Result<()> {
+    let folder = "C:/Users/someone/Downloads/a long name/of a folder/packages";
+    stage.view.update(cx, |app, cx| {
+        app.show_try(vec![folder.into()], cx);
+        app.on_rules(RuleEvent::Trying(5), cx);
+        let actions = ["env.all", "web.send", "file.read", "hook", "program.start"];
+        for one in [
+            tried("clean", 0, &[], &[]),
+            tried("some", 5, &["reads_when_loaded"], &actions[2..3]),
+        ] {
+            app.on_rules(RuleEvent::Tried(one), cx);
+        }
+    });
+    shot(stage, "trying", 0.0, cx)?;
+    stage.view.update(cx, |app, cx| {
+        let actions = ["env.all", "web.send", "file.read", "hook", "program.start"];
+        let matched = ["environment_to_web", "known_address", "reads_when_loaded"];
+        let broken = Tried {
+            outcome: Err("The package cannot be read: it is damaged.".into()),
+            ..tried("damaged", 0, &[], &[])
+        };
+        let long =
+            "@a-scope-with-a-long-name/and-a-package-with-a-name-that-is-even-longer-than-that";
+        for one in [tried(long, 24, &matched, &actions), broken] {
+            app.on_rules(RuleEvent::Tried(one), cx);
+        }
+        app.on_rules(RuleEvent::TryEnded(Ok(())), cx);
+    });
+    shot(stage, "tried", 0.0, cx)?;
+    shot(stage, "tried_low", 5000.0, cx)?;
+    Ok(())
+}
+
+/// The page of rules at the usual size.
+fn rules(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    rule_pictures(stage, "", cx)
+}
+
+/// The same at the smallest size the window can have.
+fn rules_small(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    rule_pictures(stage, "_small", cx)
+}
+
+/// With 500 rules a frame takes hardly longer than with four, also while scrolling and with a rule open.
+fn many_rules(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    let many: String = (0..500)
+        .map(|index| {
+            format!(
+                "rule number_{index} {{ meta: group = \"group {}\" about = \"Reads a file, number {index}\" points \
+                 = {} strings: $a = \"example-{index}.invalid\" condition: $a and file.read }}\n",
+                index / 50,
+                index % 9 + 1
+            )
+        })
+        .collect();
+    let mut took = Vec::new();
+    for source in [RULES, &many] {
+        let reading = read_rules(source)?;
+        stage.view.update(cx, |app, cx| {
+            app.show(View::Advanced, cx);
+            app.show_tool(RULES_PAGE, cx);
+            app.open_rules("C:/models/many.model".into(), cx);
+            app.on_rules(
+                RuleEvent::Opened("C:/models/many.model".into(), Ok(reading)),
+                cx,
+            );
+        });
+        stage.pass(60, cx);
+        stage.picture("rules_many", cx)?;
+        for is_open in [false, true] {
+            if is_open {
+                stage.view.update(cx, |app, cx| app.open_rule(Some(2), cx));
+            }
+            let start = Instant::now();
+            for _ in 0..60 {
+                stage.window.update(cx, |_, window, cx| {
+                    stage.view.update(cx, |app, cx| {
+                        if is_open {
+                            app.edit_rule(|rule| rule.about.push('x'), cx);
+                        } else {
+                            app.scroll_rules(150.0, cx);
+                        }
+                    });
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                })?;
+            }
+            took.push(start.elapsed().as_secs_f32() * 1000.0 / 60.0);
+        }
+        stage.picture("rules_many_open", cx)?;
+    }
+    println!("ms for a frame, 4 rules and 500, scrolled and typed into: {took:.2?}");
+    ensure!(
+        took[2] < took[0] * 2.0 + 5.0 && took[3] < took[1] * 2.0 + 5.0,
+        "500 rules are as smooth as 4: {took:?}"
+    );
     Ok(())
 }
 

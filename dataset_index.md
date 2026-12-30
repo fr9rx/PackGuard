@@ -388,12 +388,59 @@ Unlike the 600 benign test packages, which hold at most 128 KiB of JavaScript, t
 **New malware was looked for and there is none.** On 2026-12-28 DataDog's list of `malicious_intent` had 25,267 packages. 24,855 were in the index of November, the other 412 are over 20 MB and
 were left out then too, and none is dated after 2026-10-12 (`experiments/v20/results/malware.json`).
 
+## v21 light mode data: locked test, check set and packages to count
+
+| | |
+|---|---|
+| Location | VPS only: `~/pg-light/parts/<test, check or count>/<malware or benign>/`, `.tgz` files that are never unpacked to disk and never run. Lists, hashes and the reason for every package left out are in `~/pg-light/manifest/`. Not committed (live malware) |
+| Source, malware | DataDog `malicious_intent`, NPMAnalysis and the malpkg list: 50,742 archives |
+| Source, harmless | npm registry, from 2026-12-29: names drawn at random from the list of all names, latest version |
+| Filter, malware | 6,702 kept. Left out: the same package again 18,554, more than one per code shape 8,973, less than 256 bytes of code 4,881, more than 3 versions of a name 4,492, a name of the six older test sets 2,608, nothing to count 1,980, no new file 1,001, too little left without copies 693, only a stub 503, more than 1 MiB of code 316, other 39 |
+| Filter, harmless to count | No known malware name, older than 6 months, not deprecated, and either popular or 50 to 2,000 downloads a month. Test and check packages are random npm packages of any size without these rules, so that they show the false alarms of npm as it is |
+| Split | By date for malware (the newest is the test), at random for harmless. No name and no file of 64 bytes or more is in two parts |
+| Built | `experiments/v21/scripts/lists.py`, `build_parts.py`, `collect.py` (goes on where it stopped), all through `run.sh` and `capped.sh` |
+| Checked | `experiments/v21/scripts/verify_light.py`, which shares no code with the others: every part and every finished batch passes before it is used |
+
+| Part | Malware | Harmless | Use |
+|---|---|---|---|
+| Locked test | 668, dated 2026-05-20 to 2026-10-12 | 3,000 (1.07 GB of JavaScript) | Opened once, on 2026-12-30, with the finished files. A later version needs a new one |
+| Check | 596, dated 2026-03-14 to 2026-05-19 | 3,000 (1.16 GB of JavaScript) | Every choice and every limit |
+| To count | 5,096 (812 MB of JavaScript), older or undated (445) | Batches of 2 GB unpacked, collected until 150 GB. At 06:13 on 2026-12-30 (server time) 86,663 packages with 120 GB were kept, and collecting went on. One package that needs more memory than the collector may use is left out. The counts of code use the first 13,649, the maps 50,831, the weights of the rules 41,884 | The two model files |
+
+What to know about it: the 445 undated malware packages may be newer than the test. 296 random packages left the check set because they share a file with the test, so packages made from templates are rarer in it
+than on npm. "Harmless" means not on a list of malware when they were drawn: nobody read them before.
+
+**Wrong labels found on the harmless side to count:** rules matched 5 packages that were then read. 2 were malware that nobody had reported; they now count as malware (`found_m.txt`) and were reported to GitHub, which runs npm. 2 were tests or
+placeholders of security researchers and 1 stayed unclear; these 3 are left out. The names are on the VPS only.
+
+**Since 2026-12-30 the collector looks at one in three names with a scope** (`@name/...`). npm says how often such a name is downloaded only one name at a time, and that held up everything else. So packages with a scope are rarer among
+those collected later. The check set and the locked test were drawn before and are not touched by this.
+
+### v21 malware that npm deleted
+
+| | |
+|---|---|
+| Location | VPS only: archives as fetched in `~/pg-light/raw/mirrors/` (3.0 GB), cleaned packages in `~/pg-light/parts/more/`, one line per package in `~/pg-light/manifest/more_malware.jsonl`. Not committed (live malware) |
+| Source | Names and versions from the OpenSSF `malicious-packages` reports as of 2026-12-29, files from the public npm mirror of Huawei Cloud. 26,603 versions of 18,187 packages asked for, 4,870 still there |
+| Filter | Before fetching: 138,417 reports about reward farming or spam, 54,160 without a version, 15,380 of packages held already. After: nothing to count 204, only a stub 143, under 256 bytes 279, copies 1,012, over 1 MiB of code 92, too little left 26, code shape held already 454, a file of the test or check part 778 |
+| Built | `experiments/v21/scripts/more_malware.py`, `add_malware.py`, `late.py`, through `more.sh` and `capped.sh` |
+
+| Part | Packages | Use |
+|---|---|---|
+| `added` | 577, reported up to 2026-10-12 (18.6 million pieces) | Counted. 408 of them were reported after the check set begins, so a file with them is not judged on the check set |
+| `late` | 338, reported from 2026-10-13 to December 2026 | A test with the newest malware. Its misses were read on 2026-12-29 to find new signs, so it is no longer untouched |
+| `taken_over` | 967 that npm still serves | Not used yet: probably real libraries that somebody took over |
+
+What to know about it: the labels are those of the reports, mostly by Amazon Inspector and GitHub; nobody here read the packages. The mirror has little from before 2025. DataDog's `compromised_lib` (1,420 zips
+up to 20 MiB) is in `~/pg-light/raw/datadog_lib/` (2.2 GB) and not used yet either.
+
 ## Not yet collected
 
 - The original archives of 87 malware references that only start a `.js` file. The stored copies lack the command that starts it, so v19 could not measure tracing on them. All 87 are in the DataDog dataset.
 
-- DataDog `compromised_lib` samples: real libraries with injected code, need a diff against the clean version.
-- Backstabber's Knife Collection and MalwareBench: access on request; how to ask is in `experiments/v9/providers.md`.
+- DataDog `compromised_lib` samples: real libraries with injected code, need a diff against the clean version. Fetched for v21, see above, not cleaned yet.
+- About 100 GB of training data of Stage 2, harmless and malware mixed, which the owner will pass on. Before any use: which of its packages are in the locked test, the check set or the older test sets?
+- Backstabber's Knife Collection and MalwareBench: only for institutes and verified researchers, so out of reach (owner, 2026-12-29).
 - DataDog zips over 20 MiB, and npm-zoo (7 packages, doubtful labels).
 - MalOSS: the repository has package-name lists only; samples come from the authors.
 - OpenSSF malicious-packages: reports only, used to confirm live-scan detections.
