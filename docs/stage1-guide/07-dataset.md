@@ -148,7 +148,7 @@ scanner can read such zips directly, without unpacking them (`--ref-zip`, `--ben
 | Full (p100) | 8,440 packages | 1,949 | 71 s, 1,403 MiB |
 | Half (p050) | 4,240 | 974 | 28 to 34 s, 556 MiB |
 
-These loading times are the best argument for the planned light mode (chapter 10, section 10.3).
+These loading times are the best argument for light mode, which loads two small files instead (chapter 10, section 10.3).
 
 ### The counts built into the program
 
@@ -320,9 +320,8 @@ From `dataset_index.md`, "Not yet collected", and the improvement plan:
   (`docs/stage1-improvement-plan.md`, section 1); T1–T4 are synthetic transforms from `mangle.py`.
 - Benign packages that were obfuscated by their own authors. None is in the references or the test sets, and how common they are on npm
   has not been measured.
-- **The data set for light mode.** Its spec is confirmed and not started (`specs/light-mode-data.md`): every different real malware package from the
-  public lists (about 10,000), the same amount of real benign code, labels checked by reading 1,000 packages of each side, and a test part that shares
-  no name and no file with the rest. Chapter 10, section 10.3 says what it is for.
+- **Hijacked libraries for light mode.** Its data set (v21, `dataset_index.md`) holds packages that were written to do harm. The 1,448 real libraries of DataDog's
+  `compromised_lib` that somebody took over are left out: most of their code is harmless, so only what differs from the clean version may count as malware.
 
 ## Exercises
 

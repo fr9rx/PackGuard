@@ -315,7 +315,8 @@ Both come with PackGuard: a scan reads `light-malware.model` and `light-harmless
 
 - **Behaviour maps** connect the dots. A map holds 64 kinds of things a package can do, which of them run as soon as it is loaded, and whose result goes into what: "reads all environment variables, and that goes into what it sends". It also holds 29 facts about the package, such as "no readme". A package is flagged when it is much more like the nearest malware maps than like the nearest harmless ones.
 - **Rules** are written like those of YARA and can ask for texts, patterns, actions and flows. A strong rule flags alone, weak ones add points. You can add your own, in the app or in a text file: [`docs/writing-rules.md`](docs/writing-rules.md). The ones that ship are in [`rules/light.txt`](rules/light.txt).
-- **You choose how strict it is.** `--false-alarms 1` takes the limits at which 1% of the harmless packages of the check set were flagged, and so on. Fewer false alarms always mean less malware caught.
+- **You choose how strict it is.** `--false-alarms` takes 0.1, 0.5, 1, 2 (usual), 3, 5 or 10: the percent of harmless packages that the limits should let through as false alarms. Fewer false alarms always mean less malware caught. The rules alone flag 1.7% of the check set, so 0.1, 0.5 and 1 give the same limits with the files that ship.
+- **What to expect.** On a locked test that was opened once at the end it caught 80.5% of 668 malware packages and flagged 2.9% of 3,000 random npm packages. The goal was 95% at 2%, so light mode is an option and known mode stays the default. A package that it does not flag is not proven harmless.
 
 ```bash
 build/packguard scan --mode light <package_path>...

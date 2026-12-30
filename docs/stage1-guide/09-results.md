@@ -2,7 +2,7 @@
 
 This chapter is the one to know by heart. It states the current numbers, exactly what they
 measure, what they do not, and how to answer the questions they will raise. State of the
-project: v20, 2026-12-28, with every planned feature of Stage 1 built.
+project: v21, 2026-12-30. Known mode is the default and gives the same reports as in v20, so its numbers are those of v20. What is new in v21 is light mode, at the end of section 9.4.
 
 ## 9.1 The configuration behind the headline
 
@@ -176,6 +176,21 @@ v20 was run on 1,000 names drawn at random from all of npm, of any size (`experi
 **This is the honest answer to "how many false alarms on real npm?": almost one in five, before Stage 2.** The 7.3% above holds only for small packages like the 600 test packages, which have at most 128 KiB of JavaScript. A large package has many chunks, and one that comes close is enough. On the 960 of up to 10 MB v19 flags just as many (170 instead of 168), so this is not the price of v20. On the 40 largest v19 was not run. Nobody
 checked the 188 one by one, and Stage 2 has not seen them.
 
+### Light mode, without references (v21)
+
+Two small files in place of the references (chapter 10, section 10.3), at its usual limit. All packages are of any size, and none was counted (`experiments/v21/README.md`):
+
+| Set | Malware caught | Harmless flagged |
+|---|---|---|
+| **Locked test**, opened once at the end | **538 of 668 (80.5%; 77.4–83.4%)** | **86 of 3,000 (2.9%; 2.3–3.5%)** |
+| Newest malware, reported mid-October to December 2026 | 244 of 338 (72.2%; 67.2–76.7%) | - |
+| Check set, on which the limits were chosen | 532 of 596 (89.3%) | 60 of 3,000 (2.0%) |
+
+The goal was 95% at no more than 2%, so **both halves are missed**, and light mode is an option, not the default. The check set looks best because the limits were chosen on it. The locked test and the check set were judged with a malware file that knows none of the packages
+that were added late; the newest malware with the file that ships.
+
+**Do not compare this with the 98.7%.** Those test packages were collected together with the references, and many are relatives of them. Light mode was tested on malware that is newer than what it was made from.
+
 ## 9.5 The regimes in one table
 
 | Regime | Best current evidence | Recall | Benign flagged |
@@ -185,6 +200,8 @@ checked the 188 one by one, and Stage 2 has not seen them.
 | The same, nothing shared with the references | v20, 662 packages | 97.1% | 7.3% |
 | Own name hidden from the references | v20, calibrate sample | 87.7% | 7.8% (1,949 references) |
 | Random packages from npm, any size | v20, 1,000 packages | – | **18.8%** |
+| Light mode, locked test | v21, 668 packages | 80.5% | 2.9% of random npm packages |
+| Light mode, malware newer than everything counted | v21, 338 packages | 72.2% | 2.8% of the same random npm packages, with the file that ships |
 | New campaign (time split) | v5 new mode (rules selected on this data) / v6 known mode | 75.0% / 50.0% | 16.6% / 2.4% |
 | Family with no reference at all | v1 leave-family-out | 24% at 0.19 | 0% at 0.19 (75 benign) |
 
@@ -201,6 +218,7 @@ Read it from top to bottom: the less the references know, the less Stage 1 finds
 | App, full references | loading | 71 s | 1,403 MiB | laptop, i3-1315U | `docs/packguard-app.md` |
 | App, half references | loading | 28 to 34 s | 556 MiB | laptop, i3-1315U | `docs/packguard-app.md` |
 | App, half references | the 144 packages npm itself installs, second run | 272 s, about 1.9 s per package | | laptop, i3-1315U | `docs/packguard-app.md` |
+| Light mode | one small package, start to end | about 0.2 s | 162 MiB | laptop, i3-1315U | `experiments/v21/README.md` |
 | Count model alone | 600 benign packages | about 2 ms more per package | | server, 1 thread | `experiments/v17/README.md` |
 
 All of it on CPUs, with one statically linked C program and no GPU. `packguard.exe` has 2,335 KB (`experiments/v20/README.md`), and about 1.5 MB of that
@@ -209,7 +227,7 @@ are the four built-in count tables. With v19 it was 1,388 KB; the tables for vis
 Install tracing and the model of install commands (v19) cost about 2 ms more on packages that start a file, less than two runs of the same scan differ (`experiments/v19/README.md`). The visible names of v20 cost no time that could be measured (143 ms per package against 151 ms for v19, `experiments/v20/README.md`).
 
 **Loading is the slow part.** For a single package a user waits over a minute for the full references and a second or two for the scan. The app loads
-them once and keeps the scanner running (`--jobs`). A mode without references would remove the wait (chapter 10, section 10.3).
+them once and keeps the scanner running (`--jobs`). Light mode has no references and removes the wait (chapter 10, section 10.3).
 
 ## 9.7 The remaining false alarms
 

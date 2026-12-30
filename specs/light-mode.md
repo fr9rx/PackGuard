@@ -1,6 +1,7 @@
 # Spec: light mode
 
-Status: **confirmed by the owner on 2026-12-29, in progress.** Branch: `stage1/light-mode`, on top of `stage1/fixed-names` (v20).
+Status: **confirmed by the owner on 2026-12-29, built on 2026-12-30, both number goals missed.** The locked test gave 80.5% of the malware at 2.9% false alarms, so light mode ships as an option and is not the default. Still to do: the owner's own malware. Everything measured is in
+[`experiments/v21/README.md`](../experiments/v21/README.md). Branch: `stage1/light-mode`.
 
 This spec replaces parts of [`light-mode-data.md`](light-mode-data.md); see "What changes in the older spec".
 

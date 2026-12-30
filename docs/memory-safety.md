@@ -208,13 +208,13 @@ New here: two model files that a stranger may have made (`side_file.c`), behavio
 
 | Check | Result |
 |---|---|
-| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: 16 C check programs, the tests that build and join model files, read damaged ones, parse rules, search with them and scan in light mode, and 65 hostile packages (`experiments/v21/scripts/build_tests.sh`) |
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: 18 C check programs, the tests that build and join model files, read damaged ones, parse rules, search with them and scan in light mode, 130 hostile packages (`experiments/v21/scripts/build_tests.sh`), and 120,000 random packages (`tests/trace_install_test/random_packages.c`) |
 | ThreadSanitizer, 3 threads | 0 data races in light scans of 188 real packages, 8 of them of 2 to 5 MB, and in `packguard rules --check` on the same packages |
 | UBSan with traps, Windows (zig) | 7 check programs and the four tests of model files, rules and light scans without a trap |
 | Strict warnings `-Wall -Wextra -Wpedantic -Werror` (GCC), and `scripts/build-windows.ps1` (zig) | 0 warnings |
 | Output identity, `--mode known` and `--mode new` | 180 of 180 packages each identical to v20's scanner, apart from `seconds` (`same_modes.py`) |
-| Output identity, `--mode light` | 3,934 of 3,934 packages get the same report before and after the fixes below, and none of them reaches the budget of the rules (`same_light.py`) |
-| Hostile input | 65 packages made to keep the maps, the rules or `package.json` busy, or to hide something behind filler: at most 20 s and 114 MiB, 79 s and 750 MiB under the sanitizers (`experiments/v21/scripts/hostile.py`) |
+| Output identity, `--mode light` | 3,934 of 3,934 packages get the same report before and after the last fixes below. None of them reaches the budget of the rules. 12 reach another limit and are flagged for it: 6 malware packages and 6 harmless ones, 4 of which a rule matches as well (`same_light.py`) |
+| Hostile input | 130 packages made to keep the maps, the rules, the walk behind the install scripts or `package.json` busy, or to hide something behind filler. On the server, three at a time, at most 60 s and 1,072 MiB, for 57 MB of code in 8 files; under the sanitizers 326 s (`experiments/v21/scripts/hostile.py`) |
 
 **Valgrind was not rerun** for this version.
 
@@ -231,6 +231,10 @@ New here: two model files that a stranger may have made (`side_file.c`), behavio
 - The fifth look was at the fixes of the fourth. Following a chain to its end reads the `.tgz` again for each step, and that was counted by the sizes of its files: 500 MB of zeros behind the end of the archive cost nothing, and 510 KB kept a scan busy for 87 s. The bytes that are really unpacked count now. One `f.apply()` with many parameters, repeated often, took quadratic time (66 s): each value is handed to a function once now. And a started script could still run another file without a word, as in `execSync('node f.dat')`: light mode follows the commands and the file names in the strings of such a script now.
 
 - The sixth look was at that new part. A file 990 folders deep with 4 million words took 46 s, because a word cost the same however long the folder in front of it is. Two names whose hashes collide on purpose could hide one of them, so the hash has a random key now. A file with a zero byte in a comment, or one of 9 MB, was taken for something else than JavaScript, and a `$` in a file name for a variable. All of these are test cases now.
+
+- The seventh look found that 40 text files of 8 MB, 330 KB when packed, kept a scan busy for 190 s when an install script started them. There was a limit on every file, but none on all of them together. Now the code that install scripts start is read up to 32 MiB, a package with more than 64 MiB of JavaScript is not searched at all, and both are flagged with the reason. The same case takes 19 s. A file that no longer fitted the 512 MiB that a scan reads was left out without a word: that is said now, too.
+
+- The eighth look found the same for data that is handed on through many functions: 18 files of 8 MB took 160 s, because the limit of 32 looks held for each file alone. The looks at all files of a package are counted together now, and the slowest package anybody could make then took about a minute on a laptop. Programs and archives that a script names no longer count as code, so naming a few large ones flags nothing.
 
 - Repeated commands and files whose names differ only in capital letters multiplied each other in `trace_install()`, and one `package.json` was read again for every command that named it. A package of 10 KB could keep a scan busy for a minute (found in an independent review). Repeats are dropped now, items are found through a hash table, and matches count against a limit.
 

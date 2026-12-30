@@ -1843,6 +1843,7 @@ The package is written by the attacker, so every part of the walk has a limit.
 | spellings of one file name | 16 (`TRACE_MAX_SPELLINGS`), the exact one always among them |
 | list of file names | 64 MiB (`TRACE_MAX_NAMES`) |
 | bytes of started files read | 512 MiB (`ARCHIVE_MAX_TAR_KEPT`) |
+| code of started files parsed, light mode only | 32 MiB (`MOST_CODE`) |
 | commands that start something, per text | 4,096 (`COMMANDS_MAX_STARTS`) |
 | commands inside commands | 8 levels, and 16 times the length of the text in all (`COMMANDS_MAX_INNER`) |
 | lines that `^` joins to one command | 32 words or 1,024 bytes (`MAX_JOINED`, `MAX_JOINED_TEXT`) |
@@ -2003,7 +2004,8 @@ There are 64 actions, one bit each: `env.all`, `file.read`, `web.send`, `program
    bits of what it returns.
 3. When a call stands for an action, `act()` sets its bit and one flow for every bit that arrives in its arguments.
 4. Variables can be used before the line that fills them. So `follow_data()` repeats the walk until nothing changes, at most 32 times. If something still moves then, `behaviour_add()` returns 1 and the package is
-   flagged. None of 3,000 ordinary packages gets there: data has to be handed through that many functions, each placed before the one that calls it.
+   flagged. None of 3,000 ordinary packages gets there: data has to be handed through that many functions, each placed before the one that calls it. All files of a package share one budget, 2^28 looks at a node (`MOST_LOOKS`). Otherwise
+   many files that each stay below 32 would add up to minutes.
 
 What runs as soon as a file is loaded follows from the calls: a function that code at the top calls runs at load, and so does what it calls. That holds for `f.call()`, for `f` under another name, for the constructor behind `new A()` and those of
 the classes above it, and for methods. Which object a method belongs to is not worked out: when `x.run()` runs at load, every method called `run` in the file counts. What a getter or a tagged template runs does
@@ -2052,7 +2054,7 @@ hide in unless reaching it is suspicious by itself.** Two more changes make it h
 packages of the check and the newest malware never reach it.
 
 The budget was not the only limit. `clean_js()` gives up on a file that is too large, nested too deeply or grows too much, and then leaves the text as it was, so a wallet's name that is split with `+` stays split. Of the encoded code in one file 64
-pieces are decoded, the list of file names ends at 64 MiB, and the walk behind the install scripts after 2,000 things. Each of these now sets a flag on its way (`clean_stats.is_partial`, `payload_list.is_partial`, `name_list.is_full`,
+pieces are decoded, the list of file names ends at 64 MiB, and the walk behind the install scripts after 2,000 things. A package with more than 64 MiB of JavaScript is not searched at all (`has_too_much_code()`): the largest of 3,000 ordinary ones has 56 MB. Each of these now sets a flag on its way (`clean_stats.is_partial`, `payload_list.is_partial`, `name_list.is_full`,
 `install_trace.is_partial`, and the 1 that `behaviour_add()` returns), `rules_miss()` keeps the first reason, and `rules_unfinished()` gives one answer for all of them. A file that is no JavaScript the parser knows, such as one with JSX, sets none: that is common in harmless packages, and nobody hides anything by it, since the text is searched as it is.
 
 The same thought is behind `keyed_hash.c`. A hash table is fast as long as its entries spread. With a fixed hash anybody can work out 300 variable names that all fall into one slot. Up to v20 the scanner gave up on such a file, which cost

@@ -1,6 +1,7 @@
 # Spec: behaviour maps, rules and the rule editor
 
-Status: **rules and editor confirmed by the owner on 2026-12-29; behaviour maps added by the owner the same evening. In progress.** Branch: `stage1/light-mode`.
+Status: **rules and editor confirmed by the owner on 2026-12-29; behaviour maps added by the owner the same evening. Built on 2026-12-30.** 4 of the 8 groups with at least 20 check packages reach about 95%, the others do not, and the last round of rules gained nothing, so work on rules stopped as "Done when" says. The numbers
+are in [`experiments/v21/README.md`](../experiments/v21/README.md). Branch: `stage1/light-mode`.
 
 This belongs to [`light-mode.md`](light-mode.md). Its limits, its data parts and its list of when to stop and ask hold here too.
 
@@ -139,7 +140,11 @@ When a group gains less than 1 point in two rounds in a row, work on it stops an
 - which object a method belongs to is not worked out, so a method counts as running at load when one of that name does;
 - a function that runs at load in a rare way does not count as running at load: through a getter, a tagged template, a `toString()` that JavaScript calls by itself, a method with a computed name, `[f][0]()`, `(f || g)()`, `f()()`, or a class
   that extends an unnamed one. Its actions are still seen;
-- a harmless package whose install script loads more than about 2,000 files of its own is flagged as not completely searched.
+- a program or its arguments that are not written out in the call are not followed, as in `spawn(npm, ["run", "x"])` or `spawn("npm" + ext, …)`;
+- packages that are bundled in `node_modules` are not searched, and code there is not followed when it is loaded by its package name. Files that only a name ending in `.json` or `.node` stands for are not read as code;
+- a harmless package is flagged as not completely searched when its install scripts load more than about 2,000 files of its own or more than 32 MiB of code, or when it has more than 64 MiB of JavaScript. The largest of the 3,000 harmless
+  check packages has 56 MB, so there is little room: a harmless package that ships several full builds of itself can go over it;
+- a package that is made to be slow takes up to about a minute on a laptop, and a single file of 7.5 MB up to 18 s. An ordinary small package takes about 0.2 s.
 
 **How far the numbers can be trusted.** The model that builds this knows public reports up to October 2026, and newer ones were read for the rules, so it may know attacks that are in the check set and the locked
 test. Two judges are left that nobody here has seen: malware that is reported after the rules are finished, and the malware that the owner writes.

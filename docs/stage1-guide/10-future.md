@@ -14,9 +14,10 @@ work: k-nearest references, the AST view, de-obfuscation, the count model and th
 | Install scripts, traced and counted (v19) | sections 5.20 and 5.21 | **both on**; the keyword rule on started files failed and has no vote |
 | Names that stay visible (v20) | section 5.22 | **on**; 36 more of 2,000 malware packages caught, 18 more of 1,949 harmless ones flagged |
 | Points for telling words (v20) | section 5.23 | failed its limit, off by default |
+| Light mode (v21) | section 10.3 below, and chapter 4, sections 4.25 to 4.27 | built, an option and not the default |
 
-This chapter covers what is open. Sections 10.2 to 10.4 are **your own next plans** as of 2026-12-25: one mode instead of two, a light mode, and one big
-file that makes every scan the best version. **None of the three is built or measured.** At the fair, call them plans.
+This chapter covers what is open. Sections 10.2 to 10.4 were **your own next plans** as of 2026-12-25: one mode instead of two, a light mode, and one big
+file that makes every scan the best version. **Light mode is built and measured since v21; the other two are not.** At the fair, call those two plans.
 
 ## 10.1 Ground rules for all future work
 
@@ -92,55 +93,65 @@ So the merge comes down to two questions:
 Full references cost 71 s of loading and 1.4 GB of memory on a laptop (chapter 9, section 9.6), and they put live malware on the user's disk, even if encrypted. That is a lot to
 ask from somebody who wants to check one package.
 
-### The idea
+### The idea, and what became of it
 
-Ship the **statistics** of the malware, not the malware:
+Ship the **statistics** of the malware, not the malware. Light mode reads two small files, one made from malware and one from harmless packages. They come with PackGuard, and a scan needs nothing else:
 
-| Mode | Needs | Gives |
+| | Known mode | Light mode |
 |---|---|---|
-| **Light** (default, if it proves good enough) | one model file | the count model's score, and the rules that need no references |
-| **Full** | the model file and the references | also the distances, which name the known malware a chunk copies |
+| Needs | the references, 8,440 malware packages among them | two files, 4.5 MB together |
+| Ready after | 71 s, 1,403 MiB of memory | about 0.2 s, 162 MiB, first small package included |
+| Can say | which known malware a chunk copies | which pieces of code, which actions and which rules spoke against the package |
 
 **Hardware picture: a codebook instead of a recording library.** A speech codec does not carry recordings of every voice. It carries a small table that
 describes what speech looks like. It can no longer say *whose* voice it is.
 
-**Software reality.** The parts exist. The count models, the grammar, install tracing, the install-script rule and the points for telling words are inside `packguard` and never look at a reference. Their tables take
-about 1.5 MB, more than half of it the ones of v20 with visible names.
+**Software reality.** The two files hold three kinds of knowledge (chapter 4, sections 4.25 to 4.27):
 
-### What is known about it, honestly
+1. **Counts**: how often malware and harmless packages use each short run of code. The harmless file is the veto.
+2. **Behaviour maps**: what each counted package does as a whole, 64 actions and which result goes into which. This was your idea of "connecting the dots".
+3. **Rules**: 175 sentences in the style of YARA, such as "sends all environment variables to a chat". Anybody can add some in the app.
 
-Up to v19 the parts were far from good enough alone. With visible names (v20) that has changed (`experiments/v20/README.md`):
+### What it reaches
 
-| Caught | All 1,846 malware test packages | The 662 that share nothing with the references | Harmless flagged, of 600 |
-|---|---|---|---|
-| Everything together (today's full mode, v20) | 1,822 (98.7%) | 643 (97.1%) | 44 (7.3%) |
-| Count model alone, single tokens (v17) | 160 (8.7%) | 14 (2.1%) | 2 |
-| Count model alone, code shapes (v18) | 295 (16.0%) | 56 (8.5%) | 4 |
-| **Count model alone, visible names (v20)** | **708 (38.4%)** | **335 (50.6%)** | 3 |
-| … and the model of install commands | 836 (45.3%) | 443 (66.9%) | 3 |
-| … and the points for telling words | 1,128 (61.1%) | 496 (**74.9%**) | **4 (0.7%)** |
+All at the usual limit, chosen so that 2% of the 3,000 harmless packages of the check set are flagged:
 
-Three quarters of the 662, without a single sample on the user's computer and with a tenth of the false alarms. That is the best argument for this plan so far. **It is a side result, though:** nobody set a limit for it beforehand, and it was read off the test sets. Before you promise anything, it needs a test with malware that is newer than
-everything counted, and a rule written down first.
+| Set | Malware caught | Harmless flagged |
+|---|---|---|
+| **Locked test**, opened once at the end | **538 of 668 (80.5%)** | **86 of 3,000 (2.9%)** |
+| Newest malware, reported mid-October to December 2026 | 244 of 338 (72.2%) | - |
+| Check set, on which the limits were chosen | 532 of 596 (89.3%) | 60 of 3,000 (2.0%) |
 
-**The 4 of 600 look better than they are.** Those packages hold no install scripts, so the model of install commands cannot raise a false alarm there, and at most 128 KiB of JavaScript. On harmless packages that start a file at install, the points alone flag 26 of 591 (4.4%).
+**The goal was 95% at no more than 2%, and neither half is reached.** The spec said beforehand what then happens: light mode ships as an option, is not called the default, and the real number is reported. Known mode stays the default.
 
-**For malware, quote the column of the 662.** The built-in counts were made from all references, so for the other 1,184 packages the model may have counted the very same files. In v18's
-time check, which used newer malware that shares nothing with what was counted, code shapes caught 698 of 1,395 (50.0%) and flagged 7 of 364 benign packages, and single tokens 277
-(19.9%) and 2. So the answer depends strongly on which malware you ask about.
+**Read the table from bottom to top.** The more was chosen on a set, the better it looks. On the check set the limits fit the 60 allowed false alarms exactly. On fresh packages the same limits flag 86. That is what a locked test is for, and why it is opened only once.
 
-With visible names that time check has not been repeated yet. It is the obvious next step. After that the hope rests on
-**better data**. That data set has a confirmed spec (`specs/light-mode-data.md`, not started): about 10,000 different real malware packages, the same amount of real benign
-code, labels checked by reading 2,000 packages, and a test part that shares no name and no file with the rest. Whether more and cleaner data lifts these numbers to something
-useful is an open question. The learning curve of v8 and v9 is a warning: more data helped the distances only up to a point.
+**It depends on the attack.** On the locked test light mode catches 98% of the malware with an install command and 78% of the rest. Wallet thieves, stolen cloud keys and "download and run" are at 94 to 100%, code that is hidden at 59%, and packages that do nothing telling at 20 to 51%
+(`experiments/v21/README.md` has every group).
 
-**There is already a middle way.** The app offers half of the references: 28 to 34 s of loading and 556 MiB. In v8, half of the references gave 94.7% recall where all gave 98.0%.
+**The false alarms are still the good news.** Known mode v20 flags 18.8% of 1,000 random npm packages of any size (chapter 9, section 9.4), light mode 2.9% of 3,000 others.
 
-Three design points from the improvement plan ("Light and full mode"):
+### What was learned on the way
 
-- **Updates.** New samples only add to the counts. The grammar stays frozen between releases, because new rules would give every block a new meaning and make the old counts useless.
-- **Size** is a choice. The tables do not have to grow with the amount of code that was read.
-- **Test.** Build the file without any test package, by publish date, and compare references only, model only, and both on the same packages.
+- **More of the same data stops helping.** From 8 to 53 million pieces of harmless code, the counts went from 41% to 66%. From there to 203 million they gained 4 points, and 63% more malware brought 0.3.
+- **The veto needs four times as much.** Harmless code should outweigh malware 4 to 1. Beyond that 2% stays flat.
+- **Whole packages say more than pieces.** Reading the environment is harmless and sending something is harmless. That one flows into the other is not, and only the map sees it.
+- **Rules close what counts cannot**, but each one needs a price tag. `set_points.py` weighs every rule by how often it matches harmless packages, and a rule that sounds clever often matches hundreds of them.
+- **All checks share one budget of false alarms.** 2% of 3,000 are 60 packages, and the 175 rules use 51 of them. The last 67 rules therefore gained nothing: what they found, the other checks lost to stricter limits. The next step is fewer and sharper rules, not more.
+- **Measure with malware that is newer than everything counted.** 408 of 577 packages that were added late are newer than the start of the check set, so relatives of its attacks could be among them. Measured again without the 577, the check set
+  fell from 90.3% to 89.6%. That is little, but nobody could know it before. The same measurement on the newest malware, which is newer than everything, fell from 75.1% to 72.2%: there the late packages are a real help and no leak.
+- **What failed:** stricter vetoes, a check for the text inside strings, adding all evidence up into one number, the company a package keeps (its author, repository and dependencies), and rules that ask for facts such as "no
+  readme". Those last ones found 16 malware packages in the half of the data they were written on and 4 in the other half.
+
+### What is still open
+
+- **Packages that say little about themselves.** Most of what is missed has hardly any code, or code that does nothing telling: a file that only loads a dependency, a placeholder for a later attack. No rule can find in a package what is
+  not in it. What could: looking at the dependencies it pulls in, and comparing a new version with the one before.
+- **Code under another name.** When `index.js` loads `./data.dat`, that file is read only if an install script starts the chain. Otherwise its name is known and its content is not.
+- **Files over 8 MiB** are followed in parts, so data that goes from one part to another is not seen. The report says when that is so.
+- **A fair test of the rules** needs malware that was reported after they were written.
+- **Hijacked libraries.** Most of their code is harmless, so only what differs from the clean version may count as malware.
+- **Stage 2 behind light mode** is wired in, but nobody has measured the two together on many packages.
 
 ## 10.4 One big file, so that every scan is the best version
 
@@ -160,8 +171,8 @@ already knows about it:
 **Hardware picture: a precomputed boot image.** A system that builds its tables at every power-up boots slowly. One that maps a prepared image starts at once, and a checksum protects it from
 loading a wrong one.
 
-The three plans fit together in this order: **one mode** first, because it decides which signals exist. Then the **light mode**, because it decides what works without
-references. Then **the file**, which packs the result.
+The plans fit together in this order: **one mode** first, because it decides which signals exist, then **the file**, which packs the result. Light mode has shown what works without
+references, and that two small files are enough for it.
 
 ## 10.5 Improving the compressor, in stages
 
@@ -224,11 +235,11 @@ copied libraries) among the benign references, because a live scan of a visitor'
 ## 10.8 Questions about the future
 
 **"What is the next thing you will build?"**
-One mode instead of two, because a user cannot know in advance whether a package is related to old malware. Then a light mode that needs no malware samples on the user's computer.
+One mode instead of two, because a user cannot know in advance whether a package is related to old malware. Light mode, which needs no malware samples on the user's computer, is built since v21.
 
 **"Is a light mode without malware samples good enough?"**
-We don't know yet, but it looks better than it did. With hidden names the count model alone found 2% of the test packages that share nothing with our references. With visible names it finds 51%, and 75% together with the two other checks that need no samples, at 4 false alarms in 600 small packages without install scripts. That was a side result, and packages with install scripts will cost more. We will
-write down beforehand what it must reach on newer malware to become the default. If it does not reach that, it stays an option.
+For a quick first look, yes; as the only guard, no. On malware that nobody had looked at it catches 80.5% and flags 2.9% of random npm packages, in 0.2 s and without any malware on the computer. The goal was 95% at 2%, so it is an option and not the default. Say both numbers together, and say that a package
+it does not flag is not proven harmless.
 
 **"Won't merging the modes add both modes' false alarms?"**
 Yes, unless something holds them down. Known mode flags 7.3% of our benign packages, and new mode flagged 16.6% of another benign set in v5. That is why the plan is a graded verdict and a benign check for

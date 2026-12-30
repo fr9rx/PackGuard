@@ -14,9 +14,9 @@ sha256sum "$program" "$harmless" "$strict" "$ships" "$rules" > opened_with.txt
 cut -c1 test.txt | sort | uniq -c
 for name in strict ships; do
     cut -c3- test.txt | "$here/capped.sh" 2500M "$program" scan --mode light --model "${!name}" --model "$harmless" -j 3 --jobs > "scan_$name.jsonl" 2> "scan_$name.err"
-    python3 "$here/scan_table.py" "scan_$name.jsonl" test.txt
+    "$here/capped.sh" 2500M python3 "$here/scan_table.py" "scan_$name.jsonl" test.txt
     date +%T
 done
 { grep '^M' test.txt | cut -c3- | "$here/capped.sh" 2500M "$program" rules --check "$rules" -j 3 - || [ $? -eq 1 ]; } > tried.jsonl
-python3 "$here/groups.py" tried.jsonl test.txt scan_strict.jsonl scan_ships.jsonl
+"$here/capped.sh" 2500M python3 "$here/groups.py" tried.jsonl test.txt scan_strict.jsonl scan_ships.jsonl
 echo "locked test done"

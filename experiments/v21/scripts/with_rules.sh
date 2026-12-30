@@ -19,7 +19,7 @@ for list in "$@"; do
     name="$(basename "$list" .txt)"
     cut -c3- "$list" | "$here/capped.sh" 2500M ./packguard scan --mode light --model ruled.model --model harmless.model -j 3 --jobs \
         > "scan_$name.jsonl" 2> "scan_$name.err"
-    python3 "$here/scan_table.py" "scan_$name.jsonl" "$list"
+    "$here/capped.sh" 2500M python3 "$here/scan_table.py" "scan_$name.jsonl" "$list"
     date +%T
 done
 echo finished

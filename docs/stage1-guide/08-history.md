@@ -1,4 +1,4 @@
-# 8. History: v1 to v20, the experiment behind each feature
+# 8. History: v1 to v21, the experiment behind each feature
 
 Every feature in Stage 1 exists because an experiment showed a gap. This chapter tells that story
 in order. For each version: the question, what changed, how it was measured, the result and the
@@ -26,10 +26,11 @@ lesson. Learn the one-line summaries in the table first; the sections give the d
 | v18 | 2026-12-25 | Does the count model read whole code shapes better? | Looks better, not proven; off by default |
 | v19 | 2026-12-26/27 | What do install scripts start, and can counts judge their commands? | Counts beat the keyword rule, 185 against 173 of 207, with fewer false alarms; the rule on started files fails |
 | v20 | 2026-12-28 | Is it right to hide names that nobody can rename? | No: with visible names 1,753 instead of 1,717 of 2,000, but 152 instead of 134 of 1,949 harmless ones flagged. On; points for telling words fail, off |
+| v21 | 2026-12-29/30 | Can two small files replace the malware on the user's disk? | Partly: 80.5% of the locked test at 2.9% false alarms on random npm packages; the goal was 95% at 2%, so it is an option |
 
 **The story in four acts.** v1 to v6 built the detector. v7 to v11 measured it properly and cleaned up its false alarms. v19 went where the last misses are,
 the install scripts. Between them, v12 to v18 tried to go deeper into the code, and only one of them raised recall on the test sets. It was the simplest: switching on a rule that had
-been in the program since v5. v20 went back to v4 and corrected its central idea: hide what can be renamed, and only that.
+been in the program since v5. v20 went back to v4 and corrected its central idea: hide what can be renamed, and only that. v21 asked something new: how far does one get without any reference?
 
 ## 8.1 v1: does it work at all?
 
@@ -499,14 +500,43 @@ On the six test sets the malware is the same to the package, 1,822 of 1,846, but
 
 **Lesson.** Two kinds of change need two kinds of limits. A new feature has to prove a gain, and the points did not. A correction only has to prove that it does no harm. Decide which kind it is *before* you see the numbers.
 
-## 8.21 The pattern across versions
+## 8.21 v21: light mode
+
+**Question.** Known mode needs 8,440 malware packages on the user's disk and 71 s of loading. Can two small files of statistics do the job?
+
+**Change.** `--mode light` with a malware file and a harmless file, each made alone (chapter 4, sections 4.25 to 4.27). New data: 6,702 different malware packages and random npm packages of any size, split by date, with a locked test part
+that nobody looked at (`dataset_index.md`).
+
+**How it went** (`experiments/v21/README.md`). The table shows the newest malware, reported from mid-October to December 2026. No limit or setting was chosen on it, but what it missed was read once to find signs to look for. False alarms are 2% of 3,000 random npm packages in every row:
+
+| Step | Newest malware caught, of 338 |
+|---|---|
+| Counts alone, 4 pieces of harmless code per piece of malware | 53% |
+| 577 malware packages more | 55% |
+| Behaviour maps with facts about the package, and the first rules | 73% |
+| Second round of rules, 108 in all | 75% |
+| Third round, mostly against hidden code, 175 rules in all, and more harmless packages | 72% |
+
+**The third round of rules brought nothing**, and that is a result too. It took the hidden code on, the weakest group, and the rules alone caught 495 instead of 453 packages of the check set. But they flagged 51 instead of 34 of the 3,000 harmless packages. Only 60 may be
+flagged by all checks together, so the limit for code had to rise from 0.14 to 0.47, and what the new rules found the counts lost. After that no more rules were written, as the spec says for work that no longer gains anything.
+
+**The goal of 95% was not reached.** The locked test, opened once at the very end, gave 538 of 668 malware packages (80.5%) and 86 of 3,000 harmless ones (2.9%), so the goal of 2% was missed as well: limits that fit 60 false alarms exactly on the set they are chosen on let a few more through on fresh packages. Malware with an install command is caught nearly always. What is missed acts when it is loaded or called, and says little about itself (chapter 10, section 10.3).
+
+**Then came the review.** Eight times an independent reviewer tried to hide something from the finished scanner or to keep it busy, and every time found a way: filler text that used up the budget of the rules, a chain of files that
+was given up after three steps, a script that starts another one with `execSync()`, 330 KB that kept a scan busy for three minutes. Each one is a test case now (`docs/memory-safety.md`). The common pattern: a limit that protects the scanner is a place to hide in,
+unless reaching it flags the package.
+
+**Lesson.** Brute force has a ceiling. More of the same data moved the counts by a point or two, a new way of looking (the whole package, not a piece of it) by twenty. And a test part has to be newer than *everything* that was counted, not
+only different: 408 of the 577 packages that were added late are newer than the start of the check set. Without them it falls from 90.3% to 89.6%, so every number for the check set and the locked test comes from a file without them.
+
+## 8.22 The pattern across versions
 
 Read the table at the top again and notice the rhythm:
 
 1. **Measure** on a fixed set (v1, v2, v4, v8, v13).
 2. **Find a gap** by reading what failed (tiny files, stubs, renaming, padding, overlap with benign code, short
    normalised chunks, obfuscated harmless code, install scripts).
-3. **Write down the rule that decides** before the run (v11 to v15 and v18 to v20; v16 and v17 had none).
+3. **Write down the rule that decides** before the run (v11 to v15 and v18 to v21; v16 and v17 had none).
 4. **Add the smallest feature** that targets that gap, behind an option, defaulting to the old behaviour.
 5. **Check that nothing else moved**: regression baselines (v3 kept v1's numbers), identical-output checks (v2, and every
    version since v12), ablations (v4, v6). v19 also compared the program that was measured with the one that ships.

@@ -6,13 +6,14 @@ CHECKS = {"code": "count_flagged", "words": "word_points", "commands": "script_m
           "behaviour": "behaviour", "rules": "rules"}
 
 
-# Reads the report lines of "packguard scan --jobs" and returns {path: report}.
+# Reads the report lines of "packguard scan --jobs" and returns {path: report}, without the code listed for Stage 2, which can be gigabytes.
 def read_reports(path):
     reports, failed = {}, 0
     with open(path, encoding="utf-8", errors="replace") as lines:
         for line in lines:
             entry = json.loads(line)
             if entry.get("event") == "report":
+                entry["report"].pop("chunks", None)
                 reports[entry["path"]] = entry["report"]
             failed += entry.get("event") == "failed"
     return reports, failed

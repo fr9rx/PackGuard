@@ -371,7 +371,7 @@ they mean. In a JSON report:
   - `behaviour` compares what the whole package does with the maps in the model files. `steps` lists what spoke most for malware: an `action`, what
     it goes `into`, and its `points`.
   - `rules` lists every rule that `matched`, with what it is `about`. A `strong` one flags alone. The `points` of the others are added up, and flag from
-    the `limit` on.
+    the `limit` on. `"unfinished": true` means that part of the package was not searched, and `because` says why, for example "it has more code than a scan searches". Such a package is always flagged, because filler can hide code.
 - `stage2_prob` is the stage 2 probability that the package is malicious. It is missing when stage 1
   did not flag the package, because then it was not sent to the model.
 - `flagged` is stage 1's verdict, and after stage 2 the final one: stage 1 **and** stage 2.
@@ -431,7 +431,7 @@ middle of something, and then shows a `)` or `}` that nothing opened.
 | Use for | renamed or mangled copies of known malware | previously unseen campaigns | scanning without any malware on the computer |
 | Needs | malware set plus benign set (`-B`) | malware set only | two model files |
 | Thresholds | 0.70 raw, 0.65 normalised, 0.50 install scripts | 0.50 raw | stored in the malware file; `--false-alarms` chooses how strict |
-| Stage 1 measured | T1 97.5%, T2 94.2%, T3 94.2%, T4 96.7%, 2.2% benign flagged | 75.0% recall, 16.6% benign flagged (v5) | see [`../experiments/v21/README.md`](../experiments/v21/README.md) |
+| Stage 1 measured | T1 97.5%, T2 94.2%, T3 94.2%, T4 96.7%, 2.2% benign flagged | 75.0% recall, 16.6% benign flagged (v5) | 80.5% recall, 2.9% of random npm packages flagged ([v21](../experiments/v21/README.md)) |
 | Stage 2 | filters the remaining false alarms | optional | optional |
 
 ## 11. Run the tests
