@@ -43,6 +43,7 @@ LARGE_FILE = 20 * 1000 * 1000
 ONE_LARGE = threading.Lock()
 LARGE_DOC = 2 * 1000 * 1000
 HUGE_DOC = 8 * 1000 * 1000
+DOC_LIMIT = 60 * 1000 * 1000
 GAP = {API: 1.0}
 WORKERS = 12
 
@@ -50,7 +51,7 @@ norm = build_refs.norm_name
 
 
 class TooLarge(Exception):
-    """A package above the unpacked or download limit."""
+    """A package above the unpacked or download limit, or one that npm has too much to say about."""
 
 
 class Npm:
@@ -111,9 +112,16 @@ class Npm:
                 if reply.length:
                     raise http.client.IncompleteRead(b"")
             else:
-                body = reply.read()
+                body = reply.read(DOC_LIMIT + 1)
                 if reply.headers.get("Content-Encoding") == "gzip":
-                    body = gzip.decompress(body)
+                    unpack = zlib.decompressobj(wbits=31)
+                    body = unpack.decompress(body, DOC_LIMIT + 1)
+                    if len(body) <= DOC_LIMIT and not unpack.eof:
+                        raise http.client.IncompleteRead(b"")
+                if len(body) > DOC_LIMIT:
+                    raise TooLarge()
+                if reply.length:
+                    raise http.client.IncompleteRead(b"")
             return reply.status, reply.headers, body
         except BaseException:
             if slot[1]:

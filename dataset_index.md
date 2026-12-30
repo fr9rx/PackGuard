@@ -405,7 +405,7 @@ were left out then too, and none is dated after 2026-10-12 (`experiments/v20/res
 |---|---|---|---|
 | Locked test | 668, dated 2026-05-20 to 2026-10-12 | 3,000 (1.07 GB of JavaScript) | Opened once, on 2026-12-30, with the finished files. A later version needs a new one |
 | Check | 596, dated 2026-03-14 to 2026-05-19 | 3,000 (1.16 GB of JavaScript) | Every choice and every limit |
-| To count | 5,096 (812 MB of JavaScript), older or undated (445) | Batches of 2 GB unpacked, collected until 150 GB. At 04:54 on 2026-12-30 (server time), when collecting stopped at its limit of memory, 86,221 packages with 119 GB were kept. The counts of code use the first 13,649, the maps 50,831, the weights of the rules 41,884 | The two model files |
+| To count | 5,096 (812 MB of JavaScript), older or undated (445) | Batches of 2 GB unpacked, collected until 150 GB. At 06:13 on 2026-12-30 (server time) 86,663 packages with 120 GB were kept, and collecting went on. One package that needs more memory than the collector may use is left out. The counts of code use the first 13,649, the maps 50,831, the weights of the rules 41,884 | The two model files |
 
 What to know about it: the 445 undated malware packages may be newer than the test. 296 random packages left the check set because they share a file with the test, so packages made from templates are rarer in it
 than on npm. "Harmless" means not on a list of malware when they were drawn: nobody read them before.
