@@ -51,7 +51,7 @@ typedef struct {
     int words_flagged;
 } light_verdict;
 
-/* A scan in light mode: its model files, false alarms allowed (below 0: as measured), packages, where reports go, threads. */
+/* A scan in light mode: model files, false alarms allowed (below 0: as measured), packages, where reports go, which hold code, threads. */
 typedef struct {
     const char *const *model_paths;
     size_t model_count;
@@ -61,6 +61,7 @@ typedef struct {
     const char *out_file;
     const char *out_dir;
     int jobs;
+    int all_code;
     size_t nthreads;
 } light_scan;
 
@@ -130,8 +131,9 @@ int light_read(const light_model *model, package_text *out, const char *path, co
  * of the packages, as a scan with references writes them, but with "mode" and
  * "model" (the checksums of the files) and without distances. The report of a
  * flagged package lists its code in chunks, which stage 2 reads; that of any
- * other package lists none. With jobs the paths come from standard input as
- * --jobs describes.
+ * other package lists none, or its code as well with all_code. A package that
+ * is too large to search never lists any. With jobs the paths come from
+ * standard input as --jobs describes.
  *
  * Returns how many packages failed, or -1 (with a message) when the model
  * file cannot be used or standard input or output fails.
