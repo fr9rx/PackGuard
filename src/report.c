@@ -336,7 +336,10 @@ static void write_behaviour(const report_out *out, const package_report *r)
     put_number(out, r->behaviour_known ? r->behaviour_score : NAN);
     put(out, ", \"threshold\": ");
     put_number(out, r->behaviour_threshold);
-    putf(out, ", \"flagged\": %s, \"steps\": [", r->behaviour_flagged ? "true" : "false");
+    putf(out, ", \"flagged\": %s", r->behaviour_flagged ? "true" : "false");
+    if (r->behaviour_in_parts > 0)
+        putf(out, ", \"in_parts\": %zu", r->behaviour_in_parts);
+    put(out, ", \"steps\": [");
     for (size_t i = 0; i < r->step_count; i++) {
         put(out, i ? ",\n    { \"action\": " : "\n    { \"action\": ");
         put_string(out, r->steps[i].action);
@@ -354,8 +357,13 @@ static void write_behaviour(const report_out *out, const package_report *r)
 /* Writes ', "rules": {...}' of r to out. */
 static void write_rules(const report_out *out, const package_report *r)
 {
-    putf(out, ",\n  \"rules\": { \"points\": %d, \"limit\": %d, \"flagged\": %s, %s\"matched\": [", r->rule_points, r->rule_limit,
-         r->rules_flagged ? "true" : "false", r->rules_unfinished ? "\"unfinished\": true, " : "");
+    putf(out, ",\n  \"rules\": { \"points\": %d, \"limit\": %d, \"flagged\": %s", r->rule_points, r->rule_limit,
+         r->rules_flagged ? "true" : "false");
+    if (r->rules_missed != NULL) {
+        put(out, ", \"unfinished\": true, \"because\": ");
+        put_string(out, r->rules_missed);
+    }
+    put(out, ", \"matched\": [");
     for (size_t i = 0; i < r->rule_count; i++) {
         const report_rule *rule = &r->rules[i];
         put(out, i ? ",\n    { \"name\": " : "\n    { \"name\": ");

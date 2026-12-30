@@ -529,6 +529,7 @@ unsigned char *normalise_js_ex(const unsigned char *data, size_t len, int decode
 int add_payload(payload_list *list, unsigned char *s, size_t n)
 {
     if (list->count >= PAYLOAD_MAX_COUNT) {
+        list->is_partial = 1;
         free(s);
         return 0;
     }
@@ -538,9 +539,14 @@ int add_payload(payload_list *list, unsigned char *s, size_t n)
     return 1;
 }
 
+int payloads_full(const payload_list *list)
+{
+    return list->count >= PAYLOAD_MAX_COUNT && list->is_partial;
+}
+
 void find_direct_payloads(const unsigned char *data, size_t len, payload_list *out)
 {
-    if (data == NULL || len == 0 || out->count >= PAYLOAD_MAX_COUNT)
+    if (data == NULL || len == 0 || payloads_full(out))
         return;
     unsigned char *decoded = NULL;
     size_t decoded_len = 0;
@@ -549,7 +555,7 @@ void find_direct_payloads(const unsigned char *data, size_t len, payload_list *o
         return;
     }
     size_t i = 0;
-    while (i < len && out->count < PAYLOAD_MAX_COUNT) {
+    while (i < len && !payloads_full(out)) {
         unsigned char c = data[i];
         if (c == '/' && i + 1 < len && data[i + 1] == '/') {
             while (i < len && data[i] != '\n')
@@ -586,7 +592,7 @@ void find_direct_payloads(const unsigned char *data, size_t len, payload_list *o
  */
 static void collect_payloads(const unsigned char *data, size_t len, int depth, payload_list *list)
 {
-    if (depth >= PAYLOAD_MAX_DEPTH || list->count >= PAYLOAD_MAX_COUNT)
+    if (depth >= PAYLOAD_MAX_DEPTH || payloads_full(list))
         return;
     size_t first = list->count;
     find_direct_payloads(data, len, list);

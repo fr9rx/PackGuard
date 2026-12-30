@@ -194,7 +194,7 @@ static int judge_rules(const light_model *model, const package_text *text, light
         out->rules_flagged |= out->rules[i] && rules->items[i].is_strong;
         out->rule_points += out->rules[i] ? rules->items[i].points : 0;
     }
-    out->rules_flagged |= out->rule_points >= RULE_POINTS_LIMIT || rules_unfinished(&text->finds);
+    out->rules_flagged |= out->rule_points >= RULE_POINTS_LIMIT || rules_unfinished(&text->finds) != MISSED_NOTHING;
     return 0;
 }
 
@@ -488,13 +488,14 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .behaviour_score = v->map_score,
             .behaviour_threshold = map_limit(model, v->code.total),
             .behaviour_flagged = v->map_flagged,
+            .behaviour_in_parts = job->text.in_parts,
             .steps = steps,
             .step_count = list_steps(model, v, &job->text.map, steps),
             .has_rules = model->has_rules,
             .rule_points = v->rule_points,
             .rule_limit = RULE_POINTS_LIMIT,
             .rules_flagged = v->rules_flagged,
-            .rules_unfinished = rules_unfinished(&job->text.finds),
+            .rules_missed = rules_unfinished(&job->text.finds) != MISSED_NOTHING ? rule_missed_text(rules_unfinished(&job->text.finds)) : NULL,
             .rules = rules,
             .rule_count = list_rules(model, v, &job->text.finds, rules),
             .has_trace = 1,
@@ -507,9 +508,9 @@ static int write_light(const light_scan *scan, const light_model *model, const l
             .count = row_count,
         };
         rc = send_report(scan, job, ending, &report);
-        fprintf(stderr, "packguard: %s: %s, code %.4f, commands %.4f, started code %.4f, %.4f points, behaviour %.4f, %.2f s\n",
+        fprintf(stderr, "packguard: %s: %s, code %.4f, commands %.4f, started code %.4f, %.4f points, behaviour %.4f%s, %.2f s\n",
                 job->path, report.flagged ? "flagged" : "clean", v->code.score, v->commands.score, v->started_score, v->word_score,
-                v->map_score, job->seconds);
+                v->map_score, job->text.in_parts > 0 ? ", with a file too large to follow its data as a whole" : "", job->seconds);
     }
     free(rows);
     free(rules);
@@ -519,12 +520,12 @@ static int write_light(const light_scan *scan, const light_model *model, const l
     return rc;
 }
 
-/* Says that the rules took too long on the package of job, so that some may have been missed and it is flagged. */
+/* Says why part of the package of job was not searched for the rules, so that some may have been missed and it is flagged. */
 static void warn_unfinished(const light_scan *scan, const light_job *job)
 {
     char text[LIGHT_WARNING_ROOM];
-    snprintf(text, sizeof text, "the rules took too long on %.200s and were given up, so it is flagged: filler can hide code from them",
-             job->path);
+    snprintf(text, sizeof text, "%.200s was not searched completely for the rules, because %s, so it is flagged: filler can hide code from them",
+             job->path, rule_missed_text(rules_unfinished(&job->text.finds)));
     if (scan->jobs)
         job_warning(text);
     else
@@ -550,7 +551,7 @@ static int scan_together(const light_scan *scan, const light_model *model, threa
             if (scan->jobs)
                 job_unscanned(job->path, job->text.bundled);
         }
-        if (job != NULL && !job->failed && rules_unfinished(&job->text.finds))
+        if (job != NULL && !job->failed && rules_unfinished(&job->text.finds) != MISSED_NOTHING)
             warn_unfinished(scan, job);
         if (job == NULL || job->failed || write_light(scan, model, job) != 0) {
             const char *problem = job != NULL && job->problem != NULL && job->problem[0] != '\0' ? job->problem

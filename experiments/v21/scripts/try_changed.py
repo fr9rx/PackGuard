@@ -12,14 +12,16 @@ def read_blocks(path):
 
 
 def answers(program, rules, paths, threads):
-    """Yields what packguard rules --check says about each of the packages."""
+    """Yields what packguard rules --check says about each of the packages. Stops with an error if a package has no line, not if one cannot be read."""
     done = subprocess.Popen([program, "rules", "--check", rules, "-j", str(threads), "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     done.stdin.writelines(p + "\n" for p in paths)
     done.stdin.close()
+    count = 0
     for line in done.stdout:
         yield json.loads(line)
-    if done.wait() != 0:
-        raise SystemExit("%s rules --check ended with %d" % (program, done.returncode))
+        count += 1
+    if done.wait() not in (0, 1) or count != len(paths):
+        raise SystemExit("%s rules --check ended with %d after %d of %d packages" % (program, done.returncode, count, len(paths)))
 
 
 def main():

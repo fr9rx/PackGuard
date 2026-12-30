@@ -616,6 +616,7 @@ int archive_open_tgz(archive *a, const char *path, file_filter wanted, void *con
         archive_free(a);
     }
     archive_sort(a);
+    a->work = t->stream + len;
     free(t->body.data);
     free(t->name);
     free(t->next_name);

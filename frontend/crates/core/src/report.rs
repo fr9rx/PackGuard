@@ -158,13 +158,15 @@ pub struct Step {
 }
 
 /// What light mode says about what the whole package does: how much more it is like known malware than like known harmless
-/// packages (`None` when it does nothing known), the limit, whether that flags it, and what speaks most for malware.
+/// packages (`None` when it does nothing known), the limit, whether that flags it, how many files were too large to be
+/// looked at as a whole, and what speaks most for malware.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BehaviourAnswer {
     pub score: Option<f64>,
     pub threshold: f64,
     pub flagged: bool,
+    pub in_parts: u64,
     pub steps: Vec<Step>,
 }
 
@@ -181,7 +183,7 @@ pub struct RuleHit {
 }
 
 /// What the written rules of light mode say: the points of the weak ones that are true, how many flag, whether the rules
-/// flag the package, whether the search took too long and was given up, the true ones, strong first, and how many in all.
+/// flag the package, whether part of it was not searched and why, the true ones, strong first, and how many in all.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RulesAnswer {
@@ -189,6 +191,7 @@ pub struct RulesAnswer {
     pub limit: i64,
     pub flagged: bool,
     pub unfinished: bool,
+    pub because: String,
     pub matched: Vec<RuleHit>,
     pub total: u64,
 }
@@ -565,6 +568,7 @@ impl Report {
             answer.total = answer.matched.len() as u64;
             answer.matched.sort_by_key(|rule| !rule.strong);
             answer.matched.truncate(MAX_RULES);
+            answer.because = answer.because.chars().take(MAX_RULE_LETTERS).collect();
             for rule in &mut answer.matched {
                 rule.about = rule.about.chars().take(MAX_RULE_LETTERS).collect();
             }
@@ -732,8 +736,9 @@ mod tests {
         assert!(answer.matched[0].strong && answer.matched[0].about == "sends keys");
         assert_eq!(answer.matched[0].file.as_deref(), Some("index.js"));
         assert_eq!(answer.matched[1].about.chars().count(), MAX_RULE_LETTERS);
-        let cut = json!({ "points": 0, "limit": 10, "flagged": false, "unfinished": true, "matched": [] });
-        assert!(filled(json!({ "rules": cut })).rules.unwrap().unfinished);
+        let cut = json!({ "points": 0, "limit": 10, "flagged": true, "unfinished": true, "because": "it is large", "matched": [] });
+        let answer = filled(json!({ "rules": cut })).rules.unwrap();
+        assert!(answer.unfinished && answer.because == "it is large");
         assert!(filled(json!({})).rules.is_none());
     }
 

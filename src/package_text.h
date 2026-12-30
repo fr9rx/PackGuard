@@ -9,11 +9,12 @@
 
 #include <stddef.h>
 
-/* What is read of a package: install commands and what they start, JavaScript, what it does, finds for rules, bundled files. */
+/* What is read of a package: install commands and what they start, JavaScript, its map, files too large for one, finds, bundled files. */
 typedef struct {
     install_trace trace;
     file_list code;
     behaviour_map map;
+    size_t in_parts;
     rule_finds finds;
     size_t bundled;
 } package_text;
@@ -56,11 +57,11 @@ int open_package_file(archive *files, const char *path, name_list *names, size_t
 
 /*
  * Fills trace from the install scripts among targets, a raw view of the
- * package at path (see trace_install()), and, with follow set, from what they
- * start. Each script of a package.json is a part of its own. files and names
- * belong to a package that is read from an archive; files is NULL for one on
- * disk. A lone file has no package around it, so nothing is followed from
- * there.
+ * package at path (see trace_install()), and from what they start: with follow 0
+ * from nothing, with 1 up to TRACE_MAX_STEPS steps away, with 2 from all of it.
+ * Each script of a package.json is a part of its own. files and names belong to a
+ * package that is read from an archive; files is NULL for one on disk. A lone file
+ * has no package around it, so nothing is followed from there.
  *
  * Returns 0 on success, -1 (with a message) on failure.
  */
@@ -77,7 +78,8 @@ int follow_scripts(install_trace *trace, const file_list *targets, const char *p
  * package, where npm and the reference sets keep them. With has_map set it also
  * makes the map of what the same JavaScript does, from code without the work of
  * obfuscators whatever the view is, and from the payloads encoded in it, with
- * what package_facts() says about the package. With rules, which may be NULL, it
+ * what package_facts() says about the package, and counts in out->in_parts the
+ * files of more than BEHAVIOUR_PART_BYTES. With rules, which may be NULL, it
  * makes that map too, without the facts, and looks for the texts of the rules in
  * that code, in the install commands, in the names of the files and in
  * package.json; out->finds then belongs to rules. May run on several threads at

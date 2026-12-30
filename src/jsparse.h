@@ -127,12 +127,13 @@ typedef struct {
     uint32_t next;
 } js_node;
 
-/* A parsed file: every node in one array, where index 0 means "no node", and the index of the Program node. */
+/* A parsed file: every node in one array, where index 0 means "no node", the Program node, and if code was nested too deeply. */
 typedef struct {
     js_node *nodes;
     uint32_t count;
     uint32_t cap;
     uint32_t root;
+    int is_too_deep;
 } js_tree;
 
 /*
@@ -146,11 +147,12 @@ typedef struct {
  * statement, the rest of the statement is skipped, and parsing carries on
  * with the next one. A bracket or a block that the end of the input cuts off
  * keeps what was read of it. Code nested deeper than JS_MAX_DEPTH counted
- * steps (one bracket is two of them) becomes a JS_ERROR node too, which
- * bounds the C stack the parser uses well below the 1 MiB of a Windows
- * thread; every other pass over the tree is iterative, since a long chain
- * such as a + b + c is as deep as it is long. No part of the input is read
- * more than a fixed number of times, so the time is linear in len.
+ * steps (one bracket is two of them) becomes a JS_ERROR node too and sets
+ * is_too_deep. The limit bounds the C stack the parser uses well below the
+ * 1 MiB of a Windows thread; every other pass over the tree is iterative,
+ * since a long chain such as a + b + c is as deep as it is long. No part of
+ * the input is read more than a fixed number of times, so the time is linear
+ * in len.
  *
  * start and end are the exact range of a node in data, as acorn gives it: a
  * statement includes its ';', and an expression in brackets leaves them out,

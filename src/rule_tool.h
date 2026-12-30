@@ -23,8 +23,9 @@ typedef struct {
  *                   one, on these packages alone, without any counts. One JSON
  *                   line per package goes to the standard output, in order:
  *                   {package, matched, points, flagged, actions}, with
- *                   unfinished true behind them when the rules took too long, which
- *                   also flags it, or {package, error} when it cannot be read
+ *                   unfinished true and because behind them when part of it was not
+ *                   searched (see rules_unfinished()), which also flags it, or
+ *                   {package, error} when it cannot be read
  *   is_set          puts the rules of opt->rules_file into the model, in place of
  *                   those it has, and writes it to opt->out_file, or back when
  *                   that is NULL. A file without rules takes them all out.

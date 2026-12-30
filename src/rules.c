@@ -872,9 +872,27 @@ int rules_search(rule_finds *finds, rule_place place, const char *name, const un
     return 0;
 }
 
-int rules_unfinished(const rule_finds *finds)
+void rules_miss(rule_finds *finds, rule_missed reason)
 {
-    return finds->rules != NULL && finds->work == 0;
+    if (finds->missed == MISSED_NOTHING)
+        finds->missed = reason;
+}
+
+rule_missed rules_unfinished(const rule_finds *finds)
+{
+    if (finds->rules == NULL)
+        return MISSED_NOTHING;
+    return finds->work == 0 ? MISSED_FOR_TIME : finds->missed;
+}
+
+const char *rule_missed_text(rule_missed reason)
+{
+    static const char *const texts[] = {
+        "", "the rules took too long", "a file is too much for taking off the work of obfuscators", "it has too much encoded code",
+        "it has too many files", "its install scripts start more than a scan follows",
+        "a file hands its data on through too many functions",
+    };
+    return (unsigned)reason < sizeof texts / sizeof texts[0] ? texts[reason] : "";
 }
 
 int rule_matches(const rule_finds *finds, const behaviour_map *map, size_t i)

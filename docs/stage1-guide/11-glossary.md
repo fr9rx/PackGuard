@@ -261,7 +261,7 @@ automatically on install. Read by `install_scripts()`; threshold `-s` [1, 5].
 **`install_scripts.txt`.** How reference sets store install scripts, since they never keep `package.json` [5, 7].
 
 **Install tracing.** Following what install scripts start inside their own package, at most 3 steps
-deep, without running anything (`--trace`, `trace_install()`) [4, 5].
+deep and in light mode to the end, without running anything (`--trace`, `trace_install()`) [4, 5].
 
 **`install_trace`.** The struct that holds what was followed, and the report field with `flagged`, `votes`
 and `items` [3, 4].

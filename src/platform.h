@@ -112,7 +112,8 @@ int is_link(const char *path);
  * Writes len bytes of data to the file at path so that whoever opens it finds
  * the old file or the whole new one, also when the program is stopped or the
  * disk is full: the bytes go to a new file beside it, path with a random number
- * and ".part" behind it, which then takes the place of the old one. Only when the
+ * and ".part" behind it, which then takes the place of the old one. When that
+ * name is too long for the system it is only a number of 8 digits. Only when the
  * program is stopped in between does that file stay. A link or a device is
  * written in place.
  *

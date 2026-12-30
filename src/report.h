@@ -165,13 +165,14 @@ typedef struct {
     double behaviour_score;
     double behaviour_threshold;
     int behaviour_flagged;
+    size_t behaviour_in_parts;
     const report_step *steps;
     size_t step_count;
     int has_rules;
     int rule_points;
     int rule_limit;
     int rules_flagged;
-    int rules_unfinished;
+    const char *rules_missed;
     const report_rule *rules;
     size_t rule_count;
     int has_trace;
@@ -252,20 +253,22 @@ typedef struct {
  * package is flagged, whether it is, and the file with that code, left out
  * without one),
  * behaviour (only when has_behaviour is set, in light mode with maps of what
- * packages do: {score, threshold, flagged, steps}, how much more the package does
- * what known malware does than what known harmless packages do, from -1 to 1,
- * null when behaviour_known is 0 because it has no code or nothing is known of
- * it, the score above which it is flagged, whether it is, and what it does or has
+ * packages do: {score, threshold, flagged, in_parts, steps}, how much more the
+ * package does what known malware does than what known harmless packages do, from
+ * -1 to 1, null when behaviour_known is 0 because it has no code or nothing is
+ * known of it, the score above which it is flagged, whether it is, how many files
+ * were too large to be looked at as a whole, so that data going from one part to
+ * another is not seen, left out when it is 0, and what it does or has
  * that speaks most for malware, in the given order, as {action, into, points}: an
  * action or a fact about the package, the action its result goes into, left out
  * when it is NULL, and the bits by which that is more common among malware),
  * rules (only when has_rules is set, in light mode with rules in the malware
- * file: {points, limit, flagged, unfinished, matched}, the points of the weak
- * rules that are true for the package, how many of them flag it, whether the
- * rules flag it, true when the search for them took too long and was given up,
- * which flags it too, left out otherwise, and these rules as {name, group, about, strong, points,
- * file}, where points is 0 for a strong one, which flags alone, and file is left
- * out when it is NULL),
+ * file: {points, limit, flagged, unfinished, because, matched}, the points of the
+ * weak rules that are true for the package, how many of them flag it, whether the
+ * rules flag it, true and rules_missed when that says why part of the package was
+ * not searched, which flags it too, both left out when it is NULL, and these rules
+ * as {name, group, about, strong, points, file}, where points is 0 for a strong
+ * one, which flags alone, and file is left out when it is NULL),
  * install_trace (only when has_trace is set: {flagged, votes, items}, whether
  * the primitive rule flags a JavaScript file that an install script starts,
  * whether that counts towards flagged, and one entry per file or package.json

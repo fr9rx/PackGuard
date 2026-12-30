@@ -525,12 +525,14 @@ npm would run:
   a lone surrogate kept as its 3-byte form). A command hidden with `\u0063url` becomes
   `curl` in the text the scanner scores.
 - **A UTF-8 byte order mark** at the start is skipped.
-- **Nesting is limited to 512 levels** (`MAX_DEPTH`), so a hostile file of a million `[`
-  cannot overflow the stack through recursion.
+- **Any depth of nesting is read.** `skip_value()` does not call itself: it keeps the open
+  brackets as a list of bytes, so a hostile file of a million `[` costs a megabyte of memory
+  and no stack. Until v21 the reader gave up at 512 levels, which was a hole: npm reads such a
+  file and runs its scripts, while the scanner saw none.
 
-The parser is recursive descent: `parse_object()`, `skip_value()`, `parse_string()`,
-`parse_number()`, all moving a `cursor` (`p`, `end`, and an `oom` flag). Values that do not
-matter are skipped with `skip_value()`, which still validates them.
+`parse_object()`, `skip_value()`, `parse_string()` and `parse_number()` all move a `cursor`
+(`p`, `end`, and an `oom` flag). Values that do not matter are skipped with `skip_value()`,
+which still validates them.
 
 Only the root `package.json` is read: `collect_one()` in `scanner.c` skips any deeper one, since
 npm runs no scripts from them.
@@ -1712,6 +1714,17 @@ other packages. For `fork` and `Worker` any name is a file, counted from where t
 `js_load.from_cwd` records. Using the tree means that a `require` in a comment or a string gives
 nothing.
 
+`find_loads()` knows the usual ways to load a file, and an attacker can pick another one:
+`const n = "./f.dat"; require(n)`, `(0, require)("./f.dat")`, `createRequire(…)("./f.dat")` or
+`execSync("node f.dat")`. In all of them the name of the file still stands in a string. So light mode also
+asks `find_mentions()`, which shows two things through a callback (`mention_sink`):
+
+- **every word** of the strings and templates in the file, with escapes decoded, and every text of more than
+  one word or put together with `+` or `path.join()` as a whole, because `"./my file.dat"` is a name too;
+- **every command** of a call named `exec`, `spawn`, `execFile` and the like, put together as text. In
+  `spawn("node", ["f.dat"])` that is `node f.dat`, `process.execPath` counts as `node`, and `$x` stands for
+  a part that only running the code would show.
+
 ### `trace.c`: the walk
 
 The result is one `install_trace`:
@@ -1723,7 +1736,7 @@ The result is one `install_trace`:
 | `started` | an `archive` with the started JavaScript files whose names no view would read as JavaScript |
 | `is_flagged` | the keyword rule flags a JavaScript file that a command starts |
 
-The walk goes **breadth first, at most 3 steps** (`TRACE_MAX_STEPS`):
+The walk goes **breadth first**, in known mode at most 3 steps (`TRACE_MAX_STEPS`), in light mode (`package_source.is_whole`) until nothing new is found:
 
 1. `study_commands()` sorts the install scripts and puts a `target` in the list `next` for each thing
    they start.
@@ -1741,6 +1754,26 @@ The walk goes **breadth first, at most 3 steps** (`TRACE_MAX_STEPS`):
 So an attack split into "open a connection" in one file and "read the host name" in another still adds up
 in the file that loads both.
 
+**In light mode `study_code()` also calls `push_mentions()`**, for what `find_mentions()` shows:
+
+- A word is followed when the package has a file of that name (`follow_word()`), seen from the folder of the
+  file or from where the program runs. Only a word that starts with `./` or `../` may leave out the ending or
+  name a folder, as in `require`. A file whose name does not say that it is JavaScript must also read as
+  JavaScript (`is_javascript()`), because a text such as `"README"` names a file too and runs nothing.
+- A command goes through `study_commands()` with `is_sure` 0. What it starts is followed. Its text is not
+  added to the judged commands, because the JavaScript around it is judged already, and nothing is reported
+  about what cannot be read.
+- `require("#f")` and `require("own-name/f")` can load a file that only the `"imports"` or `"exports"` of the
+  `package.json` name. When such a word turns up, the texts of the `package.json` are followed as well.
+- `import("./f%2Edat?x")` means `./f.dat`, because import reads a name as an address, so a name with `%`, `?` or
+  `#` is looked up that way too (`follow_name()`). And `$`, `%` and `*` in a name are letters, not variables as
+  in a command.
+
+This costs little for ordinary packages, and three limits keep a made one from costing more: 4 million words
+(a path counts as 16, and both count more the longer the folder is), code inside `node -e` inside code at most 8 times, and unpacking the `.tgz` again for
+at most 2 GiB in total (`may_open()`), counted in bytes that were really unpacked. Reaching one flags the
+package, because something in it was not looked at.
+
 **Hardware picture:** enumerating a bus at boot: scan the root, then what sits behind each bridge found,
 and stop at a fixed depth. **Software reality.** `next` is a growable array used as a queue, one batch
 per step. A file is found again through a small hash table over `items` (`find_item()`), so it becomes one
@@ -1749,22 +1782,28 @@ item for each way it is run, and two files that load each other end the walk.
 ### What is never followed
 
 - anything outside the package: a `..` that climbs out, and links in a folder;
-- a path that holds a variable or a `*`, apart from the current folder and the shell file's own folder
-  (`$PWD`, `$(dirname "$0")`, `%~dp0`);
+- a path in a command that holds a variable or a `*`, apart from the current folder and the shell file's own
+  folder (`$PWD`, `$(dirname "$0")`, `%~dp0`). Light mode follows it when the package has a file of exactly
+  that name, as in `node 'a$1.js'`;
 - programs in other languages and compiled programs: a `.node` file, or a file started by its own path that
   has no `#!` line and a zero byte in its first line, which is how bash tells them apart. Zero bytes further
   down prove nothing: shells pass over them, so an attacker could use one to hide the rest of a shell file;
 - a script of another `package.json`, for example that of a workspace;
 - a `.json` file that node is given, addresses, paths from a root, and names of other packages;
-- anything more than 3 steps away. A command or script that far is listed with that reason; a load from
-  a file at the last step is not listed;
+- a load whose file name is worked out while the code runs. Outside light mode that is every name in a
+  variable, as in `const n = "./f.dat"; require(n)`. Light mode finds that one, because the name stands in a
+  string, also in `"./f" + ".dat"`, but not one that only running the code would show, as in
+  `require("./f" + e)` or `require(["./f", "dat"].join("."))` (the full list is in `specs/light-rules.md`);
+- outside light mode, anything more than 3 steps away. A command or script that far is listed with that
+  reason; a load from a file at the last step is not listed. Light mode follows all of it, up to 2,000
+  things, and flags the package when there is more (section 4.27);
 - anything at all for a lone file, which has no package around it.
 
 Each thing that cannot be read becomes an `unread` item with its reason. It is a line in the report and
 never flags.
 
-Some starts are neither followed nor reported: a command that JavaScript runs, as in `exec("node x")`,
-`powershell -EncodedCommand`, and text that is sent to a shell, as in `echo "node x" | sh`. The reader is no
+Some starts are neither followed nor reported: outside light mode a command that JavaScript runs, as in
+`exec("node x")`, and in every mode `powershell -EncodedCommand`, and text that is sent to a shell, as in `echo "node x" | sh`. The reader is no
 full shell either: a rare form that it reads in another way than the shell does can hide a command.
 `experiments/v19/README.md` lists the forms that are known.
 
@@ -1963,7 +2002,15 @@ There are 64 actions, one bit each: `env.all`, `file.read`, `web.send`, `program
 2. Every node gets 64 bits: which actions have a result that arrives here. `flow_of()` works them out from the children, so the bits rise from the leaves to the root. A variable keeps the bits of whatever was assigned to it, a function the
    bits of what it returns.
 3. When a call stands for an action, `act()` sets its bit and one flow for every bit that arrives in its arguments.
-4. Variables can be used before the line that fills them. So `follow_data()` repeats the walk until nothing changes, at most 5 times.
+4. Variables can be used before the line that fills them. So `follow_data()` repeats the walk until nothing changes, at most 32 times. If something still moves then, `behaviour_add()` returns 1 and the package is
+   flagged. None of 3,000 ordinary packages gets there: data has to be handed through that many functions, each placed before the one that calls it.
+
+What runs as soon as a file is loaded follows from the calls: a function that code at the top calls runs at load, and so does what it calls. That holds for `f.call()`, for `f` under another name, for the constructor behind `new A()` and those of
+the classes above it, and for methods. Which object a method belongs to is not worked out: when `x.run()` runs at load, every method called `run` in the file counts. What a getter or a tagged template runs does
+not count as running at load.
+
+A file of more than 8 MiB is cut into parts of that size first, because its tree would need over 500 MiB. Data that goes from one part to another is then not seen. 11 of 3,000 ordinary packages have such a file, so this is only said in the
+report (`in_parts`).
 
 Nothing is run, and where a name can mean two things both count. That makes some maps say too much, on both sides alike.
 
@@ -2003,6 +2050,10 @@ Growing evenly is not enough when 2,048 patterns are allowed. So `rule_finds.wor
 That last part was missing at first, and the second review found the hole: 400 KB of `;curlirm;curlirm…`, which packs to 1 KB, used up the budget, and the wallet extensions listed in the next file, which a strong rule knows, were never looked for. **A limit is a place to
 hide in unless reaching it is suspicious by itself.** Two more changes make it hard to reach: install commands, names and `package.json` are searched before the code, and a pattern that several rules share is searched once. The 3,934
 packages of the check and the newest malware never reach it.
+
+The budget was not the only limit. `clean_js()` gives up on a file that is too large, nested too deeply or grows too much, and then leaves the text as it was, so a wallet's name that is split with `+` stays split. Of the encoded code in one file 64
+pieces are decoded, the list of file names ends at 64 MiB, and the walk behind the install scripts after 2,000 things. Each of these now sets a flag on its way (`clean_stats.is_partial`, `payload_list.is_partial`, `name_list.is_full`,
+`install_trace.is_partial`, and the 1 that `behaviour_add()` returns), `rules_miss()` keeps the first reason, and `rules_unfinished()` gives one answer for all of them. A file that is no JavaScript the parser knows, such as one with JSX, sets none: that is common in harmless packages, and nobody hides anything by it, since the text is searched as it is.
 
 The same thought is behind `keyed_hash.c`. A hash table is fast as long as its entries spread. With a fixed hash anybody can work out 300 variable names that all fall into one slot. Up to v20 the scanner gave up on such a file, which cost
 nothing but its cleaning. In light mode it would have switched off the behaviour map, so an attacker could have bought silence with a line of odd names. SipHash with a key that is drawn at every start makes those names impossible to work out.

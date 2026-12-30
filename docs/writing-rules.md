@@ -59,9 +59,15 @@ A text needs at least 3 characters. In a text, `\"`, `\\`, `\n`, `\r`, `\t` and 
 of a package, so no pattern and no package can make a scan hang.
 
 A file of rules holds at most 4 MiB, 4,096 rules, 16,384 texts and 2,048 patterns. Even within these limits thousands of slow patterns could take minutes on a large package. So the search has a budget for each package, which the rules that
-come with PackGuard use a small part of. When it is used up, the search ends, a warning says so, the report has `"unfinished": true` with the rules, and **the package is flagged**: somebody may have filled it with text that rules almost
-match, to hide the rest from them. If that happens with ordinary packages, your own rules are too slow. A pattern that begins with a rare letter is fast, one that begins with `.` or `[a-z]` and a long repeat is slow. A pattern that several
-rules share costs only once.
+come with PackGuard use a small part of. When it is used up, the search ends, a warning says so, the report has `"unfinished": true` with the rules and the reason in `"because"`, and **the package is flagged**: somebody may have filled it with
+text that rules almost match, to hide the rest from them. If that happens with ordinary packages, your own rules are too slow. A pattern that begins with a rare letter is fast, one that begins with `.` or `[a-z]` and a long repeat is slow. A
+pattern that several rules share costs only once.
+
+The same happens when another limit leaves part of a package unread: a file that is too large, too deeply nested or too much work to take the obfuscator's work off, more than 64 pieces of encoded code in one file, more than 64 MiB of file names,
+install scripts that start more than 2,000 files or scripts, or data that is handed on through so many functions that nobody can say where it ends up.
+
+One limit is only mentioned, not flagged, because ordinary packages reach it (11 of 3,000): a file of more than 8 MiB is followed in parts of that size. Texts are found in all of it, but data that goes from one part to another is not seen, so
+`file.read -> web.send` can miss it there. The report then has `"in_parts"` with the number of such files, and the app says it too.
 
 **`condition`** says when the rule matches.
 

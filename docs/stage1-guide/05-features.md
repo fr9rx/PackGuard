@@ -771,8 +771,8 @@ such harmless packages it was asked about malicious. With `--clean only` the too
 flags 18 of the 200. `--count-model 0` turns it off. It costs about 2 ms per package.
 
 **It is on by default by your own decision**, so be ready to explain it. What speaks for it: it is the only check of JavaScript in known
-mode that needs no close copy among the references, it adds 1 false alarm in 600 on ordinary packages, and it is the core of the
-planned light mode (chapter 10). What speaks against it: the table above.
+mode that needs no close copy among the references, it adds 1 false alarm in 600 on ordinary packages, and it is the core of
+light mode (v21, chapter 10, section 10.3). What speaks against it: the table above.
 
 ## 5.17 Whole code shapes for the count model: `--grammar`
 
@@ -915,7 +915,7 @@ problem of v10. So the raw and normalised views stay, and deeper layers stand ne
 
 **Two ways to use the same idea.** The distances compare a file with **every sample** and can name the one it copies. The count
 model compares it with a **summary of all samples**: it cannot name a copy, but its cost does not grow with the number
-of references, and it needs none of them at scan time. That difference is what makes a light mode possible (chapter 10, section
+of references, and it needs none of them at scan time. That difference is what makes light mode possible (chapter 10, section
 10.3).
 
 ## 5.20 Install tracing: `--trace`
@@ -945,7 +945,7 @@ else. You follow it to the boot loader and from there to the image, and you insp
 | `npm run x`, `yarn x` | that script counts as more install commands |
 | anything else (`python setup.py`, a file that is not in the package) | one line in the report that says so. It never flags |
 
-It goes at most 3 steps deep, reads every file once and never leaves the package. The report lists all of it under `install_trace`.
+It goes at most 3 steps deep (since v21 in light mode to the end), reads every file once and never leaves the package. The report lists all of it under `install_trace`.
 
 ### What it changed
 
@@ -1071,8 +1071,8 @@ Judged once, against limits that were on GitHub before the first score (`experim
 
 **On the six test sets the price shows and the gain does not:** the same 1,822 of 1,846 malware packages, and 44 instead of 34 of 600 harmless ones flagged (7.3%; 5.5 to 9.7%). One possible reason is that the limits for distances (0.65, margin 0.07) were chosen for text with hidden names; that has not been examined.
 
-**What did get much better is the count model.** By itself it finds 335 of the 662 test packages that share nothing with the references, 50.6%, at 3 of 600 false alarms. With hidden names it was 14. `exec` after `child_process` says more than `I` after `I`. The distances find those packages too, so the total does not move, but this is the best news for the
-light mode so far (chapter 10, section 10.3).
+**What did get much better is the count model.** By itself it finds 335 of the 662 test packages that share nothing with the references, 50.6%, at 3 of 600 false alarms. With hidden names it was 14. `exec` after `child_process` says more than `I` after `I`. The distances find those packages too, so the total does not move, but this is what light mode was then built on
+(v21, chapter 10, section 10.3).
 
 Why accept the price? The spec did not ask for a gain at all. It treats the old view as an error: hiding `hostname` protects nobody, because nobody can rename it. The limits only made sure that correcting the error does not break the detector.
 

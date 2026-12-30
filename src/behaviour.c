@@ -11,11 +11,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SLICE_MOST  ((size_t)8 << 20)
 #define TEXT_MOST   4096u
 #define NAME_MOST   64u
 #define LONG_TEXT   200u
-#define PASSES      5
+#define PASSES      32
 #define DEEPEST     12
 #define PROPS       1024u
 #define STEP_LEAST  5u
@@ -50,6 +49,7 @@ static const char *const action_names[] = {ACTIONS(AS_TEXT)};
 
 #define SINKS     (BIT(SEND) | BIT(GET) | BIT(SOCKET) | BIT(WRITE) | BIT(EXEC) | BIT(CHAT) | BIT(DNS))
 #define OWN_HOSTS (BIT(T_IP) | BIT(T_CHAT) | BIT(T_CATCHER) | BIT(T_FREE) | BIT(T_PASTE) | BIT(T_LOCAL) | BIT(T_NPM) | BIT(T_CLOUD))
+#define FAR_HOSTS (BIT(T_CHAT) | BIT(T_CATCHER) | BIT(T_PASTE))
 
 enum {
     M_NONE, M_GLOBAL, M_FS, M_CP, M_HTTP, M_WEB, M_OS, M_DNS, M_SOCKET, M_VM, M_CRYPTO, M_SQLITE, M_CHAT, M_CLIP, M_SPY, M_PACK, M_OTHER
@@ -206,7 +206,7 @@ typedef struct {
     size_t key_len;
 } thing;
 
-/* One file: tree, names, what flows through nodes, names, functions and this.x, its map, and when texts are followed the first flows. */
+/* One file: tree, names, what flows through nodes, names, functions and this.x, methods called at load, its map, if more would flow. */
 typedef struct {
     const unsigned char *src;
     const js_node *nodes;
@@ -223,10 +223,12 @@ typedef struct {
     thing *means;
     uint32_t *function;
     uint64_t props[PROPS];
+    uint8_t called[PROPS];
     uint8_t text_first[256];
     uint8_t text_next[COUNT(texts) + 1];
     behaviour_map *map;
     int changed;
+    int is_cut;
 } file_state;
 
 /* Returns 1 when the len bytes at s are the word text, otherwise 0. */
@@ -303,12 +305,60 @@ static void index_texts(file_state *m)
     }
 }
 
-/* Returns the kinds of text that the len bytes at s, the content of a string, belong to. */
+/* Returns 1 when text, in lower case, stands at the start of the len bytes at s, whatever their case, otherwise 0. */
+static int starts_with(const unsigned char *s, size_t len, const char *text)
+{
+    size_t i = 0;
+    while (i < len && text[i] != '\0' && tolower(s[i]) == text[i])
+        i++;
+    return text[i] == '\0';
+}
+
+/* Returns how many of the len bytes at s, the content of a string, are blanks in front of its text, written plainly or as escapes. */
+static size_t blanks_before(const unsigned char *s, size_t len)
+{
+    size_t i = 0;
+    while (i < len) {
+        uint32_t code = s[i];
+        size_t n = s[i] == '\\' ? js_read_char(s + i, len - i, &code) : 1;
+        if (code > ' ' && code != UINT32_MAX)
+            break;
+        i += n;
+    }
+    return i;
+}
+
+/* Returns 1 when the host of the address whose len bytes behind "://" are at s is a public IPv4 address, otherwise 0. */
+static int is_ip_address(const unsigned char *s, size_t len)
+{
+    char host[NAME_MOST];
+    size_t i = 0, start, n = 0;
+    while (i < len && (s[i] == '/' || s[i] == '\\'))
+        i++;
+    for (start = i; i < len && s[i] != '/' && s[i] != '\\' && s[i] != '?' && s[i] != '#'; i++)
+        if (s[i] == '@')
+            start = i + 1;
+    for (; start + n < len && n < sizeof host - 1; n++)
+        host[n] = (char)s[start + n];
+    host[n] = '\0';
+    return is_public_ip(host);
+}
+
+/*
+ * Returns the kinds of text that the len bytes at s, the content of a string,
+ * belong to. Of a long one only the start is looked at, except for blanks, which
+ * are passed over, IP addresses, and the hosts of chats, catchers and paste
+ * sites: an address works with any number of blanks, slashes or letters of a
+ * user name in front of its host.
+ */
 static uint64_t kinds_of_text(const file_state *m, const unsigned char *s, size_t len)
 {
     static const char letters[] = "0123456789abcdefghijklmnopqrstuvwxyz";
     char low[TEXT_MOST + 1];
     uint64_t kinds = 0;
+    size_t blanks = blanks_before(s, len);
+    s += blanks;
+    len -= blanks;
     size_t n = len < TEXT_MOST ? len : TEXT_MOST;
     if (len < 4)
         return 0;
@@ -319,9 +369,14 @@ static uint64_t kinds_of_text(const file_state *m, const unsigned char *s, size_
         for (size_t k = m->text_first[(unsigned char)low[i]]; k != 0; k = m->text_next[k])
             if (strncmp(low + i, texts[k - 1].text, strlen(texts[k - 1].text)) == 0)
                 kinds |= BIT(texts[k - 1].action);
+    for (size_t i = n - (n < NAME_MOST ? n : NAME_MOST); n < len && i < len; i++)
+        for (size_t k = m->text_first[tolower(s[i])]; k != 0; k = m->text_next[k])
+            if ((BIT(texts[k - 1].action) & FAR_HOSTS) && starts_with(s + i, len - i, texts[k - 1].text))
+                kinds |= BIT(texts[k - 1].action);
     const char *url = strstr(low, "://");
     if (url != NULL && url - low >= 2 && url - low < 200) {
-        kinds |= is_public_ip(url + 3) ? BIT(T_IP) : 0;
+        size_t host = (size_t)(url - low) + 3;
+        kinds |= is_ip_address(s + host, len - host) ? BIT(T_IP) : 0;
         if (!(kinds & OWN_HOSTS))
             kinds |= is_known_host(url + 3) ? BIT(T_KNOWN) : BIT(T_URL);
     } else if (is_public_ip(low)) {
@@ -483,7 +538,66 @@ static void name_import(file_state *m, uint32_t n)
     }
 }
 
-/* Finds out what the names of the file mean: modules, their members, globals and functions of the file. */
+/* Returns 1 when node n is a class, otherwise 0. */
+static int is_class(const file_state *m, uint32_t n)
+{
+    return m->nodes[n].type == JS_CLASS_DECLARATION || m->nodes[n].type == JS_CLASS_EXPRESSION;
+}
+
+/* Returns 1 when node n is a constructor of a class, name and function, otherwise 0. */
+static int is_constructor(const file_state *m, uint32_t n)
+{
+    const unsigned char *key = NULL;
+    size_t len = m->nodes[n].type == JS_METHOD_DEFINITION ? name_at(m, m->nodes[n].first, &key) : 0;
+    return is_word(key, len, "constructor") && is_function(m, m->nodes[n].last);
+}
+
+/* Returns the constructor that the class at node n inherits, or 0 when it extends none that is known by a name. */
+static uint32_t constructor_above(const file_state *m, uint32_t n)
+{
+    const js_node *node = &m->nodes[n];
+    uint32_t above = node->flags & JS_HAS_NAME ? m->nodes[node->first].next : node->first;
+    int is_named = (node->flags & JS_HAS_SUPER) && above != 0 && m->nodes[above].type == JS_IDENTIFIER;
+    return is_named ? m->function[m->names.binding[above]] : 0;
+}
+
+/* Returns the function that runs when the class at node n is used with new: its constructor or that of the one it extends, or 0. */
+static uint32_t constructor_of(const file_state *m, uint32_t n)
+{
+    for (uint32_t c = m->nodes[m->nodes[n].last].first; c != 0; c = m->nodes[c].next)
+        if (is_constructor(m, c))
+            return m->nodes[c].last;
+    return constructor_above(m, n);
+}
+
+/*
+ * Returns the function that the expression at node n is or names, or 0. A class
+ * stands for its constructor, (0, f) and f.bind() for f.
+ */
+static uint32_t function_at(const file_state *m, uint32_t n)
+{
+    for (int depth = 0; depth < DEEPEST; depth++) {
+        const js_node *node = &m->nodes[n];
+        const unsigned char *key = NULL;
+        if (node->type == JS_SEQUENCE_EXPRESSION) {
+            n = node->last;
+        } else if (node->type == JS_CALL_EXPRESSION && m->nodes[node->first].type == JS_MEMBER_EXPRESSION) {
+            size_t len = name_at(m, m->nodes[node->first].last, &key);
+            if (!is_word(key, len, "bind"))
+                return 0;
+            n = m->nodes[node->first].first;
+        } else {
+            break;
+        }
+    }
+    if (is_function(m, n))
+        return n;
+    if (is_class(m, n))
+        return constructor_of(m, n);
+    return m->nodes[n].type == JS_IDENTIFIER ? m->function[m->names.binding[n]] : 0;
+}
+
+/* Finds out what the names of the file mean: modules, their members, globals, functions of the file and constructors of classes. */
 static void find_meanings(file_state *m)
 {
     for (int round = 0; round < 2; round++) {
@@ -495,11 +609,14 @@ static void find_meanings(file_state *m)
             if ((node->type == JS_VARIABLE_DECLARATOR || (node->type == JS_ASSIGNMENT_EXPRESSION && node->op == P_ASSIGN))
                 && node->first != node->last) {
                 uint32_t b = m->nodes[node->first].type == JS_IDENTIFIER ? m->names.binding[node->first] : 0;
+                uint32_t f = b != 0 ? function_at(m, node->last) : 0;
                 name_things(m, node->first, thing_of(m, node->last, DEEPEST), DEEPEST);
-                if (b != 0 && is_function(m, node->last))
-                    m->function[b] = node->last;
+                if (f != 0)
+                    m->function[b] = f;
             } else if (node->type == JS_FUNCTION_DECLARATION && (node->flags & JS_HAS_NAME) && m->names.binding[node->first] != 0) {
                 m->function[m->names.binding[node->first]] = n;
+            } else if (is_class(m, n) && (node->flags & JS_HAS_NAME) && m->names.binding[node->first] != 0) {
+                m->function[m->names.binding[node->first]] = constructor_of(m, n);
             } else if (node->type == JS_IMPORT_DECLARATION) {
                 name_import(m, n);
             }
@@ -539,12 +656,14 @@ static void pour_names(file_state *m, uint32_t n, uint64_t flow)
     }
 }
 
-/* Returns the function that the expression at node n is or names, or 0. */
-static uint32_t function_at(const file_state *m, uint32_t n)
+/* Adds flow to every parameter of function f, unless all of it was added there before. */
+static void pour_all(file_state *m, uint32_t f, uint64_t flow)
 {
-    if (is_function(m, n))
-        return n;
-    return m->nodes[n].type == JS_IDENTIFIER ? m->function[m->names.binding[n]] : 0;
+    if (!(flow & ~m->poured[f]))
+        return;
+    m->poured[f] |= flow;
+    for (uint32_t p = m->nodes[f].first; p != 0 && m->nodes[p].next != 0; p = m->nodes[p].next)
+        pour_names(m, p, flow);
 }
 
 /* Returns 1 when node n runs as soon as the file is loaded, as far as the calls in it show, otherwise 0. */
@@ -591,13 +710,19 @@ static uint32_t bottom_of(const file_state *m, uint32_t n)
     return n;
 }
 
-/* Returns the place of the property named at node n among those of this in the file. */
-static uint64_t *prop_at(file_state *m, uint32_t n)
+/* Returns the number that the property named at node n has among all properties of the file. Two may share one. */
+static uint32_t prop_at(const file_state *m, uint32_t n)
 {
+    const unsigned char *s = NULL;
+    size_t len = name_at(m, n, &s);
     uint32_t h = 2166136261u;
-    for (uint32_t i = m->nodes[n].start; i < m->nodes[n].end; i++)
-        h = (h ^ m->src[i]) * 16777619u;
-    return &m->props[h % PROPS];
+    if (len == 0) {
+        s = m->src + m->nodes[n].start;
+        len = m->nodes[n].end - m->nodes[n].start;
+    }
+    for (size_t i = 0; i < len; i++)
+        h = (h ^ s[i]) * 16777619u;
+    return h % PROPS;
 }
 
 /* Returns 1 when an argument from node arg on is an object with a property that makes a request send something. */
@@ -757,11 +882,33 @@ static uint64_t actions_of_name(const file_state *m, uint32_t n)
     return found;
 }
 
-/* Notes that function f is called, at load with now set. */
+/* Notes that function f is called, at load with now set. A constructor calls the one of the class above. */
 static void call_function(file_state *m, uint32_t f, int now)
 {
-    if (now && !m->loaded[f])
+    while (now && f != 0 && !m->loaded[f]) {
+        uint32_t method = m->names.parent[f];
         m->loaded[f] = m->changed = 1;
+        f = is_constructor(m, method) ? constructor_above(m, m->names.parent[m->names.parent[method]]) : 0;
+    }
+}
+
+/* Notes that value, what the property named at node key stands for, runs at load when it is a function and such a method does. */
+static void call_method(file_state *m, uint32_t key, uint32_t value)
+{
+    uint32_t f = value != 0 ? function_at(m, value) : 0;
+    if (f != 0)
+        call_function(m, f, m->called[prop_at(m, key)]);
+}
+
+/* Notes that a method with the name of the member at node n is called at load. Which object it belongs to is not worked out. */
+static void note_method(file_state *m, uint32_t n)
+{
+    const js_node *node = &m->nodes[n];
+    if (node->type != JS_MEMBER_EXPRESSION || ((node->flags & JS_COMPUTED) && m->nodes[node->last].type != JS_LITERAL))
+        return;
+    uint8_t *called = &m->called[prop_at(m, node->last)];
+    m->changed |= !*called;
+    *called = 1;
 }
 
 /* Works out the call or new expression at node n: what it does, what goes into it, and what reaches the functions around it. */
@@ -771,36 +918,42 @@ static uint64_t flow_of_call(file_state *m, uint32_t n)
     uint32_t callee = m->nodes[n].first;
     if (callee == 0)
         return 0;
+    const unsigned char *key = NULL;
+    size_t len = m->nodes[callee].type == JS_MEMBER_EXPRESSION ? name_at(m, m->nodes[callee].last, &key) : 0;
     uint64_t own = actions_of_call(m, n), args = 0, object = m->flow[callee], back = 0;
-    uint32_t f = function_at(m, callee), param = 0;
-    int now = runs_at_load(m, n);
+    uint32_t f = function_at(m, callee), param = 0, skipped = 0;
+    int now = runs_at_load(m, n), is_apply = is_word(key, len, "apply");
     for (uint32_t a = m->nodes[callee].next; a != 0; a = m->nodes[a].next)
         args |= m->flow[a];
     act(m, n, own, args | object);
     uint64_t all = carried(m, own) | args | object, object_actions = m->first_flow != NULL ? m->first_flow[callee] : object;
+    if (is_apply || is_word(key, len, "call")) {
+        f = function_at(m, m->nodes[callee].first);
+        skipped = m->nodes[callee].next;
+    } else if (now && own == 0) {
+        note_method(m, callee);
+    }
     if (f != 0) {
         param = m->nodes[f].flags & JS_HAS_NAME ? m->nodes[m->nodes[f].first].next : m->nodes[f].first;
         back = m->returned[f];
         call_function(m, f, now);
     }
+    if (is_apply && f != 0) {
+        pour_all(m, f, args);
+        param = 0;
+    }
     for (uint32_t a = m->nodes[callee].next; a != 0; a = m->nodes[a].next) {
         uint32_t g = function_at(m, a);
-        if (param != 0 && m->nodes[param].next != 0) {
+        if (a != skipped && param != 0 && m->nodes[param].next != 0) {
             pour_names(m, param, m->flow[a]);
             param = m->nodes[param].type != JS_REST_ELEMENT ? m->nodes[param].next : param;
         }
-        if (g == 0)
+        if (g == 0 || m->nodes[m->names.parent[g]].type == JS_METHOD_DEFINITION)
             continue;
-        if (all & ~m->poured[g]) {
-            m->poured[g] |= all;
-            for (uint32_t p = m->nodes[g].first; p != 0 && m->nodes[p].next != 0; p = m->nodes[p].next)
-                pour_names(m, p, all);
-        }
+        pour_all(m, g, all);
         call_function(m, g, now);
         back |= m->returned[g];
     }
-    const unsigned char *key;
-    size_t len = m->nodes[callee].type == JS_MEMBER_EXPRESSION ? name_at(m, m->nodes[callee].last, &key) : 0;
     if (len != 0 && has_word(key, len, fillers, 1)) {
         uint32_t bottom = bottom_of(m, callee);
         add_flows(m, args, object_actions & SINKS);
@@ -833,8 +986,9 @@ static uint64_t flow_of_assignment(file_state *m, uint32_t n)
         act(m, n, BIT(PAGE), flow);
     if (is_word(key, len, "location") || (is_word(key, len, "href") && m->nodes[m->nodes[left].first].type != JS_THIS_EXPRESSION))
         act(m, n, BIT(REDIRECT), flow);
+    call_method(m, m->nodes[left].last, right);
     if (m->nodes[bottom].type == JS_THIS_EXPRESSION)
-        pour(m, prop_at(m, m->nodes[left].last), flow);
+        pour(m, &m->props[prop_at(m, m->nodes[left].last)], flow);
     else if (m->nodes[bottom].type == JS_IDENTIFIER && m->names.binding[bottom] != 0)
         pour(m, &m->held[m->names.binding[bottom]], flow);
     return flow;
@@ -849,6 +1003,7 @@ static uint64_t flow_of_property(file_state *m, uint32_t n)
     size_t len = name_at(m, m->nodes[n].first, &key);
     if (len != 0 && has_word(key, len, quiet, 1) && value->type == JS_LITERAL && value->op == JS_LIT_TRUE)
         act(m, n, BIT(DETACHED), 0);
+    call_method(m, m->nodes[n].first, m->nodes[n].last);
     return m->flow[m->nodes[n].last];
 }
 
@@ -863,7 +1018,7 @@ static uint64_t flow_of_member(file_state *m, uint32_t n, uint64_t all)
     if (is_word(key, len, "length"))
         return 0;
     if (m->nodes[node->first].type == JS_THIS_EXPRESSION)
-        all |= *prop_at(m, node->last);
+        all |= m->props[prop_at(m, node->last)];
     return carried(m, own) | all;
 }
 
@@ -923,6 +1078,10 @@ static uint64_t flow_of(file_state *m, uint32_t n)
         return 0;
     case JS_PROPERTY:
         return flow_of_property(m, n);
+    case JS_METHOD_DEFINITION:
+    case JS_PROPERTY_DEFINITION:
+        call_method(m, node->first, node->last);
+        return 0;
     case JS_ARRAY_EXPRESSION:
     case JS_OBJECT_EXPRESSION:
     case JS_CONDITIONAL_EXPRESSION:
@@ -952,7 +1111,7 @@ static int look_at_texts(file_state *m, uint32_t nodes)
     return found != 0;
 }
 
-/* Follows the data through the tree in m until nothing new flows, at most PASSES times. */
+/* Follows the data through the tree in m until nothing new flows, at most PASSES times, and notes in m when that was too few. */
 static void follow_data(file_state *m)
 {
     m->changed = 1;
@@ -964,6 +1123,7 @@ static void follow_data(file_state *m)
                 m->flow[n] = flow_of(m, n);
         }
     }
+    m->is_cut |= m->changed;
 }
 
 /* Follows the texts of trails through the tree in m, whose actions are known by now. Returns 0, or -1 when memory runs out. */
@@ -986,7 +1146,7 @@ static int follow_texts(file_state *m, uint32_t nodes, text_trails *trails)
     return 0;
 }
 
-/* Adds what len bytes of code do to map and trails, looking at all of them together. Returns 0, or -1 without memory. */
+/* Adds what len bytes of code do to map and trails, looking at all of them together. Returns 0, 1 if more would flow, or -1. */
 static int add_slice(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails)
 {
     js_tree tree;
@@ -1024,6 +1184,7 @@ static int add_slice(behaviour_map *map, const unsigned char *code, size_t len, 
         if (trails != NULL && trails->count > 0)
             rc = follow_texts(m, tree.count, trails);
     }
+    int is_cut = rc == 0 && m->is_cut;
     if (m != NULL) {
         free(rc == 0 || m->first_flow == NULL ? m->flow : m->first_flow);
         free(m->texts);
@@ -1038,21 +1199,22 @@ static int add_slice(behaviour_map *map, const unsigned char *code, size_t len, 
     }
     js_tree_free(&tree);
     free(m);
-    return rc;
+    return rc == 0 ? is_cut : rc;
 }
 
 int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails)
 {
-    int rc = 0;
-    for (size_t at = 0; at < len && rc == 0; at += SLICE_MOST) {
-        size_t n = len - at < SLICE_MOST ? len - at : SLICE_MOST;
+    int rc = 0, is_cut = 0;
+    for (size_t at = 0; at < len && rc >= 0; at += BEHAVIOUR_PART_BYTES) {
+        size_t n = len - at < BEHAVIOUR_PART_BYTES ? len - at : BEHAVIOUR_PART_BYTES;
         if (n > BIG_WORK_BYTES)
             big_work_begin();
         rc = add_slice(map, code + at, n, trails);
+        is_cut |= rc > 0;
         if (n > BIG_WORK_BYTES)
             big_work_end();
     }
-    return rc;
+    return rc < 0 ? rc : is_cut;
 }
 
 const char *behaviour_name(int i)

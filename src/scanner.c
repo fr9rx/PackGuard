@@ -330,6 +330,7 @@ static int add_both(file_list *list, const char *path, const unsigned char *raw,
     if (rc == 0 && view->decode == 2) {
         payload_list payloads, known;
         find_clean_payloads(cleaned, cleaned_len, &payloads);
+        list->undecoded += payloads.is_partial != 0;
         find_payloads(raw, len, &known);
         rc = add_payload_files(list, name, &payloads, &known, view);
         free_payloads(&known);
@@ -369,6 +370,7 @@ static int add_cleaned_file(file_list *list, const input_file *file, const view_
     list->changed += stats.changed != 0;
     list->solved += stats.solved != 0;
     list->unsolved += stats.unsolved != 0;
+    list->uncleaned += stats.is_partial != 0;
     const unsigned char *text = cleaned_len > 0 ? cleaned : raw;
     size_t text_len = cleaned_len > 0 ? cleaned_len : len;
     int rc;
@@ -379,6 +381,7 @@ static int add_cleaned_file(file_list *list, const input_file *file, const view_
         if (rc == 0 && view->decode == 2) {
             payload_list payloads;
             find_clean_payloads(text, text_len, &payloads);
+            list->undecoded += payloads.is_partial != 0;
             rc = add_payload_files(list, path, &payloads, NULL, view);
         }
     }

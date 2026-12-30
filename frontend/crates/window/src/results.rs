@@ -276,21 +276,19 @@ fn into_text(name: &str, said: String) -> String {
 }
 
 /// Returns the lines on what the whole package does, compared with known malware and known harmless packages. A package
-/// that does nothing known has none.
+/// that does nothing known has none, unless a file was too large to be looked at as a whole.
 fn behaviour_facts(answer: &BehaviourAnswer) -> Vec<(&'static str, String)> {
-    let Some(score) = answer.score else {
-        return Vec::new();
-    };
-    let limit = answer.threshold;
-    let said = if answer.flagged {
-        "flagged: does what known malware does"
-    } else {
-        "did not flag"
-    };
-    let mut facts = vec![(
-        "What the package does",
-        format!("{said}, {score:.3} (limit {limit:.3})"),
-    )];
+    let mut facts = Vec::new();
+    if let Some(score) = answer.score {
+        let limit = answer.threshold;
+        let said = if answer.flagged {
+            "flagged: does what known malware does"
+        } else {
+            "did not flag"
+        };
+        let text = format!("{said}, {score:.3} (limit {limit:.3})");
+        facts.push(("What the package does", text));
+    }
     if !answer.steps.is_empty() {
         let shown: Vec<String> = answer
             .steps
@@ -299,6 +297,16 @@ fn behaviour_facts(answer: &BehaviourAnswer) -> Vec<(&'static str, String)> {
             .map(step_text)
             .collect();
         facts.push(("Most like malware", shown.join("; ")));
+    }
+    if answer.in_parts > 0 {
+        let files = match answer.in_parts {
+            1 => "1 file".into(),
+            n => format!("{n} files"),
+        };
+        let text = format!(
+            "{files} of more than 8 MiB. Data that goes from one part of such a file to another is not seen"
+        );
+        facts.push(("Read in parts", text));
     }
     facts
 }
@@ -317,13 +325,13 @@ fn rule_hit_text(rule: &RuleHit) -> String {
 }
 
 /// Returns the lines on the written rules: whether they flag the package and why, the true ones with what each says about
-/// itself, strong ones first, and whether the search for them was given up.
+/// itself, strong ones first, and why part of the package was not searched for them.
 fn rules_facts(answer: &RulesAnswer) -> Vec<(&'static str, String)> {
     let (points, limit) = (answer.points, answer.limit);
     let said = if answer.matched.iter().any(|rule| rule.strong) {
         "flagged: a rule that is enough on its own is true".into()
     } else if answer.flagged && answer.unfinished && points < limit {
-        "flagged: the search for them took too long, and filler can hide code that way".into()
+        "flagged: not all of it could be searched, and filler can hide code that way".into()
     } else if answer.flagged {
         format!("flagged: the rules that are true have {points} points together (limit {limit})")
     } else if answer.matched.is_empty() {
@@ -348,8 +356,15 @@ fn rules_facts(answer: &RulesAnswer) -> Vec<(&'static str, String)> {
         facts.push(("Rules that are true", format!("{}{more}", shown.join("; "))));
     }
     if answer.unfinished {
-        let text = "The search took too long and was given up, so true ones may be missing";
-        facts.push(("Rules not finished", text.into()));
+        let why = if answer.because.is_empty() {
+            "a limit was reached".into()
+        } else {
+            packguard_core::packages::clean(&answer.because)
+        };
+        let text = format!(
+            "Part of the package was not searched, because {why}. True ones may be missing"
+        );
+        facts.push(("Rules not finished", text));
     }
     facts
 }
@@ -1109,6 +1124,7 @@ mod tests {
             score: Some(0.21),
             threshold: 0.08,
             flagged: true,
+            in_parts: 1,
             steps: vec![
                 step("env.all", Some("web.send")),
                 step("file.list", Some("file.read")),
@@ -1130,6 +1146,7 @@ mod tests {
              has no readme; \
              a new\u{fffd} one"
         );
+        assert!(facts[2].0 == "Read in parts" && facts[2].1.starts_with("1 file of more"));
         assert_eq!(
             step_text(&step("env.all", Some("pack"))),
             "reads all environment variables, and the result is used where it packs or unpacks files"
@@ -1137,8 +1154,10 @@ mod tests {
         answer.flagged = false;
         answer.steps.clear();
         let facts = behaviour_facts(&answer);
-        assert!(facts.len() == 1 && facts[0].1.starts_with("did not flag"));
+        assert!(facts.len() == 2 && facts[0].1.starts_with("did not flag"));
         answer.score = None;
+        assert_eq!(behaviour_facts(&answer)[0].0, "Read in parts");
+        answer.in_parts = 0;
         assert!(behaviour_facts(&answer).is_empty());
     }
 
@@ -1156,6 +1175,7 @@ mod tests {
             limit: 10,
             flagged: true,
             unfinished: false,
+            because: String::new(),
             matched: vec![rule("a_b", false, Some("index.js"))],
             total: 3,
         };
@@ -1180,11 +1200,15 @@ mod tests {
         let facts = rules_facts(&answer);
         assert_eq!(facts[0].1, "did not flag: none is true");
         assert!(facts.len() == 2 && facts[1].0 == "Rules not finished");
+        assert!(facts[1].1.contains("a limit was reached"));
         answer.flagged = true;
+        answer.because = "it has\u{202e} too many files".into();
+        let facts = rules_facts(&answer);
+        assert!(facts[0].1.starts_with("flagged: not all of it could be"));
         assert!(
-            rules_facts(&answer)[0]
+            facts[1]
                 .1
-                .starts_with("flagged: the search for them took too long")
+                .contains("because it has\u{fffd} too many files.")
         );
     }
 

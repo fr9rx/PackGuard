@@ -513,7 +513,10 @@ int replace_file(const char *path, const void *data, size_t len)
     if (is_link(path) || is_device(path))
         return write_whole(path, data, len, 0);
     uint64_t number;
-    size_t room = strlen(path) + sizeof ".0123456789abcdef.part";
+    size_t path_len = strlen(path), folder_len = path_len;
+    while (folder_len > 0 && !is_path_sep(path[folder_len - 1]))
+        folder_len--;
+    size_t room = path_len + sizeof ".0123456789abcdef.part";
     char *part = malloc(room);
     if (part == NULL) {
         errno = ENOMEM;
@@ -522,6 +525,10 @@ int replace_file(const char *path, const void *data, size_t len)
     random_bytes(&number, sizeof number);
     snprintf(part, room, "%s.%016" PRIx64 ".part", path, number);
     int rc = write_whole(part, data, len, 1);
+    if (rc != 0 && (errno == ENOENT || errno == ENAMETOOLONG)) {
+        snprintf(part, room, "%.*s%08" PRIx64, (int)folder_len, path, number >> 32);
+        rc = write_whole(part, data, len, 1);
+    }
     int is_ours = rc == 0 || errno != EEXIST;
     if (rc == 0)
         rc = move_over(part, path);

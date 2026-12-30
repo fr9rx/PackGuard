@@ -22,6 +22,16 @@ typedef enum {
     RULE_PLACES
 } rule_place;
 
+typedef enum {
+    MISSED_NOTHING,
+    MISSED_FOR_TIME,
+    MISSED_UNCLEANED,
+    MISSED_UNDECODED,
+    MISSED_NAMES,
+    MISSED_STARTED,
+    MISSED_FLOWS
+} rule_missed;
+
 /* A text a rule looks for: name, bytes or pattern, their place in the source, how, where, first equal pattern, trail or -1. */
 typedef struct {
     char *name;
@@ -99,13 +109,14 @@ typedef struct {
     char what[200];
 } rule_problem;
 
-/* What was found of a package: for each text the file with it first or NULL, where followed texts go, work left and given. */
+/* What was found of a package: for each text the file with it first or NULL, where followed texts go, work left, given, and gaps. */
 typedef struct {
     const rule_set *rules;
     char **files;
     text_trails trails;
     uint64_t work;
     uint64_t given;
+    rule_missed missed;
 } rule_finds;
 
 /*
@@ -172,12 +183,20 @@ int rule_finds_start(rule_finds *finds, const rule_set *rules);
  */
 int rules_search(rule_finds *finds, rule_place place, const char *name, const unsigned char *data, size_t len);
 
+/* Notes that a limit kept part of the package from being searched. Only the first reason is kept. */
+void rules_miss(rule_finds *finds, rule_missed reason);
+
 /*
- * Returns 1 when the search for the rules of finds was given up because it took
- * too long, otherwise 0. Such a package must be flagged: whoever makes one could
- * otherwise put enough filler into it to hide the rest from the rules.
+ * Returns why part of a package was not searched for the rules of finds: because
+ * that took too long, or for the reason that rules_miss() was given. Returns
+ * MISSED_NOTHING when all of it was. Such a package must be flagged: whoever
+ * makes one could otherwise put enough filler into it to hide the rest from the
+ * rules.
  */
-int rules_unfinished(const rule_finds *finds);
+rule_missed rules_unfinished(const rule_finds *finds);
+
+/* Returns a few words for a reason, such as "the rules took too long". */
+const char *rule_missed_text(rule_missed reason);
 
 /* Returns 1 when rule number i, unless it is off, is true for a package with these finds and this map, otherwise 0. */
 int rule_matches(const rule_finds *finds, const behaviour_map *map, size_t i);

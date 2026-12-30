@@ -105,7 +105,7 @@ int open_package_file(archive *files, const char *path, name_list *names, size_t
 int follow_scripts(install_trace *trace, const file_list *targets, const char *path, const archive *files,
                    name_list *names, int follow)
 {
-    package_source source = {path, files, names};
+    package_source source = {path, files, names, follow > 1};
     int is_package = follow && (files != NULL || path_type(path) == PATH_DIR);
     size_t len = 0, count = 0;
     for (size_t i = 0; i < targets->count; i++) {
@@ -225,12 +225,20 @@ static int map_package(package_text *out, const char *path, const archive *files
         size_t len = file->chunks.file_size;
         if (file->kind != FILE_JS || len == 0)
             continue;
-        if ((finds->rules != NULL && rules_search(finds, IN_CODE, relative_to(file->path, path), text, len) != 0)
-            || behaviour_add(&out->map, text, len, finds->rules != NULL ? &finds->trails : NULL) != 0) {
+        rc = finds->rules != NULL ? rules_search(finds, IN_CODE, relative_to(file->path, path), text, len) : 0;
+        int is_cut = rc == 0 ? behaviour_add(&out->map, text, len, finds->rules != NULL ? &finds->trails : NULL) : -1;
+        out->in_parts += len > BEHAVIOUR_PART_BYTES;
+        if (is_cut > 0)
+            rules_miss(finds, MISSED_FLOWS);
+        if (is_cut < 0) {
             complain("%s: out of memory", path);
             rc = -1;
         }
     }
+    if (code.uncleaned > 0)
+        rules_miss(finds, MISSED_UNCLEANED);
+    if (code.undecoded > 0)
+        rules_miss(finds, MISSED_UNDECODED);
     free_files(&code);
     return rc;
 }
@@ -329,6 +337,10 @@ static int look_beside_code(package_text *out, const char *path, const archive *
     const rule_set *rules = out->finds.rules;
     int rc = files == NULL && path_type(path) == PATH_DIR ? list_disk(names, path) : 0;
     sort_names(names);
+    if (names->is_full)
+        rules_miss(&out->finds, MISSED_NAMES);
+    if (out->trace.is_partial)
+        rules_miss(&out->finds, MISSED_STARTED);
     if (rc == 0 && rules != NULL)
         rc = rules_search(&out->finds, IN_COMMANDS, "install scripts", out->trace.commands, out->trace.commands_len);
     if (rc == 0 && rules != NULL && rules->has_place[IN_NAMES])
@@ -361,7 +373,7 @@ int read_package_text(package_text *out, const char *path, const archive *files,
     if (rc == 0)
         rc = files != NULL ? scripts_in_archive(&scripts, files, path) : scripts_on_disk(&scripts, path);
     if (rc == 0)
-        rc = follow_scripts(&out->trace, &scripts, path, files, &names, 1);
+        rc = follow_scripts(&out->trace, &scripts, path, files, &names, 2);
     if (rc == 0)
         rc = files != NULL ? collect_archive(&out->code, files, path, view) : collect_files_ex(&out->code, path, view);
     if (rc == 0)

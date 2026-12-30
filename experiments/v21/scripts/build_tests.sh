@@ -45,7 +45,10 @@ one manifest_filled_check tests/manifest_filled_test/manifest_filled_check.c &
 wait
 one pattern_search_check tests/pattern_search_test/pattern_search_check.c &
 one keyed_hash_check tests/keyed_hash_test/keyed_hash_check.c &
+one find_mentions_check tests/find_mentions_test/find_mentions_check.c &
 wait
+gcc $flags -o "$out/run/find_loads_check" tests/find_loads_test/find_loads_check.c $parts "$xz/lib/liblzma.a" -lm
+if python3 tests/find_loads_test/check.py "$out/run/find_loads_check" > "$out/run/find_loads_test.txt" 2>&1; then echo "PASS find_loads_test"; else echo "FAIL find_loads_test"; grep -v ^PASS "$out/run/find_loads_test.txt" | head -5; fi
 mkdir -p "$out/run/replaced"
 gcc $flags -o "$out/run/replace_file_check" tests/replace_file_test/replace_file_check.c $parts "$xz/lib/liblzma.a" -lm
 if "$out/run/replace_file_check" "$out/run/replaced" > "$out/run/replace_file_check.txt" 2>&1; then echo "PASS replace_file_check"; else echo "FAIL replace_file_check"; grep -v ^PASS "$out/run/replace_file_check.txt" | head -5; fi

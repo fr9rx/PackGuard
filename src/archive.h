@@ -32,11 +32,12 @@ typedef struct {
     uint16_t time;
 } archive_file;
 
-/* The files of one or more archives in the order a folder walk meets them, and the zips they are read from. */
+/* The files of one or more archives in the order a folder walk meets them, the zips they are read from, or what a tar took to read. */
 typedef struct {
     archive_file *files;
     size_t count;
     size_t cap;
+    uint64_t work;
     FILE **zips;
     char **zip_names;
     size_t zip_count;
@@ -68,7 +69,8 @@ typedef int (*file_filter)(void *context, const char *name, uint64_t size);
  * every name, leaves out links and entries directly at the top, and lets the
  * last entry with a name win. wanted() is asked with context about every file,
  * in the order of the archive, and only files it accepts keep their bytes and
- * are listed.
+ * are listed. a->work gets the bytes of the package file and all that they unpack
+ * to, which is what reading it once more costs.
  *
  * Damage, names that lead outside the package and more data than the
  * ARCHIVE_MAX_TAR limits give an error, so that a package that cannot be read

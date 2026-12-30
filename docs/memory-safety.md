@@ -32,7 +32,7 @@ The scanner is C, but it follows Rust's ownership and borrowing rules by convent
 | `side_file` | everything read from or written to one model file for light mode: counts, words, maps, the text of the rules and the limits | `side_files_join()` and `light_open_sides()` copy what they keep, so both files can be freed once a model is open | `side_file_free()` |
 | `light_model` | the joined counts and the count models over them, the maps of both sides, the rules and the limits | all threads of a scan read it, nobody writes to it | `light_close()`, after the pool is gone |
 | `rule_set` | a copy of the source, and the rules, texts and steps, which refer to each other by index | each `rule_finds` and the steps of a report borrow it | `rules_free()` |
-| `package_text` | the install trace, the code, the map and the finds of one package | `rule_finds` borrows the rules of the model and owns the file names it noted | `free_package_text()` |
+| `package_text` | the install trace, the code, the map and the finds of one package | `rule_finds` borrows the rules of the model and owns the file names it noted; its `trails` point back to it, so it stays in place until it is freed | `free_package_text()` |
 | `light_verdict` | the names of the best files, one byte per telling word and one per rule | reports borrow it until they are written | `free_light_verdict()`, also when `light_judge()` failed |
 | `behaviour_add()` | one record per syntax node and per name of the file, in arrays of fixed size | the code, for the duration of the call; the map belongs to the caller and holds no pointers | at the end of the call, on every path |
 
@@ -41,7 +41,7 @@ Rules the code keeps:
 - **Moves leave an empty value.** Every `free_*()` resets its struct to `{0}`, like `Option::take()`, so a second free or a use after free finds an empty value instead of a dangling pointer. Failed constructors (`split_file()`, `load_references()`, `list_dir()`) leave their output empty.
 - **Ownership transfers are explicit.** `add_file()` moves the path copy and the `chunk_list` into the list. `drop_repeats()` hands its `extra_holders` array to the reference set through an out-parameter and clears its local pointer before the shared cleanup.
 - **Pinned values.** `compressor` points into itself (`filters[0].options == &options`) and Win32 `thread_handle` is passed to `CreateThread()` by address, so neither may be moved after it is initialised. Both live in a heap array that is never reallocated while in use (the workers, and the pool's thread array). This is documented on `compressor_init()` and `thread_start()`.
-- **No mutable globals.** The de-duplication sort used to pass data to its `qsort()` comparator through a file-scope pointer (a `static mut`). Each sort key now carries a borrowed pointer to its chunk instead.
+- **No mutable globals.** The de-duplication sort used to pass data to its `qsort()` comparator through a file-scope pointer (a `static mut`). Each sort key now carries a borrowed pointer to its chunk instead. There are two exceptions. The key of `keyed_hash()` is written once by `keyed_hash_start()`, the first thing `main()` does, before any thread exists. And `big_work_begin()` uses one lock, so that only one thread at a time holds the syntax tree of more than 1 MiB of code, which can need 570 MiB with what is worked out from it.
 - **Borrows end with their owner.** Each pool thread clears its worker's pointer to the stack-allocated `pass` as soon as its part of the job ends (`run_body()`), and `pool_run()` returns only after every thread has done so. No struct holds a reference that outlives its referent.
 
 ## Threads
@@ -202,7 +202,35 @@ New here: `platform_names.c` decides which names and which kinds of strings stay
 
 **Valgrind was not rerun** for this version.
 
+### Rerun after light mode (2026-12-30)
+
+New here: two model files that a stranger may have made (`side_file.c`), behaviour maps (`behaviour.c`), written rules and their patterns (`rules.c`, `pattern.c`), `packguard rules`, and a pool whose threads each read and judge whole packages. A map is a value without pointers. Patterns are automata of at most 255 places in a fixed number of bits, so searching needs no memory and no recursion; conditions are read to a depth of 32.
+
+| Check | Result |
+|---|---|
+| AddressSanitizer + UndefinedBehaviorSanitizer with leak detection (GCC 14.2, `-O1 -g`) | 0 reports: 16 C check programs, the tests that build and join model files, read damaged ones, parse rules, search with them and scan in light mode, and 65 hostile packages (`experiments/v21/scripts/build_tests.sh`) |
+| ThreadSanitizer, 3 threads | 0 data races in light scans of 188 real packages, 8 of them of 2 to 5 MB, and in `packguard rules --check` on the same packages |
+| UBSan with traps, Windows (zig) | 7 check programs and the four tests of model files, rules and light scans without a trap |
+| Strict warnings `-Wall -Wextra -Wpedantic -Werror` (GCC), and `scripts/build-windows.ps1` (zig) | 0 warnings |
+| Output identity, `--mode known` and `--mode new` | 180 of 180 packages each identical to v20's scanner, apart from `seconds` (`same_modes.py`) |
+| Output identity, `--mode light` | 3,934 of 3,934 packages get the same report before and after the fixes below, and none of them reaches the budget of the rules (`same_light.py`) |
+| Hostile input | 65 packages made to keep the maps, the rules or `package.json` busy, or to hide something behind filler: at most 20 s and 114 MiB, 79 s and 750 MiB under the sanitizers (`experiments/v21/scripts/hostile.py`) |
+
+**Valgrind was not rerun** for this version.
+
 ### Bugs the tools found and that were fixed
+
+- Light mode, found in an independent review: a save of rules that was cut short left a damaged malware file (54 of 150 tries; now the new file takes the old one's place in one step, 0 of 150). A package with 150 names whose hashes collide switched off its own behaviour map without a word, and names are now hashed with a random key. A small file of rules could keep a scan busy for minutes, and a model file could be made to hang when it was opened: rules have a budget now, and such a model is refused. Several threads working on large files at once needed 570 MiB each, and now take turns.
+
+- The second look at those fixes found more. Filler text could use up the budget of the rules, so that the rest of the package was never searched and was called clean: such a package is flagged now. Comparing long texts was not counted as work, so 1 MB of rules took minutes: it is counted now. Only one of five places that make a syntax tree took turns: all five do, and four packages of 16 MiB on four threads take 935 MiB instead of 2,416. A save wrote over a file of the user that happened to be called `<name>.part`: the new file has a random name now.
+
+- The third look found three smaller ones. A limit on cleaning, on encoded code or on file names left part of a package unread without a word: whatever a limit leaves out is recorded now, the report says why, and the package is flagged. And on Windows a save to a path of 238 to 259 letters failed, because the random name behind it was too long: it is shorter there now.
+
+- The fourth look found older limits of the same kind. The worst was in every mode: a `package.json` with 512 brackets inside each other lost its install scripts, because the reader gave up at that depth. It has no limit on depth now and needs no recursion. Code that install scripts reach only after more than three steps was dropped without a word: light mode follows the chain to its end now. Data handed on through more than five functions, each placed before the one that calls it, was lost too: it is followed through up to 32 now, and with more the package is flagged. An address behind thousands of blanks, slashes or letters of a user name was not recognised, and code in a constructor or a method did not count as running at load: both work now. A file of more than 8 MiB is still followed in parts, which 11 of 3,000 ordinary packages need, so the report only says it.
+
+- The fifth look was at the fixes of the fourth. Following a chain to its end reads the `.tgz` again for each step, and that was counted by the sizes of its files: 500 MB of zeros behind the end of the archive cost nothing, and 510 KB kept a scan busy for 87 s. The bytes that are really unpacked count now. One `f.apply()` with many parameters, repeated often, took quadratic time (66 s): each value is handed to a function once now. And a started script could still run another file without a word, as in `execSync('node f.dat')`: light mode follows the commands and the file names in the strings of such a script now.
+
+- The sixth look was at that new part. A file 990 folders deep with 4 million words took 46 s, because a word cost the same however long the folder in front of it is. Two names whose hashes collide on purpose could hide one of them, so the hash has a random key now. A file with a zero byte in a comment, or one of 9 MB, was taken for something else than JavaScript, and a `$` in a file name for a variable. All of these are test cases now.
 
 - Repeated commands and files whose names differ only in capital letters multiplied each other in `trace_install()`, and one `package.json` was read again for every command that named it. A package of 10 KB could keep a scan busy for a minute (found in an independent review). Repeats are dropped now, items are found through a hash table, and matches count against a limit.
 
@@ -212,7 +240,7 @@ New here: `platform_names.c` decides which names and which kinds of strings stay
 
 - The first `.tgz` reader followed the tar format but not every habit of npm's own reader, so 29 crafted archives could hide a file from the scanner. It also kept names of up to 1 MiB outside the memory limit, and `--jobs` stopped without a word at a line of more than 1 MiB (found in an independent review). Such archives and lines are now refused, each with its own answer.
 
-- `clean_js()` returned `NULL` for a file whose names collide in the hash table on purpose, which failed the scan of its package. Such a file now counts as unsolved and is scanned as it is (found in a review of the de-obfuscator).
+- `clean_js()` returned `NULL` for a file whose names collide in the hash table on purpose, which failed the scan of its package. Such a file then counted as unsolved and was scanned as it is (found in a review of the de-obfuscator). Since v21 names cannot be made to collide, and it is cleaned like any other.
 
 - `list_dir()` called `qsort(NULL, 0, ...)` on an empty directory, which is undefined behaviour (UBSan). It now sorts only when there are at least two entries. `lzjd_digest()` had the same path on empty input; it was caught in review before its first run.
 - The comparator global and the dangling `pass` pointer described above (found in the ownership review).

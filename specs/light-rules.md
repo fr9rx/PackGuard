@@ -128,6 +128,19 @@ dependencies; native programs; plain exfiltration; sabotage. Every counted malwa
 
 When a group gains less than 1 point in two rounds in a row, work on it stops and its real number is reported.
 
+**Limits that are accepted.** Whatever a limit leaves unread flags the package, with these exceptions, because ordinary packages reach them or nothing can be read there:
+
+- a file of more than 8 MiB is followed in parts of that size, so data that goes from one part to another is not seen. 11 of the 3,000 harmless check packages have such a file. The report, the app and the line on the screen say it;
+- code that is no JavaScript the parser knows is searched as it is written;
+- a file whose name only running the code would show is not followed. A JavaScript file is followed when its whole name stands in one string, or in strings that `+`, a template or `path.join()` puts together in one place, whatever the code
+  does with that name. Not followed are a piece of the name that comes from a variable, as in `"./f" + e`, other ways to join pieces (`concat()`, `[…].join("")`), a shell file whose command stands in a variable, a command that runs in
+  another folder through `cwd`, and names with `*` in `"imports"` or `"exports"` or in the `package.json` of a folder inside the package;
+- code under a name that does not say that it is code is read only when an install script starts the chain to it;
+- which object a method belongs to is not worked out, so a method counts as running at load when one of that name does;
+- a function that runs at load in a rare way does not count as running at load: through a getter, a tagged template, a `toString()` that JavaScript calls by itself, a method with a computed name, `[f][0]()`, `(f || g)()`, `f()()`, or a class
+  that extends an unnamed one. Its actions are still seen;
+- a harmless package whose install script loads more than about 2,000 files of its own is flagged as not completely searched.
+
 **How far the numbers can be trusted.** The model that builds this knows public reports up to October 2026, and newer ones were read for the rules, so it may know attacks that are in the check set and the locked
 test. Two judges are left that nobody here has seen: malware that is reported after the rules are finished, and the malware that the owner writes.
 

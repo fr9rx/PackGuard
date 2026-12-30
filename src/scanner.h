@@ -41,7 +41,7 @@ typedef struct {
     string_ends scripts;
 } loaded_file;
 
-/* A growable list of loaded files in walk order, with how many of its JavaScript files cleaning changed and solved. */
+/* A growable list of loaded files in walk order, with how many of its JavaScript files cleaning changed, solved, or read in part. */
 typedef struct {
     loaded_file *items;
     size_t count;
@@ -49,6 +49,8 @@ typedef struct {
     size_t changed;
     size_t solved;
     size_t unsolved;
+    size_t uncleaned;
+    size_t undecoded;
 } file_list;
 
 /* Who holds a copy of a reference chunk: a group and a package name, as indexes into the set. */
@@ -147,7 +149,8 @@ int collect_files(file_list *list, const char *path);
  * the index of the original in origin; every other file has its own. Install
  * scripts and other files are never cleaned. With cleaning on, list->changed,
  * list->solved and list->unsolved count the JavaScript files on disk that
- * clean_js() reported so.
+ * clean_js() reported so, list->uncleaned those that a limit kept from being
+ * cleaned, and list->undecoded those with more payloads than are kept.
  *
  * With view->fixed_names both token streams keep the names and the kinds of
  * strings that the author of the code cannot choose (see normalise_js_ex()).

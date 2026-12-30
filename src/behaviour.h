@@ -8,6 +8,7 @@
 #define BEHAVIOUR_NEAR    5
 #define BEHAVIOUR_STEPS   8
 #define TRAILS_MOST       64
+#define BEHAVIOUR_PART_BYTES ((size_t)8 << 20)
 
 /* What a package does, as bits by action: all of it, what runs at load, where each result goes; and bits of package_facts(). */
 typedef struct {
@@ -56,7 +57,8 @@ typedef struct {
  * code is best cleaned with clean_js() first. The time is linear in len.
  * Code that cannot be read adds what is found around it. A tree needs about 70
  * times as much memory as its code, so code of more than 1 MiB waits until no
- * other thread works on such a piece, and more than 8 MiB is looked at in parts.
+ * other thread works on such a piece. More than BEHAVIOUR_PART_BYTES is looked at
+ * in parts of that size, and a flow from one part to another is not seen.
  *
  * With trails, unless that is NULL or empty, every string of the code, and what
  * it hides in base64 or hex, is shown to trails->find(), and the texts found are
@@ -64,7 +66,9 @@ typedef struct {
  * goes into. So a text keeps its place: the address a request is sent to is told
  * apart from the same address in a message.
  *
- * Returns 0 on success, -1 when memory runs out; map is then incomplete.
+ * Returns 0 on success, or 1 when a flow may be missing because data is handed on
+ * through so many functions or names that it still moved after 32 looks at the
+ * whole tree. Returns -1 when memory runs out; map is then incomplete.
  */
 int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails);
 

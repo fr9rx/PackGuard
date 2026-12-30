@@ -21,8 +21,8 @@ typedef struct {
  * left out, and when a key repeats the last one wins, as in JSON.parse.
  * Escapes are decoded to UTF-8 (a lone surrogate becomes its 3-byte form)
  * and other bytes are copied as they are. A leading UTF-8 byte order mark
- * is skipped. JSON that is not valid, or nested deeper than 512 levels,
- * gives no scripts, since npm would not install such a package.
+ * is skipped. JSON that is not valid gives no scripts, since npm would not
+ * install such a package. Values may be nested to any depth, as in JSON.parse.
  *
  * On success stores a malloc'd buffer in *out (NULL when there are no
  * scripts), its length in *out_len and where each script in it ends in *ends,
