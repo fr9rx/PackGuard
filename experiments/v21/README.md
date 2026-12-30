@@ -133,4 +133,4 @@ At other shares of false alarms, on the check set with the strict file:
 | `same_modes.py`, `same_light.py` | Check that Known and New still give the results of v20, and that light mode gives those of an earlier build |
 | `company.py`, `company_gain.py` | Tried and left out: does a package share its author, repository, files or dependencies with known malware? |
 
-`rules/first.txt` holds the first 35 rules that were tried, `rules/facts.txt` single facts to look at. The rules that ship are in [`rules/light.txt`](../../rules/light.txt).
+`rules/first.txt` holds the first 35 rules that were tried, `rules/facts.txt` single facts to look at. The 136 rules of v21, before they were weighed, are in [`../v22/rules/tried.txt`](../v22/rules/tried.txt). Since v22 a choice of 47 of them ships, in [`rules/light.txt`](../../rules/light.txt).
