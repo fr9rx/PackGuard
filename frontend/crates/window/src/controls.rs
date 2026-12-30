@@ -5,13 +5,14 @@ use gpui::{
 };
 use packguard_glass::{PanelStyle, paint_panel};
 
-use crate::{ink, intro::mix, motion::Spring, soft};
+use crate::{ink, intro::mix, motion::Glide, soft};
 
 pub const SWITCH_WIDTH: f32 = 52.0;
 pub const CONTROL_HEIGHT: f32 = 28.0;
 const KNOB: f32 = 20.0;
 const INSET: f32 = 4.0;
 const RING: u32 = 0x8fc7ff;
+const BUTTON: &str = "button";
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type OnPick = std::rc::Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -33,11 +34,6 @@ pub fn glass(style: PanelStyle) -> impl IntoElement {
     .inset_0()
 }
 
-/// Returns the soft shadow of solid boxes.
-pub fn shadow() -> Vec<BoxShadow> {
-    vec![BoxShadow::new(px(0.0), px(14.0), gpui::black().opacity(0.45)).blur_radius(px(20.0))]
-}
-
 /// Lets the keyboard reach a control and shows a ring around it while it is there.
 pub fn reachable(control: Stateful<Div>) -> Stateful<Div> {
     control
@@ -47,23 +43,28 @@ pub fn reachable(control: Stateful<Div>) -> Stateful<Div> {
         .focus_visible(|control| control.border_color(rgb(RING)))
 }
 
-/// Makes a button with text. Without `on_click` it is greyed out and the keyboard skips it.
+/// Makes a button with text. The white one of `Tone::Main` marks the next click, so there is one at a time. Without
+/// `on_click` it is greyed out and the keyboard skips it.
 pub fn button(
     id: impl Into<ElementId>,
     text: impl Into<SharedString>,
     tone: Tone,
     on_click: Option<OnClick>,
 ) -> Stateful<Div> {
-    let (back, hovered, color) = match tone {
-        Tone::Main => (rgb(0xf3f4f1), rgb(0xffffff), rgb(0x191b1f)),
-        Tone::Plain => (rgba(0xffffff17), rgba(0xffffff2b), ink()),
-        Tone::Danger => (rgb(0xb3372c), rgb(0xcc4a3e), rgb(0xffffff)),
-    };
     let text = text.into();
+    let can_press = on_click.is_some();
+    let (tint, color) = match tone {
+        Tone::Main if can_press => ([0.95, 0.96, 0.95, 0.90], rgb(0x191b1f)),
+        Tone::Danger => ([0.68, 0.17, 0.13, 0.80], rgb(0xffffff)),
+        _ => ([1.0, 1.0, 1.0, 0.10], ink()),
+    };
+    let style = PanelStyle::control(18.0, tint).opacity(if can_press { 1.0 } else { 0.4 });
     let button = div()
         .id(id)
+        .group(BUTTON)
         .role(gpui::Role::Button)
         .aria_label(text.clone())
+        .relative()
         .flex_none()
         .h(px(36.0))
         .px(px(16.0))
@@ -74,14 +75,15 @@ pub fn button(
         .text_size(px(15.0))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
-        .bg(back)
         .text_color(color)
-        .child(text);
+        .child(glass(style))
+        .when(can_press, |button| {
+            let light = div().absolute().inset_0().rounded(px(18.0));
+            button.child(light.group_hover(BUTTON, |light| light.bg(rgba(0xffffff24))))
+        })
+        .child(div().relative().child(text));
     match on_click {
-        Some(on_click) => reachable(button)
-            .cursor_pointer()
-            .hover(move |button| button.bg(hovered))
-            .on_click(on_click),
+        Some(on_click) => reachable(button).cursor_pointer().on_click(on_click),
         None => button.opacity(0.45),
     }
 }
@@ -113,22 +115,60 @@ pub fn quiet_button(
     reachable(button).on_click(on_click)
 }
 
-/// Returns the tint of a capsule whose knob is a share of the way to "on".
+/// Returns the tint of a capsule whose knob is a share of the way to "on": a calm steel blue, since green is for harmless
+/// packages and white for the next click.
 fn capsule_tint(on: f32) -> [f32; 4] {
-    let color = mix(rgb(0x6d7480), rgb(0x2fae4e), on.clamp(0.0, 1.0));
-    [color.r, color.g, color.b, 0.45 + 0.35 * on.clamp(0.0, 1.0)]
+    let color = mix(rgb(0x4a505b), rgb(0x7389a8), on.clamp(0.0, 1.0));
+    [color.r, color.g, color.b, 0.45 + 0.4 * on.clamp(0.0, 1.0)]
 }
 
-/// Paints a round knob, wider the faster it moves, as a drop would be.
-fn paint_knob(bounds: Bounds<Pixels>, x: f32, wide: f32, color: Rgba, window: &mut Window) {
+/// Returns the height of a drop that is stretched to a width: flatter when it is wide, taller when it is pressed
+/// together, so that it keeps about the same size.
+fn drop_height(rest: f32, wide: f32, rest_wide: f32) -> f32 {
+    rest * (rest_wide / wide.max(1.0)).sqrt().clamp(0.72, 1.18)
+}
+
+/// Paints the knob of a switch from one edge to the other. While it is stretched it is clear glass, at rest it is solid.
+fn paint_knob(bounds: Bounds<Pixels>, left: f32, right: f32, color: Rgba, window: &mut Window) {
+    let left = left.max(2.0);
+    let wide = (right.min(SWITCH_WIDTH - 2.0) - left).max(KNOB * 0.7);
+    let tall = drop_height(KNOB, wide, KNOB);
     let knob = Bounds::new(
-        bounds.origin + point(px(x), px(INSET)),
-        size(px(wide), px(KNOB)),
+        bounds.origin + point(px(left), px((CONTROL_HEIGHT - tall) / 2.0)),
+        size(px(wide), px(tall)),
     );
-    let corners = Corners::all(px(KNOB / 2.0));
+    let corners = Corners::all(px(wide.min(tall) / 2.0));
     let shade = BoxShadow::new(px(0.0), px(1.5), gpui::black().opacity(0.4)).blur_radius(px(4.0));
     window.paint_drop_shadows(knob, corners, &[shade]);
+    let clear = ((wide / KNOB - 1.0) * 2.2).clamp(0.0, 0.7);
+    if clear > 0.0 {
+        let style = PanelStyle::control(tall / 2.0, [1.0, 1.0, 1.0, 0.15]);
+        paint_panel(window, knob, style);
+    }
+    let color = Rgba {
+        a: 1.0 - clear,
+        ..color
+    };
     window.paint_quad(fill(knob, color).corner_radii(corners));
+}
+
+/// Paints the highlight that lies on the picked one of several values, each `wide` across. While it slides it is
+/// stretched, and flatter.
+pub fn paint_highlight(bounds: Bounds<Pixels>, wide: f32, knob: Glide, window: &mut Window) {
+    const GAP: f32 = 2.0;
+    let left = (wide * knob.left.value + GAP).max(GAP);
+    let last = f32::from(bounds.size.width) - GAP;
+    let right = (wide * (knob.right.value + 1.0) - GAP).min(last);
+    let across = (right - left).max(wide * 0.6);
+    let rest = f32::from(bounds.size.height) - 2.0 * GAP;
+    let tall = drop_height(rest, across, wide - 2.0 * GAP).min(rest + 2.0);
+    let top = (f32::from(bounds.size.height) - tall) / 2.0;
+    let highlight = Bounds::new(
+        bounds.origin + point(px(left), px(top)),
+        size(px(across), px(tall)),
+    );
+    let style = PanelStyle::control(tall / 2.0, [1.0, 1.0, 1.0, 0.22]);
+    paint_panel(window, highlight, style);
 }
 
 /// Makes a switch: a glass capsule with a knob, on the left when off and on the right when on. `knob` is where the
@@ -137,19 +177,20 @@ pub fn switch(
     id: &'static str,
     label: impl Into<SharedString>,
     on: bool,
-    knob: Spring,
+    knob: Glide,
     on_press: Option<OnClick>,
 ) -> Stateful<Div> {
     let picture = canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, _, window, _| {
-            let style = PanelStyle::control(CONTROL_HEIGHT / 2.0, capsule_tint(knob.value));
+            let share = knob.middle().clamp(0.0, 1.0);
+            let style = PanelStyle::control(CONTROL_HEIGHT / 2.0, capsule_tint(share));
             paint_panel(window, bounds, style);
-            let stretch = (knob.speed.abs() * 0.7).min(7.0);
             let room = SWITCH_WIDTH - 2.0 * INSET - KNOB;
-            let x = INSET + room * knob.value - stretch * knob.value.clamp(0.0, 1.0);
-            let color = mix(rgb(0xc4c9d1), rgb(0xffffff), knob.value.clamp(0.0, 1.0));
-            paint_knob(bounds, x, KNOB + stretch, color, window);
+            let left = INSET + room * knob.left.value;
+            let right = INSET + KNOB + room * knob.right.value;
+            let color = mix(rgb(0xc4c9d1), rgb(0xffffff), share);
+            paint_knob(bounds, left, right, color, window);
         },
     );
     let control = div()
@@ -178,25 +219,19 @@ pub fn segments(
     labels: &'static [&'static str],
     wide: f32,
     picked: usize,
-    knob: Spring,
+    knob: Glide,
     on_pick: Option<OnPick>,
 ) -> Stateful<Div> {
     let count = labels.len();
     let picture = canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, _, window, _| {
-            let capsule = PanelStyle::control(CONTROL_HEIGHT / 2.0, capsule_tint(0.0));
-            paint_panel(window, bounds, capsule);
-            let knob_bounds = Bounds::new(
-                bounds.origin + point(px(2.0 + (wide) * knob.value), px(2.0)),
-                size(px(wide - 4.0), px(CONTROL_HEIGHT - 4.0)),
-            );
-            let corners = Corners::all(px(CONTROL_HEIGHT / 2.0 - 2.0));
-            window.paint_quad(fill(knob_bounds, rgb(0xe9ebee)).corner_radii(corners));
+            paint_panel(window, bounds, PanelStyle::well(CONTROL_HEIGHT / 2.0));
+            paint_highlight(bounds, wide, knob, window);
         },
     );
     let texts = labels.iter().enumerate().map(|(index, label)| {
-        let near = (1.0 - (knob.value - index as f32).abs()).clamp(0.0, 1.0);
+        let near = (1.0 - (knob.middle() - index as f32).abs()).clamp(0.0, 1.0);
         let on_pick = on_pick.clone();
         div()
             .id(index)
@@ -207,7 +242,7 @@ pub fn segments(
             .justify_center()
             .text_size(px(13.5))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(mix(ink(), rgb(0x191b1f), near))
+            .text_color(mix(soft(), rgb(0xffffff), near))
             .when_some(on_pick, |text, on_pick| {
                 text.on_click(move |_, window, cx| on_pick(index, window, cx))
             })

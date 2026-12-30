@@ -79,6 +79,12 @@ def main():
     check(all([{k: c[k] for k in FIELDS} for c in compared[n]["chunks"]] == one[n]["chunks"] for n in flagged),
           "the %d flagged packages list the same code as known mode, which stage 2 reads" % len(flagged))
     check(all(one[n]["chunks"] == [] for n in one if n not in flagged), "packages that are not flagged list no code")
+    every = scan(program, model, targets, "all_code", "--all-code")
+    check(all([{k: c[k] for k in FIELDS} for c in compared[n]["chunks"]] == every[n]["chunks"] for n in every),
+          "with --all-code all %d packages list the same code as known mode" % len(every))
+    check(all({k: v for k, v in every[n].items() if k != "chunks"} == {k: v for k, v in one[n].items() if k != "chunks"} for n in one),
+          "--all-code changes nothing else")
+    check(run(program, "scan", "--mode", "known", "--all-code", refs, targets[0]).returncode == 2, "--all-code needs light mode")
 
     lines = run(program, "scan", "--mode", "light", *model, "--jobs",
                 text="".join(p + "\n" for p in targets[:3] + [os.path.join(WORK, "missing")] + targets[3:]))

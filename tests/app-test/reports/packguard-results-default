@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "date": 1798312029,
+    "target": "npm @react-native-aria/switch@0.2.5",
+    "options": "--mode new",
+    "references": "full",
+    "stage2": true
+  },
+  "packages": [
+    {
+      "id": 15,
+      "name": "@react-native-aria/switch",
+      "version": "0.2.5",
+      "path": "C:\\Users\\fr9rx\\AppData\\Local\\PackGuard\\downloads\\11648-1798305785716873900\\14-@react-native-aria__switch@0.2.5.tgz",
+      "claims": null,
+      "verdict": {
+        "kind": "safe"
+      },
+      "score": 0.505,
+      "threshold": 0.5,
+      "score_view": null,
+      "closest": {
+        "package": "react-native-animated-shine@3.0.4",
+        "group": "react-native-animated-shine",
+        "ncd": 0.505
+      },
+      "install_rule": false,
+      "rule_hits": [
+        "net",
+        "eval"
+      ],
+      "count_model": null,
+      "benign_vetoed": 0,
+      "low_confidence": false,
+      "seconds": 0.5142,
+      "stage2": null,
+      "flagged_chunks": 0,
+      "chunks": []
+    }
+  ]
+}

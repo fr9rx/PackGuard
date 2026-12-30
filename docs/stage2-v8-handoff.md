@@ -5,6 +5,10 @@ v3 to v7.3 Stage 2 tests, so the results line up with
 [`STAGE2_V7_3_RESULTS.md`](STAGE2_V7_3_RESULTS.md) without a new dataset. If you work with an AI
 coding assistant, point it at [`../AGENTS.md`](../AGENTS.md) as well.
 
+> **v8 is built.** The app ships v8.2 (`stage 2 LLM Model/v8/`), and its results are in
+> `stage 2 LLM Model/STAGE2_V8_TO_V8_2_EVOLUTION.md`. This page stays as the guide to the test sets and
+> to measuring another version on them: where it says v8 below, read the version you test.
+
 > **Malware safety.** `known/` and `new/` are live npm malware. Unzip and work with them only on
 > Linux, inside WSL or in a VM. Never run `npm`, `node`, `npx` or Windows Script Host on a sample,
 > and never commit extracted files. Keep the zip encrypted when you move it.
@@ -13,16 +17,16 @@ coding assistant, point it at [`../AGENTS.md`](../AGENTS.md) as well.
 
 PackGuard flags malicious npm packages in two stages:
 
-- **Stage 1** (C scanner in `src/`, Rust CLI in `frontend/`) compares every chunk of a package
+- **Stage 1** (C scanner in `src/`, Windows app in `frontend/`) compares every chunk of a package
   against known malware by normalised compression distance (NCD). It is fast and catches copies
   and variants.
 - **Stage 2** (Python, `stage 2 LLM Model/`) is a fine-tuned code model exported to 8-bit ONNX.
   In the pipeline it rechecks what Stage 1 flagged; in these tests it scores **every package on its
   own**, with no Stage 1 gate.
 
-The newest Stage 2 is **v7.3** (`stage 2 LLM Model/v7.3/`): a three-tier cascade (Nano-Scout, then
-Beast-Verifier, then the 398M Titan-Judge) with a shipped threshold of 0.50. v8 is compared
-against it.
+The baseline of these tests is **v7.3** (`stage 2 LLM Model/v7.3/`): a three-tier cascade
+(Nano-Scout, then Beast-Verifier, then the 398M Titan-Judge) with a shipped threshold of 0.50. v8 is
+compared against it.
 
 ## 2. Download the test sets
 

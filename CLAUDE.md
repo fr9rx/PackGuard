@@ -42,13 +42,12 @@ typedef struct {
 
 - `dataset_index.md` records where every dataset lives, how it was filtered and what is still missing; update it whenever a dataset changes.
 - The v1 malware set is committed as 16 encrypted zips, `data/v1/malware_js_0.zip` to `malware_js_f.zip` (password `infected`), split by the first hex character of each code-shape folder. Inside are 5,904 DataDog npm `malicious_intent` packages as plain `.js` files with no `package.json`. These are live malware.
-- Never commit extracted samples, only encrypted zips under GitHub's 100 MB file limit. Extract them only inside WSL: on Windows, antivirus quarantines the files and many paths exceed 260 characters.
+- Never commit extracted samples, only encrypted zips under GitHub's 100 MB file limit. Extract them only inside WSL or on the project server, never on Windows itself: there, antivirus quarantines the files and many paths exceed 260 characters.
 - `data/` is stored byte for byte (`-text` in `.gitattributes`) so line-ending conversion never changes NCD results.
 - v1 uses static ratios: at most 3 packages per code shape and at most 3 versions per package name, earliest published first. Only sample zips of 1 MiB or less were used.
-- v1 goes for speed with the fewest features and static ratios; selectors and tuned ratios come in later versions, judged on accuracy vs time.
 - The v2 malware set is committed as 16 encrypted zips, `data/v2/malware_js_0.zip` to `malware_js_f.zip` (password `infected`), built by `experiments/v2/scripts/build_dataset.py`. It holds 6,500 DataDog npm `malicious_intent` packages with their install scripts stored as `install_scripts.txt`, never as `package.json`. Its ratio was tuned on a time split: at most 1 package per code shape and 3 versions per package name, newest published first.
 - Download DataDog samples as individual files from `raw.githubusercontent.com` with parallel connections; a git clone of that repository runs at about 180 KiB/s.
-- Still to collect: `compromised_lib` samples (need a diff against the clean version), zips over 1 MiB, Backstabber's Knife Collection and MalwareBench (access on request), and a larger benign set. Install-script-only packages are in v2.
+- What is still to collect is listed under "Not yet collected" in `dataset_index.md`.
 
 ## Commits and pull requests
 
@@ -56,13 +55,13 @@ typedef struct {
   - no `Co-Authored-By: Claude ...` trailer in commit messages;
   - no "Generated with Claude Code" line in PR descriptions;
   - no other mention of Claude as author, opener or contributor.
-- Commits use the repository owner's git identity only.
+- Commits use the repository owner's git identity only; an outside contributor uses their own.
 
-## Agnets Selection based on Jobs
+## Which model does which job
 
-- Orchestartor (Opus 5.6): Plan a Feature, Auth and Payments, Secuirty Audit, FrontEnd & UI, Nasty bug, Code Review
-- Sonnet 5.6: Building a Feature, Write Tests
-- Haiku 5.5: Searching The Codebase, Renames and Boilerplate
+- Opus runs the session as orchestrator and does these jobs, itself or in an Opus subagent: planning a feature, auth and payments, security audits, front end and UI, nasty bugs, code review.
+- Sonnet is for subagents only: building a defined piece of a feature, writing tests.
+- Haiku is for subagents only: searching the codebase, renames, boilerplate.
 - When to use subagents, and how many: follow the triggers and budget under "Subagents" in the global `~/.claude/CLAUDE.md`. The list above decides which model does which job.
 
 ## Running Tests
@@ -71,4 +70,4 @@ typedef struct {
 
 ## Constraint
 
-- dont add or remove files from stage 2 LLM Model under any conditions if you want to add docs add them in the docs folder in the rot of the repo
+- Don't add, change or remove files in `stage 2 LLM Model/` under any conditions. If you want to add docs, put them in the `docs/` folder at the root of the repo.

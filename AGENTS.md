@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Context for AI coding assistants working in PackGuard, in particular on **Stage 2 v8**. The human
-guide with the full steps is [`docs/stage2-v8-handoff.md`](docs/stage2-v8-handoff.md); the
-maintainer's own rules are in [`CLAUDE.md`](CLAUDE.md) and apply to you too.
+Context for AI coding assistants working in PackGuard, in particular on **Stage 2** and its test
+sets, which [`docs/stage2-v8-handoff.md`](docs/stage2-v8-handoff.md) describes. The maintainer's
+own rules are in [`CLAUDE.md`](CLAUDE.md) and apply to you too.
 
 ## What the project is
 
@@ -10,28 +10,23 @@ PackGuard flags malicious npm packages in two stages.
 
 | Part | Where | Language |
 |---|---|---|
-| Stage 1 scanner: NCD of package chunks against known malware | `src/`, `Makefile` | C |
-| CLI and TUI: runs Stage 1, then Stage 2 | `frontend/` | Rust |
-| Stage 2 model: fine-tuned code model, 8-bit ONNX, one folder per version | `stage 2 LLM Model/v1` to `v7.3` | Python |
-| Stage 1 experiments | `experiments/v1` to `v11` | Python, shell |
+| Stage 1 scanner: known and new mode compare package chunks with known malware (NCD); light mode uses two model files | `src/`, `models/`, `rules/`, `Makefile` | C |
+| Windows app: runs Stage 1, then Stage 2 | `frontend/` | Rust |
+| Stage 2 model: fine-tuned code model, 8-bit ONNX, one folder per version | `stage 2 LLM Model/` | Python |
+| Stage 1 experiments, one folder per version | `experiments/` | Python, shell |
 | Results and design notes | `docs/` | Markdown |
 | Specs for tasks | `specs/` | Markdown |
 | Dataset locations and filtering | `dataset_index.md` | Markdown |
 
-The current Stage 2 is **v7.3** (`stage 2 LLM Model/v7.3/`): Nano-Scout, then Beast-Verifier,
-then Titan-Judge, shipped threshold 0.50. Entry points:
+The current Stage 2 is **v8.2** (`stage 2 LLM Model/v8/`). How it was built and measured is in
+`stage 2 LLM Model/STAGE2_V8_TO_V8_2_EVOLUTION.md`. Entry points:
 
 - `record_builder.package_dir_to_record(path)`: reads one package folder into a record of chunks;
 - `stage2_filter.PackGuardStage2Model(model_dir, threshold=None, threads=N)`, with
   `predict_record_detailed(record)` returning `prob`, `flagged`, `tier_used`, `raw_max_prob`,
   `num_windows`, `window_probs`;
-- `stage2_filter.py --self-test` (31 probes), `stage2_scan_folder.py --packages DIR --out-dir DIR`.
-
-## The v8 task
-
-Build a Stage 2 v8 and measure it on the same test sets as v3 to v7.3, so it compares with
-[`docs/STAGE2_V7_3_RESULTS.md`](docs/STAGE2_V7_3_RESULTS.md). Done means a
-`docs/STAGE2_V8_RESULTS.md` in that file's format, with v8 next to v3, v6, v7, v7.1, v7.2 and v7.3.
+- `stage2_filter.py --self-test` (35 probes), `stage2_filter.py --reports DIR`,
+  `stage2_scan_folder.py --packages DIR --out-dir DIR`.
 
 ## Where the files are (on the tester's machine)
 
@@ -60,29 +55,30 @@ constants, which are used for imports.
 ## How to run the tests
 
 ```bash
-~/pg-venv/bin/python ~/pg-v73/v7.3/stage2_filter.py --self-test
-~/pg-venv/bin/python -I experiments/stage2-v8/flaw_check_v8.py score probes hooks transforms report \
-    --out-dir ~/pg-out/v8 --threads 3 --limit 20
+~/pg-venv/bin/python ~/pg-v8/stage2_filter.py --self-test
 ```
 
-`flaw_check_v8.py` is a copy of `flaw_check_v73.py` that loads v8 and adds a v7.3 column from
-`diag73/rows.jsonl`. Drop `--limit` for the full run, which takes many hours: run it with `nohup`
-or in `tmux`. `score` resumes from `rows.jsonl` if stopped. Keep scoring on CPU with 3 threads so
-latencies compare with the v7.x tables.
+`~/pg-v8/` is a copy of `stage 2 LLM Model/v8/` with the model installed by its `install_model.sh`.
+The harness `flaw_check_v73.py` measures v7.3; for another version, copy it into a folder under
+`experiments/` and load that version there. A full run takes many hours: use `nohup` or `tmux`.
+`score` resumes from `rows.jsonl` if stopped. Keep scoring on CPU with 3 threads so latencies
+compare with the v7.x tables.
 
-Other tests in the repository: `cd frontend && cargo test` (Rust CLI), `make` (Stage 1 build).
+Other tests in the repository: `cd frontend && cargo test` (Windows app), `make` (Stage 1 build).
 
 ## Rules
 
-- **Never add, change or remove files under `stage 2 LLM Model/`.** Put v8 code in
-  `experiments/stage2-v8/` and write docs in `docs/`. Read v7.3 from its folder or from a copy;
-  installers that write next to themselves run from a copy.
-- **Live malware.** `known/` and `new/` are real npm malware. Work with them only on Linux, WSL or
-  a VM. Never run `npm`, `node`, `npx` or any install script on a sample. Read them as bytes only.
+- **Never add, change or remove files under `stage 2 LLM Model/`.** Put new Stage 2 code in
+  a folder under `experiments/` and write docs in `docs/`. Read a version from its folder or from a
+  copy; installers that write next to themselves run from a copy.
+- **Live malware.** `known/` and `new/` are real npm malware. `CLAUDE.md` allows extracting samples
+  only inside WSL or on the project server. One exception: whoever tests Stage 2 may also use their
+  own Linux machine or a Linux VM for these test sets. Windows itself stays ruled out for everyone.
+  Never run `npm`, `node`, `npx` or any install script on a sample. Read them as bytes only.
 - **Never commit extracted samples, model weights or the test-set zip.** Only encrypted zips under
   100 MB belong in `data/`, and `data/` is stored byte for byte.
 - **Don't fit to the test sets.** They are for comparison, not training, tuning or picking a
-  threshold: every version since v3 was measured on them. Report numbers at v8's shipped threshold.
+  threshold: every version since v3 was measured on them. Report numbers at the shipped threshold.
 - **Count stubs the same way.** 1,200 harmless stubs (`known/encoded_loader`,
   `new/eval_decode`, `new/hex_loader`) are reported with and without; flagging one is a false
   alarm on harmless code.

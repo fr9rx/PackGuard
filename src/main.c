@@ -96,6 +96,7 @@ typedef struct {
 typedef struct {
     zip_options zips;
     int jobs;
+    int all_code;
     size_t nthreads;
     size_t near_k;
     size_t candidates;
@@ -175,14 +176,15 @@ static void usage(void)
             "                 <malware_dir>\n"
             "       packguard light --merge -o all.model <part.model>...\n"
             "       packguard scan --mode light [--model malware.model --model harmless.model]\n"
-            "                 [--false-alarms percent] [-j threads]\n"
+            "                 [--false-alarms percent] [--all-code] [-j threads]\n"
             "                 [-o report.json | -d report_dir | --jobs] <package_path>...\n"
             "       packguard rules --model malware.model [--json] [-o rules.txt]\n"
             "       packguard rules --model malware.model --set rules.txt [-o out.model]\n"
             "       packguard rules --check rules.txt [--json] [-o out]\n"
             "       packguard rules --model malware.model | --check rules.txt [-j threads]\n"
             "                 <package_path>...\n"
-            "       packguard clean <file>\n"
+            "       packguard clean <file>\n");
+    fprintf(stderr,
             "  Scores every .js/.cjs/.mjs file and the root package.json install scripts\n"
             "  of each package_path against every file of reference_dir by NCD. The\n"
             "  references are loaded once for all packages. A package_path is a folder,\n"
@@ -274,6 +276,8 @@ static void usage(void)
             "  --jobs        read package paths from standard input, one per line, until it\n"
             "                closes, and write reports, progress and errors to standard\n"
             "                output, one JSON object per line\n"
+            "  --all-code    light mode: the report of every package holds its code, not only\n"
+            "                that of a flagged one, so that stage 2 can read every package\n"
             "  -o  write the report of a single package to this file (default: stdout)\n"
             "  -d  write one report per package to report_dir/<package dir name>.json\n",
             DEFAULT_PASSWORD);
@@ -656,6 +660,10 @@ static int parse_args(int argc, char **argv, options *opt)
             opt->jobs = 1;
             continue;
         }
+        if (strcmp(a, "--all-code") == 0) {
+            opt->all_code = 1;
+            continue;
+        }
         int is_zip = parse_zip_option(argc, argv, &i, &opt->zips);
         if (is_zip < 0)
             return -1;
@@ -780,8 +788,8 @@ static int parse_args(int argc, char **argv, options *opt)
         fprintf(stderr, "packguard: --model needs --mode light, --mode known or one of the count models\n");
         return -1;
     }
-    if (!opt->light && (opt->model_count > 1 || opt->alarms >= 0.0)) {
-        fprintf(stderr, "packguard: two model files and --false-alarms need --mode light\n");
+    if (!opt->light && (opt->model_count > 1 || opt->alarms >= 0.0 || opt->all_code)) {
+        fprintf(stderr, "packguard: two model files, --false-alarms and --all-code need --mode light\n");
         return -1;
     }
     if (opt->light && (has_zips || opt->zips.benign.count > 0 || opt->benign_dir != NULL || opt->calibration_file != NULL)) {
@@ -2632,7 +2640,7 @@ static int run_light_scan(const options *opt)
     }
     const light_scan light = {.model_paths = paths, .model_count = count, .alarms = opt->alarms, .packages = opt->packages,
                               .package_count = opt->package_count, .out_file = opt->out_file, .out_dir = opt->out_dir,
-                              .jobs = opt->jobs, .nthreads = opt->nthreads};
+                              .jobs = opt->jobs, .all_code = opt->all_code, .nthreads = opt->nthreads};
     if (failures == 0)
         failures = scan_light(&light);
     else if (opt->jobs)

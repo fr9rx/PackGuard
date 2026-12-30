@@ -1,0 +1,113 @@
+{
+  "meta": {
+    "date": 1798312180,
+    "target": "npm @react-native-aria/switch@0.2.5",
+    "options": "--mode new -n 1",
+    "references": "full",
+    "stage2": false
+  },
+  "packages": [
+    {
+      "id": 16,
+      "name": "@react-native-aria/switch",
+      "version": "0.2.5",
+      "path": "C:\\Users\\fr9rx\\AppData\\Local\\PackGuard\\downloads\\11648-1798305785716873900\\15-@react-native-aria__switch@0.2.5.tgz",
+      "claims": null,
+      "verdict": {
+        "kind": "flagged_stage2_did_not_run",
+        "reason": "Stage 2 is switched off"
+      },
+      "score": 0.0,
+      "threshold": 0.5,
+      "score_view": "normalized",
+      "closest": {
+        "package": "@pluxee-design-system_core@10.9897.9889",
+        "group": null,
+        "ncd": 0.0
+      },
+      "install_rule": false,
+      "rule_hits": [
+        "net",
+        "eval"
+      ],
+      "count_model": null,
+      "benign_vetoed": 0,
+      "low_confidence": false,
+      "seconds": 0.964,
+      "stage2": null,
+      "flagged_chunks": 7,
+      "chunks": [
+        {
+          "view": "Normalised",
+          "file": "lib/module/index.js",
+          "start": 0,
+          "kind": "js",
+          "ncd": 0.0,
+          "threshold": 0.5,
+          "matched": "@pluxee-design-system_core@10.9897.9889/dist__esm__assets__animations__index.js",
+          "text_start": 0
+        },
+        {
+          "view": "Normalised",
+          "file": "lib/module/index.web.js",
+          "start": 0,
+          "kind": "js",
+          "ncd": 0.0,
+          "threshold": 0.5,
+          "matched": "@pluxee-design-system_core@10.9897.9889/dist__esm__assets__animations__index.js",
+          "text_start": 0
+        },
+        {
+          "view": "Normalised",
+          "file": "lib/commonjs/index.js",
+          "start": 0,
+          "kind": "js",
+          "ncd": 0.2739,
+          "threshold": 0.5,
+          "matched": "email-validated@1.0.4/lib__lib.min.js",
+          "text_start": 0
+        },
+        {
+          "view": "Normalised",
+          "file": "lib/commonjs/index.web.js",
+          "start": 0,
+          "kind": "js",
+          "ncd": 0.3048,
+          "threshold": 0.5,
+          "matched": "n8n-nodes-comfyui-illu@1.0.4/dist__index.js",
+          "text_start": 0
+        },
+        {
+          "view": "Normalised",
+          "file": "lib/commonjs/useSwitch.web.js",
+          "start": 0,
+          "kind": "js",
+          "ncd": 0.3917,
+          "threshold": 0.5,
+          "matched": "malicius-pdf@1.0.6/dist__bin__maliciuscode.js",
+          "text_start": 0
+        },
+        {
+          "view": "Normalised",
+          "file": "lib/module/useSwitch.web.js",
+          "start": 0,
+          "kind": "js",
+          "ncd": 0.4556,
+          "threshold": 0.5,
+          "matched": "web-eth-abi@4.3.0/lib__esm__coders__decode.js",
+          "text_start": 0
+        },
+        {
+          "view": "Normalised",
+          "file": "lib/commonjs/useSwitch.js",
+          "start": 0,
+          "kind": "js",
+          "ncd": 0.4853,
+          "threshold": 0.5,
+          "matched": "web-eth-abi@4.3.0/lib__commonjs__coders__decode.js",
+          "text_start": 0
+        }
+      ]
+    }
+  ]
+}

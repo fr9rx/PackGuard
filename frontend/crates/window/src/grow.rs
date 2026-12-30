@@ -4,6 +4,14 @@ use gpui::{
 };
 use packguard_glass::{PanelStyle, paint_panel};
 
+/// Returns where something lies while the box around it has grown to a scale around `origin`.
+pub fn scaled(bounds: Bounds<Pixels>, origin: Point<Pixels>, scale: f32) -> Bounds<Pixels> {
+    Bounds {
+        origin: origin + (bounds.origin - origin) * scale,
+        size: bounds.size.map(|length| length * scale),
+    }
+}
+
 /// Wraps `child` in glass and scales both around `origin`, so that the box grows out of that point.
 pub fn grow(child: impl IntoElement, style: PanelStyle, origin: Point<Pixels>, scale: f32) -> Grow {
     Grow {
@@ -72,13 +80,9 @@ impl Element for Grow {
         cx: &mut App,
     ) {
         let (origin, scale) = (self.origin, self.scale);
-        let scaled = Bounds {
-            origin: origin + (bounds.origin - origin) * scale,
-            size: bounds.size.map(|length| length * scale),
-        };
         paint_panel(
             window,
-            scaled,
+            scaled(bounds, origin, scale),
             PanelStyle {
                 scale,
                 ..self.style

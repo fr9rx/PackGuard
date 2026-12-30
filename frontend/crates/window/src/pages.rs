@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FontWeight, IntoElement, Window, div, prelude::*,
-    px, rgba, uniform_list,
+    AnyElement, App, ClickEvent, Context, Div, FontWeight, IntoElement, ScrollEvent, Window, div,
+    prelude::*, px, uniform_list,
 };
 use packguard_core::{
     history::ScanRecord,
@@ -10,19 +10,23 @@ use packguard_core::{
     references::{FULL_NEEDS_BYTES, HALF_NEEDS_BYTES, ReferenceSet},
     tools::Training,
 };
+use packguard_glass::PanelStyle;
 
 use crate::{
     MONO,
     app::{MODEL_PAGE, MOTION, PackGuard, RULES_PAGE, Stage2State, TOOL, Tool, fate_of},
+    code_ground,
     controls::{
-        Tone, button, heading, note, progress_bar, quiet_button, segments, some, switch, title,
+        Tone, button, glass, heading, note, progress_bar, quiet_button, segments, some, switch,
+        title,
     },
     flow::Fate,
     ink,
+    lively::{Held, Scroller, elastic},
     results::{code_rows, page_frame, verdict_text},
     rules::file_name,
     show::text_color,
-    soft, solid,
+    soft,
 };
 
 const TOOLS: [&str; 5] = ["Scan", "Calibrate", "Rules", "Light model", "Clean"];
@@ -36,12 +40,13 @@ pub(crate) fn press(
     Some(Box::new(listener))
 }
 
-/// Makes a solid box on a page for things that belong together.
+/// Makes a glass box on a page for things that belong together.
 pub(crate) fn card() -> Div {
     div()
+        .relative()
         .p(px(16.0))
         .rounded(px(18.0))
-        .bg(rgba(0x1d2025e6))
+        .child(glass(PanelStyle::card(18.0)))
         .flex()
         .flex_col()
         .gap(px(8.0))
@@ -73,8 +78,13 @@ pub fn date_text(seconds: u64) -> String {
 }
 
 impl PackGuard {
-    /// Makes a page that scrolls, with its heading.
-    fn scrolling_page(&self, name: &'static str, content: Vec<AnyElement>) -> AnyElement {
+    /// Makes a page that scrolls, and stretches when it is pulled past its ends.
+    fn scrolling_page(
+        &self,
+        name: &'static str,
+        content: Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         page_frame()
             .child(
                 div()
@@ -83,11 +93,15 @@ impl PackGuard {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.page_scroll)
+                    .on_scroll(cx.listener(|this, event: &ScrollEvent, window, _| {
+                        let scroll = &this.page_scroll;
+                        let (offset, most) = (scroll.offset(), scroll.max_offset());
+                        this.wheel(Scroller::Page, event, offset, most, window);
+                    }))
                     .p(px(20.0))
                     .flex()
                     .flex_col()
-                    .gap(px(12.0))
-                    .children(content),
+                    .child(elastic(content, 12.0, self.pull.of(Scroller::Page))),
             )
             .into_any_element()
     }
@@ -125,7 +139,7 @@ impl PackGuard {
             4 => content.extend(self.clean_part(cx)),
             _ => content.extend(self.scan_part(cx)),
         }
-        self.scrolling_page("advanced", content)
+        self.scrolling_page("advanced", content, cx)
     }
 
     /// Lists every option of a scan with its explanation, those the user sets first.
@@ -157,15 +171,15 @@ impl PackGuard {
                 self.number_problem(info.kind, field.read(cx).text())
                     .filter(|_| !is_off)
             });
-            let text = reason.map(str::to_owned).or(problem);
-            own = own.child(option_line(info, control, text));
+            own = own.child(option_line(info, control, reason, problem));
         }
         content.push(own.into_any_element());
         content.push(heading("Set elsewhere in the app").into_any_element());
         let mut others = card();
         for info in options().filter(|info| info.handled.is_some() && info.flag != "-B") {
             let by = note(format!("Set by {}", info.handled.unwrap_or_default()));
-            others = others.child(option_line(info, by.w(px(260.0)).into_any_element(), None));
+            let by = by.w(px(260.0)).into_any_element();
+            others = others.child(option_line(info, by, None, None));
         }
         content.push(others.into_any_element());
         content
@@ -343,7 +357,8 @@ impl PackGuard {
                 .tool_fields
                 .get(info.flag)
                 .and_then(|field| self.number_problem(info.kind, field.read(cx).text()));
-            options = options.child(option_line(info, self.calibrate_control(info, cx), problem));
+            let control = self.calibrate_control(info, cx);
+            options = options.child(option_line(info, control, None, problem));
         }
         let start = button(
             "calibrate",
@@ -489,12 +504,9 @@ impl PackGuard {
                 typed.or_else(|| light.conflict(info.flag).map(str::to_owned))
             });
             let is_raw = info.flag == "--fixed-names" && light.view == LightView::Raw;
-            let reason = is_raw.then(|| "Has no effect on the raw view.".to_owned());
-            options = options.child(option_line(
-                info,
-                self.model_control(info, cx),
-                reason.or(problem),
-            ));
+            let reason = is_raw.then_some("Has no effect on the raw view.");
+            let control = self.model_control(info, cx);
+            options = options.child(option_line(info, control, reason, problem));
         }
         let start = |id: &'static str,
                      text: &'static str,
@@ -758,7 +770,7 @@ impl PackGuard {
                         .flex_none()
                         .p(px(14.0))
                         .rounded(px(14.0))
-                        .bg(solid())
+                        .bg(code_ground())
                         .font_family(MONO)
                         .text_size(px(12.5))
                         .line_height(px(18.0))
@@ -804,7 +816,7 @@ impl PackGuard {
                 ))
                 .into_any_element(),
         ];
-        self.scrolling_page("setup", content)
+        self.scrolling_page("setup", content, cx)
     }
 
     /// Draws the choice between the full set, the half set and the user's own files.
@@ -895,11 +907,7 @@ impl PackGuard {
                     .flex()
                     .flex_col()
                     .gap(px(4.0))
-                    .child(div().font_weight(FontWeight::MEDIUM).child(if is_custom {
-                        "● Your own"
-                    } else {
-                        "○ Your own"
-                    }))
+                    .child(choice_name("Your own", is_custom))
                     .child(note(own))
                     .child(
                         div()
@@ -997,9 +1005,10 @@ impl PackGuard {
         let is_stop = share.is_some();
         card()
             .child(note(
-                "Stage 2 reads what Stage 1 flags and clears false alarms. It runs on this PC with Python \
-                 in a folder of its own. The setup downloads the model (147 MB) and its libraries. While it \
-                 runs it needs up to 1 GB of memory.",
+                "Stage 2 reads the code of every package, flagged by Stage 1 or not. What both flag is \
+                 malicious, what only one flags is flagged, and what neither flags is harmless. It takes a few \
+                 seconds for each package. It runs on this PC with Python in a folder of its own. The setup \
+                 downloads the model (147 MB) and its libraries. While it runs it needs up to 1 GB of memory.",
             ))
             .child(div().font_weight(FontWeight::MEDIUM).child(state))
             .child(note(text))
@@ -1024,11 +1033,11 @@ impl PackGuard {
         ];
         if self.past.is_empty() {
             content.push(card().child(note("No scans yet.")).into_any_element());
-            return self.scrolling_page("history", content);
+            return self.scrolling_page("history", content, cx);
         }
         let lines = self.past.iter().enumerate().map(|(index, record)| {
             let bad = count(record, Fate::Malicious);
-            let unsure = count(record, Fate::Unchecked);
+            let flagged = count(record, Fate::Flagged);
             let id = record.id.clone();
             let opened = record.id.clone();
             div()
@@ -1061,12 +1070,12 @@ impl PackGuard {
                         .text_color(soft())
                         .child(some(record.packages.len(), "package")),
                 )
-                .when(unsure > 0, |line| {
+                .when(flagged > 0, |line| {
                     line.child(
                         div()
                             .flex_none()
-                            .text_color(text_color(Fate::Unchecked))
-                            .child(format!("{unsure} unsure")),
+                            .text_color(text_color(Fate::Flagged))
+                            .child(format!("{flagged} flagged")),
                     )
                 })
                 .child(
@@ -1079,27 +1088,12 @@ impl PackGuard {
                         })
                         .child(format!("{bad} malicious")),
                 )
-                .child(quiet_button(
-                    "delete",
-                    "Delete",
-                    cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.delete_past(Some(id.clone()), cx);
-                    }),
-                ))
+                .child(self.hold_button("delete", "Hold to delete", Held::Past(id), cx))
         });
         content.push(card().children(lines).into_any_element());
-        content.push(
-            div()
-                .flex()
-                .child(button(
-                    "clear history",
-                    "Delete all",
-                    Tone::Danger,
-                    press(cx.listener(|this, _: &ClickEvent, _, cx| this.delete_past(None, cx))),
-                ))
-                .into_any_element(),
-        );
-        self.scrolling_page("history", content)
+        let clear = self.hold_button("clear history", "Hold to delete all", Held::History, cx);
+        content.push(div().flex().child(clear).into_any_element());
+        self.scrolling_page("history", content, cx)
     }
 
     /// Draws one past scan with its results, worst first.
@@ -1173,16 +1167,27 @@ impl PackGuard {
                     )
                     .child(note(meta.target.clone()))
                     .child(note(format!(
-                        "Options: {} · References: {} · Stage 2 {stage2}",
+                        "Options: {}. References: {}. Stage 2: {stage2}.",
                         meta.options, meta.references
                     )))
                     .child(
                         div()
                             .flex_1()
                             .min_h_0()
-                            .rounded(px(14.0))
-                            .bg(solid())
-                            .child(list.size_full()),
+                            .relative()
+                            .child(glass(PanelStyle::well(14.0)))
+                            .overflow_hidden()
+                            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, _| {
+                                let scroll = this.past_scroll.0.borrow().base_handle.clone();
+                                let (offset, most) = (scroll.offset(), scroll.max_offset());
+                                this.wheel(Scroller::Page, event, offset, most, window);
+                            }))
+                            .child(
+                                list.track_scroll(&self.past_scroll)
+                                    .size_full()
+                                    .relative()
+                                    .top(px(self.pull.of(Scroller::Page))),
+                            ),
                     ),
             )
             .into_any_element()
@@ -1202,12 +1207,15 @@ fn count(record: &ScanRecord, fate: Fate) -> usize {
         .count()
 }
 
-/// Makes the line of one option: name and flag, what it does, its control, and why it cannot be used.
+/// Makes the line of one option: name and flag, what it does, its control, and why it has no effect now or else what is
+/// wrong with what was typed.
 fn option_line(
     info: &OptionInfo,
     control: AnyElement,
+    idle: Option<&'static str>,
     problem: Option<String>,
 ) -> impl IntoElement {
+    let problem = problem.filter(|_| idle.is_none());
     div()
         .py(px(4.0))
         .flex()
@@ -1227,6 +1235,7 @@ fn option_line(
                         .child(PackGuard::flag_text(info.flag)),
                 )
                 .child(note(info.help))
+                .children(idle.map(|idle| note(idle).text_color(ink())))
                 .children(
                     problem.map(|problem| note(problem).text_color(text_color(Fate::Flagged))),
                 ),
@@ -1242,7 +1251,6 @@ fn choice_line(
     is_there: bool,
     on_press: Option<Press>,
 ) -> impl IntoElement {
-    let mark = if is_chosen { "●" } else { "○" };
     let on_press = on_press.filter(|_| is_there);
     div()
         .flex()
@@ -1252,19 +1260,36 @@ fn choice_line(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(
-                    div()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(format!("{mark} {name}")),
-                )
+                .child(choice_name(name, is_chosen))
                 .child(note(text)),
         )
-        .child(button(
-            name,
-            if is_chosen { "In use" } else { "Use" },
-            if is_chosen { Tone::Main } else { Tone::Plain },
-            on_press,
-        ))
+        .map(|line| {
+            if is_chosen {
+                line.child(note("In use").px(px(16.0)))
+            } else {
+                line.child(button(name, "Use", Tone::Plain, on_press))
+            }
+        })
+}
+
+/// Makes the name of something that can be chosen, behind a circle that is filled when it is.
+fn choice_name(name: &'static str, is_chosen: bool) -> Div {
+    let circle = div()
+        .flex_none()
+        .size(px(13.0))
+        .rounded(px(6.5))
+        .border_1()
+        .border_color(soft())
+        .p(px(2.5))
+        .when(is_chosen, |circle| {
+            circle.child(div().size_full().rounded(px(3.0)).bg(ink()))
+        });
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(circle)
+        .child(div().font_weight(FontWeight::MEDIUM).child(name))
 }
 
 /// Shows the progress and the result of a tool, with a button that uses the result.

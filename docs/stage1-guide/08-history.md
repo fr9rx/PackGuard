@@ -1,4 +1,4 @@
-# 8. History: v1 to v21, the experiment behind each feature
+# 8. History: v1 to v22, the experiment behind each feature
 
 Every feature in Stage 1 exists because an experiment showed a gap. This chapter tells that story
 in order. For each version: the question, what changed, how it was measured, the result and the
@@ -27,10 +27,11 @@ lesson. Learn the one-line summaries in the table first; the sections give the d
 | v19 | 2026-12-26/27 | What do install scripts start, and can counts judge their commands? | Counts beat the keyword rule, 185 against 173 of 207, with fewer false alarms; the rule on started files fails |
 | v20 | 2026-12-28 | Is it right to hide names that nobody can rename? | No: with visible names 1,753 instead of 1,717 of 2,000, but 152 instead of 134 of 1,949 harmless ones flagged. On; points for telling words fail, off |
 | v21 | 2026-12-29/30 | Can two small files replace the malware on the user's disk? | Partly: 80.5% of the locked test at 2.9% false alarms on random npm packages; the goal was 95% at 2%, so it is an option |
+| v22 | 2026-12-30 | Do fewer, sharper rules do as well? What does Stage 2 find when it reads every package? | 47 rules instead of 175 catch one or two points less and flag a quarter as many harmless packages by themselves. Stage 2 on everything lifts the newest malware from 70% to 76% |
 
 **The story in four acts.** v1 to v6 built the detector. v7 to v11 measured it properly and cleaned up its false alarms. v19 went where the last misses are,
 the install scripts. Between them, v12 to v18 tried to go deeper into the code, and only one of them raised recall on the test sets. It was the simplest: switching on a rule that had
-been in the program since v5. v20 went back to v4 and corrected its central idea: hide what can be renamed, and only that. v21 asked something new: how far does one get without any reference?
+been in the program since v5. v20 went back to v4 and corrected its central idea: hide what can be renamed, and only that. v21 asked something new: how far does one get without any reference? v22 cut its rules down to the sharp ones and let Stage 2 read every package.
 
 ## 8.1 v1: does it work at all?
 
@@ -529,7 +530,35 @@ unless reaching it flags the package.
 **Lesson.** Brute force has a ceiling. More of the same data moved the counts by a point or two, a new way of looking (the whole package, not a piece of it) by twenty. And a test part has to be newer than *everything* that was counted, not
 only different: 408 of the 577 packages that were added late are newer than the start of the check set. Without them it falls from 90.3% to 89.6%, so every number for the check set and the locked test comes from a file without them.
 
-## 8.22 The pattern across versions
+## 8.22 v22: fewer rules, and two stages that both look
+
+**Question.** Two of them, both yours. The last 67 rules of v21 had gained nothing, because all checks share one budget of false alarms: do fewer and sharper rules do as well? And why should Stage 2 only read what Stage 1 flags, when
+Stage 1 misses about 30% of the newest malware?
+
+**Change.** The 136 rules that v21 had tried were counted on 107,877 harmless packages, more than twice as many as before, and picked again one by one: a rule has to find at least 3 malware names that the others miss, and at least one for every harmless
+package it flags. 47 are left, all strong. And the app now puts **every** package to both stages. Both flag it: malicious. One does: flagged. Neither: harmless.
+
+**Results** (`experiments/v22/README.md`), at 2% false alarms, with a malware file that knows none of the late packages:
+
+| | v21, 175 rules | v22, 47 rules |
+|---|---|---|
+| Check set | 89.3% | 88.3% |
+| Newest malware | 71.3% | 70.1% |
+| Harmless check packages that the rules flag by themselves | 51 of 3,000 | 13 of 3,000 |
+
+| Of the newest malware, 338 packages | Share |
+|---|---|
+| Light mode flags | 70% |
+| Stage 2 flags, reading everything | 51% |
+| Both: "malicious" | 45% |
+| Only one: "flagged" | 31% |
+| Neither: shown as "harmless" | **24%** |
+
+**What it means.** The second stage used to be a filter, so it could only lose malware: of the 70% that light mode found, 45% were left. Now it adds: 76% are at least flagged. The price is one more point of harmless packages that are shown as "flagged".
+
+**Lesson.** Two weak judges that make different mistakes are worth more side by side than one behind the other. And a package that both pass is *not proven harmless*: one of four of the newest malware packages passes both.
+
+## 8.23 The pattern across versions
 
 Read the table at the top again and notice the rhythm:
 

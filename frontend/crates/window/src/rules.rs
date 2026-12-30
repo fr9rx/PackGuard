@@ -7,7 +7,7 @@ use std::{
 
 use gpui::{
     AppContext as _, Context, Entity, Focusable as _, ListAlignment, ListOffset, ListState,
-    PathPromptOptions, Subscription, Window, px,
+    PathPromptOptions, Pixels, Point, Subscription, Window, px,
 };
 use packguard_core::{
     rule_jobs::{self, RuleEvent, RuleJob, Tried},
@@ -19,7 +19,7 @@ use crate::{
     app::{PackGuard, RULES_PAGE, STRENGTH, View},
     controls::some,
     field::{Field, FieldEvent},
-    motion::Spring,
+    lively::Popup,
 };
 
 pub const ROW: f32 = 62.0;
@@ -53,7 +53,7 @@ pub struct TextFields {
     _typed: [Subscription; 2],
 }
 
-/// The rule that is being changed: its number and the fields for what it says.
+/// The rule that is being changed: its number, the fields for what it says, and the menu with the actions.
 pub struct OpenRule {
     pub index: usize,
     pub name: Entity<Field>,
@@ -62,7 +62,7 @@ pub struct OpenRule {
     pub condition: Entity<Field>,
     pub texts: Vec<TextFields>,
     pub search: Entity<Field>,
-    pub is_picking: bool,
+    pub menu: Option<Popup>,
     _typed: Vec<Subscription>,
 }
 
@@ -176,6 +176,22 @@ impl Rules {
 
     pub fn is_opening(&self) -> bool {
         self.opening.is_some()
+    }
+
+    /// Lets the menu of actions shrink away. Returns whether it was open.
+    pub(crate) fn close_actions(&mut self) -> bool {
+        let menu = self.open.as_mut().and_then(|open| open.menu.as_mut());
+        menu.is_some_and(|menu| std::mem::take(&mut menu.is_open))
+    }
+
+    /// Moves the menu of actions on by `dt` seconds. Returns whether it still moves.
+    pub(crate) fn tick(&mut self, dt: f32, calm: bool) -> bool {
+        let Some(open) = &mut self.open else {
+            return false;
+        };
+        let moves = open.menu.as_mut().is_some_and(|menu| menu.tick(dt, calm));
+        let is_gone = open.menu.take_if(|menu| menu.is_gone()).is_some();
+        moves || is_gone
     }
 
     pub fn is_saving(&self) -> bool {
@@ -736,14 +752,13 @@ impl PackGuard {
                 group: field("other", 1, &rule.group),
                 about: field("What the rule finds, in a sentence", 1, &rule.about),
                 condition: field("such as env.all -> web.send", 4, &rule.condition),
-                search: field("Search, such as web or file", 1, ""),
+                search: cx.new(|cx| Field::new("Search, such as web or file", 1, cx).bare()),
                 texts: Vec::new(),
-                is_picking: false,
+                menu: None,
                 _typed: all_typed,
             });
             self.make_text_fields(cx);
-            let strength = Spring::at(self.rules.strength() as f32);
-            self.knobs.insert(STRENGTH, strength);
+            self.rest_knob(STRENGTH);
         }
         self.arrange_rules(cx);
         if let Some(index) = index.or(last) {
@@ -840,6 +855,8 @@ impl PackGuard {
         if let Some(entry) = entries.and_then(|entries| entries.get(index)) {
             let mut rule = entry.rule.clone();
             rule.off = !rule.off;
+            let on = f32::from(u8::from(!rule.off));
+            self.slide(format!("rule {index}"), 1.0 - on, on);
             self.set_rule(index, rule, cx);
         }
     }
@@ -873,10 +890,18 @@ impl PackGuard {
         self.make_text_fields(cx);
     }
 
-    /// Shows or hides the list of actions for the condition of the open rule.
-    pub fn toggle_actions(&mut self, cx: &mut Context<Self>) {
-        if let Some(open) = &mut self.rules.open {
-            open.is_picking = !open.is_picking;
+    /// Shows or hides the menu of actions for the condition of the open rule. It grows out of a place in the window.
+    pub fn toggle_actions(
+        &mut self,
+        origin: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.rules.close_actions()
+            && let Some(open) = &mut self.rules.open
+        {
+            open.menu = Some(Popup::new(origin, self.calm));
+            open.search.focus_handle(cx).focus(window, cx);
         }
         cx.notify();
     }
@@ -921,7 +946,10 @@ impl PackGuard {
         let Some(book) = &mut self.rules.book else {
             return;
         };
-        if book.entries()[index].is_deleted {
+        let Some(entry) = book.entries().get(index) else {
+            return;
+        };
+        if entry.is_deleted {
             book.restore(index);
         } else {
             book.delete(index);
@@ -1150,6 +1178,31 @@ mod tests {
             let condition = &app.rules.open_rule().unwrap().condition;
             assert_eq!(condition.trim_end(), "$bc and $b and web.send");
         });
+    }
+
+    #[gpui::test]
+    fn the_keys_still_work_after_the_menu_of_actions_is_gone(cx: &mut TestAppContext) {
+        let (view, cx) = window(SOURCE, cx);
+        view.update_in(cx, |app, window, cx| {
+            window.activate_window();
+            app.open_rule(Some(0), cx);
+            app.toggle_actions(Point::default(), window, cx);
+        });
+        cx.run_until_parked();
+        for _ in 0..4 {
+            cx.simulate_keystrokes("escape");
+            view.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+        view.read_with(cx, |app, _| {
+            assert!(app.rules.open.as_ref().unwrap().menu.is_none());
+        });
+        cx.simulate_keystrokes("ctrl-2");
+        view.read_with(cx, |app, _| assert_eq!(app.view, View::List));
+        cx.simulate_keystrokes("ctrl-f");
+        view.read_with(cx, |app, _| assert!(app.is_searching));
+        cx.simulate_keystrokes("escape");
+        view.read_with(cx, |app, _| assert!(!app.is_searching));
     }
 
     #[gpui::test]

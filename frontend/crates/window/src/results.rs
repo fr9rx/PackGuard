@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FontWeight, IntoElement, SharedString, Window, div,
-    point, prelude::*, px, rgb, rgba, uniform_list,
+    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, FontWeight, IntoElement,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, SharedString,
+    Window, canvas, div, fill, point, prelude::*, px, rgba, uniform_list,
 };
 use packguard_core::report::{
     BehaviourAnswer, CommandAnswer, CountAnswer, CountShape, InstallTrace, PackageResult, RuleHit,
@@ -13,12 +14,14 @@ use packguard_glass::PanelStyle;
 use crate::{
     MONO,
     app::{BAR_HEIGHT, EDGE, FILTER, FILTERS, PANEL_WIDTH, PackGuard, Phase},
-    controls::{Tone, button, glass, note, quiet_button, segments, some, title},
+    code_ground,
+    controls::{Tone, button, glass, note, quiet_button, reachable, segments, some, title},
     flow::Fate,
     grow::grow,
     ink,
+    lively::{Scroller, growing, magnifier, shimmer},
     show::text_color,
-    soft, solid,
+    soft,
 };
 
 const ROW: f32 = 40.0;
@@ -33,45 +36,67 @@ const RULES_SHOWN: usize = 4;
 const SHAPES_TITLE: &str = "What weighed most in the count model's score";
 const SHAPES_NOTE: &str = "Shapes of code and their weight. None of them is a reason on its own.";
 
-/// Returns a verdict in a few words.
+/// Returns a verdict in a few words, with which stage it comes from where only one spoke.
 pub fn verdict_text(verdict: &Verdict) -> &'static str {
     match verdict {
-        Verdict::Safe => "Not flagged",
-        Verdict::ClearedByStage2 => "Cleared by Stage 2",
+        Verdict::Harmless => "Harmless",
+        Verdict::NotFlagged(_) => "Not flagged by Stage 1",
         Verdict::Malicious => "Malicious",
-        Verdict::FlaggedStage2DidNotRun(_) => "Flagged, not confirmed",
+        Verdict::FlaggedByStage1 => "Flagged by Stage 1 only",
+        Verdict::FlaggedByStage2 => "Flagged by Stage 2 only",
+        Verdict::FlaggedStage2DidNotRun(_) => "Flagged by Stage 1",
         Verdict::Failed(_) => "Not judged",
     }
 }
 
-/// Returns what a verdict means and rests on, in a sentence or two.
+/// Returns a reason as the end of a text: with a space before it and one full stop behind it, or nothing.
+fn because(reason: &str) -> String {
+    let reason = reason.trim().trim_end_matches('.');
+    if reason.is_empty() {
+        String::new()
+    } else {
+        format!(" {reason}.")
+    }
+}
+
+/// Returns what a verdict means and rests on, in a few sentences.
 fn verdict_reason(result: &PackageResult) -> String {
-    match &result.verdict {
-        Verdict::Safe if result.model.is_some() => {
-            "Stage 1 judged this package with the model files and did not flag it. That is no proof \
-             that the package is harmless."
+    let part = if result.stage2.is_some_and(|answer| answer.is_part) {
+        " Stage 2 read only a part of its code, because there is so much of it."
+    } else {
+        ""
+    };
+    let text: String = match &result.verdict {
+        Verdict::Harmless => {
+            "Neither stage flagged this package. No scanner finds everything, so this is no guarantee.".into()
+        }
+        Verdict::NotFlagged(reason) => format!(
+            "Stage 1 did not flag this package. Stage 2 did not check it, so it is not called harmless.{}",
+            because(reason.as_deref().unwrap_or_default())
+        ),
+        Verdict::FlaggedByStage1 => {
+            "Only Stage 1 flagged this package. Stage 2 read its code and did not find it malicious. This can be \
+             a false alarm, or malware that Stage 2 does not know. Look at the reasons below before you use it."
                 .into()
         }
-        Verdict::Safe => {
-            "Stage 1 found nothing close enough to known malware. That is no proof that the \
-                          package is harmless."
+        Verdict::FlaggedByStage2 => {
+            "Only Stage 2 flagged this package. It read the code and finds it malicious, while Stage 1 knows \
+             nothing like it. Look at the package before you use it."
                 .into()
-        }
-        Verdict::ClearedByStage2 => {
-            "Stage 1 flagged this package, and Stage 2 judged it to be a false alarm.".into()
         }
         Verdict::Malicious => {
-            "Stage 1 flagged this package, and Stage 2 confirmed it. Do not install or run it."
-                .into()
+            "Both stages flagged this package. Do not install or run it.".into()
         }
         Verdict::FlaggedStage2DidNotRun(reason) => format!(
-            "Stage 1 flagged this package. Stage 2 did not run, so it is neither confirmed nor cleared: \
-             treat it as suspicious. {reason}"
+            "Stage 1 flagged this package. Stage 2 did not check it, so treat it as suspicious.{}",
+            because(reason)
         ),
-        Verdict::Failed(message) => {
-            format!("This package could not be judged, so nothing is known about it. {message}")
-        }
-    }
+        Verdict::Failed(message) => format!(
+            "This package could not be judged, so nothing is known about it.{}",
+            because(message)
+        ),
+    };
+    text + part
 }
 
 /// Returns a number with three decimals, or a dash.
@@ -514,7 +539,7 @@ pub fn page_frame() -> Div {
         .top(px(BAR_HEIGHT + 2.0 * EDGE - 2.0))
         .bottom(px(EDGE))
         .occlude()
-        .child(glass(PanelStyle::new(24.0, 12.0)))
+        .child(glass(PanelStyle::new(24.0, 6.0)))
 }
 
 /// Makes a coloured point for a fate.
@@ -524,6 +549,34 @@ fn fate_point(fate: Fate) -> Div {
         .size(px(10.0))
         .rounded(px(5.0))
         .bg(text_color(fate))
+}
+
+/// Lets the box with the reasons follow the pointer, wherever it goes, until its button is let go.
+fn follow_pointer(view: Entity<PackGuard>) -> impl IntoElement {
+    let paint = move |_: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        let let_go = view.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
+            view.update(cx, |this, cx| {
+                if let Some(detail) = &mut this.detail {
+                    if event.pressed_button == Some(MouseButton::Left) {
+                        detail.drag.follow(event.position);
+                    } else {
+                        detail.drag.grabbed = None;
+                    }
+                    cx.notify();
+                }
+            });
+        });
+        window.on_mouse_event(move |_: &MouseUpEvent, _, _, cx| {
+            let_go.update(cx, |this, cx| {
+                if let Some(detail) = &mut this.detail {
+                    detail.drag.grabbed = None;
+                    cx.notify();
+                }
+            });
+        });
+    };
+    canvas(|_, _, _| {}, paint).absolute().size_0()
 }
 
 impl PackGuard {
@@ -542,7 +595,7 @@ impl PackGuard {
             .flex_wrap()
             .items_center()
             .gap(px(12.0))
-            .child(div().w(px(230.0)).child(self.search.clone()))
+            .child(self.search_box(cx))
             .child(segments(
                 FILTER,
                 &FILTERS,
@@ -583,6 +636,55 @@ impl PackGuard {
             .into_any_element()
     }
 
+    /// Draws the search of the list: a round button with a magnifying glass that unrolls into the field, so that what is
+    /// next to it makes room.
+    fn search_box(&self, cx: &mut Context<Self>) -> AnyElement {
+        const CLOSED: f32 = 38.0;
+        const OPEN: f32 = 236.0;
+        let share = self.unroll.value;
+        let wide = (CLOSED + (OPEN - CLOSED) * share).max(CLOSED);
+        let is_open = self.is_searching || share > 0.0;
+        let icon = magnifier(if self.is_searching { ink() } else { soft() });
+        let opened = div()
+            .id("search by name")
+            .relative()
+            .flex_none()
+            .w(px(wide))
+            .h(px(CLOSED))
+            .rounded(px(CLOSED / 2.0))
+            .overflow_hidden()
+            .child(glass(PanelStyle::well(CLOSED / 2.0)))
+            .when(is_open, |shown| {
+                let field = div()
+                    .absolute()
+                    .left(px(CLOSED - 14.0))
+                    .w(px(OPEN - CLOSED + 10.0));
+                shown.child(field.child(self.search.clone()))
+            })
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .size(px(CLOSED - 4.0))
+                    .child(icon),
+            );
+        if is_open {
+            let edge = if self.is_searching {
+                rgba(0xc0c5cdff)
+            } else {
+                rgba(0x00000000)
+            };
+            return opened.border_2().border_color(edge).into_any_element();
+        }
+        reachable(opened)
+            .role(gpui::Role::Button)
+            .aria_label("Search by name")
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_search(window, cx)))
+            .into_any_element()
+    }
+
     /// Says why the list is empty.
     fn empty_list(&self) -> impl IntoElement {
         let text = if !self.rows.is_empty() {
@@ -618,41 +720,67 @@ impl PackGuard {
             .child(column("Stage 2", 60.0))
     }
 
-    /// Draws the rows that are in sight.
+    /// Draws the rows that are in sight. When one that waits comes into sight while nothing moves, it starts to shimmer.
     fn rows_list(&self, cx: &mut Context<Self>) -> AnyElement {
         let view = cx.entity();
-        let rows = move |range: std::ops::Range<usize>, _: &mut Window, cx: &mut App| {
+        let rows = move |range: std::ops::Range<usize>, window: &mut Window, cx: &mut App| {
             let this = view.read(cx);
             let shown = range.filter_map(|index| Some((index, *this.order.get(index)?)));
-            shown
+            let lines = shown
                 .map(|(index, row)| this.list_row(index, row, view.clone()))
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            if this.shimmers.get() && !this.animating {
+                window.request_animation_frame();
+            }
+            lines
         };
         div()
             .flex_1()
             .min_h_0()
-            .rounded(px(14.0))
-            .bg(solid())
+            .relative()
+            .child(glass(PanelStyle::well(14.0)))
+            .overflow_hidden()
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, _| {
+                let scroll = this.list_scroll.0.borrow().base_handle.clone();
+                let (offset, most) = (scroll.offset(), scroll.max_offset());
+                this.wheel(Scroller::Page, event, offset, most, window);
+            }))
             .child(
                 uniform_list("results", self.order.len(), rows)
                     .track_scroll(&self.list_scroll)
-                    .size_full(),
+                    .size_full()
+                    .relative()
+                    .top(px(self.pull.of(Scroller::Page))),
             )
             .into_any_element()
     }
 
-    /// Draws one row of the list.
+    /// Draws one row of the list. Where something is not known yet a grey bar shimmers in the place it will have.
     fn list_row(&self, index: usize, row: usize, view: gpui::Entity<Self>) -> AnyElement {
         let package = &self.rows[row];
         let result = package.result.as_deref();
         let verdict = match (result, package.fate) {
             (Some(result), _) => verdict_text(&result.verdict),
-            (None, Fate::Flagged) => "Flagged, Stage 2 is reading",
+            (None, Fate::Suspect) => "Flagged, Stage 2 reads",
+            (None, Fate::Passed) => "Stage 2 reads",
             _ => "Waiting",
         };
-        let score = result.and_then(|result| result.score);
+        let score = result.map_or(package.score, |result| result.score);
         let stage2 = result.and_then(|result| result.stage2.as_ref());
         let is_picked = self.picked == Some(row);
+        let waits = result.is_none() && !self.calm;
+        let is_queued = waits && package.fate == Fate::Queued;
+        if waits {
+            self.shimmers.set(true);
+        }
+        let shown = self.freshness(package);
+        let cell = |wide: f32, bar: Option<f32>, text: String| {
+            let cell = div().flex_none().w(px(wide));
+            match bar {
+                Some(bar) => cell.child(shimmer(bar, self.clock)),
+                None => cell.truncate().opacity(shown).child(text),
+            }
+        };
         div()
             .id(index)
             .h(px(ROW))
@@ -689,20 +817,17 @@ impl PackGuard {
                     })),
             )
             .child(
-                div()
-                    .flex_none()
-                    .w(px(170.0))
-                    .truncate()
-                    .text_color(text_color(package.fate))
-                    .child(verdict),
+                cell(170.0, is_queued.then_some(112.0), verdict.into())
+                    .id("verdict")
+                    .aria_label(verdict)
+                    .text_color(text_color(package.fate)),
             )
-            .child(div().flex_none().w(px(66.0)).child(three(score)))
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(60.0))
-                    .child(stage2.map_or_else(|| "–".into(), |answer| percent(answer.prob))),
-            )
+            .child(cell(66.0, is_queued.then_some(40.0), three(score)))
+            .child(cell(
+                60.0,
+                waits.then_some(42.0),
+                stage2.map_or_else(|| "–".into(), |answer| percent(answer.prob)),
+            ))
             .into_any_element()
     }
 
@@ -734,11 +859,14 @@ impl PackGuard {
             height - top - 2.0 * EDGE
         }
         .min(height - top - EDGE);
-        let from = f32::from(detail.origin.x) - wide / 2.0;
-        let x = from.clamp(left, (width - wide - EDGE).max(left));
-        let y =
-            (f32::from(detail.origin.y) - tall / 2.0).clamp(top, (height - tall - EDGE).max(top));
-        let grown = detail.grown.value.max(0.0);
+        let origin = detail.popup.origin;
+        let from = f32::from(origin.x) - wide / 2.0;
+        let x = from.clamp(left, (width - wide - EDGE).max(left)) + detail.drag.moved[0];
+        let x = x.clamp(left - wide + 200.0, width - 200.0);
+        let y = (f32::from(origin.y) - tall / 2.0).clamp(top, (height - tall - EDGE).max(top));
+        let y = (y + detail.drag.moved[1]).clamp(EDGE, height - 80.0);
+        let grown = detail.popup.grown.value.max(0.0);
+        let color = text_color(package.fate);
         let version = if package.version.is_empty() {
             "no version".into()
         } else {
@@ -754,10 +882,30 @@ impl PackGuard {
             .gap(px(12.0))
             .child(
                 div()
+                    .id("handle")
                     .flex()
                     .items_center()
                     .gap(px(10.0))
-                    .child(fate_point(package.fate))
+                    .cursor_grab()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                            if let Some(detail) = &mut this.detail {
+                                detail.drag.grab(event.position);
+                                cx.notify();
+                            }
+                        }),
+                    )
+                    .when(detail.drag.grabbed.is_some(), |handle| {
+                        handle.child(follow_pointer(cx.entity()))
+                    })
+                    .child(div().relative().flex_none().size(px(10.0)).child(growing(
+                        &detail.popup,
+                        move |bounds, scale, window| {
+                            let point = fill(bounds, color);
+                            window.paint_quad(point.corner_radii(px(5.0 * scale)));
+                        },
+                    )))
                     .child(title(package.name.clone()).truncate())
                     .child(div().flex_none().text_color(soft()).child(version))
                     .child(div().flex_1())
@@ -774,7 +922,7 @@ impl PackGuard {
                 div()
                     .text_size(px(17.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(text_color(package.fate))
+                    .text_color(color)
                     .child(verdict_text(&result.verdict)),
             )
             .child(div().child(verdict_reason(result)))
@@ -788,8 +936,9 @@ impl PackGuard {
             })
             .when(scrolls, |content| content.overflow_y_scroll());
         let mut style = PanelStyle::new(26.0, 14.0).opacity((grown * 3.0).min(1.0));
-        style.tint[3] = 0.62;
-        let boxed = grow(content, style, detail.origin, grown);
+        style.tint[3] = 0.56;
+        style.turn = detail.drag.tilt.value;
+        let boxed = grow(content, style, origin, grown);
         Some(
             div()
                 .absolute()
@@ -933,7 +1082,7 @@ impl PackGuard {
             View::Ast => " (AST view; the closest part of the file is shown)",
         };
         let place = format!(
-            "{} from byte {}{view} · distance {:.3}, limit {:.3} · like {}",
+            "{} from byte {}{view}. Distance {:.3}, limit {:.3}. Like {}",
             chunk.file, source.text_start, chunk.ncd, chunk.threshold, chunk.matched
         );
         let list = uniform_list("code", length, move |range, _, _| {
@@ -973,17 +1122,26 @@ impl PackGuard {
             .child(note(place).line_clamp(2))
             .child(
                 div()
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .py(px(8.0))
-                    .rounded(px(14.0))
-                    .bg(rgb(0x15171a))
-                    .font_family(MONO)
-                    .text_size(px(12.5))
-                    .line_height(px(CODE_ROW))
-                    .text_color(ink())
-                    .overflow_hidden()
-                    .child(list.track_scroll(&self.code_scroll).size_full()),
+                    .children(self.detail.as_ref().map(|detail| {
+                        growing(&detail.popup, |bounds, scale, window| {
+                            let ground = fill(bounds, code_ground());
+                            window.paint_quad(ground.corner_radii(px(14.0 * scale)));
+                        })
+                    }))
+                    .child(
+                        div()
+                            .size_full()
+                            .py(px(8.0))
+                            .font_family(MONO)
+                            .text_size(px(12.5))
+                            .line_height(px(CODE_ROW))
+                            .text_color(ink())
+                            .overflow_hidden()
+                            .child(list.track_scroll(&self.code_scroll).size_full()),
+                    ),
             )
     }
 }
@@ -996,6 +1154,7 @@ fn percent(share: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use packguard_core::report::Stage2Answer;
 
     #[test]
     fn code_is_broken_into_rows_and_hides_nothing() {
@@ -1039,7 +1198,7 @@ mod tests {
         assert!(text.starts_with("flagged") && text.contains("curl -s x.invalid | sh \u{fffd}"));
         answer.text = "a ".repeat(5000);
         assert!(command_text(&answer).chars().count() < COMMAND_LETTERS + 80);
-        let mut result = PackageResult::bare(1, "a", "1.0.0", "a".into(), Verdict::Safe);
+        let mut result = PackageResult::bare(1, "a", "1.0.0", "a".into(), Verdict::Harmless);
         assert_eq!(rule_text(&result), "did not fire");
         result.install_rule = true;
         assert_eq!(rule_text(&result), "fired");
@@ -1091,7 +1250,7 @@ mod tests {
 
     #[test]
     fn code_started_at_install_has_a_line_of_its_own_only_when_there_is_some() {
-        let mut result = PackageResult::bare(1, "a", "1.0.0", "a".into(), Verdict::Safe);
+        let mut result = PackageResult::bare(1, "a", "1.0.0", "a".into(), Verdict::Harmless);
         assert!(script_facts(&result).is_empty());
         let mut answer = StartedAnswer {
             score: Some(0.81),
@@ -1270,25 +1429,55 @@ mod tests {
     }
 
     #[test]
-    fn a_result_of_light_mode_names_its_model_and_was_judged() {
-        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+    fn a_result_of_light_mode_names_its_model() {
+        let verdict = Verdict::NotFlagged(None);
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), verdict);
         assert!(model_fact(&result).is_none());
         result.model = Some("4fe8d0905583b782".into());
         assert!(model_fact(&result).unwrap().1.contains("4fe8d0905583b782"));
-        let text = verdict_reason(&result);
-        assert!(text.contains("did not flag") && !text.contains("known malware"));
     }
 
     #[test]
-    fn a_package_that_was_not_confirmed_is_never_called_safe() {
+    fn only_a_package_that_both_stages_passed_is_called_harmless() {
         for verdict in [
+            Verdict::Malicious,
+            Verdict::FlaggedByStage1,
+            Verdict::FlaggedByStage2,
             Verdict::FlaggedStage2DidNotRun("off".into()),
+            Verdict::NotFlagged(Some("off".into())),
             Verdict::Failed("damaged".into()),
         ] {
+            let short = verdict_text(&verdict).to_lowercase();
             let result = PackageResult::bare(1, "x", "1.0.0", "x".into(), verdict);
             let text = verdict_reason(&result).to_lowercase();
-            assert!(!text.contains("safe") && !text.contains("harmless"));
-            assert_ne!(verdict_text(&result.verdict), verdict_text(&Verdict::Safe));
+            let text = text.replace("it is not called harmless", "");
+            assert!(!short.contains("harmless") && !text.contains("harmless"));
+            assert!(!text.contains("safe"));
         }
+        assert_eq!(verdict_text(&Verdict::Harmless), "Harmless");
+    }
+
+    #[test]
+    fn a_package_that_stage_2_read_in_part_says_so() {
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Harmless);
+        for is_part in [false, true] {
+            result.stage2 = Some(Stage2Answer {
+                prob: 0.1,
+                threshold: 0.5,
+                flagged: false,
+                is_part,
+            });
+            assert_eq!(verdict_reason(&result).contains("only a part"), is_part);
+        }
+    }
+
+    #[test]
+    fn a_reason_ends_with_one_full_stop() {
+        for reason in ["Stage 2 is switched off", "Stage 2 is switched off. "] {
+            let verdict = Verdict::NotFlagged(Some(reason.into()));
+            let result = PackageResult::bare(1, "x", "1.0.0", "x".into(), verdict);
+            assert!(verdict_reason(&result).ends_with("harmless. Stage 2 is switched off."));
+        }
+        assert_eq!(because(""), "");
     }
 }

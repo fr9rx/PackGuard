@@ -91,10 +91,12 @@ packguard rules --model malware.model --json
 
 ## Strong or weak?
 
-A strong rule has to be right alone. The rules that come with PackGuard are strong only when at most 1 of 5,000 harmless packages matches. Everything that good packages sometimes do as well should be weak: a package that is hard to
-read is suspicious, but not guilty.
+A strong rule has to be right alone. Everything that good packages sometimes do as well should be weak: a package that is hard to read is suspicious, but not guilty.
 
-Many of the rules that ship come in two forms: one with points for every package, and a strong one with the same name and `_alone` at its end, for packages that do little else.
+The 47 rules that come with PackGuard are all strong. They were picked out of 136 by counting: each one finds at least 3 names of malware that the others miss, and at least one such name for every harmless package that it flags. Together they
+match 389 of 107,877 harmless packages, about 1 of 280 ([`experiments/v22`](../experiments/v22/README.md)).
+
+A rule whose name ends with `_alone` matches only packages that do little else: fewer than 6 to 30 kinds of things, depending on the rule. A large program does a bit of everything, so there the same signs say less.
 
 Rules that describe what a package **does** last longer than rules with an address or a name in them. Attackers change addresses every day.
 

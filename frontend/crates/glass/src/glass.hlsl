@@ -39,6 +39,10 @@ struct Panel {
     float opacity;
     float shadow;
     float unit;
+    float spread;
+    float shine;
+    float turn;
+    float pad;
 };
 
 StructuredBuffer<Panel> panels: register(t4);
@@ -71,10 +75,18 @@ float4 blur_fragment(Quad input): SV_Target {
     return float4(sum / weight, 1.);
 }
 
-/* Places a panel with room for its shadow, within its clip. */
+/* Turns a direction by an angle. */
+float2 turned(float2 at, float angle) {
+    float s, c;
+    sincos(angle, s, c);
+    return float2(at.x * c - at.y * s, at.x * s + at.y * c);
+}
+
+/* Places a panel with room for its shadow and for being turned, within its clip. */
 Quad panel_vertex(uint vertex_id: SV_VertexID, uint id: SV_InstanceID) {
     Panel panel = panels[id];
     float2 reach = panel.shadow > 0. ? float2(60., 74.) * panel.unit : 1.;
+    reach += abs(sin(panel.turn)) * panel.rect.wz * 0.5;
     float2 low = max(panel.rect.xy - reach, panel.clip.xy);
     float2 high = min(panel.rect.xy + panel.rect.zw + reach, panel.clip.xy + panel.clip.zw);
     Quad output;
@@ -95,12 +107,21 @@ float2 soft_step(float2 x) {
     return 1. / (1. + exp(-1.7 * x));
 }
 
-/* Draws the shadow, the bent and tinted background and the light on the rim of a panel. */
+static const float2 LIGHT = float2(-0.5, -0.866);
+
+/* Returns the blurred background of a panel at a place in the window. */
+float3 behind(Panel panel, float2 at) {
+    float2 in_cell = clamp(at - panel.copied.xy, 1., max(panel.copied.zw - 1., 1.));
+    return backdrop.SampleLevel(linear_clamp, (panel.cell.xy + in_cell) / pass_source_size, 0.).rgb;
+}
+
+/* Draws a panel as a thick drop of glass: its shadow, the background that its round edge bends and splits into colours,
+   its tint, and the light on its rim, which comes from the upper left and leaves at the lower right. */
 float4 panel_fragment(Quad input): SV_Target {
     Panel panel = panels[input.id];
     float unit = panel.unit;
     float2 half_size = panel.rect.zw * 0.5;
-    float2 p = input.at - panel.rect.xy - half_size;
+    float2 p = turned(input.at - panel.rect.xy - half_size, -panel.turn);
     float d = rounded_box(p, half_size, panel.radius);
     float cover = saturate(0.5 - d);
 
@@ -114,23 +135,32 @@ float4 panel_fragment(Quad input): SV_Target {
     float2 q = abs(p) - half_size + panel.radius;
     float2 n = q.x > 0. && q.y > 0. ? q / max(length(q), 1e-4)
              : q.x > q.y ? float2(1., 0.) : float2(0., 1.);
+    n *= float2(p.x < 0. ? -1. : 1., p.y < 0. ? -1. : 1.);
     float k = 1. - saturate(-d / panel.bevel);
-    float2 at = input.at - sign(p) * n * k * k * panel.bend;
-    float2 in_cell = clamp(at - panel.copied.xy, 1., max(panel.copied.zw - 1., 1.));
-    float3 color = backdrop.SampleLevel(
-        linear_clamp, (panel.cell.xy + in_cell) / pass_source_size, 0.).rgb;
+    float slope = 1. - sqrt(saturate(1. - k * k));
+    float2 out_there = turned(n, panel.turn);
+    float2 shift = out_there * slope * panel.bend;
+    float3 color = behind(panel, input.at - shift);
+    if (panel.spread > 0. && slope > 0.002) {
+        color.r = behind(panel, input.at - shift * (1. - panel.spread)).r;
+        color.b = behind(panel, input.at - shift * (1. + panel.spread)).b;
+    }
 
     float grey = dot(color, float3(0.213, 0.715, 0.072));
-    color = lerp(grey.xxx, color, panel.saturation);
+    color = max(lerp(grey.xxx, color, panel.saturation), 0.);
     color = lerp(color, panel.tint.rgb, panel.tint.a);
 
-    float soft = max(unit, 0.6);
-    float top = saturate(0.5 + rounded_box(p - float2(0., unit), half_size, panel.radius) / soft);
-    float left = saturate(0.5 + rounded_box(p - float2(unit, 0.), half_size, panel.radius) / soft);
-    float base = saturate(0.5 + rounded_box(p + float2(0., unit), half_size, panel.radius) / soft);
-    color = lerp(color, 1., base * 0.2);
-    color = lerp(color, 1., left * 0.18);
-    color = lerp(color, 1., top * 0.55);
+    float facing = dot(turned(out_there, panel.turn * 5.), LIGHT);
+    float front = pow(saturate(facing), 1.4);
+    float back = pow(saturate(-facing), 2.2);
+    float along = saturate(0.5 - 0.5 * dot(p / half_size, -LIGHT) * 0.7);
+    float rim = saturate(1. + d / (1.7 * max(unit, 0.6)));
+    float glow = k * k * k;
+    float light = rim * (0.13 + front * lerp(0.35, 0.85, along) + back * 0.42)
+                + glow * (0.02 + front * 0.22 + back * 0.13)
+                + 0.03 * saturate(0.5 - p.y / panel.rect.w);
+    color = lerp(color, 1., saturate(light * panel.shine));
+    color *= 1. - glow * 0.16 * panel.shine * (1. - rim) * (1. - front);
 
     return float4(color * cover, cover + shade) * panel.opacity;
 }
@@ -143,11 +173,11 @@ cbuffer GroundPass: register(b3) {
     float ground_pad;
 };
 
-/* A point of light in window pixels. */
+/* A point in window pixels. */
 struct Dot {
     float2 center;
     float radius;
-    float glow;
+    float ring;
     float3 color;
     float alpha;
 };
@@ -165,19 +195,35 @@ Quad ground_vertex(uint vertex_id: SV_VertexID) {
     return output;
 }
 
-/* Draws the dark ground with a small grey dot every 26 units. */
-float4 ground_fragment(Quad input): SV_Target {
-    float2 at = input.at / ground_unit;
-    float2 cell = at - 26. * floor(at / 26.) - 13.;
-    float pixel = 1. / ground_unit;
-    float dotted = 1. - smoothstep(1.7 - pixel, 1.7 + pixel, length(cell));
-    return float4(GROUND + float3(0.27, 0.29, 0.33) * dotted, 1.);
+/* Returns a number from 0 to 1 that looks random but is the same every time for a place. */
+float chance(float2 at) {
+    float3 mixed = frac(float3(at.xyx) * 0.1031);
+    mixed += dot(mixed, mixed.yzx + 33.33);
+    return frac((mixed.x + mixed.y) * mixed.z);
 }
 
-/* Places a point of light with room for its glow. */
+/* Draws the dark ground: faint lines of made-up code, each a row of words of different lengths behind an indent, with
+   sharp edges that glass can bend. */
+float4 ground_fragment(Quad input): SV_Target {
+    float2 at = input.at / ground_unit;
+    float pixel = 1. / ground_unit;
+    float row = floor(at.y / 26.);
+    float across = at.x / 26. + 40. * chance(float2(row, 3.));
+    float word = floor(across / 4.);
+    float2 inside = float2(across - 4. * word, (at.y - 26. * row - 13.) / 26.) * 26.;
+    float length_of = 18. + 74. * chance(float2(word, row));
+    float2 q = float2(abs(inside.x - 6. - length_of * 0.5) - length_of * 0.5 + 2., abs(inside.y));
+    float d = length(max(q, 0.)) - 2.;
+    float drawn = 1. - smoothstep(-pixel, pixel, d);
+    float strength = 0.45 + 0.55 * chance(float2(word + 17., row + 5.));
+    drawn *= strength * step(0.22, chance(float2(word + 51., row)));
+    return float4(GROUND * 0.85 + float3(0.085, 0.10, 0.13) * drawn, 1.);
+}
+
+/* Places a point with room for its ring. */
 Quad dot_vertex(uint vertex_id: SV_VertexID, uint id: SV_InstanceID) {
     Dot light = dots[id];
-    float reach = light.radius * (light.glow > 0. ? 5. : 1.) + 1.5;
+    float reach = light.radius * (light.ring > 0. ? 2. : 1.) + 1.5;
     Quad output;
     output.id = id;
     output.at = (corner(vertex_id) * 2. - 1.) * reach;
@@ -185,13 +231,12 @@ Quad dot_vertex(uint vertex_id: SV_VertexID, uint id: SV_InstanceID) {
     return output;
 }
 
-/* Draws a point of light: a solid middle and a glow that fades out. */
+/* Draws a point: a solid middle and, for one that matters, a thin ring around it. */
 float4 dot_fragment(Quad input): SV_Target {
     Dot light = dots[input.id];
     float away = length(input.at);
     float cover = saturate(0.5 + light.radius - away);
-    float out_there = saturate((away - light.radius) / (light.radius * 4.));
-    float glow = light.glow * 0.5 * pow(1. - out_there, 3.) * (1. - cover);
-    float3 middle = lerp(light.color, 1., 0.35 * light.glow * saturate(1. - away / max(light.radius, 1e-3)));
-    return float4(middle * cover + light.color * glow, cover + glow * 0.6) * light.alpha;
+    float thick = max(light.radius * 0.13, 0.6);
+    float ring = light.ring * 0.75 * saturate(0.5 + thick - abs(away - light.radius * 1.75));
+    return float4(light.color * (cover + ring), cover + ring) * light.alpha;
 }

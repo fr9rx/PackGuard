@@ -10,22 +10,25 @@ const SLOW_FRAME: f32 = 0.021;
 const SLOW_FRAMES: u32 = 45;
 const MOST_GROUPED: u32 = 256;
 
-const WAITING: [f32; 3] = [0.72, 0.75, 0.79];
-const SAFE: [f32; 3] = [0.37, 0.83, 0.42];
+const QUEUED: [f32; 3] = [0.72, 0.75, 0.79];
+const PASSED: [f32; 3] = [0.32, 0.72, 1.0];
+const HARMLESS: [f32; 3] = [0.37, 0.83, 0.42];
+const NOT_FLAGGED: [f32; 3] = [0.66, 0.78, 0.68];
 const FLAGGED: [f32; 3] = [1.0, 0.70, 0.22];
-const CLEARED: [f32; 3] = [0.32, 0.72, 1.0];
-const STOPPED: [f32; 3] = [1.0, 0.33, 0.28];
+const MALICIOUS: [f32; 3] = [1.0, 0.33, 0.28];
 const FAILED: [f32; 3] = [0.68, 0.55, 0.86];
 
-/// What is known about a package. Only a real result moves its point on.
+/// What is known about a package. Only a real result moves its point on. `Passed` and `Suspect` are what Stage 1 said
+/// while Stage 2 still reads: it did not flag the package, or it did. All but these two and `Queued` are final.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fate {
     Queued,
-    Safe,
+    Passed,
+    Suspect,
+    Harmless,
+    NotFlagged,
     Flagged,
-    Cleared,
     Malicious,
-    Unchecked,
     Failed,
 }
 
@@ -33,19 +36,42 @@ impl Fate {
     /// Returns the colour of a point with this fate.
     pub fn color(self) -> [f32; 3] {
         match self {
-            Self::Queued => WAITING,
-            Self::Safe => SAFE,
-            Self::Flagged | Self::Unchecked => FLAGGED,
-            Self::Cleared => CLEARED,
-            Self::Malicious => STOPPED,
+            Self::Queued => QUEUED,
+            Self::Passed => PASSED,
+            Self::Harmless => HARMLESS,
+            Self::NotFlagged => NOT_FLAGGED,
+            Self::Suspect | Self::Flagged => FLAGGED,
+            Self::Malicious => MALICIOUS,
             Self::Failed => FAILED,
         }
     }
 
+    /// Returns whether a package with this fate still gets another one.
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Queued | Self::Passed | Self::Suspect)
+    }
+
     /// Returns whether a point with this fate ends to the right of both gates.
     fn leaves(self) -> bool {
-        matches!(self, Self::Safe | Self::Cleared)
+        matches!(self, Self::Harmless | Self::NotFlagged)
     }
+
+    /// Returns whether a point with this fate stops in front of a gate.
+    fn stops(self) -> bool {
+        matches!(
+            self,
+            Self::Suspect | Self::Flagged | Self::Malicious | Self::Failed
+        )
+    }
+}
+
+/// A package whose point stands in front of a gate: which gate, where, and what is known about it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stopped {
+    pub package: usize,
+    pub gate: usize,
+    pub at: [f32; 2],
+    pub fate: Fate,
 }
 
 /// Where the points move, in logical window pixels: the whole area and the middle of each gate.
@@ -97,7 +123,7 @@ struct Traveler {
     at: [f32; 2],
     share: [f32; 2],
     speed: f32,
-    slot: Option<usize>,
+    slot: Option<(usize, usize)>,
     shown: f32,
 }
 
@@ -108,7 +134,7 @@ pub struct Flow {
     travelers: Vec<Traveler>,
     fates: Vec<Fate>,
     queued: u32,
-    unshown_safe: u32,
+    unshown: [u32; 2],
     taken: [Vec<Option<usize>>; 2],
     group: u32,
     slow: u32,
@@ -135,7 +161,8 @@ impl Flow {
     pub fn set_running(&mut self, running: bool) {
         self.running = running;
         if !running {
-            self.release_safe(1);
+            self.release(Fate::NotFlagged, 1);
+            self.release(Fate::Harmless, 1);
         }
     }
 
@@ -198,20 +225,22 @@ impl Flow {
         from
     }
 
-    /// Lets points for the packages that Stage 1 passed go, one for every `least` of them.
-    fn release_safe(&mut self, least: u32) {
-        while self.unshown_safe >= least.max(1) {
-            let count = self.unshown_safe.min(self.group());
-            self.unshown_safe -= count;
-            let mut chance = Chance(self.unshown_safe * 31 + (self.time * 977.0) as u32);
+    /// Lets points for the packages with a fate that leaves go, one for every `least` of them: those that only Stage 1
+    /// judged from the first gate, harmless ones from the second.
+    fn release(&mut self, fate: Fate, least: u32) {
+        let gate = usize::from(fate == Fate::Harmless);
+        while self.unshown[gate] >= least.max(1) {
+            let count = self.unshown[gate].min(self.group());
+            self.unshown[gate] -= count;
+            let mut chance = Chance(self.unshown[gate] * 31 + (self.time * 977.0) as u32);
             chance.draw();
             let share = [chance.draw(), chance.draw()];
             self.travelers.push(Traveler {
                 package: None,
                 count,
-                fate: Fate::Safe,
+                fate,
                 at: [
-                    self.area.gates[0] - 70.0 - 90.0 * chance.draw(),
+                    self.area.gates[gate] - 70.0 - 90.0 * chance.draw(),
                     self.area.height_at(share[1]),
                 ],
                 share,
@@ -227,18 +256,19 @@ impl Flow {
         let Some(&before) = self.fates.get(package) else {
             return;
         };
-        if before == fate || !matches!(before, Fate::Queued | Fate::Flagged) {
+        if before == fate || !before.is_open() {
             return;
         }
         self.fates[package] = fate;
+        let is_grouped = fate.leaves() && self.group() > 1;
         if before == Fate::Queued {
             let (at, share, speed) = self.leave_queue();
-            if fate == Fate::Safe && self.group() > 1 {
-                self.unshown_safe += 1;
-                self.release_safe(self.group());
+            if is_grouped {
+                self.unshown[usize::from(fate == Fate::Harmless)] += 1;
+                self.release(fate, self.group());
                 return;
             }
-            let slot = self.take_slot(package, fate);
+            let slot = self.take_slot(package, fate, usize::from(fate != Fate::Failed));
             self.travelers.push(Traveler {
                 package: Some(package),
                 count: 1,
@@ -255,29 +285,35 @@ impl Flow {
             .travelers
             .iter()
             .position(|t| t.package == Some(package));
-        if let Some(index) = found {
-            self.travelers[index].fate = fate;
-            if fate.leaves()
-                && let Some(slot) = self.travelers[index].slot.take()
-            {
-                self.taken[1][slot] = None;
+        let Some(index) = found else { return };
+        self.travelers[index].fate = fate;
+        if fate.leaves() {
+            if let Some((gate, slot)) = self.travelers[index].slot.take() {
+                self.taken[gate][slot] = None;
             }
+            if is_grouped {
+                self.travelers.swap_remove(index);
+                self.unshown[usize::from(fate == Fate::Harmless)] += 1;
+                self.release(fate, self.group());
+            }
+        } else if self.travelers[index].slot.is_none() {
+            self.travelers[index].slot = self.take_slot(package, fate, 1);
         }
     }
 
-    /// Gives a package that has to stop the first free slot in front of its gate.
-    fn take_slot(&mut self, package: usize, fate: Fate) -> Option<usize> {
-        if fate.leaves() {
+    /// Gives a package that has to stop the first free slot in front of a gate.
+    fn take_slot(&mut self, package: usize, fate: Fate, gate: usize) -> Option<(usize, usize)> {
+        if !fate.stops() {
             return None;
         }
-        let taken = &mut self.taken[usize::from(fate != Fate::Failed)];
+        let taken = &mut self.taken[gate];
         let free = taken.iter().position(Option::is_none);
         let slot = free.unwrap_or(taken.len());
         if free.is_none() {
             taken.push(None);
         }
         taken[slot] = Some(package);
-        Some(slot)
+        Some((gate, slot))
     }
 
     /// Moves every point on by `dt` seconds. With `calm` nothing travels: points fade in and out at their places.
@@ -320,7 +356,7 @@ impl Flow {
         }
         self.slow = 0;
         self.group = self.group() * 2;
-        for fate in [Fate::Queued, Fate::Safe] {
+        for fate in [Fate::Queued, Fate::NotFlagged, Fate::Harmless] {
             let mut waiting: Option<usize> = None;
             for index in 0..self.travelers.len() {
                 if self.travelers[index].fate != fate {
@@ -340,8 +376,14 @@ impl Flow {
     /// Returns the points as they are now.
     pub fn dots(&self, picked: Option<usize>) -> Vec<Dot> {
         let dot = |t: &Traveler| {
-            let bright = !matches!(t.fate, Fate::Queued | Fate::Safe);
+            let bright = t.fate.stops();
             let is_picked = picked.is_some() && t.package == picked;
+            let is_waiting = matches!(t.fate, Fate::Queued | Fate::Passed);
+            let ring = match t.fate {
+                Fate::Suspect => 0.45,
+                _ if bright => 1.0,
+                _ => 0.0,
+            };
             let size = (t.count as f32).sqrt().min(3.5);
             Dot {
                 center: t.at,
@@ -355,16 +397,11 @@ impl Flow {
                         1.0
                     },
                 color: t.fate.color(),
-                alpha: t.shown * if t.fate == Fate::Queued { 0.75 } else { 1.0 },
-                glow: if bright { 1.0 } else { 0.0 },
+                alpha: t.shown * if is_waiting { 0.75 } else { 1.0 },
+                ring,
             }
         };
-        let (bright, plain): (Vec<_>, Vec<_>) = self.travelers.iter().partition(|t| {
-            matches!(
-                t.fate,
-                Fate::Flagged | Fate::Malicious | Fate::Unchecked | Fate::Cleared
-            )
-        });
+        let (bright, plain): (Vec<_>, Vec<_>) = self.travelers.iter().partition(|t| t.fate.stops());
         plain.into_iter().chain(bright).map(dot).collect()
     }
 
@@ -384,18 +421,22 @@ impl Flow {
         found.map(|t| t.at)
     }
 
-    /// Returns the packages that stay in front of a gate with their places and fates, from top to bottom.
-    pub fn stopped(&self) -> Vec<(usize, [f32; 2], Fate)> {
+    /// Returns the packages that stand in front of the gates, for each gate from top to bottom.
+    pub fn stopped(&self) -> Vec<Stopped> {
         let mut stopped: Vec<_> = self
             .travelers
             .iter()
-            .filter(|t| t.slot.is_some())
-            .filter_map(|t| Some((t.package?, t.at, t.fate, t.slot)))
+            .filter_map(|t| Some((t.slot?, t.package?, t)))
             .collect();
-        stopped.sort_by_key(|(_, _, _, slot)| *slot);
+        stopped.sort_by_key(|(slot, ..)| *slot);
         stopped
             .into_iter()
-            .map(|(package, at, fate, _)| (package, at, fate))
+            .map(|((gate, _), package, t)| Stopped {
+                package,
+                gate,
+                at: t.at,
+                fate: t.fate,
+            })
             .collect()
     }
 
@@ -408,23 +449,36 @@ impl Flow {
 impl Traveler {
     /// Returns where this point is going.
     fn goal(&self, area: &Area, sway: f32) -> [f32; 2] {
-        match (self.fate, self.slot) {
-            (Fate::Failed, Some(slot)) => area.slot(0, slot),
-            (_, Some(slot)) => area.slot(1, slot),
-            (Fate::Queued, None) => {
+        if let Some((gate, slot)) = self.slot {
+            return area.slot(gate, slot);
+        }
+        let height = area.height_at(self.share[1]);
+        match self.fate {
+            Fate::Queued => {
                 let room = area.gates[0] - GATE_WIDTH / 2.0 - 30.0 - area.left - 16.0;
                 [
                     area.left + 16.0 + room * self.share[0].sqrt() + 3.0 * sway,
-                    area.height_at(self.share[1]) + 4.0 * sway,
+                    height + 4.0 * sway,
                 ]
             }
-            _ => [area.right + 40.0, area.height_at(self.share[1])],
+            Fate::Passed => {
+                let room = (area.gates[1] - area.gates[0] - GATE_WIDTH - 60.0).max(20.0);
+                [
+                    area.gates[0]
+                        + GATE_WIDTH / 2.0
+                        + 24.0
+                        + room * 0.5 * self.share[0]
+                        + 3.0 * sway,
+                    height + 4.0 * sway,
+                ]
+            }
+            _ => [area.right + 40.0, height],
         }
     }
 
     /// Moves towards the goal: at an even speed while far away, slower near it. Returns whether it is still moving.
     fn travel(&mut self, area: &Area, time: f32, running: bool, dt: f32) -> bool {
-        let sway = if running && self.fate == Fate::Queued {
+        let sway = if running && matches!(self.fate, Fate::Queued | Fate::Passed) {
             (time * 1.3 * self.speed + self.share[0] * 40.0).sin()
         } else {
             0.0
@@ -479,30 +533,49 @@ mod tests {
                 .iter()
                 .all(|t| t.at[0] < flow.area.gates[0] - 20.0)
         );
-        flow.settle(3, Fate::Flagged);
+        flow.settle(3, Fate::Suspect);
+        flow.settle(4, Fate::Passed);
         pass(&mut flow, 20.0);
-        let [x, _] = flow.place_of(3).unwrap();
-        assert!(x > flow.area.gates[0] && x < flow.area.gates[1]);
+        for package in [3, 4] {
+            let [x, _] = flow.place_of(package).unwrap();
+            assert!(x > flow.area.gates[0] && x < flow.area.gates[1]);
+        }
     }
 
     #[test]
-    fn safe_points_leave_and_malicious_ones_stay() {
-        let mut flow = flow(4);
-        flow.settle(0, Fate::Safe);
-        flow.settle(1, Fate::Flagged);
-        flow.settle(2, Fate::Flagged);
+    fn harmless_points_leave_and_flagged_ones_stay_where_they_were_judged() {
+        let mut flow = flow(7);
+        flow.settle(0, Fate::NotFlagged);
+        for package in [1, 2] {
+            flow.settle(package, Fate::Suspect);
+        }
+        for package in [4, 5, 6] {
+            flow.settle(package, Fate::Passed);
+        }
         flow.settle(1, Fate::Malicious);
-        flow.settle(2, Fate::Cleared);
+        flow.settle(2, Fate::Flagged);
         flow.settle(3, Fate::Failed);
+        flow.settle(4, Fate::Harmless);
+        flow.settle(5, Fate::Flagged);
+        flow.settle(6, Fate::Failed);
         flow.set_running(false);
         pass(&mut flow, 10.0);
-        let stopped = flow.stopped();
-        let fates: Vec<_> = stopped
+        let stopped: Vec<_> = flow
+            .stopped()
             .iter()
-            .map(|(index, _, fate)| (*index, *fate))
+            .map(|it| (it.gate, it.package, it.fate))
             .collect();
-        assert_eq!(flow.points(), 2);
-        assert!(fates.contains(&(1, Fate::Malicious)) && fates.contains(&(3, Fate::Failed)));
+        assert_eq!(
+            stopped,
+            [
+                (0, 3, Fate::Failed),
+                (1, 1, Fate::Malicious),
+                (1, 2, Fate::Flagged),
+                (1, 5, Fate::Flagged),
+                (1, 6, Fate::Failed),
+            ]
+        );
+        assert_eq!(flow.points(), 5);
         assert!(!flow.tick(FRAME, false), "everything comes to rest");
     }
 
@@ -510,8 +583,8 @@ mod tests {
     fn a_final_fate_never_changes() {
         let mut flow = flow(1);
         flow.settle(0, Fate::Malicious);
-        flow.settle(0, Fate::Safe);
-        assert_eq!(flow.stopped()[0].2, Fate::Malicious);
+        flow.settle(0, Fate::Harmless);
+        assert_eq!(flow.stopped()[0].fate, Fate::Malicious);
     }
 
     #[test]
@@ -524,10 +597,14 @@ mod tests {
         assert!(flow.group() > 1 && flow.points() < 2_600);
         assert_eq!(flow.count_of(Fate::Queued), 5_000);
         flow.settle(9, Fate::Flagged);
-        (100..1_100).for_each(|index| flow.settle(index, Fate::Safe));
+        (100..1_100).for_each(|index| flow.settle(index, Fate::NotFlagged));
+        (2_000..2_300).for_each(|index| flow.settle(index, Fate::Passed));
+        (2_000..2_201).for_each(|index| flow.settle(index, Fate::Harmless));
         flow.set_running(false);
-        assert_eq!(flow.count_of(Fate::Queued), 3_999);
-        assert_eq!(flow.count_of(Fate::Safe), 1_000);
+        assert_eq!(flow.count_of(Fate::Queued), 3_699);
+        assert_eq!(flow.count_of(Fate::NotFlagged), 1_000);
+        assert_eq!(flow.count_of(Fate::Passed), 99);
+        assert_eq!(flow.count_of(Fate::Harmless), 201);
         assert!(flow.place_of(9).is_some(), "a flagged one is never grouped");
     }
 
@@ -535,22 +612,17 @@ mod tests {
     fn with_reduced_motion_points_fade_and_do_not_travel() {
         let mut flow = flow(2);
         flow.tick(FRAME, true);
-        flow.settle(0, Fate::Safe);
+        flow.settle(0, Fate::Harmless);
         flow.settle(1, Fate::Malicious);
-        let before = flow
-            .travelers
-            .iter()
-            .find(|t| t.fate == Fate::Safe)
-            .unwrap()
-            .at;
+        let harmless = |flow: &Flow| {
+            let found = flow.travelers.iter().find(|t| t.fate == Fate::Harmless);
+            found.map(|t| (t.at, t.shown)).unwrap()
+        };
+        let before = harmless(&flow);
         flow.tick(FRAME, true);
-        let safe = flow
-            .travelers
-            .iter()
-            .find(|t| t.fate == Fate::Safe)
-            .unwrap();
-        assert_eq!(safe.at, before);
-        assert!(safe.shown < 1.0);
+        let after = harmless(&flow);
+        assert_eq!(after.0, before.0);
+        assert!(after.1 < 1.0);
         (0..60).for_each(|_| {
             flow.tick(FRAME, true);
         });

@@ -71,10 +71,10 @@ and warns that false alarms may differ. Merging files counted in parts (`--merge
 **Scan** by choosing **Light** as the mode in the scan panel. The button **Use it for scans** puts your own files in
 place of those that come with PackGuard, and **Clear** goes back to them. **False alarms (%)** sets the share of harmless packages that may be flagged: 0.1, 0.5, 1, 2 (usual), 3, 5 or
 10. Lower means fewer false alarms and less malware caught. The files fix how code is read, so the other scan options
-are shown as unavailable; only the threads still count. Stage 2 works as in known mode: it judges the packages Stage 1
-flagged. A flagged package whose report holds no code is never put to Stage 2, which would call an empty report clean;
-it stays flagged, not confirmed. The box of a package names the two files by their checksums, says what the package does
-that is most like malware, and lists the written rules that are true for it, each with its sentence and the file.
+are shown as unavailable; only the threads still count. Stage 2 works as in known mode: it judges every package. One whose
+report holds no code is never put to it, because it would call an empty report clean; the package then keeps Stage 1's
+answer, marked "Stage 2 did not check it". The box of a package names the two files by their checksums, says what the package
+does that is most like malware, and lists the written rules that are true for it, each with its sentence and the file.
 
 An app that remembers a single model file from before uses the two files that come with PackGuard.
 
@@ -104,18 +104,31 @@ The Setup page installs Stage 2 with one click into `%LOCALAPPDATA%\PackGuard\st
 environment with fixed library versions, unchanged copies of the files in `stage 2 LLM Model/v8/`, and the
 model (147 MB). It ends with the model's own self-test. Python 3.10 to 3.13 must be installed.
 
-The app checks the SHA-256 of every copied file before Stage 2 starts, and refuses to run a changed one.
-[`stage2/bridge.py`](stage2/bridge.py) only passes reports and answers; it holds no detection logic.
+The app checks the SHA-256 of every copied file before Stage 2 starts, and refuses to run a changed one. That also holds after an
+update of the app that brings new Stage 2 files, such as the one of 2026-12-30: press the button on the Setup page once more.
+[`stage2/bridge.py`](stage2/bridge.py) puts the overlapping pieces of each file in a report together again and passes on at most
+1 MiB of a file and 4 MiB of a package, what runs first at the front, so that a large package cannot fill the memory. The box of
+such a package says that Stage 2 read only a part. The bridge holds no detection logic.
 
 ## What the verdicts mean
 
-| Shown as | Meaning |
-|---|---|
-| Not flagged | Stage 1 found nothing close enough to known malware, and none of its switched-on rules fired. In light mode: the model files did not flag it |
-| Cleared by Stage 2 | Stage 1 flagged it, Stage 2 judged it a false alarm |
-| Malicious | Stage 1 flagged it and Stage 2 confirmed it |
-| Flagged, not confirmed | Stage 1 flagged it and Stage 2 did not run (off, not installed or failed) |
-| Not judged | It could not be read or scanned, so nothing is known about it. Also a `.tgz` or npm package with other packages bundled inside, whose code the scanner does not read |
+Both stages judge every package, in all three modes. What Stage 1 says shows at once, and Stage 2's answer follows.
+
+| Shown as | Colour | Meaning |
+|---|---|---|
+| Malicious | red | Both stages flagged it |
+| Flagged by Stage 1 only | orange | Stage 1 flagged it, Stage 2 read it and did not. A false alarm, or malware that Stage 2 does not know |
+| Flagged by Stage 2 only | orange | Stage 2 flagged it, Stage 1 knows nothing like it |
+| Harmless | green | Neither stage flagged it. That is no proof: part of the newest malware gets past both |
+| Flagged by Stage 1 | orange | Stage 1 flagged it and Stage 2 did not check it (off, not installed, failed, or no code to read) |
+| Not flagged by Stage 1 | pale grey-green | Stage 1 did not flag it and Stage 2 did not check it, so it is not called harmless |
+| Not judged | violet | It could not be read or scanned, so nothing is known about it. Also a `.tgz` or npm package that nothing flagged but that has other packages bundled inside, whose code the scanner does not read |
+
+The box of a package says which stage said what, and why Stage 2 did not check it. Scans kept in the history from before this
+rule still open: "cleared by Stage 2" reads as flagged by Stage 1 only, and "not flagged" as not checked by Stage 2.
+
+Putting every package to Stage 2 takes longer: about 3 s for each on the owner's PC. Without it, switch Stage 2 off in the scan
+panel.
 
 The box of a package also has a line for the **JavaScript count model**: whether it flagged the package, its
 score with the limit, and the file. The model looks at how code is built, not for a copy, so it can be the only
@@ -155,7 +168,13 @@ Two more switches are in the scan panel and on the Advanced page:
 | Ctrl+1 to Ctrl+5 | Gates, List, Advanced, Setup, History |
 | Ctrl+O, F5 | Choose a project, scan |
 | Ctrl+S | Save the rules, on their page |
-| Escape | Close the box, the message, a past scan or a question about the rules |
+| Ctrl+F | Open the search of the list |
+| Ctrl with an arrow key | Move the box of a package, as dragging it by its head does |
+| Space or Enter, kept pressed | Delete, on the buttons that say "Hold to delete". Letting go early deletes nothing |
+| Escape | Close the box, the menu of actions, the message, a past scan or a question about the rules |
+
+With **reduced motion** on the Setup page, or switched on in Windows, nothing swings, stretches or grows. Holding to delete
+works the same.
 
 ## Folders
 

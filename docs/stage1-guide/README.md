@@ -5,12 +5,13 @@ so that you can answer any question about it at the fair. It is written for you,
 owner, not for visitors. It assumes you know C, threads, memory and hardware well, and
 that compression theory and malware are newer ground.
 
-**State:** 2026-12-30, version v21. Every feature planned for Stage 1 is built and measured. What
+**State:** 2026-12-30, version v22. Every feature planned for Stage 1 is built and measured. What
 comes next (one mode, one shipped file) is in chapter 10 and is not built yet. Light mode (v21) is
 built: how it works is in chapter 4, sections 4.25 to 4.27, and how well in chapter 10, section 10.3.
+Its 47 rules and Stage 2 on every package (v22) are in chapter 8, section 8.22.
 
-Stage 2 (the filter of small language models) is out of scope. It is mentioned only where Stage 1
-hands work to it.
+Stage 2 (the small language models) is out of scope. It is mentioned only where the two stages work
+together.
 
 ## How the guide is written
 
@@ -36,7 +37,7 @@ hands work to it.
 | [05-features.md](05-features.md) | Every option: why it exists, how it works, what it changed. From the two views to the count models and install tracing | 130 min |
 | [06-measuring.md](06-measuring.md) | Recall, false alarms, 95% intervals, time split, leakage | 50 min |
 | [07-dataset.md](07-dataset.md) | Where the data comes from, how it was filtered, what is missing | 40 min |
-| [08-history.md](08-history.md) | v1 to v21: the experiment behind each feature | 60 min |
+| [08-history.md](08-history.md) | v1 to v22: the experiment behind each feature | 60 min |
 | [09-results.md](09-results.md) | Results today, their limits, and the questions you will be asked | 45 min |
 | [10-future.md](10-future.md) | One mode, one big file, what light mode reached, and everything else that is open | 35 min |
 | [11-glossary.md](11-glossary.md) | Every technical term in one or two lines | reference |
@@ -53,7 +54,7 @@ About two hours a day, which leaves time to build and leaves a night between two
 | 2 | 03, then 04 up to section 4.6 | Draw the whole scan on one sheet of paper |
 | 3 | Rest of 04, one source file at a time, with the file open next to the guide | Name the function that does each step |
 | 4 | 05, doing each exercise | Say why each option exists, what it costs, and why five of them are off |
-| 5 | 06, 07 and 08 | Defend every number against "how do you know?", and tell the story from v1 to v21 in five minutes |
+| 5 | 06, 07 and 08 | Defend every number against "how do you know?", and tell the story from v1 to v22 in five minutes |
 | 6 | 09 and 10, then skim 11 | Say the two-minute script of section 9.11 aloud, without notes |
 
 ## If you only have one day
@@ -115,7 +116,7 @@ normalised scores do not change, because the normalised view drops whitespace.
 |---|---|
 | Code | `src/*.c`, `src/*.h` |
 | Options and report format | `README.md`, `docs/running-guide.md` |
-| Each version's experiment | `experiments/v1/` to `experiments/v20/` (v8 and v9 have no README, only scripts and results) |
+| Each version's experiment | `experiments/v1/` to `experiments/v22/` (v8 and v9 have no README, only scripts and results) |
 | Datasets | `dataset_index.md` |
 | False-alarm causes | `docs/stage1-false-alarms.md`, `experiments/v10/` |
 | How each feature since v12 was planned | `specs/stage1-k-nearest.md`, `specs/stage1-ast-view.md`, `specs/stage1-deobfuscator.md`, `specs/stage1-count-models.md`, `specs/stage1-install-scripts.md`, `specs/stage1-js-count-model.md`, `specs/stage1-grammar.md`, `specs/stage1-install-tracing.md`, `specs/stage1-fixed-names.md` |

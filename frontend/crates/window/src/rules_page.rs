@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FontWeight, IntoElement, Window, div, list,
-    prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, BorderStyle, ClickEvent, Context, Div, Focusable as _, FontWeight,
+    IntoElement, ScrollEvent, Window, div, list, outline, prelude::*, px, relative, rgb, rgba,
 };
 use packguard_core::{
     actions,
@@ -10,16 +10,20 @@ use packguard_core::{
     rule_jobs::{Findings, Tried},
     rules::{self, POINTS_LIMIT, Place, Problem, Rule, RuleBook, RuleText, TextKind},
 };
+use packguard_glass::{PanelStyle, paint_panel};
 
 use crate::{
     MONO,
-    app::{PackGuard, STRENGTH},
+    app::{EDGE, PANEL_WIDTH, PackGuard, STRENGTH},
+    code_ground,
     controls::{
-        Tone, button, heading, note, progress_bar, quiet_button, reachable, segments, some, switch,
+        Tone, button, glass, heading, note, progress_bar, quiet_button, reachable, segments, some,
+        switch,
     },
     flow::Fate,
+    grow::grow,
     ink,
-    motion::Spring,
+    lively::{Held, Scroller, growing},
     pages::{card, press},
     results::page_frame,
     rules::{Line, OpenRule, Question, TextFields, Trying, file_name},
@@ -175,7 +179,24 @@ impl PackGuard {
                     .size_full()
                     .flex()
                     .flex_col()
-                    .child(div().flex_1().min_h_0().child(lines.size_full()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_hidden()
+                            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, _| {
+                                let list = &this.rules.list;
+                                let offset = list.scroll_px_offset_for_scrollbar();
+                                let most = list.max_offset_for_scrollbar();
+                                this.wheel(Scroller::Page, event, offset, most, window);
+                            }))
+                            .child(
+                                lines
+                                    .size_full()
+                                    .relative()
+                                    .top(px(self.pull.of(Scroller::Page))),
+                            ),
+                    )
                     .children(self.rules_foot(cx)),
             )
             .into_any_element()
@@ -193,7 +214,7 @@ impl PackGuard {
             }
             Some(Line::Nothing(text)) => Some(card().child(note(*text)).into_any_element()),
             Some(Line::Group(name, count)) => {
-                let text = format!("{} · {}", clean(name), some(*count, "rule"));
+                let text = format!("{} ({})", clean(name), some(*count, "rule"));
                 Some(div().pt(px(6.0)).child(heading(text)).into_any_element())
             }
             Some(Line::Rule(at)) => self.rule_line(*at, cx),
@@ -395,7 +416,7 @@ impl PackGuard {
     fn rule_switch(&self, index: usize, rule: &Rule, cx: &mut Context<Self>) -> AnyElement {
         let on = !rule.off;
         let flip = cx.listener(move |this, _: &ClickEvent, _, cx| this.switch_rule(index, cx));
-        let knob = Spring::at(if on { 1.0 } else { 0.0 });
+        let knob = self.slid(&format!("rule {index}"), f32::from(u8::from(on)));
         switch(
             "in use",
             format!("Use {}", rule.name),
@@ -443,11 +464,7 @@ impl PackGuard {
                             .when(is_deleted, |name| name.line_through())
                             .child(name),
                     )
-                    .children(
-                        mark.map(|mark| {
-                            note(mark).flex_none().text_color(text_color(Fate::Flagged))
-                        }),
-                    ),
+                    .children(mark.map(|mark| note(mark).flex_none().text_color(ink()))),
             )
             .child(note(about.unwrap_or_else(|| "Says nothing about itself.".into())).truncate())
             .children(mistake.map(|(_, problem)| wrong(mistake_text(problem))));
@@ -456,7 +473,8 @@ impl PackGuard {
             .px(px(14.0))
             .py(px(6.0))
             .rounded(px(14.0))
-            .bg(rgba(0x1d2025e6))
+            .relative()
+            .child(glass(PanelStyle::card(14.0)))
             .flex()
             .items_center()
             .gap(px(12.0));
@@ -521,11 +539,7 @@ impl PackGuard {
                 "Copy",
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.add_rule(Some(index), cx)),
             ))
-            .child(quiet_button(
-                "delete rule",
-                "Delete",
-                cx.listener(move |this, _: &ClickEvent, _, cx| this.delete_rule(index, cx)),
-            ))
+            .child(self.hold_button("delete rule", "Hold to delete", Held::Rule(index), cx))
             .child(quiet_button(
                 "close rule",
                 "Close",
@@ -566,8 +580,6 @@ impl PackGuard {
         Some(
             card()
                 .id(("open", index))
-                .border_1()
-                .border_color(rgb(0x3a3e46))
                 .gap(px(12.0))
                 .child(head)
                 .children(mistake.map(|(_, problem)| wrong(mistake_text(problem))))
@@ -606,20 +618,29 @@ impl PackGuard {
         fields: &TextFields,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let kind = text.kind as usize;
+        let place = text.place as usize;
+        let same = f32::from(u8::from(text.nocase));
+        let [kind_name, place_name, case_name] =
+            ["kind", "place", "case"].map(|part| format!("{part} {at}"));
+        let kind_knob = self.slid(&kind_name, kind as f32);
+        let place_knob = self.slid(&place_name, place as f32);
+        let case_knob = self.slid(&case_name, same);
         let on_kind = self.pick(cx, move |this, index, cx| {
+            this.slide(kind_name.clone(), kind as f32, index as f32);
             this.set_text_kind(at, TextKind::ALL[index], cx);
         });
         let on_place = self.pick(cx, move |this, index, cx| {
+            this.slide(place_name.clone(), place as f32, index as f32);
             this.edit_rule(|rule| rule.texts[at].place = Place::ALL[index], cx);
         });
-        let kind = text.kind as usize;
-        let place = text.place as usize;
         let nocase = switch(
             "both cases",
             "Capital and small letters are the same",
             text.nocase,
-            Spring::at(if text.nocase { 1.0 } else { 0.0 }),
+            case_knob,
             press(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.slide(case_name.clone(), same, 1.0 - same);
                 this.edit_rule(|rule| rule.texts[at].nocase = !rule.texts[at].nocase, cx);
             })),
         );
@@ -664,7 +685,7 @@ impl PackGuard {
                         &KINDS,
                         88.0,
                         kind,
-                        Spring::at(kind as f32),
+                        kind_knob,
                         Some(on_kind),
                     ))
                     .child(
@@ -681,7 +702,7 @@ impl PackGuard {
                 &PLACES,
                 104.0,
                 place,
-                Spring::at(place as f32),
+                place_knob,
                 Some(on_place),
             )))
             .child(note(match help {
@@ -703,7 +724,10 @@ impl PackGuard {
         let insert = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.insert_in_condition(&word, joins, window, cx);
         });
-        quiet_button(id, text, insert).bg(rgba(0xffffff12))
+        button(id, text, Tone::Plain, press(insert))
+            .h(px(30.0))
+            .px(px(11.0))
+            .text_size(px(14.0))
     }
 
     /// Draws the condition of the open rule with the words that can be put into it, and what its actions are.
@@ -735,8 +759,10 @@ impl PackGuard {
             .into_iter()
             .map(|(name, text)| format!("{name} {text}"))
             .collect::<Vec<_>>();
-        let is_picking = open.is_picking;
-        let toggle = cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_actions(cx));
+        let is_picking = open.menu.as_ref().is_some_and(|menu| menu.is_open);
+        let toggle = cx.listener(|this, event: &ClickEvent, window, cx| {
+            this.toggle_actions(event.position(), window, cx);
+        });
         labeled(
             "Condition",
             div().font_family(MONO).child(open.condition.clone()),
@@ -758,13 +784,25 @@ impl PackGuard {
                 .children(names)
                 .children(words),
         )
-        .when(is_picking, |part| part.child(self.action_list(open, cx)))
         .children((!said.is_empty()).then(|| note(format!("Here {}.", said.join("; ")))))
         .child(note(CONDITION_HELP))
     }
 
-    /// Lists what a package can do, in words; a press puts the action into the condition.
-    fn action_list(&self, open: &OpenRule, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Draws the menu with what a package can do, in words, growing out of the button that opened it. A press puts the
+    /// action into the condition.
+    pub(crate) fn action_menu(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        const WIDE: f32 = 520.0;
+        const TALL: f32 = 316.0;
+        let open = self.rules.open.as_ref().filter(|_| self.shows_rules())?;
+        let menu = open.menu.as_ref()?;
+        let view = window.viewport_size().map(f32::from);
+        let left = PANEL_WIDTH + 2.0 * EDGE;
+        let x = (f32::from(menu.origin.x) - 60.0).min(view.width - WIDE - EDGE);
+        let y = (f32::from(menu.origin.y) + 22.0).min(view.height - TALL - EDGE);
         let wanted = open.search.read(cx).text().trim().to_lowercase();
         let known = self.rules.actions.iter().map(|name| {
             let text = actions::text(name).unwrap_or("is not known to this version of the app");
@@ -802,21 +840,35 @@ impl PackGuard {
             })
             .collect::<Vec<_>>();
         let is_empty = lines.is_empty();
-        div()
-            .p(px(10.0))
-            .rounded(px(12.0))
-            .bg(rgba(0xffffff0a))
+        let is_typing = open.search.focus_handle(cx).is_focused(window);
+        let edge = rgba(if is_typing { 0xc0c5cdff } else { 0xffffff1f });
+        let content = div()
+            .id("menu of actions")
+            .occlude()
+            .size_full()
+            .p(px(14.0))
             .flex()
             .flex_col()
             .gap(px(8.0))
             .child(note(
                 "What a package does. A press puts it into the condition where the cursor is.",
             ))
-            .child(open.search.clone())
+            .child(
+                div()
+                    .relative()
+                    .child(growing(menu, move |bounds, scale, window| {
+                        let style = PanelStyle::well(12.0 * scale);
+                        paint_panel(window, bounds, PanelStyle { scale, ..style });
+                        let edge = outline(bounds, edge, BorderStyle::Solid);
+                        window.paint_quad(edge.corner_radii(px(12.0 * scale)));
+                    }))
+                    .child(open.search.clone()),
+            )
             .child(
                 div()
                     .id("actions")
-                    .h(px(208.0))
+                    .flex_1()
+                    .min_h_0()
                     .overflow_y_scroll()
                     .flex()
                     .flex_col()
@@ -824,7 +876,20 @@ impl PackGuard {
                     .when(is_empty, |lines| {
                         lines.child(note("No action has this text."))
                     }),
-            )
+            );
+        let grown = menu.grown.value.max(0.0);
+        let mut style = PanelStyle::new(20.0, 7.0).opacity((grown * 3.0).min(1.0));
+        style.tint[3] = 0.6;
+        Some(
+            div()
+                .absolute()
+                .left(px(x.max(left)))
+                .top(px(y.max(EDGE)))
+                .w(px(WIDE))
+                .h(px(TALL))
+                .child(grow(content, style, menu.origin, grown))
+                .into_any_element(),
+        )
     }
 
     /// Shows the open rule as the file has it, with its lines counted as in the messages and the wrong one marked.
@@ -869,7 +934,7 @@ impl PackGuard {
             div()
                 .p(px(10.0))
                 .rounded(px(12.0))
-                .bg(rgb(0x15171a))
+                .bg(code_ground())
                 .font_family(MONO)
                 .text_size(px(12.5))
                 .line_height(px(18.0))
@@ -931,10 +996,9 @@ impl PackGuard {
         } else if rules.is_saving() {
             note("Saving…")
         } else if can_save {
-            note(format!("{changes} not saved yet.")).text_color(text_color(Fate::Flagged))
+            note(format!("{changes} not saved yet.")).text_color(ink())
         } else {
-            note(format!("{changes} not saved yet. Checking…"))
-                .text_color(text_color(Fate::Flagged))
+            note(format!("{changes} not saved yet. Checking…")).text_color(ink())
         };
         buttons.push(
             button(

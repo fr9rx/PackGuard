@@ -10,7 +10,9 @@ use gpui::{
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::ink;
+use packguard_glass::PanelStyle;
+
+use crate::{controls::glass, ink};
 
 actions!(
     field,
@@ -99,6 +101,7 @@ pub struct Field {
     bounds: Option<Bounds<Pixels>>,
     scrolled: Point<Pixels>,
     selecting: bool,
+    is_bare: bool,
 }
 
 impl EventEmitter<FieldEvent> for Field {}
@@ -126,7 +129,14 @@ impl Field {
             bounds: None,
             scrolled: Point::default(),
             selecting: false,
+            is_bare: false,
         }
+    }
+
+    /// Leaves out its ground and its edge, for a place that has them already.
+    pub fn bare(mut self) -> Self {
+        self.is_bare = true;
+        self
     }
 
     pub fn text(&self) -> &str {
@@ -706,16 +716,19 @@ impl Render for Field {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .cursor(CursorStyle::IBeam)
+            .relative()
             .w_full()
             .px(px(12.0))
             .py(px(8.0))
             .rounded(px(12.0))
-            .bg(rgb(0x15171a))
             .border_1()
-            .border_color(if focused {
-                rgb(0x8a919c)
-            } else {
-                rgb(0x3a3e46)
+            .border_color(match (self.is_bare, focused) {
+                (true, _) => rgba(0x00000000),
+                (false, true) => rgba(0xc0c5cdff),
+                (false, false) => rgba(0xffffff1f),
+            })
+            .when(!self.is_bare, |field| {
+                field.child(glass(PanelStyle::well(12.0)))
             })
             .text_size(px(15.0))
             .on_action(cx.listener(|this, _: &Backspace, window, cx| {

@@ -464,7 +464,7 @@ impl Frame {
 }
 
 /// Returns a place on the shield's right side, from where it starts to bend to its tip.
-fn shield_side(t: f32) -> [f32; 2] {
+pub fn shield_side(t: f32) -> [f32; 2] {
     let u = 1.0 - t;
     let ends = |a: f32, b: f32, c: f32, d: f32| {
         u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
@@ -487,7 +487,7 @@ fn spectrum(at: f32) -> Rgba {
 }
 
 /// Paints a filled circle.
-fn disc(center: Point<Pixels>, radius: f32, color: impl Into<Hsla>, window: &mut Window) {
+pub fn disc(center: Point<Pixels>, radius: f32, color: impl Into<Hsla>, window: &mut Window) {
     let side = point(px(radius), px(0.0));
     let mut path = PathBuilder::fill();
     path.move_to(center - side);
@@ -501,7 +501,7 @@ fn disc(center: Point<Pixels>, radius: f32, color: impl Into<Hsla>, window: &mut
 }
 
 /// Lays out one line of text in the name's font.
-fn shape(text: &str, size: f32, color: Rgba, window: &Window) -> ShapedLine {
+pub fn shape(text: &str, size: f32, color: Rgba, window: &Window) -> ShapedLine {
     let run = TextRun {
         len: text.len(),
         font: gpui::Font {

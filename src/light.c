@@ -39,6 +39,7 @@ typedef struct {
     const light_model *model;
     light_job *jobs;
     size_t count;
+    int all_code;
     atomic_size_t next;
 } light_batch;
 
@@ -314,7 +315,8 @@ static int is_flagged(const light_verdict *verdict)
 
 /*
  * Pool body: reads and judges one package of the batch after another, and reads
- * the code of a flagged one for its report, unless that is too much.
+ * the code of a flagged one, or of every one with all_code, for its report,
+ * unless that is too much.
  */
 static void judge_worker(void *arg, size_t worker)
 {
@@ -326,7 +328,8 @@ static void judge_worker(void *arg, size_t worker)
         forget_complaint();
         job->failed = light_read(batch->model, &job->text, job->path, NULL) != 0
                       || light_judge(batch->model, &job->text, job->path, &job->verdict) != 0
-                      || (is_flagged(&job->verdict) && !job->text.is_too_large && read_package_code(&job->code, job->path) != 0);
+                      || ((batch->all_code || is_flagged(&job->verdict)) && !job->text.is_too_large
+                          && read_package_code(&job->code, job->path) != 0);
         if (job->failed) {
             size_t len = strlen(last_complaint()) + 1;
             job->problem = malloc(len);
@@ -539,7 +542,7 @@ static void warn_unfinished(const light_scan *scan, const light_job *job)
 static int scan_together(const light_scan *scan, const light_model *model, thread_pool *pool, char **packages, size_t n)
 {
     int failures = 0;
-    light_batch batch = {.model = model, .jobs = calloc(n, sizeof *batch.jobs), .count = n};
+    light_batch batch = {.model = model, .jobs = calloc(n, sizeof *batch.jobs), .count = n, .all_code = scan->all_code};
     if (batch.jobs != NULL) {
         for (size_t i = 0; i < n; i++)
             batch.jobs[i].path = packages[i];

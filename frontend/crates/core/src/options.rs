@@ -398,6 +398,14 @@ pub static OPTIONS: &[OptionInfo] = &[
     ),
     app(
         Command::Scan,
+        "--all-code",
+        "Code of every package",
+        "Puts the code of every package into its light mode report, so that Stage 2 can read them all.",
+        Kind::Switch,
+        "light mode with Stage 2 on",
+    ),
+    app(
+        Command::Scan,
         "-o",
         "Report file",
         "Writes one report to a file.",

@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, ExternalPaths, FontWeight, IntoElement,
-    MouseButton, MouseDownEvent, Pixels, Render, Rgba, SharedString, Window, canvas, div,
-    prelude::*, px, rgb, rgba,
+    AnyElement, App, Bounds, ClickEvent, Context, Div, ExternalPaths, FontWeight, IntoElement,
+    MouseButton, MouseDownEvent, Pixels, Render, Rgba, ScrollEvent, SharedString, Stateful, Window,
+    canvas, div, prelude::*, px, rgb, rgba,
 };
 use packguard_core::options::{Command, Kind, OPTIONS, OptionInfo, Value};
 use packguard_glass::{PanelStyle, paint_ground, paint_panel};
@@ -12,15 +12,16 @@ use crate::{
     MONO, SANS,
     app::{
         BAR_HEIGHT, EDGE, MODEL_PAGE, NEAR_FLAG, PANEL_WIDTH, PackGuard, Phase, STAGE2,
-        Stage2State, VIEWS, View,
+        Stage2State, TABS, VIEWS, View,
     },
     background,
     controls::{
-        Tone, button, glass, heading, note, progress_bar, quiet_button, segments, some, switch,
+        Tone, button, glass, heading, note, paint_highlight, quiet_button, segments, some, switch,
     },
     flow::{Fate, GATE_WIDTH},
     ink,
-    intro::Intro,
+    intro::{Intro, mix},
+    lively::{Scroller, elastic, fill_up},
     soft,
 };
 
@@ -65,6 +66,7 @@ impl Render for PackGuard {
             .overflow_hidden()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
+            .capture_key_up(cx.listener(|this, _, _, cx| this.release_hold(cx)))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 this.set_targets(paths.paths().to_vec(), cx);
             }))
@@ -83,6 +85,7 @@ impl Render for PackGuard {
             .child(self.run_panel(cx))
             .child(self.bar(cx))
             .children(self.page(cx))
+            .children(self.action_menu(window, cx))
             .children(self.detail_box(window, cx))
             .children(self.notice_box(cx))
             .children(self.opening(cx))
@@ -116,7 +119,41 @@ impl PackGuard {
         )
     }
 
-    /// Draws the dotted ground with the points and the two gates over it. A click on a point opens its box.
+    /// Draws the shield behind the second gate that says what a finished scan came to.
+    fn shield_part(&self, gate: f32, area: crate::flow::Area) -> Option<AnyElement> {
+        let shield = self.shield.clone()?;
+        let (text, color) = (shield.text.clone(), text_color(shield.fate));
+        let left = gate + GATE_WIDTH / 2.0;
+        let room = area.right - left;
+        let tall = (room * 0.78).min(170.0);
+        let picture = canvas(
+            |_, _, _| {},
+            move |bounds: Bounds<Pixels>, _, window, _| shield.paint(bounds, window),
+        );
+        Some(
+            div()
+                .absolute()
+                .left(px(left))
+                .w(px(room))
+                .top(px((area.top + area.bottom - tall) / 2.0 - 20.0))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(10.0))
+                .child(picture.w(px(tall)).h(px(tall)))
+                .child(
+                    div()
+                        .px(px(6.0))
+                        .text_center()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(color)
+                        .child(text),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Draws the ground with the points on it. A click on a point opens its box.
     fn ground(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let has_gates = self.view == View::Gates;
         let dots = if has_gates {
@@ -197,40 +234,36 @@ impl PackGuard {
         } else {
             "Stage 1: known malware"
         };
-        let unsure = counts.unchecked;
-        let mut second = vec![
-            (format!("{} in", counts.flagged), soft()),
-            (
-                format!("{} stopped", counts.malicious),
-                text_color(Fate::Malicious),
-            ),
-            (
-                format!("{} cleared", counts.cleared),
-                text_color(Fate::Cleared),
-            ),
+        let counted = |count: usize, what: &str, fate: Fate| {
+            let color = if count > 0 { text_color(fate) } else { soft() };
+            (format!("{count} {what}"), color)
+        };
+        let second = vec![
+            (format!("{} in", counts.asked), soft()),
+            counted(counts.malicious, "malicious", Fate::Malicious),
+            counted(counts.flagged, "flagged", Fate::Flagged),
         ];
-        if unsure > 0 {
-            second.push((format!("{unsure} unsure"), text_color(Fate::Unchecked)));
-        }
         let mut first = vec![
             (format!("{} in", counts.found), soft()),
-            (
-                format!("{} flagged", counts.flagged),
-                text_color(Fate::Flagged),
-            ),
+            counted(counts.suspect, "flagged", Fate::Flagged),
         ];
         if counts.failed > 0 {
             first.push((
-                format!("{} failed", counts.failed),
+                format!("{} not judged", counts.failed),
                 text_color(Fate::Failed),
             ));
         }
-        let safe = counts.safe + counts.cleared;
-        let missed = counts
-            .found
-            .saturating_sub(safe + counts.malicious + unsure + counts.failed);
+        let missed = counts.found.saturating_sub(counts.done());
         if self.phase == Phase::Cancelled && missed > 0 {
             first.push((format!("{missed} not scanned"), text_color(Fate::Queued)));
+        }
+        let mut passed = Vec::new();
+        if counts.not_flagged > 0 {
+            let text = format!("{} not flagged", counts.not_flagged);
+            passed.push((text, text_color(Fate::NotFlagged)));
+        }
+        if counts.harmless > 0 || passed.is_empty() {
+            passed.push(counted(counts.harmless, "harmless", Fate::Harmless));
         }
         div()
             .absolute()
@@ -252,9 +285,14 @@ impl PackGuard {
                     .absolute()
                     .right(px(EDGE + 14.0))
                     .bottom(px(10.0))
-                    .text_color(text_color(Fate::Safe))
+                    .flex()
+                    .gap(px(14.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .child(format!("{safe} passed")),
+                    .children(
+                        passed
+                            .into_iter()
+                            .map(|(text, color)| div().text_color(color).child(text)),
+                    ),
             )
             .when(self.flow.group() > 1, |gates| {
                 gates.child(
@@ -268,6 +306,7 @@ impl PackGuard {
                         ))),
                 )
             })
+            .children(self.shield_part(area.gates[1], area))
             .children(self.names(area.gates[0], cx))
             .children(self.middle_text(area.gates, height))
     }
@@ -277,21 +316,30 @@ impl PackGuard {
         let stopped = self.flow.stopped();
         let mut last = [f32::MIN; 2];
         let mut names = Vec::new();
-        for (row, [x, y], fate) in stopped {
-            let gate = usize::from(fate != Fate::Failed);
-            if y - last[gate] < 20.0 {
+        for crate::flow::Stopped {
+            package: row,
+            gate,
+            at: [x, y],
+            fate,
+        } in stopped
+        {
+            let room = if gate == 1 {
+                x - first_gate - GATE_WIDTH
+            } else {
+                x - PANEL_WIDTH - 60.0
+            };
+            if y - last[gate] < 23.0 || room < 90.0 {
                 continue;
             }
             last[gate] = y;
             let Some(package) = self.rows.get(row) else {
                 continue;
             };
-            let room = if gate == 1 {
-                x - first_gate - GATE_WIDTH
+            let tint = if self.picked == Some(row) {
+                [1.0, 1.0, 1.0, 0.24]
             } else {
-                x - PANEL_WIDTH - 60.0
+                [0.04, 0.045, 0.06, 0.50]
             };
-            let is_picked = self.picked == Some(row);
             let text = if package.version.is_empty() {
                 package.name.clone()
             } else {
@@ -305,19 +353,18 @@ impl PackGuard {
                     .mr(px(-(x - 14.0)))
                     .top(px(y - 11.0))
                     .h(px(22.0))
-                    .max_w(px(room.clamp(60.0, 330.0)))
-                    .px(px(8.0))
+                    .max_w(px(room.min(330.0)))
+                    .px(px(10.0))
                     .rounded(px(11.0))
-                    .bg(rgba(if is_picked { 0x30343dff } else { 0x191b1fc8 }))
                     .text_size(px(13.5))
                     .text_color(text_color(fate))
-                    .truncate()
                     .cursor_pointer()
-                    .hover(|name| name.bg(rgb(0x30343d)))
+                    .child(glass(PanelStyle::control(11.0, tint)))
+                    .hover(|name| name.text_color(ink()))
                     .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                         this.open_detail(row, event.position(), cx);
                     }))
-                    .child(text)
+                    .child(div().relative().truncate().child(text))
                     .into_any_element(),
             );
         }
@@ -372,8 +419,7 @@ impl PackGuard {
                 .top(px(height / 2.0 - 40.0))
                 .w(px(wide))
                 .p(px(18.0))
-                .rounded(px(20.0))
-                .bg(rgba(0x22252bee))
+                .child(glass(PanelStyle::new(22.0, 7.0)))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -395,22 +441,29 @@ impl PackGuard {
 
     /// Draws the bar with the parts of the app.
     fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        const TAB: f32 = 98.0;
+        let knob = self.knob(TABS);
         let tabs = VIEWS.map(|(view, name)| {
-            let is_shown = self.view == view;
+            let near = 1.0 - (knob.middle() - view as usize as f32).abs();
             quiet_button(
                 name,
                 name,
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.show(view, cx)),
             )
             .role(gpui::Role::Tab)
-            .aria_selected(is_shown)
-            .px(px(16.0))
-            .when(is_shown, |tab| {
-                tab.bg(rgba(0xffffff2e))
-                    .text_color(ink())
-                    .font_weight(FontWeight::MEDIUM)
-            })
+            .aria_selected(self.view == view)
+            .w(px(TAB))
+            .h(px(32.0))
+            .rounded(px(16.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(mix(soft(), rgb(0xffffff), near.clamp(0.0, 1.0)))
         });
+        let highlight = canvas(
+            |_, _, _| {},
+            move |bounds: Bounds<Pixels>, _, window, _| {
+                paint_highlight(bounds, TAB, knob, window);
+            },
+        );
         div()
             .absolute()
             .left(px(PANEL_WIDTH + 2.0 * EDGE))
@@ -422,10 +475,16 @@ impl PackGuard {
                 div()
                     .relative()
                     .occlude()
-                    .p(px(5.0))
-                    .rounded(px(21.0))
-                    .child(glass(PanelStyle::new(21.0, 9.0)))
-                    .child(div().relative().flex().gap(px(4.0)).children(tabs)),
+                    .p(px(4.0))
+                    .rounded(px(20.0))
+                    .child(glass(PanelStyle::new(20.0, 6.0)))
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .child(highlight.absolute().inset_0())
+                            .children(tabs),
+                    ),
             )
     }
 
@@ -453,11 +512,33 @@ impl PackGuard {
                 .child(div().child(scan_option(flag).name))
                 .child(self.option_control(scan_option(flag), 84.0, cx))
         });
-        let stage2_note = match &self.stage2 {
-            Stage2State::Installed { .. } => None,
-            Stage2State::Installing { .. } => Some("Stage 2 is being set up.".to_owned()),
-            _ => Some("Not installed yet: see Setup.".to_owned()),
-        };
+        let stage2_row = self.switch_row(
+            "Stage 2 (AI check)",
+            switch(
+                STAGE2,
+                "Stage 2",
+                self.settings.stage2,
+                self.knob(STAGE2),
+                Some(Box::new(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.press_stage2(cx);
+                }))),
+            ),
+            None,
+            self.stage2_note().filter(|_| self.settings.stage2),
+        );
+        let mode = self.option_control(scan_option("--mode"), 90.0, cx);
+        let mut parts = vec![
+            heading("What to scan").into_any_element(),
+            self.target_buttons(cx).into_any_element(),
+            self.target_text().into_any_element(),
+            self.npm.clone().into_any_element(),
+            heading("How to scan").mt(px(6.0)).into_any_element(),
+            mode,
+        ];
+        parts.extend(model);
+        parts.push(stage2_row.into_any_element());
+        parts.extend(switches);
+        parts.extend(choices.map(IntoElement::into_any_element));
         div()
             .absolute()
             .left(px(EDGE))
@@ -465,7 +546,7 @@ impl PackGuard {
             .bottom(px(EDGE))
             .w(px(PANEL_WIDTH))
             .occlude()
-            .child(glass(PanelStyle::new(24.0, 11.0)))
+            .child(glass(PanelStyle::new(24.0, 6.0)))
             .child(
                 div()
                     .relative()
@@ -478,38 +559,30 @@ impl PackGuard {
                             .flex_1()
                             .min_h_0()
                             .overflow_y_scroll()
+                            .track_scroll(&self.panel_scroll)
+                            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, _| {
+                                let scroll = &this.panel_scroll;
+                                let (offset, most) = (scroll.offset(), scroll.max_offset());
+                                this.wheel(Scroller::Panel, event, offset, most, window);
+                            }))
                             .px(px(18.0))
                             .pt(px(16.0))
                             .pb(px(10.0))
                             .flex()
                             .flex_col()
-                            .gap(px(9.0))
-                            .child(heading("What to scan"))
-                            .child(self.target_buttons(cx))
-                            .child(self.target_text())
-                            .child(self.npm.clone())
-                            .child(heading("How to scan").mt(px(6.0)))
-                            .child(self.option_control(scan_option("--mode"), 90.0, cx))
-                            .children(model)
-                            .child(self.switch_row(
-                                "Stage 2 (AI check)",
-                                switch(
-                                    STAGE2,
-                                    "Stage 2",
-                                    self.settings.stage2,
-                                    self.knob(STAGE2),
-                                    Some(Box::new(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.press_stage2(cx);
-                                    }))),
-                                ),
-                                None,
-                                stage2_note.filter(|_| self.settings.stage2),
-                            ))
-                            .children(switches)
-                            .children(choices),
+                            .child(elastic(parts, 9.0, self.pull.of(Scroller::Panel))),
                     )
                     .child(self.run_foot(cx)),
             )
+    }
+
+    /// Says why Stage 2 would not run although it is switched on.
+    fn stage2_note(&self) -> Option<String> {
+        match &self.stage2 {
+            Stage2State::Installed { .. } => None,
+            Stage2State::Installing { .. } => Some("Stage 2 is being set up.".to_owned()),
+            _ => Some("Not installed yet: see Setup.".to_owned()),
+        }
     }
 
     /// Draws the model files of light mode and its level of false alarms in the panel, with what the files mean for
@@ -549,15 +622,22 @@ impl PackGuard {
             .into_any_element()
     }
 
-    /// Draws the buttons that ask for folders.
+    /// Draws the buttons that ask for folders. As long as nothing is chosen, the first of them is the next click.
     fn target_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_first_step = !self.is_running()
+            && self.targets.is_empty()
+            && self.npm.read(cx).text().trim().is_empty();
         div()
             .flex()
             .gap(px(8.0))
             .child(button(
                 "pick project",
                 "Project…",
-                Tone::Plain,
+                if is_first_step {
+                    Tone::Main
+                } else {
+                    Tone::Plain
+                },
                 Some(Box::new(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.pick_targets(false, cx);
                 }))),
@@ -708,6 +788,36 @@ impl PackGuard {
         }
     }
 
+    /// Makes the button that starts a scan. While one runs it is the loading bar, and a press on it stops the scan.
+    fn scan_button(&self, can_start: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let is_running = self.is_running();
+        let share = self.filling.value;
+        let text = if is_running { "Stop" } else { "Scan" };
+        let press = cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
+            if this.is_running() {
+                this.cancel_scan(cx);
+            } else {
+                this.start_scan(cx);
+            }
+        });
+        let press = (is_running || can_start)
+            .then(|| Box::new(press) as Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>);
+        if !is_running && (share > 0.995 || !can_start) {
+            return button("scan", text, Tone::Main, press);
+        }
+        let white = Rgba {
+            a: 0.95,
+            ..rgb(0xf2f5f2)
+        };
+        button("scan", text, Tone::Plain, press).child(fill_up(
+            share,
+            white,
+            text,
+            background(),
+            15.0,
+        ))
+    }
+
     /// Draws the foot of the panel: the state of the references, progress, and the button that starts or stops.
     fn run_foot(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let problem = self.cannot_scan(cx);
@@ -722,19 +832,7 @@ impl PackGuard {
             }
             _ => format!("References: {}", self.settings.references.label()),
         };
-        let done = self.counts.safe
-            + self.counts.cleared
-            + self.counts.malicious
-            + self.counts.unchecked
-            + self.counts.failed;
-        let share = match &self.loading {
-            Some((share, _)) if !self.is_light() => Some(*share),
-            Some(_) => None,
-            None if self.is_running() && self.counts.found > 0 => {
-                Some(done as f32 / self.counts.found as f32)
-            }
-            None => None,
-        };
+        let done = self.counts.done();
         let summary = match self.phase {
             Phase::Running(_) if self.counts.found > 0 => {
                 Some(format!("{done} of {}", some(self.counts.found, "package")))
@@ -748,28 +846,7 @@ impl PackGuard {
             )),
             _ => None,
         };
-        let action = if self.is_running() {
-            button(
-                "stop",
-                "Stop",
-                Tone::Danger,
-                Some(Box::new(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.cancel_scan(cx);
-                }))),
-            )
-        } else {
-            button(
-                "scan",
-                "Scan",
-                Tone::Main,
-                problem.is_none().then(|| {
-                    let scan = cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
-                        this.start_scan(cx);
-                    });
-                    Box::new(scan) as Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>
-                }),
-            )
-        };
+        let action = self.scan_button(problem.is_none(), cx);
         div()
             .flex_none()
             .px(px(18.0))
@@ -781,7 +858,6 @@ impl PackGuard {
             .flex_col()
             .gap(px(8.0))
             .child(note(state).text_size(px(12.5)))
-            .children(share.map(|share| progress_bar(share, ink())))
             .children(summary.map(note))
             .children(
                 problem
@@ -806,6 +882,11 @@ impl PackGuard {
             cx.notify();
         });
         let above = if self.shows_rules_foot() { 108.0 } else { 24.0 };
+        let tint = if is_problem {
+            [0.42, 0.10, 0.08, 0.66]
+        } else {
+            [0.15, 0.17, 0.21, 0.55]
+        };
         Some(
             div()
                 .absolute()
@@ -821,13 +902,11 @@ impl PackGuard {
                         .pl(px(18.0))
                         .pr(px(8.0))
                         .py(px(8.0))
-                        .rounded(px(18.0))
-                        .bg(if is_problem {
-                            rgb(0x4a2320)
-                        } else {
-                            rgb(0x30343d)
-                        })
-                        .shadow(crate::controls::shadow())
+                        .relative()
+                        .child(glass(PanelStyle {
+                            tint,
+                            ..PanelStyle::new(20.0, 9.0)
+                        }))
                         .flex()
                         .items_center()
                         .gap(px(12.0))

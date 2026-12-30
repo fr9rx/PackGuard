@@ -209,4 +209,26 @@ mod tests {
         clear(&data);
         assert!(list(&data).is_empty());
     }
+
+    #[test]
+    fn scans_kept_before_stage_2_read_every_package_can_still_be_read() {
+        for (stored, verdict) in [
+            (r#"{"kind":"safe"}"#, Verdict::NotFlagged(None)),
+            (r#"{"kind":"cleared_by_stage2"}"#, Verdict::FlaggedByStage1),
+            (r#"{"kind":"malicious"}"#, Verdict::Malicious),
+            (
+                r#"{"kind":"flagged_stage2_did_not_run","reason":"off"}"#,
+                Verdict::FlaggedStage2DidNotRun("off".into()),
+            ),
+            (
+                r#"{"kind":"failed","reason":"damaged"}"#,
+                Verdict::Failed("damaged".into()),
+            ),
+        ] {
+            let old: Verdict = serde_json::from_str(stored).unwrap();
+            assert_eq!(old, verdict);
+            let new = serde_json::to_string(&old).unwrap();
+            assert_eq!(serde_json::from_str::<Verdict>(&new).unwrap(), verdict);
+        }
+    }
 }
