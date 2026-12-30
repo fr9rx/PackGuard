@@ -315,8 +315,10 @@ parent, not one per package. Add `-o report.json` for a single report in a file 
 build/packguard scan --mode light -d ~/pg-reports ~/samples/scan/*
 ```
 
-Then let stage 2 read the reports. It adds `stage2_prob` and `stage2_flagged` to each report that stage 1
-flagged and sets `flagged` to the final verdict:
+Then let stage 2 read the reports. On the command line it reads only what stage 1 flagged: it adds
+`stage2_prob` and `stage2_flagged` to each of these reports and sets `flagged` to the final verdict. In the app
+it reads every package (step 6), and for that light mode has `--all-code`, which puts the code of every package
+into its report.
 
 ```bash
 ~/pg-stage2/bin/python "stage 2 LLM Model/v8/stage2_filter.py" --reports ~/pg-reports

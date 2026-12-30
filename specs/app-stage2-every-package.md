@@ -22,7 +22,8 @@ motion of ten small interface animations that the owner picked.
 | does not flag | did not run | **Not flagged**, with "Stage 2 did not check it" and why; never "Harmless" |
 
 A package that could not be read stays **Not judged**. One that neither stage flags but that has bundled packages nobody read
-stays "Not judged", too. Results in the history from before keep working: "cleared by Stage 2" reads as flagged by Stage 1 only.
+stays "Not judged", too. Of a very large package Stage 2 reads only the first 4 MiB, what runs first at the front, because
+otherwise it needs more memory than most computers have; the verdict then says so (added while building). Results in the history from before keep working: "cleared by Stage 2" reads as flagged by Stage 1 only.
 
 ## Definition of done
 

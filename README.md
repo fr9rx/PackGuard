@@ -23,11 +23,15 @@ PackGuard tests whether we can have both: accurate detection that runs on an ord
 flowchart LR
     A[npm package] --> B[Unpack & split files<br/>fixed or content-defined chunks<br/>+ package.json install scripts]
     B --> C[Stage 1: Compression scanner<br/>NCD vs. known malware and benign code<br/>raw + normalised views]
-    C -->|not suspicious| D[Clean]
-    C -->|flagged| E[Stage 2: AI filter<br/>fine-tuned ModernBERT]
-    E -->|false alarm| D
-    E -->|confirmed| F[Malicious]
+    B --> E[Stage 2: AI model<br/>fine-tuned ModernBERT]
+    C --> G{What do both say?}
+    E --> G
+    G -->|both flag it| F[Malicious]
+    G -->|only one flags it| H[Flagged]
+    G -->|neither flags it| D[Harmless]
 ```
+
+In the app both stages judge every package. The command line runs them one after the other, and `stage2_filter.py --reports` still reads only what stage 1 flagged.
 
 **Stage 1 – Compression scanner (C).** Malicious code tends to share hidden patterns with known malware, even when disguised. PackGuard measures this with **Normalized Compression Distance (NCD)**: two files that compress much better *together* than *separately* are similar.
 
@@ -37,7 +41,7 @@ NCD(x, y) = (C(xy) − min(C(x), C(y))) / max(C(x), C(y))
 
 Values near 0 mean very similar; near 1 means unrelated. Each package is scored by its most suspicious file or chunk. In the known mode a chunk only counts when it is closer to malware than to a large set of benign npm code by a margin, so copied libraries and generic code do not raise alarms.
 
-**Stage 2 – AI false-alarm filter (Python → ONNX).** A pretrained, code-aware model (ModernBERT) reviews **only** the packages flagged by stage 1. A hierarchical design lets it read whole packages, guided by the suspicious regions found in stage 1. The trained model is exported to ONNX, quantized to 8-bit and runs on a standard CPU through the ONNX Runtime C API, inside the same C scanner.
+**Stage 2 – AI model (Python → ONNX).** A pretrained, code-aware model (ModernBERT) judges the same code in its own way. It was built to clear the false alarms of stage 1; since 2026-12-30 the app puts every package to it, so that it can also find what stage 1 misses. A hierarchical design lets it read whole packages, guided by the suspicious regions found in stage 1. The trained model is exported to ONNX, quantized to 8-bit and runs on a standard CPU through the ONNX Runtime C API, inside the same C scanner.
 
 ## Repository structure
 
@@ -194,14 +198,15 @@ build/packguard calibrate [-B benign_dir] [--sample n] [--seed s] [--recall-tole
                 [--zip-password text] [-o calibration.json] <reference_dir>
 build/packguard clean <file>
 build/packguard scan --mode light [--model malware.model --model harmless.model] \
-                [--false-alarms percent] [-j threads] [-o report.json | -d report_dir | --jobs] <package_path>...
+                [--false-alarms percent] [--all-code] [-j threads] \
+                [-o report.json | -d report_dir | --jobs] <package_path>...
 build/packguard light ...    # makes the two files of light mode, see "Light mode" below
 build/packguard rules ...    # shows, changes and tries the rules in a malware file
 ```
 
 | Option | Meaning |
 |---|---|
-| `--mode` | `light` (v21): judges with two model files and no references, see [Light mode](#light-mode); of the options below only `-j`, `-o`, `-d` and `--jobs` apply to it. `known` (v6): raw + normalised views, CDC on the normalised view, payload files and repeat collapsing, thresholds 0.70 raw / 0.65 normalised / 0.50 install scripts and, with `-B`, benign margins 0.10 / 0.07 and benign prefilter `-q 64`, and normalised chunks under 256 bytes left out (`-M 256`, since v11). `new`: raw NCD plus behavioural primitives, no normalised view, at 0.50. Options after `--mode` override it. |
+| `--mode` | `light` (v21): judges with two model files and no references, see [Light mode](#light-mode); of the options below only `-j`, `-o`, `-d` and `--jobs` apply to it. With `--all-code` the report of every package holds its code, not only that of a flagged one, so that stage 2 can read every package. `known` (v6): raw + normalised views, CDC on the normalised view, payload files and repeat collapsing, thresholds 0.70 raw / 0.65 normalised / 0.50 install scripts and, with `-B`, benign margins 0.10 / 0.07 and benign prefilter `-q 64`, and normalised chunks under 256 bytes left out (`-M 256`, since v11). `new`: raw NCD plus behavioural primitives, no normalised view, at 0.50. Options after `--mode` override it. |
 | `-j` | Worker threads, started once per run (default: all logical processors) |
 | `-p` | LZJD prefilter: run NCD only on this many most similar reference chunks per chunk (default 256; `0` scores every reference, the exact brute-force mode) |
 | `-m` | Leave JavaScript chunks shorter than this many bytes out of the package score (default 256; `0` scores every chunk) |
@@ -314,9 +319,9 @@ The index costs about 10 s at load and raises peak memory while it is built; sca
 Both come with PackGuard: a scan reads `light-malware.model` and `light-harmless.model` next to the program unless others are named with `--model`. Each file is made without looking at the other, so either can be made anew or grown alone. A package is flagged when one of these checks is above its limit or a rule matches: its code, its telling words, its install commands, the code those start, and its behaviour map.
 
 - **Behaviour maps** connect the dots. A map holds 64 kinds of things a package can do, which of them run as soon as it is loaded, and whose result goes into what: "reads all environment variables, and that goes into what it sends". It also holds 29 facts about the package, such as "no readme". A package is flagged when it is much more like the nearest malware maps than like the nearest harmless ones.
-- **Rules** are written like those of YARA and can ask for texts, patterns, actions and flows. A strong rule flags alone, weak ones add points. You can add your own, in the app or in a text file: [`docs/writing-rules.md`](docs/writing-rules.md). The ones that ship are in [`rules/light.txt`](rules/light.txt).
-- **You choose how strict it is.** `--false-alarms` takes 0.1, 0.5, 1, 2 (usual), 3, 5 or 10: the percent of harmless packages that the limits should let through as false alarms. Fewer false alarms always mean less malware caught. The rules alone flag 1.7% of the check set, so 0.1, 0.5 and 1 give the same limits with the files that ship.
-- **What to expect.** On a locked test that was opened once at the end it caught 80.5% of 668 malware packages and flagged 2.9% of 3,000 random npm packages. The goal was 95% at 2%, so light mode is an option and known mode stays the default. A package that it does not flag is not proven harmless.
+- **Rules** are written like those of YARA and can ask for texts, patterns, actions and flows. A strong rule flags alone, weak ones add points. You can add your own, in the app or in a text file: [`docs/writing-rules.md`](docs/writing-rules.md). The 47 that ship are all strong and are in [`rules/light.txt`](rules/light.txt).
+- **You choose how strict it is.** `--false-alarms` takes 0.1, 0.5, 1, 2 (usual), 3, 5 or 10: the percent of harmless packages that the limits should let through as false alarms. Fewer false alarms always mean less malware caught. The rules have no limit to set and flag 0.4% of the check set by themselves, so with the files that ship 0.1 means 0.4.
+- **What to expect.** On a locked test that was opened once at the end v21, with 175 rules, caught 80.5% of 668 malware packages and flagged 2.9% of 3,000 random npm packages. The goal was 95% at 2%, so light mode is an option and known mode stays the default. The 47 rules of v22 catch one or two points less on the sets that are still in use; a new locked test needs newer malware. A package that light mode does not flag is not proven harmless.
 
 ```bash
 build/packguard scan --mode light <package_path>...
@@ -332,7 +337,7 @@ build/packguard scan --mode light --model malware.model --model harmless.model <
 build/packguard light --merge -o all.model part1.model part2.model          # add up files of the same side
 ```
 
-`--limits` needs packages that neither file has counted, otherwise the limits come out wrong. How it was built and measured: [`experiments/v21/`](experiments/v21/README.md).
+`--limits` needs packages that neither file has counted, otherwise the limits come out wrong. How it was built and measured: [`experiments/v21/`](experiments/v21/README.md), and the choice of the 47 rules: [`experiments/v22/`](experiments/v22/README.md).
 
 ### 5. Train the AI filter
 

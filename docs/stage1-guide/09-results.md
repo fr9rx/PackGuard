@@ -191,6 +191,20 @@ that were added late; the newest malware with the file that ships.
 
 **Do not compare this with the 98.7%.** Those test packages were collected together with the references, and many are relatives of them. Light mode was tested on malware that is newer than what it was made from.
 
+These are the numbers of the 175 rules. With the 47 rules of v22 the check set gives 88.3% and the newest malware 70.1%, at the same 2% (chapter 8, section 8.22). There is no locked test for them yet.
+
+### Both stages on every package (v22)
+
+Since 2026-12-30 the app gives every package to both stages. Light mode with the 47 rules and Stage 2 v8.2 (`experiments/v22/README.md`):
+
+| | Both flag it: malicious | One does: flagged | Neither: harmless |
+|---|---|---|---|
+| Newest malware, 338 packages | 45% | 31% | **24%** |
+| Check malware, 596 packages | 81% | 10% | 9% |
+| Random npm packages, 1,583 | 0.4% | 2.8% | 96.8% |
+
+**How to say it:** "Malicious" is rare on harmless packages, 4 of 1,000, but real malware is rarer still on npm, so it is a reason to stop and look, not a proof. "Flagged" deserves a look, because a third of the newest malware ends there. "Harmless" means that neither stage found anything, not that there is nothing.
+
 ## 9.5 The regimes in one table
 
 | Regime | Best current evidence | Recall | Benign flagged |
@@ -376,7 +390,8 @@ providers, no: recall stayed flat and false alarms rose, so those additions were
 
 **"What happens to a flagged package?"**
 Stage 1 writes a JSON report with every chunk, its closest malware and benign references and its verdict. Stage 2
-(small language models, outside this guide) reviews only flagged packages and clears false alarms. On 87,907 live packages it cleared 95% of what an earlier Stage 1 had flagged.
+(small language models, outside this guide) reads every package in the app, flagged or not. When both flag it, it is malicious; when only one does, it is shown as flagged, with which one; when neither does, harmless.
+On 87,907 live packages Stage 2 disagreed with 95% of what an earlier Stage 1 had flagged.
 
 **"Does it run the code?"**
 Never. It reads files as bytes. Even the de-obfuscator recognises patterns and does their arithmetic itself. That is safer and faster, and it means it cannot see

@@ -405,7 +405,7 @@ were left out then too, and none is dated after 2026-10-12 (`experiments/v20/res
 |---|---|---|---|
 | Locked test | 668, dated 2026-05-20 to 2026-10-12 | 3,000 (1.07 GB of JavaScript) | Opened once, on 2026-12-30, with the finished files. A later version needs a new one |
 | Check | 596, dated 2026-03-14 to 2026-05-19 | 3,000 (1.16 GB of JavaScript) | Every choice and every limit |
-| To count | 5,096 (812 MB of JavaScript), older or undated (445) | Batches of 2 GB unpacked, collected until 150 GB. At 06:13 on 2026-12-30 (server time) 86,663 packages with 120 GB were kept, and collecting went on. One package that needs more memory than the collector may use is left out. The counts of code use the first 13,649, the maps 50,831, the weights of the rules 41,884 | The two model files |
+| To count | 5,096 (812 MB of JavaScript), older or undated (445) | 107,889 packages, 150 GB unpacked (61 GB as archives), in 75 batches. Finished on 2026-12-30 at 08:40 (server time). Two packages that need more memory than the collector may use are left out. The counts of code use the first 13,649, the maps 50,831, the weights of the rules of v21 41,884, the choice of the 47 rules of v22 107,877 | The two model files and their rules |
 
 What to know about it: the 445 undated malware packages may be newer than the test. 296 random packages left the check set because they share a file with the test, so packages made from templates are rarer in it
 than on npm. "Harmless" means not on a list of malware when they were drawn: nobody read them before.
@@ -428,7 +428,7 @@ those collected later. The check set and the locked test were drawn before and a
 | Part | Packages | Use |
 |---|---|---|
 | `added` | 577, reported up to 2026-10-12 (18.6 million pieces) | Counted. 408 of them were reported after the check set begins, so a file with them is not judged on the check set |
-| `late` | 338, reported from 2026-10-13 to December 2026 | A test with the newest malware. Its misses were read on 2026-12-29 to find new signs, so it is no longer untouched |
+| `late` | 338, reported from 2026-10-13 to December 2026 | A test with the newest malware. Its misses were read on 2026-12-29 to find new signs, and its numbers were on the table when the owner chose the 47 rules of v22, so it is no longer untouched. 318 of them were reported before Stage 2 v8.2 came out (2026-12-16), 20 after |
 | `taken_over` | 967 that npm still serves | Not used yet: probably real libraries that somebody took over |
 
 What to know about it: the labels are those of the reports, mostly by Amazon Inspector and GitHub; nobody here read the packages. The mirror has little from before 2025. DataDog's `compromised_lib` (1,420 zips

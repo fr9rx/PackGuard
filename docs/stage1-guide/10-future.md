@@ -110,11 +110,11 @@ describes what speech looks like. It can no longer say *whose* voice it is.
 
 1. **Counts**: how often malware and harmless packages use each short run of code. The harmless file is the veto.
 2. **Behaviour maps**: what each counted package does as a whole, 64 actions and which result goes into which. This was your idea of "connecting the dots".
-3. **Rules**: 175 sentences in the style of YARA, such as "sends all environment variables to a chat". Anybody can add some in the app.
+3. **Rules**: 47 sentences in the style of YARA, such as "sends all environment variables to a chat" (175 in v21). Anybody can add some in the app.
 
 ### What it reaches
 
-All at the usual limit, chosen so that 2% of the 3,000 harmless packages of the check set are flagged:
+These are the numbers of v21 with its 175 rules, the last ones that nothing was chosen on. With the 47 rules of v22 it catches one or two points less (chapter 8, section 8.22). All at the usual limit, chosen so that 2% of the 3,000 harmless packages of the check set are flagged:
 
 | Set | Malware caught | Harmless flagged |
 |---|---|---|
@@ -137,7 +137,7 @@ All at the usual limit, chosen so that 2% of the 3,000 harmless packages of the 
 - **The veto needs four times as much.** Harmless code should outweigh malware 4 to 1. Beyond that 2% stays flat.
 - **Whole packages say more than pieces.** Reading the environment is harmless and sending something is harmless. That one flows into the other is not, and only the map sees it.
 - **Rules close what counts cannot**, but each one needs a price tag. `set_points.py` weighs every rule by how often it matches harmless packages, and a rule that sounds clever often matches hundreds of them.
-- **All checks share one budget of false alarms.** 2% of 3,000 are 60 packages, and the 175 rules use 51 of them. The last 67 rules therefore gained nothing: what they found, the other checks lost to stricter limits. The next step is fewer and sharper rules, not more.
+- **All checks share one budget of false alarms.** 2% of 3,000 are 60 packages, and the 175 rules use 51 of them. The last 67 rules therefore gained nothing: what they found, the other checks lost to stricter limits. v22 went the other way, to 47 rules that use 13 (`experiments/v22/README.md`).
 - **Measure with malware that is newer than everything counted.** 408 of 577 packages that were added late are newer than the start of the check set, so relatives of its attacks could be among them. Measured again without the 577, the check set
   fell from 90.3% to 89.6%. That is little, but nobody could know it before. The same measurement on the newest malware, which is newer than everything, fell from 75.1% to 72.2%: there the late packages are a real help and no leak.
 - **What failed:** stricter vetoes, a check for the text inside strings, adding all evidence up into one number, the company a package keeps (its author, repository and dependencies), and rules that ask for facts such as "no
@@ -151,7 +151,7 @@ All at the usual limit, chosen so that 2% of the 3,000 harmless packages of the 
 - **Files over 8 MiB** are followed in parts, so data that goes from one part to another is not seen. The report says when that is so.
 - **A fair test of the rules** needs malware that was reported after they were written.
 - **Hijacked libraries.** Most of their code is harmless, so only what differs from the clean version may count as malware.
-- **Stage 2 behind light mode** is wired in, but nobody has measured the two together on many packages.
+- **What both stages miss.** With Stage 2 on every package, 24% of the newest malware still passes both (chapter 8, section 8.22).
 
 ## 10.4 One big file, so that every scan is the best version
 
@@ -229,8 +229,8 @@ copied libraries) among the benign references, because a live scan of a visitor'
   packages (cleaner), diluted payloads (version diff).
 - State the **rules**: compression-only, chosen on references or validation, scored once on the test sets.
 - Do not promise numbers. "We expect" is fine; a figure that has not been measured is not.
-- If asked "why not a neural network in Stage 1?": Stage 2 is the neural part, and it only sees what Stage 1
-  flags. Stage 1's value is being light, explainable and data-driven without training.
+- If asked "why not a neural network in Stage 1?": Stage 2 is the neural part, and the two are worth more because they
+  judge in different ways. Stage 1's value is being light, explainable and data-driven without training.
 
 ## 10.8 Questions about the future
 

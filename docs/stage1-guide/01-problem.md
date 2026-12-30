@@ -224,30 +224,32 @@ The README of this repository describes the trade-off PackGuard was built around
 **PackGuard's bet:** a compression-based similarity search is as light as a rule scanner
 (it runs on a laptop CPU, in C, with one small library), but it does not depend on exact
 strings, so renaming and reformatting hurt it much less. A second stage, a few small language
-models, then reviews only what the first stage flags.
+models, then judges the same package in its own way.
 
 ## 1.8 Where Stage 1 fits
 
 ```
-npm package
-    │
-    ▼
-Stage 1: compression scanner (C)     ← this guide
-    │  not suspicious → clean
-    │  flagged
-    ▼
-Stage 2: AI filter (small language models, 8-bit ONNX)
-    │  false alarm → clean
-    ▼
-malicious
+                 npm package
+                      │
+        ┌─────────────┴─────────────┐
+        ▼                           ▼
+Stage 1: compression         Stage 2: small language
+scanner (C)                  models, 8-bit ONNX
+← this guide
+        └─────────────┬─────────────┘
+                      ▼
+both flag it → malicious │ one does → flagged │ neither → harmless
 ```
+
+Until 2026-12-30 Stage 2 read only what Stage 1 had flagged. Since then the app puts every package to both, because
+whatever Stage 1 missed was lost for good.
 
 Stage 1 must be:
 
-- **fast**, because it sees every package;
-- **high-recall**, because whatever it misses, Stage 2 never sees;
-- **reasonably precise**, because every false alarm costs Stage 2 time and every
-  false alarm that Stage 2 also gets wrong annoys a user.
+- **fast**, because its answer shows at once, while Stage 2 takes seconds for each package;
+- **high-recall**, because what both stages miss is shown as harmless;
+- **reasonably precise**, because every false alarm shows as "flagged" even when Stage 2 disagrees, and one that
+  Stage 2 also gets wrong shows as malicious.
 
 The design choice that matters for the fair: **Stage 1 stays compression-only.** It uses
 no neural network and no learned weights. Every decision is one of three simple things: a compression distance
