@@ -16,6 +16,7 @@ pub enum BridgeEvent {
         prob: f64,
         flagged: bool,
         threshold: f64,
+        is_part: bool,
     },
     Error {
         id: u64,
@@ -34,6 +35,7 @@ struct Line {
     prob: Option<f64>,
     flagged: Option<bool>,
     threshold: Option<f64>,
+    is_part: bool,
     error: Option<String>,
 }
 
@@ -70,6 +72,7 @@ fn parse(text: &str) -> Option<BridgeEvent> {
             prob,
             flagged,
             threshold,
+            is_part: line.is_part,
         });
     }
     Some(BridgeEvent::Error {
@@ -165,7 +168,6 @@ impl Drop for Bridge {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
     fn a_bad_line_never_passes_silently() {
@@ -187,20 +189,22 @@ mod tests {
         assert!(parse("").is_none());
     }
 
-    /// bridge.py with a stand-in model that answers what the report asks for, or 1 when the overlapping chunks of a file
-    /// were put together to what the file says.
+    /// bridge.py with a stand-in model that answers what the report asks for, or 1 when the first files it is given say what
+    /// the report expects: overlapping chunks put together, and in a package that is too large what runs first at the front.
     #[test]
     fn bridge_py_joins_files_and_names_the_package_it_could_not_score() {
         let dir = crate::scratch("bridge_py");
         std::fs::create_dir_all(&dir).unwrap();
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../stage2/bridge.py");
-        std::fs::copy(source, dir.join("bridge.py")).unwrap();
+        for (name, bytes) in super::super::FILES {
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
         let model = "class PackGuardStage2Model:\n    threshold = 0.5\n    _cache = None\n    \
              def __init__(self, model_dir): pass\n    \
              def predict_records_batch(self, reports, batch_size):\n        \
              report = reports[0]\n        \
              texts = [chunk['text'] for chunk in report['chunks']]\n        \
-             return [(None, float(report.get('p') or texts == ['ab\\u00e9cde', 'x']))]\n";
+             assert sum(map(len, texts)) <= 4 << 20 and max(map(len, texts), default=0) <= 1 << 20\n        \
+             return [(None, float(report.get('p') or texts[:2] == report['first']))]\n";
         std::fs::write(dir.join("stage2_filter.py"), model).unwrap();
         let mut command = crate::proc::command("python");
         command
@@ -210,13 +214,21 @@ mod tests {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         let mut child = command.spawn().expect("this test needs python on PATH");
-        let input = concat!(
+        let mut input = String::from(concat!(
             "{\"id\":1,\"report\":{\"p\":\"nan\"}}\n",
             "{\"id\":2,\"report\":{\"p\":\"inf\"}}\n",
             "{\"id\":3,\"report\":{broken\n",
             "{\"id\":4,\"report\":{\"p\":\"0.75\"}}\n",
-            "{\"id\":5,\"report\":{\"chunks\":[{\"file\":\"a\",\"start\":0,\"text\":\"ab\\u00e9c\"},",
+            "{\"id\":5,\"report\":{\"first\":[\"ab\\u00e9cde\",\"x\"],\"chunks\":[{\"file\":\"a\",\"start\":0,\"text\":\"ab\\u00e9c\"},",
             "{\"file\":\"a\",\"start\":4,\"text\":\"cde\"},{\"file\":\"b\",\"start\":0,\"text\":\"x\"}]}}\n",
+        ));
+        let large = "x".repeat((1 << 20) + 1);
+        let large: String = (0..5)
+            .map(|i| format!("{{\"file\":\"index{i}.js\",\"start\":0,\"text\":\"{large}\"}},"))
+            .collect();
+        input += &format!(
+            "{{\"id\":6,\"report\":{{\"first\":[\"install: node ./z/readme.js\",\"y\"],\"chunks\":[{large}{{\"file\":\"z/readme.js\",\"start\":0,\"text\":\"y\"}},\
+             {{\"file\":\"package.json\",\"kind\":\"install_script\",\"start\":0,\"text\":\"install: node ./z/readme.js\"}}]}}}}\n"
         );
         child
             .stdin
@@ -245,6 +257,13 @@ mod tests {
                 BridgeEvent::Answer {
                     id: 5,
                     flagged: true,
+                    is_part: false,
+                    ..
+                },
+                BridgeEvent::Answer {
+                    id: 6,
+                    flagged: true,
+                    is_part: true,
                     ..
                 },
             ]

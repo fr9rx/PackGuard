@@ -833,12 +833,14 @@ impl Core {
                 prob,
                 flagged,
                 threshold,
+                is_part,
             } => {
                 if let Some(mut job) = self.answered_by_stage2(id) {
                     let answer = Stage2Answer {
                         prob,
                         threshold,
                         flagged,
+                        is_part,
                     };
                     job.result.stage2 = Some(answer);
                     job.result.verdict = Verdict::of_both(job.flagged, flagged, job.unscanned);
@@ -1130,6 +1132,7 @@ mod tests {
                 prob: 0.1,
                 flagged: stage2,
                 threshold: 0.5,
+                is_part: false,
             });
         }
         let verdicts: Vec<Verdict> = seen(&events).0.into_iter().map(|v| v.1).collect();

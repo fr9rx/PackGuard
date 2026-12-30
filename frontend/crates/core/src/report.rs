@@ -93,12 +93,14 @@ pub struct Closest {
     pub ncd: Option<f64>,
 }
 
-/// Stage 2's answer about one package.
+/// Stage 2's answer about one package, and whether the package was so large that Stage 2 read only a part of its code.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Stage2Answer {
     pub prob: f64,
     pub threshold: f64,
     pub flagged: bool,
+    #[serde(default)]
+    pub is_part: bool,
 }
 
 /// What the JavaScript count model found: how many bits per token the package's worst stretch of code looks more

@@ -106,8 +106,9 @@ model (147 MB). It ends with the model's own self-test. Python 3.10 to 3.13 must
 
 The app checks the SHA-256 of every copied file before Stage 2 starts, and refuses to run a changed one. That also holds after an
 update of the app that brings new Stage 2 files, such as the one of 2026-12-30: press the button on the Setup page once more.
-[`stage2/bridge.py`](stage2/bridge.py) puts the overlapping pieces of each file in a report together again and passes the rest and
-the answers on as they are; it holds no detection logic.
+[`stage2/bridge.py`](stage2/bridge.py) puts the overlapping pieces of each file in a report together again and passes on at most
+1 MiB of a file and 4 MiB of a package, what runs first at the front, so that a large package cannot fill the memory. The box of
+such a package says that Stage 2 read only a part. The bridge holds no detection logic.
 
 ## What the verdicts mean
 

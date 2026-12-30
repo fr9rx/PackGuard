@@ -133,6 +133,7 @@ pub fn answered(index: usize, verdict: Verdict) -> EngineEvent {
         prob: if flagged { 0.97 } else { 0.08 },
         threshold: 0.5,
         flagged,
+        is_part: false,
     });
     EngineEvent::Verdict {
         scan: SCAN,

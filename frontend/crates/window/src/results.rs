@@ -59,9 +59,14 @@ fn because(reason: &str) -> String {
     }
 }
 
-/// Returns what a verdict means and rests on, in a sentence or two.
+/// Returns what a verdict means and rests on, in a few sentences.
 fn verdict_reason(result: &PackageResult) -> String {
-    match &result.verdict {
+    let part = if result.stage2.is_some_and(|answer| answer.is_part) {
+        " Stage 2 read only a part of its code, because there is so much of it."
+    } else {
+        ""
+    };
+    let text: String = match &result.verdict {
         Verdict::Harmless => {
             "Neither stage flagged this package. No scanner finds everything, so this is no guarantee.".into()
         }
@@ -90,7 +95,8 @@ fn verdict_reason(result: &PackageResult) -> String {
             "This package could not be judged, so nothing is known about it.{}",
             because(message)
         ),
-    }
+    };
+    text + part
 }
 
 /// Returns a number with three decimals, or a dash.
@@ -1148,6 +1154,7 @@ fn percent(share: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use packguard_core::report::Stage2Answer;
 
     #[test]
     fn code_is_broken_into_rows_and_hides_nothing() {
@@ -1448,6 +1455,20 @@ mod tests {
             assert!(!text.contains("safe"));
         }
         assert_eq!(verdict_text(&Verdict::Harmless), "Harmless");
+    }
+
+    #[test]
+    fn a_package_that_stage_2_read_in_part_says_so() {
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Harmless);
+        for is_part in [false, true] {
+            result.stage2 = Some(Stage2Answer {
+                prob: 0.1,
+                threshold: 0.5,
+                flagged: false,
+                is_part,
+            });
+            assert_eq!(verdict_reason(&result).contains("only a part"), is_part);
+        }
     }
 
     #[test]
