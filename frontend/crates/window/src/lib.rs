@@ -5,11 +5,13 @@ pub mod field;
 pub mod flow;
 pub mod grow;
 pub mod intro;
+pub mod lively;
 pub mod motion;
 mod pages;
 mod results;
 pub mod rules;
 mod rules_page;
+mod shield;
 mod show;
 
 use std::borrow::Cow;
@@ -27,9 +29,9 @@ pub fn background() -> Rgba {
     rgb(0x191b1f)
 }
 
-/// Returns the colour of solid panels, for code and long text.
-pub fn solid() -> Rgba {
-    rgb(0x1d2025)
+/// Returns the colour under code, which lies on no glass so that it stays easy to read.
+pub fn code_ground() -> Rgba {
+    rgb(0x15171a)
 }
 
 /// Returns the colour of text.

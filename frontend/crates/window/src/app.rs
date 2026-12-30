@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     collections::HashMap,
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver},
@@ -28,8 +29,10 @@ use crate::{
     field::{Field, FieldEvent},
     flow::{Area, Fate, Flow},
     intro::Intro,
-    motion::Spring,
+    lively::{Drag, Hold, Popup, Pull},
+    motion::{Glide, Spring, part},
     rules::Rules,
+    shield::Shield,
 };
 
 pub const PANEL_WIDTH: f32 = 316.0;
@@ -41,6 +44,7 @@ pub const NEAR_FLAG: &str = "-a";
 pub const STAGE2: &str = "stage2";
 pub const MOTION: &str = "motion";
 pub const FILTER: &str = "filter";
+pub const TABS: &str = "tabs";
 pub const TOOL: &str = "tool";
 pub const STRENGTH: &str = "strength of the rule";
 pub const RULES_PAGE: usize = 2;
@@ -63,7 +67,14 @@ pub const VIEWS: [(View, &str); 5] = [
     (View::History, "History"),
 ];
 
-pub const FILTERS: [&str; 6] = ["All", "Malicious", "Unsure", "Cleared", "Safe", "Failed"];
+pub const FILTERS: [&str; 6] = [
+    "All",
+    "Malicious",
+    "Flagged",
+    "Not judged",
+    "Not flagged",
+    "Harmless",
+];
 
 /// What the window starts with: where data is, the engine's setup if a scanner was found, and what tests need.
 pub struct Launch {
@@ -75,7 +86,7 @@ pub struct Launch {
     pub targets: Vec<PathBuf>,
 }
 
-/// One package of the scan that is shown. A point that still waits after a scan was stopped has a result, too.
+/// One package of the scan that is shown, and when the last news of it came. One that a stopped scan left has a result, too.
 pub struct Row {
     pub id: u64,
     pub name: String,
@@ -85,27 +96,34 @@ pub struct Row {
     pub score: Option<f64>,
     pub fate: Fate,
     pub result: Option<Box<PackageResult>>,
+    pub changed: f32,
 }
 
 /// How many packages came to, stopped at and passed each gate. Only real results are counted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub found: usize,
-    pub judged: usize,
-    pub flagged: usize,
+    pub suspect: usize,
+    pub asked: usize,
     pub malicious: usize,
-    pub cleared: usize,
-    pub unchecked: usize,
-    pub safe: usize,
+    pub flagged: usize,
     pub failed: usize,
+    pub not_flagged: usize,
+    pub harmless: usize,
 }
 
-/// The box with the reasons for a verdict: its package, where it grows from, how far it is open and the shown chunk.
+impl Counts {
+    /// Returns how many packages have their verdict.
+    pub fn done(&self) -> usize {
+        self.malicious + self.flagged + self.failed + self.not_flagged + self.harmless
+    }
+}
+
+/// The box with the reasons for a verdict: its package, how far it is open, where it was dragged, and the shown chunk.
 pub struct Detail {
     pub row: usize,
-    pub origin: Point<Pixels>,
-    pub grown: Spring,
-    pub is_open: bool,
+    pub popup: Popup,
+    pub drag: Drag,
     pub chunk: usize,
 }
 
@@ -183,18 +201,31 @@ pub struct PackGuard {
     pub(crate) cleaning: Tool,
     pub(crate) past: Vec<ScanRecord>,
     pub(crate) shown_past: Option<String>,
-    pub(crate) knobs: HashMap<&'static str, Spring>,
+    knobs: HashMap<&'static str, Glide>,
+    sliding: HashMap<String, (Glide, f32)>,
+    pub(crate) hold: Option<Hold>,
+    pub(crate) pull: Pull,
+    pub(crate) filling: Spring,
+    pub(crate) unroll: Spring,
+    pub(crate) is_searching: bool,
+    is_search_empty: bool,
+    pub(crate) shield: Option<Shield>,
+    pub(crate) clock: f32,
+    pub(crate) shimmers: Cell<bool>,
+    news: f32,
     pub(crate) focus: FocusHandle,
     pub(crate) list_scroll: UniformListScrollHandle,
     pub(crate) code_scroll: UniformListScrollHandle,
+    pub(crate) past_scroll: UniformListScrollHandle,
     pub(crate) page_scroll: ScrollHandle,
+    pub(crate) panel_scroll: ScrollHandle,
     pub(crate) intro: Option<Intro>,
     pub(crate) calm: bool,
     windows_calm: bool,
     pub(crate) bench: Option<Bench>,
     code_bytes: usize,
     pub(crate) last_frame: Option<Instant>,
-    animating: bool,
+    pub(crate) animating: bool,
     is_set_up: bool,
     subscriptions: Vec<Subscription>,
     listeners: Vec<Task<()>>,
@@ -203,10 +234,12 @@ pub struct PackGuard {
 /// Returns the fate that a verdict gives a package's point.
 pub fn fate_of(verdict: &Verdict) -> Fate {
     match verdict {
-        Verdict::Safe => Fate::Safe,
-        Verdict::ClearedByStage2 => Fate::Cleared,
+        Verdict::Harmless => Fate::Harmless,
+        Verdict::NotFlagged(_) => Fate::NotFlagged,
+        Verdict::FlaggedByStage1
+        | Verdict::FlaggedByStage2
+        | Verdict::FlaggedStage2DidNotRun(_) => Fate::Flagged,
         Verdict::Malicious => Fate::Malicious,
-        Verdict::FlaggedStage2DidNotRun(_) => Fate::Unchecked,
         Verdict::Failed(_) => Fate::Failed,
     }
 }
@@ -236,7 +269,7 @@ impl PackGuard {
             settings.references = suggested.clone();
         }
         let npm = cx.new(|cx| Field::new("npm name, such as left-pad@1.3.0", 1, cx));
-        let search = cx.new(|cx| Field::new("Search by name", 1, cx));
+        let search = cx.new(|cx| Field::new("Search by name", 1, cx).bare());
         let password = cx.new(|cx| Field::new("infected", 1, cx));
         let light_password = cx.new(|cx| Field::new("infected", 1, cx));
         let mut flow = Flow::default();
@@ -287,10 +320,23 @@ impl PackGuard {
             past: Vec::new(),
             shown_past: None,
             knobs: HashMap::new(),
+            sliding: HashMap::new(),
+            hold: None,
+            pull: Pull::default(),
+            filling: Spring::at(1.0),
+            unroll: Spring::default(),
+            is_searching: false,
+            is_search_empty: true,
+            shield: None,
+            clock: 0.0,
+            shimmers: Cell::new(false),
+            news: f32::MIN,
             focus: cx.focus_handle(),
             list_scroll: UniformListScrollHandle::new(),
             code_scroll: UniformListScrollHandle::new(),
+            past_scroll: UniformListScrollHandle::new(),
             page_scroll: ScrollHandle::new(),
+            panel_scroll: ScrollHandle::new(),
             intro: launch.intro.then(|| Intro::new(calm)),
             calm,
             windows_calm: launch.calm,
@@ -710,6 +756,7 @@ impl PackGuard {
         self.detail = None;
         self.picked = None;
         self.code_bytes = 0;
+        self.shield = None;
         self.flow.clear();
     }
 
@@ -769,6 +816,7 @@ impl PackGuard {
                     score: None,
                     fate: Fate::Queued,
                     result: None,
+                    changed: f32::MIN,
                 });
                 self.counts.found += 1;
                 self.flow.add();
@@ -780,13 +828,24 @@ impl PackGuard {
                 flagged,
                 score,
             } if is_shown(scan) => {
-                self.counts.judged += 1;
-                if flagged && let Some(&row) = self.numbers.get(&id) {
-                    self.counts.flagged += 1;
+                if let Some(&row) = self.numbers.get(&id) {
                     self.rows[row].score = score;
-                    self.rows[row].fate = Fate::Flagged;
-                    self.flow.settle(row, Fate::Flagged);
+                    self.rows[row].fate = if flagged {
+                        self.counts.suspect += 1;
+                        self.flow.settle(row, Fate::Suspect);
+                        Fate::Suspect
+                    } else {
+                        Fate::Passed
+                    };
+                    self.rows[row].changed = self.clock;
+                    self.news = self.clock;
                     self.is_order_old = true;
+                }
+            }
+            EngineEvent::Waiting { scan, id } if is_shown(scan) => {
+                self.counts.asked += 1;
+                if let Some(&row) = self.numbers.get(&id) {
+                    self.flow.settle(row, self.rows[row].fate);
                 }
             }
             EngineEvent::Verdict { scan, result } if is_shown(scan) => self.take_result(result),
@@ -796,6 +855,9 @@ impl PackGuard {
                 self.flow.set_running(false);
                 if !record.id.is_empty() {
                     self.past.insert(0, *record);
+                }
+                if self.counts.found > 0 {
+                    self.shield = Some(Shield::new(&self.counts, self.calm));
                 }
                 self.sort(cx);
             }
@@ -822,11 +884,11 @@ impl PackGuard {
         };
         let fate = fate_of(&result.verdict);
         let count = match fate {
-            Fate::Safe => &mut self.counts.safe,
-            Fate::Cleared => &mut self.counts.cleared,
+            Fate::Harmless => &mut self.counts.harmless,
+            Fate::NotFlagged => &mut self.counts.not_flagged,
             Fate::Malicious => &mut self.counts.malicious,
             Fate::Failed => &mut self.counts.failed,
-            _ => &mut self.counts.unchecked,
+            _ => &mut self.counts.flagged,
         };
         *count += 1;
         let bytes: usize = result.chunks.iter().map(|chunk| chunk.text.len()).sum();
@@ -842,29 +904,32 @@ impl PackGuard {
         }
         self.rows[row].fate = fate;
         self.rows[row].result = Some(result);
+        self.rows[row].changed = self.clock;
+        self.news = self.clock;
         self.flow.settle(row, fate);
         self.is_order_old = true;
     }
 
-    /// Gives every package without a verdict one when a scan was stopped: what Stage 1 flagged stays suspicious, and
-    /// about the rest nothing is known. The latter keep their waiting points and are not counted as failed.
+    /// Gives every package without a verdict one when a scan was stopped: that of Stage 1 if it answered, and about the
+    /// rest nothing is known. The latter keep their waiting points and are not counted as failed.
     fn settle_stopped(&mut self) {
         for index in 0..self.rows.len() {
             let row = &mut self.rows[index];
             if row.result.is_some() {
                 continue;
             }
-            let is_flagged = row.fate == Fate::Flagged;
-            let verdict = if is_flagged {
-                Verdict::FlaggedStage2DidNotRun("The scan was stopped before it answered.".into())
+            let is_judged = row.fate != Fate::Queued;
+            let verdict = if is_judged {
+                let reason = "The scan was stopped before it answered".into();
+                Verdict::of_stage1(row.fate == Fate::Suspect, 0, reason)
             } else {
-                Verdict::Failed("The scan was stopped before its turn.".into())
+                Verdict::Failed("The scan was stopped before its turn".into())
             };
             let path = row.path.clone();
             let mut result = PackageResult::bare(row.id, &row.name, &row.version, path, verdict);
             result.score = row.score;
             result.claims.clone_from(&row.claims);
-            if is_flagged {
+            if is_judged {
                 self.take_result(Box::new(result));
             } else {
                 row.result = Some(Box::new(result));
@@ -875,26 +940,28 @@ impl PackGuard {
     /// Orders the list, worst first, and leaves out what the search and the filter do not want.
     pub(crate) fn sort(&mut self, cx: &gpui::App) {
         let wanted = self.search.read(cx).text().trim().to_lowercase();
+        self.is_search_empty = wanted.is_empty();
         let filter = self.filter;
         let fits = |row: &Row| {
             let fits_filter = match filter {
                 1 => row.fate == Fate::Malicious,
-                2 => matches!(row.fate, Fate::Unchecked | Fate::Flagged),
-                3 => row.fate == Fate::Cleared,
-                4 => row.fate == Fate::Safe,
-                5 => row.fate == Fate::Failed || (row.fate == Fate::Queued && row.result.is_some()),
+                2 => matches!(row.fate, Fate::Flagged | Fate::Suspect),
+                3 => row.fate == Fate::Failed || (row.fate == Fate::Queued && row.result.is_some()),
+                4 => row.fate == Fate::NotFlagged,
+                5 => row.fate == Fate::Harmless,
                 _ => true,
             };
             fits_filter && row.name.to_lowercase().contains(&wanted)
         };
         let severity = |row: &Row| match row.fate {
             Fate::Malicious => 0,
-            Fate::Unchecked => 1,
-            Fate::Flagged => 2,
+            Fate::Flagged => 1,
+            Fate::Suspect => 2,
             Fate::Failed => 3,
-            Fate::Cleared => 4,
-            Fate::Safe => 5,
-            Fate::Queued => 6,
+            Fate::NotFlagged => 4,
+            Fate::Harmless => 5,
+            Fate::Passed => 6,
+            Fate::Queued => 7,
         };
         let score = |row: &Row| {
             let score = row.result.as_ref().and_then(|result| result.score);
@@ -957,9 +1024,8 @@ impl PackGuard {
         self.picked = Some(row);
         self.detail = Some(Detail {
             row,
-            origin,
-            grown: Spring::at(if self.calm { 1.0 } else { 0.08 }),
-            is_open: true,
+            popup: Popup::new(origin, self.calm),
+            drag: Drag::default(),
             chunk: 0,
         });
         self.code_scroll = UniformListScrollHandle::new();
@@ -969,9 +1035,32 @@ impl PackGuard {
     /// Lets the box shrink back to where it came from.
     pub fn close_detail(&mut self, cx: &mut Context<Self>) {
         if let Some(detail) = &mut self.detail {
-            detail.is_open = false;
+            detail.popup.is_open = false;
         }
         cx.notify();
+    }
+
+    /// Opens the search of the list and gives it the keyboard.
+    pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_searching = true;
+        self.search.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    /// Returns how much of the running scan is done, from 0 to 1; while references load, how much of them is loaded.
+    pub(crate) fn progress(&self) -> f32 {
+        match &self.loading {
+            Some((share, _)) if !self.is_light() => *share,
+            _ => self.counts.done() as f32 / self.counts.found.max(1) as f32,
+        }
+    }
+
+    /// Returns how clearly the last news of a package are shown. They fade in, but can be read from the first moment.
+    pub(crate) fn freshness(&self, row: &Row) -> f32 {
+        if self.calm {
+            return 1.0;
+        }
+        0.4 + 0.6 * part((self.clock - row.changed) / 0.25)
     }
 
     /// Asks for folders and takes them as what to scan.
@@ -1580,6 +1669,7 @@ impl PackGuard {
             STAGE2 => from_switch(self.settings.stage2),
             MOTION => from_switch(self.calm),
             FILTER => self.filter as f32,
+            TABS => self.view as usize as f32,
             TOOL => self.page as f32,
             STRENGTH => self.rules.strength() as f32,
             "calibrate --ast" => from_switch(self.calibrate.ast),
@@ -1617,6 +1707,7 @@ impl PackGuard {
             STAGE2,
             MOTION,
             FILTER,
+            TABS,
             TOOL,
             STRENGTH,
             "calibrate --ast",
@@ -1630,14 +1721,32 @@ impl PackGuard {
 
     /// Puts every knob where it belongs, without sliding.
     fn rest_knobs(&mut self) {
-        for name in Self::knob_names() {
-            self.knobs.insert(name, Spring::at(self.knob_goal(name)));
-        }
+        Self::knob_names().for_each(|name| self.rest_knob(name));
+    }
+
+    /// Puts one knob where it belongs, without sliding.
+    pub(crate) fn rest_knob(&mut self, name: &'static str) {
+        self.knobs.insert(name, Glide::at(self.knob_goal(name)));
     }
 
     /// Returns where a knob is now.
-    pub(crate) fn knob(&self, name: &str) -> Spring {
+    pub(crate) fn knob(&self, name: &str) -> Glide {
         self.knobs.get(name).copied().unwrap_or_default()
+    }
+
+    /// Lets a knob that belongs to a part of a rule slide from one value to another.
+    pub(crate) fn slide(&mut self, name: String, from: f32, to: f32) {
+        if !self.calm && from != to {
+            let now = self.sliding.get(&name).map(|(knob, _)| *knob);
+            let knob = now.unwrap_or_else(|| Glide::at(from));
+            self.sliding.insert(name, (knob, to));
+        }
+    }
+
+    /// Returns where a knob of a part of a rule is now; one that does not slide rests at its goal.
+    pub(crate) fn slid(&self, name: &str, goal: f32) -> Glide {
+        let moving = self.sliding.get(name).filter(|(_, to)| *to == goal);
+        moving.map_or_else(|| Glide::at(goal), |(knob, _)| *knob)
     }
 
     /// Moves everything on by `dt` seconds in a window of this size. Returns whether another frame is needed.
@@ -1653,14 +1762,20 @@ impl PackGuard {
             let calm = self.calm;
             busy |= self.knobs.entry(name).or_default().tick(goal, dt, calm);
         }
+        self.sliding
+            .retain(|_, (knob, goal)| knob.tick(*goal, dt, false));
+        busy |= !self.sliding.is_empty();
         if let Some(detail) = &mut self.detail {
-            let goal = if detail.is_open { 1.0 } else { 0.0 };
-            busy |= detail.grown.tick(goal, dt, self.calm);
-            if !detail.is_open && detail.grown.value < 0.06 {
+            busy |= detail.popup.tick(dt, self.calm) | detail.drag.tick(dt, self.calm);
+            if detail.popup.is_gone() {
                 self.detail = None;
                 busy = true;
             }
         }
+        busy |= self.rules.tick(dt, self.calm) | self.pull.tick(dt, self.calm);
+        busy |= self.tick_scan(dt);
+        busy |= self.hold.is_some();
+        self.hold.take_if(|hold| !hold.tick(dt));
         self.flow.resize(Area::new(
             PANEL_WIDTH + 2.0 * EDGE,
             BAR_HEIGHT + 96.0,
@@ -1671,8 +1786,30 @@ impl PackGuard {
         busy | (moves && self.view == View::Gates)
     }
 
+    /// Moves on what shows how a scan goes: the button that fills up, the rows that wait, the search above them, and the
+    /// shield at the end. Returns whether something of it that is in sight still moves.
+    fn tick_scan(&mut self, dt: f32) -> bool {
+        self.clock += dt;
+        let share = if self.is_running() {
+            self.progress()
+        } else {
+            1.0
+        };
+        let mut busy = self.filling.pull(share, 110.0, 21.0, dt, self.calm);
+        let is_unrolled = self.is_searching || !self.is_search_empty;
+        let goal = if is_unrolled { 1.0 } else { 0.0 };
+        busy |= self.unroll.tick(goal, dt, self.calm);
+        if self.view == View::List && !self.calm {
+            busy |= self.shimmers.replace(false) || self.clock - self.news < 0.3;
+        }
+        if let Some(shield) = &mut self.shield {
+            busy |= shield.tick(dt) && self.view == View::Gates;
+        }
+        busy
+    }
+
     /// Lets time pass until now and asks for the next frame while anything moves. After a rest, the first frame
-    /// counts as one ordinary frame.
+    /// counts as one ordinary frame. A button that was kept pressed and is no longer drawn deletes nothing.
     pub(crate) fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let size = window.viewport_size();
         let size = [f32::from(size.width), f32::from(size.height)];
@@ -1694,21 +1831,37 @@ impl PackGuard {
                 cx.quit();
             }
         }
+        self.hold.take_if(|hold| !hold.is_drawn.replace(false));
         busy |= self.tick(dt, size);
+        if let Some(hold) = self.hold.take_if(|hold| hold.is_full()) {
+            self.finish_hold(hold.what, cx);
+        }
         self.animating = busy;
         if busy {
             window.request_animation_frame();
         }
     }
 
-    /// Gives the keyboard to the window the first time it is drawn, and starts a scan that was asked for on the
-    /// command line.
+    /// Gives the keyboard to the window the first time it is drawn, and again whenever what had it is gone, and starts a
+    /// scan that was asked for on the command line.
     pub(crate) fn set_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_set_up {
             return;
         }
         self.is_set_up = true;
         self.focus.focus(window, cx);
+        let search = self.search.focus_handle(cx);
+        let entered = cx.on_focus(&search, window, |this, _, cx| {
+            this.is_searching = true;
+            cx.notify();
+        });
+        let left = cx.on_blur(&search, window, |this, _, cx| {
+            this.is_searching = false;
+            cx.notify();
+        });
+        let lost = cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx));
+        let switched = cx.observe_window_activation(window, |this, _, cx| this.release_hold(cx));
+        self.subscriptions.extend([entered, left, lost, switched]);
         let view = cx.entity().downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             view.update(cx, |this, cx| this.may_close(cx))
@@ -1742,7 +1895,8 @@ impl PackGuard {
     }
 
     /// Handles the keys that work everywhere: Tab, Escape, F5, Ctrl with a number or O, Ctrl+S on the page of rules,
-    /// and the arrows and Enter in the results.
+    /// Ctrl+F in the list, Ctrl with an arrow for the box with the reasons, and the arrows and Enter in the results. Any
+    /// of them stops a button that is kept pressed to delete something.
     pub(crate) fn on_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1753,6 +1907,7 @@ impl PackGuard {
             cx.notify();
             return;
         }
+        self.release_hold(cx);
         let modifiers = event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();
         match key {
@@ -1761,6 +1916,8 @@ impl PackGuard {
             "escape" => {
                 if self.detail.is_some() {
                     self.close_detail(cx);
+                } else if self.shows_rules() && self.rules.close_actions() {
+                    cx.notify();
                 } else if self.notice.take().is_none()
                     && self.shown_past.take().is_none()
                     && self.rules.question.take().is_none()
@@ -1771,6 +1928,10 @@ impl PackGuard {
             "f5" => self.start_scan(cx),
             "o" if modifiers.control => self.pick_targets(false, cx),
             "s" if modifiers.control && self.shows_rules() => self.save_rules(cx),
+            "f" if modifiers.control && self.view == View::List => self.open_search(window, cx),
+            "up" | "down" | "left" | "right" if modifiers.control && self.detail.is_some() => {
+                self.push_detail(key);
+            }
             "1" | "2" | "3" | "4" | "5" if modifiers.control => {
                 let index = usize::from(key.as_bytes()[0] - b'1');
                 self.show(VIEWS[index].0, cx);
@@ -1791,11 +1952,25 @@ impl PackGuard {
         cx.notify();
     }
 
+    /// Moves the box with the reasons a little, as dragging it does, for an arrow key.
+    fn push_detail(&mut self, key: &str) {
+        const STEP: f32 = 40.0;
+        if let Some(detail) = &mut self.detail {
+            let [x, y] = &mut detail.drag.moved;
+            match key {
+                "left" => *x -= STEP,
+                "right" => *x += STEP,
+                "up" => *y -= STEP,
+                _ => *y += STEP,
+            }
+        }
+    }
+
     /// Moves the mark to the next result: in the list the next row, at the gates the next package that stopped.
     /// While the box is open it shows that package, or the next piece of code when there is only one package.
     fn pick_next(&mut self, forward: bool, cx: &mut Context<Self>) {
         let rows: Vec<usize> = match self.view {
-            View::Gates => self.flow.stopped().iter().map(|(row, ..)| *row).collect(),
+            View::Gates => self.flow.stopped().iter().map(|it| it.package).collect(),
             View::List => self.order.clone(),
             _ => return,
         };
@@ -1814,7 +1989,7 @@ impl PackGuard {
                 .scroll_to_item(next, gpui::ScrollStrategy::Center);
         }
         if let Some(detail) = &mut self.detail
-            && detail.is_open
+            && detail.popup.is_open
             && self.rows[rows[next]].result.is_some()
         {
             detail.row = rows[next];

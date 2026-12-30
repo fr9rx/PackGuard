@@ -14,7 +14,9 @@ use crate::gpu::{self, Blend, List, Pipeline, Texture, Timer};
 use crate::{Dot, PanelStyle};
 
 const CELL_GAP: u32 = 4;
-const GLOW_REACH: f32 = 5.0;
+const LARGEST: u32 = 16_384;
+const WIDEST_ROW: u32 = 2_048;
+const RING_REACH: f32 = 2.0;
 
 /// What the drawer knows about its work: frames drawn, chip time of a recent one, blur steps lowered and bytes kept.
 #[derive(Clone, Copy, Debug, Default)]
@@ -76,6 +78,62 @@ struct PanelInstance {
     opacity: f32,
     shadow: f32,
     unit: f32,
+    spread: f32,
+    shine: f32,
+    turn: f32,
+    pad: f32,
+}
+
+/// Puts the copies of what is behind the panels into one texture, in rows, because a texture can only be so wide.
+#[derive(Default)]
+struct Shelves {
+    widest: u32,
+    at: [u32; 2],
+    row: u32,
+    size: [u32; 2],
+}
+
+impl Shelves {
+    /// Starts with no copies; a row is at most `widest` pixels wide unless a single copy is wider.
+    fn new(widest: u32) -> Self {
+        Self {
+            widest,
+            ..Self::default()
+        }
+    }
+
+    /// Returns the corner where a copy of this size goes, or nothing when the texture cannot be that large.
+    fn place(&mut self, width: u32, height: u32) -> Option<[u32; 2]> {
+        if self.at[0] > 0 && self.at[0] + width > self.widest {
+            self.at = [0, self.at[1] + self.row + CELL_GAP];
+            self.row = 0;
+        }
+        let corner = self.at;
+        let end = [corner[0] + width, corner[1] + height];
+        if end.iter().any(|length| *length > LARGEST) {
+            return None;
+        }
+        self.at[0] = end[0] + CELL_GAP;
+        self.row = self.row.max(height);
+        self.size = [self.size[0].max(end[0]), self.size[1].max(end[1])];
+        Some(corner)
+    }
+}
+
+/// Returns the pixels of the window that a panel may show, as left, top, right and bottom: those behind it, also when it
+/// is turned.
+fn seen(panel: &PanelItem, window: [f32; 2]) -> [f32; 4] {
+    let [x, y, w, h] = panel.rect;
+    let turn = panel.style.turn.sin().abs() / 2.0;
+    let (more_x, more_y) = (h * turn, w * turn);
+    let left = (x - more_x).floor().clamp(0.0, window[0]);
+    let top = (y - more_y).floor().clamp(0.0, window[1]);
+    [
+        left,
+        top,
+        (x + w + more_x).ceil().clamp(left, window[0]),
+        (y + h + more_y).ceil().clamp(top, window[1]),
+    ]
 }
 
 /// The constants of the ground and dot shaders.
@@ -89,13 +147,13 @@ struct GroundPass {
     pad: f32,
 }
 
-/// A point of light as the shaders read it.
+/// A point as the shaders read it.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct DotInstance {
     center: [f32; 2],
     radius: f32,
-    glow: f32,
+    ring: f32,
     color: [f32; 3],
     alpha: f32,
 }
@@ -112,7 +170,7 @@ impl GroundItem {
         let origin: [f32; 2] = [bounds.origin.x.into(), bounds.origin.y.into()];
         let size: [f32; 2] = [bounds.size.width.into(), bounds.size.height.into()];
         let inside = |dot: &&Dot| {
-            let reach = dot.radius * GLOW_REACH;
+            let reach = dot.radius * RING_REACH;
             dot.alpha > 0.0
                 && (0..2).all(|axis| {
                     dot.center[axis] + reach > origin[axis]
@@ -133,7 +191,7 @@ impl GroundItem {
                 .map(|dot| DotInstance {
                     center: dot.center.map(|value| value * unit),
                     radius: dot.radius * unit,
-                    glow: dot.glow,
+                    ring: dot.ring,
                     color: dot.color,
                     alpha: dot.alpha,
                 })
@@ -208,7 +266,7 @@ impl Drawer {
         })
     }
 
-    /// Draws panels that do not overlap: copies what is behind them side by side, blurs that twice and bends it.
+    /// Draws panels that do not overlap: copies what is behind them into one texture, blurs that twice and bends it.
     fn draw_panels(
         &mut self,
         frame: &GlassFrame<'_>,
@@ -219,19 +277,21 @@ impl Drawer {
 
         let mut instances = Vec::with_capacity(items.len());
         let mut copies = Vec::with_capacity(items.len());
-        let (mut width, mut height) = (0, 0);
+        let mut shelves = Shelves::new((window[0] as u32).max(WIDEST_ROW));
         for (item, panel) in items {
-            let [x, y, w, h] = panel.rect;
-            let left = x.floor().clamp(0.0, window[0]);
-            let top = y.floor().clamp(0.0, window[1]);
-            let right = (x + w).ceil().clamp(left, window[0]);
-            let bottom = (y + h).ceil().clamp(top, window[1]);
-            if right - left < 1.0 || bottom - top < 1.0 {
+            let [_, _, w, h] = panel.rect;
+            let [left, top, right, bottom] = seen(panel, window);
+            let clip = item.content_mask.bounds;
+            let is_hidden = clip.size.width.as_f32() <= 0.0 || clip.size.height.as_f32() <= 0.0;
+            if right - left < 1.0 || bottom - top < 1.0 || is_hidden {
                 continue;
             }
             let size = [right - left, bottom - top];
+            let Some(corner) = shelves.place(size[0] as u32, size[1] as u32) else {
+                continue;
+            };
             copies.push((
-                width,
+                corner,
                 D3D11_BOX {
                     left: left as u32,
                     top: top as u32,
@@ -241,11 +301,10 @@ impl Drawer {
                     back: 1,
                 },
             ));
-            let clip = item.content_mask.bounds;
             let unit = panel.unit * panel.style.scale;
             instances.push(PanelInstance {
                 rect: panel.rect,
-                cell: [width as f32, 0.0, size[0], size[1]],
+                cell: [corner[0] as f32, corner[1] as f32, size[0], size[1]],
                 copied: [left, top, size[0], size[1]],
                 clip: [
                     clip.origin.x,
@@ -259,28 +318,31 @@ impl Drawer {
                 blur: panel.style.blur * unit,
                 bevel: panel.style.bevel * unit,
                 bend: panel.style.bend * unit,
-                saturation: 1.35,
+                saturation: 1.5,
                 opacity: panel.style.opacity,
                 shadow: panel.style.shadow,
                 unit,
+                spread: panel.style.spread,
+                shine: panel.style.shine,
+                turn: panel.style.turn,
+                pad: 0.0,
             });
-            width += size[0] as u32 + CELL_GAP;
-            height = height.max(size[1] as u32);
         }
         if instances.is_empty() {
             return Ok(());
         }
 
         let format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        let [width, height] = shelves.size;
         let backdrop = at_least(&mut self.backdrop, frame.device, format, width, height)?;
         let (source_width, source_height) = (backdrop.width, backdrop.height);
-        for (x, area) in &copies {
+        for ([x, y], area) in &copies {
             unsafe {
                 context.CopySubresourceRegion(
                     &backdrop.texture,
                     0,
                     *x,
-                    0,
+                    *y,
                     0,
                     frame.target,
                     0,
@@ -521,7 +583,7 @@ mod tests {
             radius: 4.0,
             color: [1.0; 3],
             alpha: 1.0,
-            glow: 0.0,
+            ring: 0.0,
         }
     }
 
@@ -546,6 +608,34 @@ mod tests {
         assert_eq!(item.dots.len(), 2);
         assert_eq!(item.dots[0].center, [300.0, 150.0]);
         assert_eq!(item.dots[0].radius, 6.0);
+    }
+
+    #[test]
+    fn many_wide_panels_go_into_rows_that_do_not_touch() {
+        let mut shelves = Shelves::new(2_000);
+        let sizes = [(1_200, 40), (700, 90), (1_200, 30), (2_500, 10), (5, 5)];
+        let corners: Vec<_> = sizes
+            .iter()
+            .map(|(width, height)| shelves.place(*width, *height).unwrap())
+            .collect();
+        assert_eq!(corners, [[0, 0], [1_204, 0], [0, 94], [0, 128], [0, 142]]);
+        assert_eq!(shelves.size, [2_500, 147]);
+        assert_eq!(shelves.place(LARGEST + 1, 10), None);
+        assert!((0..600).filter_map(|_| shelves.place(1_500, 40)).count() < 600);
+        assert!(shelves.size[1] <= LARGEST);
+    }
+
+    #[test]
+    fn a_turned_panel_shows_more_of_what_is_behind_it() {
+        let mut panel = PanelItem {
+            rect: [100.0, 100.0, 400.0, 200.0],
+            style: PanelStyle::new(10.0, 5.0),
+            unit: 1.0,
+        };
+        assert_eq!(seen(&panel, [1000.0; 2]), [100.0, 100.0, 500.0, 300.0]);
+        panel.style.turn = -0.1;
+        assert_eq!(seen(&panel, [1000.0; 2]), [90.0, 80.0, 510.0, 320.0]);
+        assert_eq!(seen(&panel, [450.0; 2]), [90.0, 80.0, 450.0, 320.0]);
     }
 
     #[test]

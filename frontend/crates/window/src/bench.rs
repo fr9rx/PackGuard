@@ -50,15 +50,19 @@ pub struct Bench {
     intervals: Vec<f32>,
     gpu: Vec<f32>,
     most_points: usize,
+    asked: usize,
     settled: usize,
 }
 
-/// Returns what becomes of made-up package number `index`: one in 50 is flagged, a third of those confirmed.
+const WAITING: usize = 40;
+
+/// Returns what becomes of made-up package number `index`: one in 50 is flagged by a stage, a third of those by both.
 fn verdict_for(index: usize) -> Verdict {
     match index % 150 {
         7 => Verdict::Malicious,
-        57 | 107 => Verdict::ClearedByStage2,
-        _ => Verdict::Safe,
+        57 => Verdict::FlaggedByStage1,
+        107 => Verdict::FlaggedByStage2,
+        _ => Verdict::Harmless,
     }
 }
 
@@ -74,41 +78,72 @@ pub fn found(packages: usize) -> impl Iterator<Item = EngineEvent> {
     })
 }
 
-/// Makes the events with which made-up package number `index` gets this verdict.
-pub fn judged(index: usize, verdict: Verdict) -> Vec<EngineEvent> {
-    let id = index as u64;
-    let flagged = !matches!(verdict, Verdict::Safe | Verdict::Failed(_));
-    let score = Some(if flagged { 0.31 } else { 0.92 });
-    let mut result = PackageResult::bare(
-        id,
-        &format!("package-{index}"),
-        "1.0.0",
-        PathBuf::new(),
-        verdict.clone(),
-    );
-    result.score = score;
-    result.threshold = Some(0.7);
-    if matches!(verdict, Verdict::Malicious | Verdict::ClearedByStage2) {
-        let is_bad = verdict == Verdict::Malicious;
-        result.stage2 = Some(Stage2Answer {
-            prob: if is_bad { 0.97 } else { 0.08 },
-            threshold: 0.5,
-            flagged: is_bad,
-        });
+/// Returns what the two stages said about a made-up package with this verdict, if they were asked.
+fn said(verdict: &Verdict) -> (Option<bool>, Option<bool>) {
+    match verdict {
+        Verdict::Harmless => (Some(false), Some(false)),
+        Verdict::NotFlagged(_) => (Some(false), None),
+        Verdict::FlaggedByStage1 => (Some(true), Some(false)),
+        Verdict::FlaggedByStage2 => (Some(false), Some(true)),
+        Verdict::FlaggedStage2DidNotRun(_) => (Some(true), None),
+        Verdict::Malicious => (Some(true), Some(true)),
+        Verdict::Failed(_) => (None, None),
     }
+}
+
+/// Returns the distance to known malware that a made-up package has.
+fn score_of(stage1: Option<bool>) -> Option<f64> {
+    stage1.map(|flagged| if flagged { 0.31 } else { 0.92 })
+}
+
+/// Makes the events with which Stage 1 judges made-up package number `index`, on its way to this verdict.
+pub fn asked(index: usize, verdict: &Verdict) -> Vec<EngineEvent> {
+    let (scan, id) = (SCAN, index as u64);
+    let (stage1, stage2) = said(verdict);
     let mut events = Vec::new();
-    if !matches!(verdict, Verdict::Failed(_)) {
+    if let Some(flagged) = stage1 {
+        let score = score_of(stage1);
         events.push(EngineEvent::Stage1 {
-            scan: SCAN,
+            scan,
             id,
             flagged,
             score,
         });
     }
-    events.push(EngineEvent::Verdict {
+    if stage2.is_some() {
+        events.push(EngineEvent::Waiting { scan, id });
+    }
+    events
+}
+
+/// Makes the event with which made-up package number `index` gets this verdict.
+pub fn answered(index: usize, verdict: Verdict) -> EngineEvent {
+    let id = index as u64;
+    let (stage1, stage2) = said(&verdict);
+    let mut result = PackageResult::bare(
+        id,
+        &format!("package-{index}"),
+        "1.0.0",
+        PathBuf::new(),
+        verdict,
+    );
+    result.score = score_of(stage1);
+    result.threshold = Some(0.7);
+    result.stage2 = stage2.map(|flagged| Stage2Answer {
+        prob: if flagged { 0.97 } else { 0.08 },
+        threshold: 0.5,
+        flagged,
+    });
+    EngineEvent::Verdict {
         scan: SCAN,
         result: Box::new(result),
-    });
+    }
+}
+
+/// Makes all events with which made-up package number `index` gets this verdict.
+pub fn judged(index: usize, verdict: Verdict) -> Vec<EngineEvent> {
+    let mut events = asked(index, &verdict);
+    events.push(answered(index, verdict));
     events
 }
 
@@ -222,6 +257,7 @@ impl Bench {
             intervals: Vec::new(),
             gpu: Vec::new(),
             most_points: 0,
+            asked: 0,
             settled: 0,
         }
     }
@@ -248,7 +284,8 @@ impl Bench {
         None
     }
 
-    /// Lets the results come in evenly, so that the last one arrives a little before the end.
+    /// Lets the results come in evenly, so that the last one arrives a little before the end. Some packages always wait
+    /// for Stage 2, as in a real scan.
     pub fn play(&mut self, time: f32, app: &mut PackGuard, cx: &mut Context<PackGuard>) {
         if self.scene != Scene::Flow {
             return;
@@ -258,12 +295,21 @@ impl Bench {
         }
         let share = ((time - 1.5) / (self.seconds * 0.9)).clamp(0.0, 1.0);
         let goal = (self.packages as f32 * share) as usize;
-        for index in self.settled..goal {
-            for event in judged(index, verdict_for(index)) {
+        for index in self.asked..goal {
+            for event in asked(index, &verdict_for(index)) {
                 app.on_engine(event, cx);
             }
         }
-        self.settled = self.settled.max(goal);
+        self.asked = self.asked.max(goal);
+        let done = if goal == self.packages {
+            goal
+        } else {
+            goal.saturating_sub(WAITING)
+        };
+        for index in self.settled..done {
+            app.on_engine(answered(index, verdict_for(index)), cx);
+        }
+        self.settled = self.settled.max(done);
         self.most_points = self.most_points.max(app.flow.points());
         if self.settled == self.packages && app.is_running() {
             app.finish_made_up(cx);

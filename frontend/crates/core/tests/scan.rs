@@ -53,6 +53,21 @@ fn flagged_package(dir: &Path) {
     std::fs::write(dir.join("package.json"), manifest).unwrap();
 }
 
+/// The verdict on a package that Stage 1 did not flag and Stage 2 did not check for this reason.
+fn not_flagged(reason: &str) -> Verdict {
+    Verdict::NotFlagged(Some(reason.into()))
+}
+
+/// Checks that Stage 2 read a package and that the verdict is what both stages said together.
+fn joins_both_answers(result: &PackageResult) {
+    let answer = result.stage2.as_ref().expect("Stage 2 reads every package");
+    let stage1 = matches!(
+        result.verdict,
+        Verdict::Malicious | Verdict::FlaggedByStage1
+    );
+    assert_eq!(result.verdict, Verdict::of_both(stage1, answer.flagged, 0));
+}
+
 /// Settings for an engine whose references are one benign zip used as if it were malware.
 fn setup(data: &Path) -> (Engine, Receiver<EngineEvent>, ScanRequest) {
     let (engine, events) = Engine::start(EngineConfig {
@@ -116,15 +131,16 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
     assert!(finished);
     assert_eq!(found.len(), 62);
     let by_name = |name: &str| found.iter().find(|r| r.name == name).unwrap();
-    assert_eq!(by_name("plain").verdict, Verdict::Safe);
+    let quiet = not_flagged("Stage 2 is switched off");
+    assert_eq!(by_name("plain").verdict, quiet);
     assert_eq!(
         by_name("phones-home").verdict,
         Verdict::FlaggedStage2DidNotRun("Stage 2 is switched off".into())
     );
     assert!(by_name("phones-home").install_rule);
     assert!(!by_name("phones-home").rule_hits.is_empty());
-    let quiet = by_name("plain").count_model.as_ref().unwrap();
-    assert!(!quiet.flagged && quiet.score < quiet.threshold);
+    let counted = by_name("plain").count_model.as_ref().unwrap();
+    assert!(!counted.flagged && counted.score < counted.threshold);
     assert_eq!(by_name("phones-home").count_model, None);
 
     let tables = data.join("tables");
@@ -137,7 +153,7 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
             true,
             Verdict::FlaggedStage2DidNotRun("Stage 2 is switched off".into()),
         ),
-        (false, Verdict::Safe),
+        (false, quiet.clone()),
     ] {
         let mut own = request.clone();
         own.options.count_model = on;
@@ -175,7 +191,7 @@ fn a_project_is_scanned_kept_loaded_and_cancelled() {
     request.targets = vec![Target::Path(accented)];
     let scan = engine.scan(request.clone());
     let (found, _) = results(&events, scan);
-    assert_eq!(found[0].verdict, Verdict::Safe, "{:?}", found[0]);
+    assert_eq!(found[0].verdict, quiet, "{:?}", found[0]);
     assert!(
         start.elapsed() < Duration::from_secs(1),
         "the second scan took {:?}",
@@ -229,7 +245,8 @@ fn both_install_script_switches_reach_the_scanner_and_their_answers_come_back() 
         let scan = engine.scan(own);
         let (found, _) = results(&events, scan);
         let result = &found[0];
-        assert_eq!(result.verdict, Verdict::Safe, "{trace} {model}");
+        let quiet = not_flagged("Stage 2 is switched off");
+        assert_eq!(result.verdict, quiet, "{trace} {model}");
         assert_eq!(result.install_trace.is_some(), trace);
         assert_eq!(result.script_model.is_some(), model);
         if let Some(found) = &result.install_trace {
@@ -309,14 +326,8 @@ fn model_engine_gets_stage2_answers() {
     let (found, finished) = results(&events, scan);
     assert!(finished && found.len() == 3);
     for result in found {
-        let answer = result.stage2.expect("no Stage 2 answer");
-        println!("{:?} {answer:?}", result.verdict);
-        assert_eq!(
-            result.verdict == Verdict::Malicious,
-            answer.flagged,
-            "{:?}",
-            result.verdict
-        );
+        println!("{:?} {:?}", result.verdict, result.stage2);
+        joins_both_answers(&result);
     }
 }
 
@@ -363,7 +374,6 @@ fn model_light_mode_gets_stage2_answers() {
     });
     let (found, finished) = results(&events, scan);
     assert!(finished && found.len() == 11);
-    let mut asked = 0;
     for result in found {
         println!(
             "{} {:?} {:?}",
@@ -372,15 +382,8 @@ fn model_light_mode_gets_stage2_answers() {
             result.stage2
         );
         assert!(result.chunks.is_empty() && result.model.is_some());
-        match result.stage2 {
-            Some(answer) => {
-                asked += 1;
-                assert_eq!(result.verdict == Verdict::Malicious, answer.flagged);
-            }
-            None => assert_eq!(result.verdict, Verdict::Safe),
-        }
+        joins_both_answers(&result);
     }
-    assert_eq!(asked, 7);
 }
 
 #[test]
@@ -573,7 +576,7 @@ fn a_model_is_built_from_the_lab_packages_and_scans_them_without_references() {
         assert!(copy.score.is_none() && copy.chunks.is_empty() && copy.stage2.is_none());
         assert!(copy.count_model.as_ref().is_some_and(|a| a.flagged));
         let harmless = by_name("unrelated");
-        assert_eq!(harmless.verdict, Verdict::Safe);
+        assert_eq!(harmless.verdict, not_flagged("Stage 2 is not set up."));
         assert_eq!(harmless.model, copy.model);
         checksums.push(copy.model.clone().unwrap());
     }

@@ -69,13 +69,15 @@ fn follow(events: &Receiver<EngineEvent>, scan: u64, start: Instant) {
             }
             EngineEvent::Verdict { result, .. } => {
                 let kind = match &result.verdict {
-                    Verdict::Safe => "not flagged",
-                    Verdict::ClearedByStage2 => "cleared by Stage 2",
+                    Verdict::Harmless => "harmless",
+                    Verdict::NotFlagged(_) => "not flagged, Stage 2 did not check",
+                    Verdict::FlaggedByStage1 => "flagged by Stage 1 only",
+                    Verdict::FlaggedByStage2 => "flagged by Stage 2 only",
+                    Verdict::FlaggedStage2DidNotRun(_) => "flagged, Stage 2 did not check",
                     Verdict::Malicious => "malicious",
-                    Verdict::FlaggedStage2DidNotRun(_) => "flagged, not confirmed",
                     Verdict::Failed(_) => "not judged",
                 };
-                if result.verdict != Verdict::Safe {
+                if result.verdict.severity() > 1 {
                     let answer = result.stage2.map(|answer| answer.prob);
                     println!(
                         "  {time:7.2} s  {}@{}: {:?}, distance {:?}, Stage 2 {answer:?}",

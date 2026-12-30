@@ -15,6 +15,19 @@ def claim_stdout():
     return answers
 
 
+def whole_files(report):
+    """
+    Returns the report with one chunk per file. The scanner cuts a file into chunks that overlap by half, and the model would
+    read most code twice, with cuts in it. Offsets are in bytes; where a file is no valid UTF-8 a seam can be off by a few.
+    """
+    files = {}
+    for chunk in sorted(report.get("chunks") or [], key=lambda chunk: chunk.get("start") or 0):
+        first, code = files.setdefault((chunk.get("file"), chunk.get("kind")), (chunk, bytearray()))
+        code[chunk.get("start") or 0:] = (chunk.get("text") or "").encode("utf-8", "surrogatepass")
+    chunks = [{**first, "start": 0, "text": code.decode("utf-8", "replace")} for first, code in files.values()]
+    return {**report, "chunks": chunks}
+
+
 def score(model, report):
     """Scores one report as stage2_filter.py --reports does for a folder that holds only it."""
     if model._cache is not None:
@@ -48,7 +61,7 @@ def main():
         try:
             request = json.loads(line.decode("utf-8"))
             ident = request["id"]
-            prob, flagged = score(model, request["report"])
+            prob, flagged = score(model, whole_files(request["report"]))
             answer({"id": ident, "prob": prob, "flagged": flagged, "threshold": model.threshold})
         except Exception as error:
             answer({"id": ident, "error": f"{type(error).__name__}: {error}"})

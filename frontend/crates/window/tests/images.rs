@@ -9,13 +9,14 @@ use std::{
 
 use anyhow::{Result, ensure};
 use gpui::{
-    AnyWindowHandle, App, Bounds, Entity, QuitMode, WindowBounds, WindowOptions, point, prelude::*,
-    px, size,
+    AnyWindowHandle, App, Bounds, Entity, KeyDownEvent, KeyUpEvent, Keystroke, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, QuitMode, ScrollDelta,
+    ScrollEvent, WindowBounds, WindowOptions, point, prelude::*, px, size,
 };
 use image::RgbaImage;
 use packguard_core::{
     engine::EngineEvent,
-    history::ScanMeta,
+    history::{self, ScanMeta, ScanRecord},
     report::{
         CommandAnswer, CountAnswer, CountShape, FlaggedChunk, InstallTrace, PackageResult, Started,
         StartedAnswer, TellingWord, Verdict, View as CodeView, WordAnswer,
@@ -25,8 +26,9 @@ use packguard_core::{
     tools::{ToolEvent, Training},
 };
 use packguard_window::{
-    app::{Launch, MODEL_PAGE, PackGuard, RULES_PAGE, View},
-    bench::{SCAN, judged},
+    app::{BAR_HEIGHT, EDGE, Launch, MODEL_PAGE, PackGuard, RULES_PAGE, View},
+    bench::{SCAN, asked, judged},
+    lively::Held,
 };
 
 const WIDTH: f32 = 1400.0;
@@ -45,7 +47,7 @@ fn main() {
         packguard_window::init(cx).unwrap();
         cx.spawn(async move |cx| {
             type Test = fn(&mut Stage, &mut App) -> Result<()>;
-            let tests: [(&str, Test); 16] = [
+            let tests: [(&str, Test); 18] = [
                 ("stopped", stopped),
                 ("opening", opening),
                 ("rest", rest),
@@ -56,6 +58,8 @@ fn main() {
                 ("code_shapes", code_shapes),
                 ("install_scripts", install_scripts),
                 ("telling_words", telling_words),
+                ("scan_moves", scan_moves),
+                ("hand_moves", hand_moves),
                 ("pages", pages),
                 ("light_mode", light_mode),
                 ("light_mode_small", light_mode_small),
@@ -104,6 +108,7 @@ struct Stage {
     window: AnyWindowHandle,
     view: Entity<PackGuard>,
     size: [f32; 2],
+    data_dir: PathBuf,
 }
 
 impl Stage {
@@ -112,7 +117,7 @@ impl Stage {
         let data_dir =
             std::env::temp_dir().join(format!("packguard-images-{}", std::process::id()));
         let launch = Launch {
-            data_dir,
+            data_dir: data_dir.clone(),
             config: None,
             intro,
             calm: false,
@@ -140,6 +145,7 @@ impl Stage {
             window: window.into(),
             view,
             size: wanted,
+            data_dir,
         };
         if wanted == SMALLEST {
             cx.update(|cx| {
@@ -168,6 +174,13 @@ impl Stage {
                 view.tick(FRAME, self.size);
             }
         });
+    }
+
+    /// Hands the window an event of the mouse or a key, as the system does.
+    fn send(&mut self, event: PlatformInput, cx: &mut App) -> Result<()> {
+        self.window
+            .update(cx, |_, window, cx| window.dispatch_event(event, cx))?;
+        Ok(())
     }
 
     /// Returns where a gate stands that is a part of the way from the panel to the right edge.
@@ -262,7 +275,7 @@ fn is_red(color: [f32; 3]) -> bool {
     color[0] > 190.0 && color[1] < 120.0 && color[2] < 110.0
 }
 
-/// Says whether a colour is the green of a package that was not flagged.
+/// Says whether a colour is the green of a harmless package.
 fn is_green(color: [f32; 3]) -> bool {
     color[1] > 170.0 && color[0] < 130.0 && color[2] < 150.0
 }
@@ -316,14 +329,14 @@ fn rest(stage: &mut Stage, cx: &mut App) -> Result<()> {
     Ok(())
 }
 
-/// The dots of the ground are sharp beside a gate and blurred behind it.
+/// The lines of the ground are sharp beside a gate and blurred behind it.
 fn gate_bends_and_blurs(stage: &mut Stage, cx: &mut App) -> Result<()> {
     let picture = stage.picture("gates", cx)?;
     let gate = stage.gate(0.74);
     let [top, bottom] = [0.65, 0.84].map(|part| stage.size[1] * part);
     let behind = picture.sharpness([gate - 12.0, top], [gate + 12.0, bottom]);
     let beside = picture.sharpness([gate - 120.0, top], [gate - 60.0, bottom]);
-    ensure!(beside > 25.0, "the ground has sharp dots: {beside}");
+    ensure!(beside > 8.0, "the ground has sharp lines: {beside}");
     ensure!(
         behind < beside * 0.6,
         "the gate blurs them: {behind} against {beside}"
@@ -331,7 +344,8 @@ fn gate_bends_and_blurs(stage: &mut Stage, cx: &mut App) -> Result<()> {
     Ok(())
 }
 
-/// Nothing passes before its result; then safe packages leave in green and malicious ones stay in red.
+/// Nothing passes before its result; then harmless packages leave in green, malicious ones stay in red, and those that
+/// Stage 2 still reads wait between the gates.
 fn flow(stage: &mut Stage, cx: &mut App) -> Result<()> {
     let (first, second) = (stage.gate(0.36), stage.gate(0.74));
     stage.scan(400, &[], cx);
@@ -344,23 +358,39 @@ fn flow(stage: &mut Stage, cx: &mut App) -> Result<()> {
     });
     ensure!(passed == 0, "nothing passes without a result: {passed}");
 
-    let mut verdicts: Vec<_> = (0..120).map(|index| (index, Verdict::Safe)).collect();
+    let mut verdicts: Vec<_> = (0..120).map(|index| (index, Verdict::Harmless)).collect();
     verdicts[7].1 = Verdict::Malicious;
     verdicts[30].1 = Verdict::Malicious;
-    verdicts[60].1 = Verdict::ClearedByStage2;
+    verdicts[60].1 = Verdict::FlaggedByStage1;
+    verdicts[70].1 = Verdict::FlaggedByStage2;
     verdicts[90].1 = Verdict::FlaggedStage2DidNotRun("switched off".into());
     verdicts[100].1 = Verdict::Failed("damaged".into());
     stage.scan(400, &verdicts, cx);
+    stage.view.update(cx, |view, cx| {
+        for index in 120..160 {
+            let verdict = if index % 13 == 0 {
+                Verdict::Malicious
+            } else {
+                Verdict::Harmless
+            };
+            for event in asked(index, &verdict) {
+                view.on_engine(event, cx);
+            }
+        }
+    });
     stage.pass(45, cx);
     let moving = stage.picture("flow_moving", cx)?;
     let green = moving.count([first + 40.0, 160.0], [width, low], is_green);
-    ensure!(green > 100, "safe packages are on their way: {green}");
+    ensure!(green > 100, "harmless packages are on their way: {green}");
     stage.pass(400, cx);
     let settled = stage.picture("flow_settled", cx)?;
     let red = settled.count([second - 80.0, 140.0], [second - 30.0, height], is_red);
     ensure!(red > 60, "malicious ones wait at the second gate: {red}");
     let beyond = settled.count([second + 40.0, 160.0], [width, low], is_red);
     ensure!(beyond == 0, "and never pass it: {beyond}");
+    let is_blue = |c: [f32; 3]| c[2] > 190.0 && c[0] < 130.0 && c[1] < 200.0;
+    let waiting = settled.count([first + 40.0, 140.0], [second - 40.0, height], is_blue);
+    ensure!(waiting > 60, "some wait for Stage 2: {waiting}");
     Ok(())
 }
 
@@ -600,7 +630,7 @@ fn telling_words(stage: &mut Stage, cx: &mut App) -> Result<()> {
 
 /// A stopped scan leaves no package without an answer, and the export has them all with the settings of the scan.
 fn stopped(stage: &mut Stage, cx: &mut App) -> Result<()> {
-    stage.scan(10, &[(5, Verdict::Safe)], cx);
+    stage.scan(10, &[(5, Verdict::Harmless)], cx);
     let file = std::env::temp_dir().join(format!("packguard-export-{}.json", std::process::id()));
     let text = stage.view.update(cx, |view, cx| {
         let meta = ScanMeta {
@@ -702,7 +732,7 @@ fn light_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
             "package-3",
             "1.0.0",
             "C:/x/package-3".into(),
-            Verdict::Safe,
+            Verdict::NotFlagged(Some("Stage 2 is switched off".into())),
         );
         result.model = Some("4fe8d0905583b782+9a01c7e2d4b6f813".into());
         result.count_model = Some(CountAnswer {
@@ -912,7 +942,6 @@ fn rule_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
     }
     stage.view.update(cx, |app, cx| {
         app.open_rule(Some(0), cx);
-        app.toggle_actions(cx);
         app.edit_rule(|rule| rule.condition = "env.all -> web.sent".into(), cx);
         app.edit_rule(|rule| rule.points = 6, cx);
         let open = app.rules().open.as_ref();
@@ -923,7 +952,19 @@ fn rule_pictures(stage: &mut Stage, ending: &str, cx: &mut App) -> Result<()> {
     check_rules(stage, cx)?;
     shot(stage, "mistake", 0.0, cx)?;
     shot(stage, "mistake_low", 420.0, cx)?;
-    shot(stage, "mistake_end", 420.0, cx)?;
+    let end = shot(stage, "mistake_end", 420.0, cx)?;
+    let place = point(px(stage.size[0] / 2.0), px(stage.size[1] * 0.4));
+    for (frames, name) in [(6, "menu_growing"), (60, "menu")] {
+        if frames == 6 {
+            stage.window.update(cx, |_, window, cx| {
+                let view = stage.view.clone();
+                view.update(cx, |app, cx| app.toggle_actions(place, window, cx));
+            })?;
+        }
+        stage.pass(frames, cx);
+        let menu = stage.picture(&format!("rules_{name}{ending}"), cx)?;
+        ensure!(menu.difference(&end) > 0.3, "the menu of actions is there");
+    }
     stage.view.update(cx, |app, cx| {
         app.open_rule(None, cx);
         app.scroll_rules(-5000.0, cx);
@@ -1061,11 +1102,241 @@ fn many_rules(stage: &mut Stage, cx: &mut App) -> Result<()> {
     Ok(())
 }
 
+/// The button that starts a scan is its loading bar, rows that wait shimmer, the search unrolls, and at the end the shield
+/// fills up.
+fn scan_moves(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    let verdict = |index| match index % 11 {
+        3 => Verdict::Malicious,
+        5 => Verdict::FlaggedByStage2,
+        _ => Verdict::Harmless,
+    };
+    let verdicts: Vec<_> = (0..24).map(|index| (index, verdict(index))).collect();
+    stage.scan(40, &verdicts, cx);
+    stage.view.update(cx, |view, cx| {
+        for index in 24..28 {
+            for event in asked(index, &Verdict::FlaggedByStage1) {
+                view.on_engine(event, cx);
+            }
+        }
+    });
+    stage.pass(90, cx);
+    let filling = stage.picture("moves_button", cx)?;
+    let foot = [stage.size[1] - 130.0, stage.size[1] - 14.0];
+    let white = |picture: &Picture, from: f32, to: f32| {
+        picture.count([from, foot[0]], [to, foot[1]], is_white)
+    };
+    ensure!(
+        white(&filling, 40.0, 150.0) > 1500 && white(&filling, 230.0, 300.0) < 900,
+        "a part of the button is filled: {} and {}",
+        white(&filling, 40.0, 150.0),
+        white(&filling, 230.0, 300.0)
+    );
+    stage.view.update(cx, |view, cx| view.show(View::List, cx));
+    stage.pass(4, cx);
+    stage.picture("moves_tab", cx)?;
+    stage.pass(40, cx);
+    let list = stage.picture("moves_waiting", cx)?;
+    stage.window.update(cx, |_, window, cx| {
+        let view = stage.view.clone();
+        view.update(cx, |app, cx| app.open_search(window, cx));
+    })?;
+    stage.pass(6, cx);
+    stage.picture("moves_search_half", cx)?;
+    stage.pass(60, cx);
+    let open = stage.picture("moves_search", cx)?;
+    ensure!(open.difference(&list) > 0.1, "the search is there");
+
+    stage.view.update(cx, |view, cx| {
+        for index in 24..40 {
+            for event in judged(index, verdict(index)) {
+                view.on_engine(event, cx);
+            }
+        }
+        view.show(View::Gates, cx);
+        let meta = ScanMeta {
+            date: 0,
+            target: String::new(),
+            options: String::new(),
+            references: String::new(),
+            stage2: true,
+        };
+        let record = Box::new(ScanRecord {
+            id: String::new(),
+            meta,
+            packages: Vec::new(),
+        });
+        view.on_engine(EngineEvent::Finished { scan: SCAN, record }, cx);
+    });
+    for (frames, name) in [
+        (9, "rises"),
+        (12, "splashes"),
+        (12, "swings"),
+        (240, "calm"),
+    ] {
+        stage.pass(frames, cx);
+        stage.picture(&format!("moves_shield_{name}"), cx)?;
+    }
+    let calm = stage.picture("moves_shield_calm", cx)?;
+    let gate = stage.gate(0.74);
+    let red = calm.count(
+        [gate + 40.0, 150.0],
+        [stage.size[0] - 14.0, stage.size[1] - 60.0],
+        is_red,
+    );
+    ensure!(red > 3000, "the shield is full and red: {red}");
+    Ok(())
+}
+
+/// With the mouse and the keys: a box is dragged and swings, a page is pulled past its end and snaps back, and only a
+/// button that was kept pressed deletes.
+fn hand_moves(stage: &mut Stage, cx: &mut App) -> Result<()> {
+    let left = Some(MouseButton::Left);
+    let at = |x: f32, y: f32| point(px(x), px(y));
+    let press = |place, down| {
+        let button = MouseButton::Left;
+        if down {
+            PlatformInput::MouseDown(MouseDownEvent {
+                button,
+                position: place,
+                click_count: 1,
+                ..Default::default()
+            })
+        } else {
+            PlatformInput::MouseUp(MouseUpEvent {
+                button,
+                position: place,
+                click_count: 1,
+                ..Default::default()
+            })
+        }
+    };
+    let slide = |position, pressed_button| {
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            pressed_button,
+            ..Default::default()
+        })
+    };
+    stage.scan(20, &[(3, Verdict::Malicious)], cx);
+    stage.pass(300, cx);
+    stage.view.update(cx, |view, cx| {
+        view.open_detail(3, at(1080.0, 180.0), cx);
+    });
+    stage.pass(120, cx);
+    let still = stage.picture("moves_box", cx)?;
+    let handle = at(1080.0, BAR_HEIGHT + 2.0 * EDGE + 38.0);
+    stage.send(slide(handle, None), cx)?;
+    stage.send(press(handle, true), cx)?;
+    stage.picture("moves_box", cx)?;
+    for step in 1..=10 {
+        let place = handle + at(-24.0 * step as f32, 14.0 * step as f32);
+        stage.send(slide(place, left), cx)?;
+        stage.pass(1, cx);
+    }
+    let tilted = stage.picture("moves_box_dragged", cx)?;
+    ensure!(tilted.difference(&still) > 1.0, "the box was dragged");
+    let end = handle + at(-240.0, 140.0);
+    stage.send(press(end, false), cx)?;
+    stage.pass(200, cx);
+    let dropped = stage.picture("moves_box_dropped", cx)?;
+    stage.send(slide(handle, None), cx)?;
+    stage.pass(30, cx);
+    let left_there = stage.picture("moves_box_dropped", cx)?;
+    ensure!(
+        left_there.difference(&dropped) < 0.05,
+        "it stays where it was dropped"
+    );
+
+    stage.view.update(cx, |view, cx| view.show(View::Setup, cx));
+    stage.pass(60, cx);
+    let page = stage.picture("moves_page", cx)?;
+    let place = at(stage.size[0] * 0.6, stage.size[1] * 0.5);
+    for _ in 0..3 {
+        let wheel = ScrollEvent {
+            position: place,
+            delta: ScrollDelta::Lines(point(0.0, 3.0)),
+            ..Default::default()
+        };
+        stage.send(PlatformInput::Scroll(wheel), cx)?;
+    }
+    stage.pass(6, cx);
+    let pulled = stage.picture("moves_page_pulled", cx)?;
+    ensure!(pulled.difference(&page) > 0.3, "the page stretches");
+    stage.pass(200, cx);
+    let back = stage.picture("moves_page", cx)?;
+    ensure!(back.difference(&page) < 0.05, "and snaps back");
+
+    for _ in 0..3 {
+        let record = ScanRecord {
+            id: String::new(),
+            meta: ScanMeta {
+                date: 1_798_000_000,
+                target: "C:/Users/someone/project/node_modules".into(),
+                options: String::new(),
+                references: String::new(),
+                stage2: true,
+            },
+            packages: Vec::new(),
+        };
+        history::add(&stage.data_dir, record).map_err(anyhow::Error::msg)?;
+    }
+    stage
+        .view
+        .update(cx, |view, cx| view.show(View::History, cx));
+    let kept = |stage: &Stage| history::list(&stage.data_dir);
+    let first = Held::Past(kept(stage)[0].id.clone());
+    for (frames, is_kept) in [(30, true), (70, false)] {
+        stage
+            .view
+            .update(cx, |view, cx| view.press_hold(first.clone(), cx));
+        stage.pass(frames, cx);
+        stage.picture(&format!("moves_hold_{frames}"), cx)?;
+        stage.view.update(cx, |view, cx| view.release_hold(cx));
+        stage.pass(60, cx);
+        ensure!(
+            kept(stage).len() == if is_kept { 3 } else { 2 },
+            "after {frames} frames there are {} scans",
+            kept(stage).len()
+        );
+    }
+    let escape = PlatformInput::KeyDown(KeyDownEvent {
+        keystroke: Keystroke::parse("escape")?,
+        is_held: false,
+        prefer_character_input: false,
+    });
+    let let_go = PlatformInput::KeyUp(KeyUpEvent {
+        keystroke: Keystroke::parse("enter")?,
+    });
+    for (what, input) in [
+        ("another key", Some(escape)),
+        ("a key let go elsewhere", Some(let_go)),
+        ("another page", None),
+    ] {
+        stage
+            .view
+            .update(cx, |view, cx| view.press_hold(Held::History, cx));
+        match input {
+            Some(input) => stage.send(input, cx)?,
+            None => stage.view.update(cx, |view, cx| view.show(View::Setup, cx)),
+        }
+        stage.picture("moves_hold_stopped", cx)?;
+        stage.pass(70, cx);
+        stage.picture("moves_hold_stopped", cx)?;
+        ensure!(kept(stage).len() == 2, "{what} stops the deleting");
+    }
+    history::clear(&stage.data_dir);
+    Ok(())
+}
+
 /// Every page draws its text.
 fn pages(stage: &mut Stage, cx: &mut App) -> Result<()> {
-    let mut verdicts: Vec<_> = (0..60).map(|index| (index, Verdict::Safe)).collect();
+    let mut verdicts: Vec<_> = (0..60).map(|index| (index, Verdict::Harmless)).collect();
     verdicts[7].1 = Verdict::Malicious;
     verdicts[8].1 = Verdict::FlaggedStage2DidNotRun("not installed".into());
+    verdicts[9].1 = Verdict::FlaggedByStage1;
+    verdicts[10].1 = Verdict::FlaggedByStage2;
+    verdicts[11].1 = Verdict::NotFlagged(Some("no code".into()));
+    verdicts[12].1 = Verdict::Failed("damaged".into());
     stage.scan(60, &verdicts, cx);
     for (view, name) in [
         (View::List, "list"),

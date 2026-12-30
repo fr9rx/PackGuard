@@ -16,22 +16,64 @@ const MAX_RULE_LETTERS: usize = 300;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "reason", rename_all = "snake_case")]
 pub enum Verdict {
-    Safe,
-    ClearedByStage2,
-    Malicious,
+    Harmless,
+    #[serde(alias = "safe")]
+    NotFlagged(Option<String>),
+    #[serde(alias = "cleared_by_stage2")]
+    FlaggedByStage1,
+    FlaggedByStage2,
     FlaggedStage2DidNotRun(String),
+    Malicious,
     Failed(String),
 }
 
 impl Verdict {
+    /// The verdict on a package that both stages judged: malicious when both flag it, flagged when only one does, and
+    /// harmless when neither does. `unread` files of packages bundled inside it, which nobody judged, keep it from being
+    /// harmless.
+    pub fn of_both(stage1: bool, stage2: bool, unread: u64) -> Verdict {
+        match (stage1, stage2, unread) {
+            (true, true, _) => Verdict::Malicious,
+            (true, false, _) => Verdict::FlaggedByStage1,
+            (false, true, _) => Verdict::FlaggedByStage2,
+            (false, false, 0) => Verdict::Harmless,
+            (false, false, n) => Verdict::Failed(format!(
+                "Neither stage flagged its own code, but {n} files of packages bundled inside it were not judged"
+            )),
+        }
+    }
+
+    /// The verdict on a package that Stage 2 did not check, for this reason. It is never harmless.
+    pub fn of_stage1(stage1: bool, unread: u64, reason: String) -> Verdict {
+        match (stage1, unread) {
+            (true, _) => Verdict::FlaggedStage2DidNotRun(reason),
+            (false, 0) => Verdict::NotFlagged(Some(reason)),
+            (false, n) => Verdict::Failed(format!(
+                "Its own code was not flagged, but {n} files of packages bundled inside it were not judged"
+            )),
+        }
+    }
+
+    /// Whether exactly one stage flagged the package, or Stage 1 did and Stage 2 did not check it.
+    pub fn is_flagged(&self) -> bool {
+        matches!(
+            self,
+            Verdict::FlaggedByStage1
+                | Verdict::FlaggedByStage2
+                | Verdict::FlaggedStage2DidNotRun(_)
+        )
+    }
+
     /// How bad the verdict is, higher first, for lists sorted worst first.
     pub fn severity(&self) -> u8 {
         match self {
             Verdict::Malicious => 4,
-            Verdict::FlaggedStage2DidNotRun(_) => 3,
+            Verdict::FlaggedByStage1
+            | Verdict::FlaggedByStage2
+            | Verdict::FlaggedStage2DidNotRun(_) => 3,
             Verdict::Failed(_) => 2,
-            Verdict::ClearedByStage2 => 1,
-            Verdict::Safe => 0,
+            Verdict::NotFlagged(_) => 1,
+            Verdict::Harmless => 0,
         }
     }
 }
@@ -592,7 +634,7 @@ mod tests {
     /// The count model's answer of a report with these fields.
     fn answer(report: serde_json::Value) -> CountAnswer {
         let report: Report = serde_json::from_value(report).unwrap();
-        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Harmless);
         report.fill(&mut result);
         result.count_model.unwrap()
     }
@@ -629,7 +671,7 @@ mod tests {
             "script_model": { "score": null, "threshold": 1.5, "flagged": false, "keywords": false }
         }))
         .unwrap();
-        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Harmless);
         report.fill(&mut result);
         let trace = result.install_trace.unwrap();
         assert!(trace.flagged && trace.votes && trace.total == 32);
@@ -642,7 +684,7 @@ mod tests {
     /// The result filled from a report with these fields.
     fn filled(report: serde_json::Value) -> PackageResult {
         let report: Report = serde_json::from_value(report).unwrap();
-        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Safe);
+        let mut result = PackageResult::bare(1, "x", "1.0.0", "x".into(), Verdict::Harmless);
         report.fill(&mut result);
         result
     }

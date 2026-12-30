@@ -14,8 +14,11 @@ impl Spring {
     /// Moves on by `dt` seconds, a little past the goal and back. With `calm` it is there at once.
     /// Returns whether it still moves.
     pub fn tick(&mut self, goal: f32, dt: f32, calm: bool) -> bool {
-        const PULL: f32 = 420.0;
-        const DRAG: f32 = 27.0;
+        self.pull(goal, 420.0, 27.0, dt, calm)
+    }
+
+    /// Does what `tick` does, for a spring that pulls and is slowed down this much.
+    pub fn pull(&mut self, goal: f32, pull: f32, drag: f32, dt: f32, calm: bool) -> bool {
         if calm || (self.value - goal).abs() < 0.001 && self.speed.abs() < 0.01 {
             let moved = self.value != goal;
             *self = Self::at(goal);
@@ -24,11 +27,44 @@ impl Spring {
         let mut left = dt.min(0.1);
         while left > 0.0 {
             let step = left.min(1.0 / 240.0);
-            self.speed += ((goal - self.value) * PULL - self.speed * DRAG) * step;
+            self.speed += ((goal - self.value) * pull - self.speed * drag) * step;
             self.value += self.speed * step;
             left -= step;
         }
         true
+    }
+}
+
+/// The two edges of a knob that slides like a drop: the one in front leaves first, and the one behind catches up.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Glide {
+    pub left: Spring,
+    pub right: Spring,
+}
+
+impl Glide {
+    /// Returns a knob at rest.
+    pub fn at(value: f32) -> Self {
+        Self {
+            left: Spring::at(value),
+            right: Spring::at(value),
+        }
+    }
+
+    /// Returns where the middle of the knob is.
+    pub fn middle(&self) -> f32 {
+        (self.left.value + self.right.value) / 2.0
+    }
+
+    /// Moves both edges on by `dt` seconds. With `calm` they are there at once. Returns whether one still moves.
+    pub fn tick(&mut self, goal: f32, dt: f32, calm: bool) -> bool {
+        let (front, behind) = if goal > self.middle() {
+            (&mut self.right, &mut self.left)
+        } else {
+            (&mut self.left, &mut self.right)
+        };
+        let moves = front.pull(goal, 640.0, 34.0, dt, calm);
+        behind.pull(goal, 210.0, 23.0, dt, calm) | moves
     }
 }
 
@@ -99,6 +135,25 @@ mod tests {
         let mut spring = Spring::at(0.0);
         assert!(!spring.tick(1.0, 1.0 / 60.0, true));
         assert_eq!(spring.value, 1.0);
+    }
+
+    #[test]
+    fn the_front_edge_of_a_knob_leaves_first_in_both_directions() {
+        for (from, goal) in [(0.0, 1.0), (3.0, 1.0)] {
+            let mut knob = Glide::at(from);
+            let mut widest = 0.0f32;
+            let mut frames = 0;
+            while knob.tick(goal, 1.0 / 60.0, false) {
+                widest = widest.max(knob.right.value - knob.left.value);
+                frames += 1;
+                assert!(frames < 120, "it never rests");
+            }
+            assert_eq!(knob, Glide::at(goal));
+            assert!(widest > 0.2 * (goal - from).abs(), "{widest}");
+        }
+        let mut knob = Glide::at(0.0);
+        assert!(!knob.tick(1.0, 1.0 / 60.0, true));
+        assert_eq!(knob, Glide::at(1.0));
     }
 
     #[test]

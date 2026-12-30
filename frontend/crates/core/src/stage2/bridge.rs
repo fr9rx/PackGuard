@@ -187,9 +187,10 @@ mod tests {
         assert!(parse("").is_none());
     }
 
-    /// bridge.py with a stand-in model that answers what the report asks for.
+    /// bridge.py with a stand-in model that answers what the report asks for, or 1 when the overlapping chunks of a file
+    /// were put together to what the file says.
     #[test]
-    fn bridge_py_names_the_package_it_could_not_score() {
+    fn bridge_py_joins_files_and_names_the_package_it_could_not_score() {
         let dir = crate::scratch("bridge_py");
         std::fs::create_dir_all(&dir).unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../stage2/bridge.py");
@@ -197,7 +198,9 @@ mod tests {
         let model = "class PackGuardStage2Model:\n    threshold = 0.5\n    _cache = None\n    \
              def __init__(self, model_dir): pass\n    \
              def predict_records_batch(self, reports, batch_size):\n        \
-             return [(None, float(reports[0]['p']))]\n";
+             report = reports[0]\n        \
+             texts = [chunk['text'] for chunk in report['chunks']]\n        \
+             return [(None, float(report.get('p') or texts == ['ab\\u00e9cde', 'x']))]\n";
         std::fs::write(dir.join("stage2_filter.py"), model).unwrap();
         let mut command = crate::proc::command("python");
         command
@@ -212,6 +215,8 @@ mod tests {
             "{\"id\":2,\"report\":{\"p\":\"inf\"}}\n",
             "{\"id\":3,\"report\":{broken\n",
             "{\"id\":4,\"report\":{\"p\":\"0.75\"}}\n",
+            "{\"id\":5,\"report\":{\"chunks\":[{\"file\":\"a\",\"start\":0,\"text\":\"ab\\u00e9c\"},",
+            "{\"file\":\"a\",\"start\":4,\"text\":\"cde\"},{\"file\":\"b\",\"start\":0,\"text\":\"x\"}]}}\n",
         );
         child
             .stdin
@@ -234,6 +239,11 @@ mod tests {
                 BridgeEvent::Error { id: 3, .. },
                 BridgeEvent::Answer {
                     id: 4,
+                    flagged: true,
+                    ..
+                },
+                BridgeEvent::Answer {
+                    id: 5,
                     flagged: true,
                     ..
                 },

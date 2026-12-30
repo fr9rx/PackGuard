@@ -17,7 +17,9 @@ use std::thread::{self, JoinHandle};
 use std::time::SystemTime;
 
 pub const MAX_AT_SCANNER: usize = 8;
+const MAX_AT_SCANNER_WITH_STAGE2: usize = 2;
 pub const MAX_AWAITING_STAGE2: usize = 64;
+const MAX_AWAITING_BYTES: usize = 128 << 20;
 
 #[derive(Clone, Debug)]
 pub enum Target {
@@ -216,6 +218,7 @@ struct Job {
     sent_path: String,
     download: Option<Download>,
     unscanned: u64,
+    flagged: bool,
     report: Option<Box<RawValue>>,
 }
 
@@ -353,22 +356,26 @@ impl Core {
         self.scan.as_ref().is_some_and(|s| s.id == scan)
     }
 
-    /// The scanner's arguments for these options and references. Light mode reads no references.
-    fn arguments(
-        &self,
-        options: &ScanOptions,
-        set: &ReferenceSet,
-    ) -> Result<Vec<OsString>, String> {
-        if options.mode == Mode::Light {
-            return match (&options.malware_model, &options.harmless_model) {
-                (Some(_), Some(_)) => Ok(options.to_args()),
-                (None, Some(_)) => Err("Choose the malware file first.".into()),
-                (Some(_), None) => Err("Choose the harmless file first.".into()),
-                (None, None) => Err("Choose the malware file and the harmless file first.".into()),
-            };
-        }
-        let resolved = set.resolve(&self.config.reference_folders)?;
+    /// The scanner's arguments for the options and references of `request`. Light mode reads no references, and puts the
+    /// code of every package into its report only when Stage 2 is going to read it; the other modes always do.
+    fn arguments(&self, request: &ScanRequest) -> Result<Vec<OsString>, String> {
+        let options = &request.options;
         let mut args = options.to_args();
+        if options.mode == Mode::Light {
+            match (&options.malware_model, &options.harmless_model) {
+                (Some(_), Some(_)) => {}
+                (None, Some(_)) => return Err("Choose the malware file first.".into()),
+                (Some(_), None) => return Err("Choose the harmless file first.".into()),
+                (None, None) => {
+                    return Err("Choose the malware file and the harmless file first.".into());
+                }
+            }
+            if request.stage2 {
+                args.push("--all-code".into());
+            }
+            return Ok(args);
+        }
+        let resolved = request.references.resolve(&self.config.reference_folders)?;
         args.extend(resolved.args(options.benign_check));
         Ok(args)
     }
@@ -387,7 +394,7 @@ impl Core {
     /// so again; during a scan nothing else is changed.
     fn prepare(&mut self, mut request: ScanRequest) {
         self.name_light_files(&mut request);
-        let args = self.arguments(&request.options, &request.references);
+        let args = self.arguments(&request);
         let matching = self
             .scanner
             .as_ref()
@@ -402,7 +409,7 @@ impl Core {
         if self.scan.is_some() {
             return;
         }
-        if let Err(message) = self.load(&request.options, &request.references) {
+        if let Err(message) = self.load(&request) {
             self.emit(EngineEvent::Error {
                 scan: None,
                 message,
@@ -413,10 +420,10 @@ impl Core {
         }
     }
 
-    /// Makes sure a scanner with exactly these options and references is running.
-    fn load(&mut self, options: &ScanOptions, set: &ReferenceSet) -> Result<(), String> {
-        let args = self.arguments(options, set)?;
-        let stamp = model_stamp(options);
+    /// Makes sure a scanner with exactly the options and references of `request` is running.
+    fn load(&mut self, request: &ScanRequest) -> Result<(), String> {
+        let args = self.arguments(request)?;
+        let stamp = model_stamp(&request.options);
         if self
             .scanner
             .as_ref()
@@ -473,7 +480,7 @@ impl Core {
             self.emit(EngineEvent::Cancelled { scan: id });
             return;
         }
-        if let Err(message) = self.load(&request.options, &request.references) {
+        if let Err(message) = self.load(&request) {
             self.emit(EngineEvent::Error {
                 scan: Some(id),
                 message,
@@ -537,15 +544,18 @@ impl Core {
         thread::spawn(move || discover(id, targets, downloads, &cancel, &own));
     }
 
-    /// Drops the running scan; late answers about it are ignored.
+    /// Drops the running scan; late answers about it are ignored. What Stage 1 said about packages that wait for Stage 2
+    /// is not lost.
     fn cancel(&mut self) {
+        for (_, job) in std::mem::take(&mut self.waiting) {
+            self.conclude_unchecked(job, "The scan was stopped before it answered".into());
+        }
         let Some(scan) = self.scan.take() else {
             return;
         };
         for job in &mut self.sent {
             job.download = None;
         }
-        self.waiting.clear();
         self.emit(EngineEvent::Cancelled { scan: scan.id });
     }
 
@@ -582,6 +592,7 @@ impl Core {
             result,
             download,
             unscanned: 0,
+            flagged: false,
             report: None,
         };
         if let Some(current) = &mut self.scan {
@@ -610,9 +621,18 @@ impl Core {
         });
     }
 
-    /// Sends queued packages to the scanner while there is room.
+    /// Sends queued packages to the scanner while there is room. With Stage 2 only a few are there at a time: it is the
+    /// slower one anyway, and the reports they come back with, which can be large, have to wait for it.
     fn feed(&mut self) {
-        while has_room(self.sent.len(), self.waiting.len()) {
+        let reports = self.waiting.values().filter_map(|job| job.report.as_ref());
+        let bytes: usize = reports.map(|report| report.get().len()).sum();
+        let has_stage2 = self.bridge.is_some() && self.scan.as_ref().is_some_and(|s| s.stage2);
+        let most = if has_stage2 {
+            MAX_AT_SCANNER_WITH_STAGE2
+        } else {
+            MAX_AT_SCANNER
+        };
+        while self.sent.len() < most && has_room(self.sent.len(), self.waiting.len(), bytes) {
             let Some(loaded) = self.scanner.as_ref().filter(|l| l.ready.is_some()) else {
                 return;
             };
@@ -732,7 +752,7 @@ impl Core {
         }
     }
 
-    /// Judges a Stage 1 report and passes a flagged package on to Stage 2.
+    /// Takes a Stage 1 report and passes the package on to Stage 2, flagged or not, when that is on and has code to read.
     fn stage1(&mut self, mut job: Job, raw: &RawValue) {
         job.download = None;
         let Some(stage2) = self
@@ -755,6 +775,7 @@ impl Core {
             job.result.verdict = Verdict::Failed("its report has no verdict".into());
             return self.conclude(job.scan, job.result);
         };
+        job.flagged = flagged;
         let (scan, id) = (job.scan, job.result.id);
         self.emit(EngineEvent::Stage1 {
             scan,
@@ -762,16 +783,7 @@ impl Core {
             flagged,
             score: job.result.score,
         });
-        if !flagged {
-            job.result.verdict = match job.unscanned {
-                0 => Verdict::Safe,
-                n => Verdict::Failed(format!(
-                    "Its own code was not flagged, but {n} files of packages bundled inside it were not judged"
-                )),
-            };
-            return self.conclude(scan, job.result);
-        }
-        if job.unscanned > 0 {
+        if flagged && job.unscanned > 0 {
             self.emit(EngineEvent::Warning(format!(
                 "{}: {} files of packages bundled inside it were not judged.",
                 job.result.name, job.unscanned
@@ -789,8 +801,13 @@ impl Core {
         } else {
             self.stage2_problem.clone()
         };
-        job.result.verdict = Verdict::FlaggedStage2DidNotRun(reason);
-        self.conclude(scan, job.result);
+        self.conclude_unchecked(job, reason);
+    }
+
+    /// Concludes a package that Stage 2 did not check, with what Stage 1 said about it.
+    fn conclude_unchecked(&mut self, mut job: Job, reason: String) {
+        job.result.verdict = Verdict::of_stage1(job.flagged, job.unscanned, reason);
+        self.conclude(job.scan, job.result);
     }
 
     /// Handles what the bridge says.
@@ -824,13 +841,7 @@ impl Core {
                         flagged,
                     };
                     job.result.stage2 = Some(answer);
-                    job.result.verdict = match (flagged, job.unscanned) {
-                        (true, _) => Verdict::Malicious,
-                        (false, 0) => Verdict::ClearedByStage2,
-                        (false, n) => Verdict::Failed(format!(
-                            "Stage 2 cleared its own code, but {n} files of packages bundled inside it were not judged"
-                        )),
-                    };
+                    job.result.verdict = Verdict::of_both(job.flagged, flagged, job.unscanned);
                     self.emit(EngineEvent::Stage2 {
                         scan: job.scan,
                         id,
@@ -840,9 +851,8 @@ impl Core {
                 }
             }
             BridgeEvent::Error { id, message } => {
-                if let Some(mut job) = self.answered_by_stage2(id) {
-                    job.result.verdict = Verdict::FlaggedStage2DidNotRun(message);
-                    self.conclude(job.scan, job.result);
+                if let Some(job) = self.answered_by_stage2(id) {
+                    self.conclude_unchecked(job, message);
                 }
             }
             BridgeEvent::Unreadable(message) => {
@@ -856,9 +866,8 @@ impl Core {
                 self.asked = None;
                 self.stage2_problem = message.clone();
                 self.emit(EngineEvent::Warning(message.clone()));
-                for (_, mut job) in std::mem::take(&mut self.waiting) {
-                    job.result.verdict = Verdict::FlaggedStage2DidNotRun(message.clone());
-                    self.conclude(job.scan, job.result);
+                for (_, job) in std::mem::take(&mut self.waiting) {
+                    self.conclude_unchecked(job, message.clone());
                 }
             }
         }
@@ -904,9 +913,11 @@ impl Core {
 
 /// Whether one more package may go to the scanner: few are there at a time, and
 /// those waiting for Stage 2 are counted on their own so that it does not hold
-/// Stage 1 back before its own limit.
-fn has_room(at_scanner: usize, awaiting_stage2: usize) -> bool {
-    at_scanner < MAX_AT_SCANNER && at_scanner + awaiting_stage2 < MAX_AWAITING_STAGE2
+/// Stage 1 back before its own limit. The `bytes` of the waiting reports, which hold the packages' code, have a limit too.
+fn has_room(at_scanner: usize, awaiting_stage2: usize, bytes: usize) -> bool {
+    at_scanner < MAX_AT_SCANNER
+        && at_scanner + awaiting_stage2 < MAX_AWAITING_STAGE2
+        && bytes < MAX_AWAITING_BYTES
 }
 
 /// Finds the packages of every target, downloading npm names, and tells the engine about each.
@@ -1090,8 +1101,103 @@ mod tests {
         assert_eq!(seen(&events).1, ["the scanner broke"]);
     }
 
+    /// Puts a package of this name to Stage 2, with what Stage 1 said about it and how many bundled files it left out.
+    fn put_to_stage_2(core: &mut Core, name: &str, flagged: bool, unscanned: u64) -> u64 {
+        find(core, name);
+        let mut job = core.scan.as_mut().unwrap().queue.pop_front().unwrap();
+        (job.flagged, job.unscanned) = (flagged, unscanned);
+        let id = job.result.id;
+        core.waiting.insert(id, job);
+        id
+    }
+
     #[test]
-    fn a_flagged_report_without_code_is_never_put_to_stage_2() {
+    fn both_stages_together_decide() {
+        let (mut core, events) = scanning("engine_both");
+        for (stage1, stage2, unscanned) in [
+            (true, true, 0),
+            (true, false, 0),
+            (false, true, 0),
+            (false, false, 0),
+            (true, true, 3),
+            (true, false, 3),
+            (false, true, 3),
+            (false, false, 3),
+        ] {
+            let id = put_to_stage_2(&mut core, "asked", stage1, unscanned);
+            core.bridge_event(BridgeEvent::Answer {
+                id,
+                prob: 0.1,
+                flagged: stage2,
+                threshold: 0.5,
+            });
+        }
+        let verdicts: Vec<Verdict> = seen(&events).0.into_iter().map(|v| v.1).collect();
+        assert_eq!(
+            verdicts[..4],
+            [
+                Verdict::Malicious,
+                Verdict::FlaggedByStage1,
+                Verdict::FlaggedByStage2,
+                Verdict::Harmless
+            ]
+        );
+        assert_eq!(verdicts[4..7], verdicts[..3]);
+        assert!(matches!(&verdicts[7], Verdict::Failed(why) if why.contains("3 files")));
+    }
+
+    #[test]
+    fn a_package_stage_2_did_not_check_is_never_harmless() {
+        let (mut core, events) = scanning("engine_unchecked");
+        for flagged in [true, false] {
+            let id = put_to_stage_2(&mut core, "asked", flagged, 0);
+            let message = "it broke".to_string();
+            core.bridge_event(BridgeEvent::Error { id, message });
+        }
+        for flagged in [true, false] {
+            put_to_stage_2(&mut core, "waits", flagged, 0);
+        }
+        core.bridge_event(BridgeEvent::Exited("it ended".into()));
+        let verdicts: Vec<Verdict> = seen(&events).0.into_iter().map(|v| v.1).collect();
+        assert_eq!(
+            verdicts,
+            [
+                Verdict::FlaggedStage2DidNotRun("it broke".into()),
+                Verdict::NotFlagged(Some("it broke".into())),
+                Verdict::FlaggedStage2DidNotRun("it ended".into()),
+                Verdict::NotFlagged(Some("it ended".into())),
+            ]
+        );
+        assert!(
+            verdicts
+                .iter()
+                .all(|v| v.severity() > Verdict::Harmless.severity())
+        );
+    }
+
+    #[test]
+    fn a_light_scan_asks_for_all_code_only_when_stage_2_reads_it() {
+        let (core, _events) = scanning("engine_all_code");
+        let mut request = ScanRequest {
+            targets: Vec::new(),
+            options: ScanOptions::default(),
+            references: ReferenceSet::default(),
+            stage2: true,
+        };
+        request.options.set_mode(Mode::Light);
+        request.options.malware_model = Some("m.model".into());
+        request.options.harmless_model = Some("h.model".into());
+        let asks = |request: &ScanRequest| {
+            let args = core.arguments(request).unwrap();
+            args.iter().any(|arg| arg == "--all-code")
+        };
+        assert!(asks(&request));
+        request.stage2 = false;
+        assert!(!asks(&request));
+    }
+
+    #[test]
+    fn a_report_without_code_is_never_put_to_stage_2() {
         let (mut core, events) = scanning("engine_no_code");
         core.stage2_problem = "it would have been asked".into();
         let no_code = "Stage 2 has no code of this package to read";
@@ -1104,16 +1210,21 @@ mod tests {
                     "it would have been asked",
                 ),
             ] {
-                find(&mut core, "flagged");
-                send(&mut core);
-                let text = format!(r#"{{"mode":"{mode}","flagged":true,"chunks":[{chunks}]}}"#);
-                core.scanner_event(ScannerEvent::Report {
-                    path: "flagged".into(),
-                    report: RawValue::from_string(text).unwrap(),
-                });
-                let verdict = Verdict::FlaggedStage2DidNotRun(reason.into());
-                assert_eq!(seen(&events).0, [("flagged".into(), verdict)]);
-                assert!(core.waiting.is_empty());
+                for (flagged, verdict) in [
+                    (true, Verdict::FlaggedStage2DidNotRun(reason.into())),
+                    (false, Verdict::NotFlagged(Some(reason.into()))),
+                ] {
+                    find(&mut core, "asked");
+                    send(&mut core);
+                    let text =
+                        format!(r#"{{"mode":"{mode}","flagged":{flagged},"chunks":[{chunks}]}}"#);
+                    core.scanner_event(ScannerEvent::Report {
+                        path: "asked".into(),
+                        report: RawValue::from_string(text).unwrap(),
+                    });
+                    assert_eq!(seen(&events).0, [("asked".into(), verdict)]);
+                    assert!(core.waiting.is_empty());
+                }
             }
         }
     }
@@ -1141,25 +1252,7 @@ mod tests {
             )
         );
         assert!(matches!(verdicts[1].1, Verdict::FlaggedStage2DidNotRun(_)));
-        assert_eq!(verdicts[2].1, Verdict::Safe);
-
-        for (unscanned, flagged) in [(3, false), (3, true), (0, false)] {
-            find(&mut core, "asked");
-            let mut job = core.scan.as_mut().unwrap().queue.pop_front().unwrap();
-            job.unscanned = unscanned;
-            let id = job.result.id;
-            core.waiting.insert(id, job);
-            core.bridge_event(BridgeEvent::Answer {
-                id,
-                prob: 0.1,
-                flagged,
-                threshold: 0.5,
-            });
-        }
-        let verdicts = seen(&events).0;
-        assert!(matches!(verdicts[0].1, Verdict::Failed(_)));
-        assert_eq!(verdicts[1].1, Verdict::Malicious);
-        assert_eq!(verdicts[2].1, Verdict::ClearedByStage2);
+        assert!(matches!(verdicts[2].1, Verdict::NotFlagged(Some(_))));
     }
 
     #[test]
@@ -1181,17 +1274,15 @@ mod tests {
         let (verdicts, _, finished) = seen(&events);
         let names: Vec<&str> = verdicts.iter().map(|v| v.0.as_str()).collect();
         assert_eq!(names, ["first", "second"]);
-        assert_eq!(
-            verdicts[0].1,
-            Verdict::FlaggedStage2DidNotRun("garbled".into())
-        );
+        assert_eq!(verdicts[0].1, Verdict::NotFlagged(Some("garbled".into())));
         assert!(finished);
     }
 
     #[test]
     fn stage_two_holds_stage_one_back_only_at_its_own_limit() {
-        assert!(has_room(0, 0) && has_room(7, 0) && has_room(0, 63));
-        assert!(has_room(7, 56));
-        assert!(!has_room(8, 0) && !has_room(0, 64) && !has_room(7, 57));
+        assert!(has_room(0, 0, 0) && has_room(7, 0, 0) && has_room(0, 63, 0));
+        assert!(has_room(7, 56, MAX_AWAITING_BYTES - 1));
+        assert!(!has_room(8, 0, 0) && !has_room(0, 64, 0) && !has_room(7, 57, 0));
+        assert!(!has_room(0, 1, MAX_AWAITING_BYTES));
     }
 }
