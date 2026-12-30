@@ -3,8 +3,9 @@
 
 #include <stddef.h>
 
-#define LOADS_MAX_COUNT 4096u
-#define MENTION_MOST    4096u
+#define LOADS_MAX_COUNT  4096u
+#define MENTION_MOST     4096u
+#define JAVASCRIPT_PROBE ((size_t)8 << 20)
 
 /* One file that code loads: its path as the code gives it, and whether that starts where the program runs, not at the file. */
 typedef struct {
@@ -64,8 +65,8 @@ int find_mentions(const unsigned char *code, size_t len, mention_sink sink, void
  * Returns 1 when len bytes are JavaScript that node could run, 0 when they hold
  * something that cannot be read as such, as other texts nearly always do, and
  * -1 when memory runs out. Code nested too deeply to read counts as JavaScript.
- * Of more than 8 MiB only the start is read, and what cannot be read because
- * it is cut off there does not count.
+ * Of more than JAVASCRIPT_PROBE bytes only the start is read, and only the first
+ * half of that must be without such errors, because the cut makes some.
  */
 int is_javascript(const unsigned char *code, size_t len);
 

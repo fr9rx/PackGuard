@@ -890,7 +890,7 @@ const char *rule_missed_text(rule_missed reason)
     static const char *const texts[] = {
         "", "the rules took too long", "a file is too much for taking off the work of obfuscators", "it has too much encoded code",
         "it has too many files", "its install scripts start more than a scan follows",
-        "a file hands its data on through too many functions",
+        "a file hands its data on through too many functions", "it has more code than a scan searches",
     };
     return (unsigned)reason < sizeof texts / sizeof texts[0] ? texts[reason] : "";
 }

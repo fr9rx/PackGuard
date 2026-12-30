@@ -32,12 +32,13 @@ typedef struct {
     size_t cap;
 } behaviour_list;
 
-/* Texts to follow through code: a function that says which of them a string holds, as bits, their number, and where each goes. */
+/* Texts to follow through code: what says which of them a string holds, as bits, their number, where each goes, the work so far. */
 typedef struct {
     uint64_t (*find)(void *context, const unsigned char *s, size_t len);
     void *context;
     size_t count;
     uint64_t into[TRAILS_MOST];
+    uint64_t looks;
 } text_trails;
 
 /*
@@ -64,11 +65,14 @@ typedef struct {
  * it hides in base64 or hex, is shown to trails->find(), and the texts found are
  * followed in the same way: into[t] gets the actions that a string with text t
  * goes into. So a text keeps its place: the address a request is sent to is told
- * apart from the same address in a message.
+ * apart from the same address in a message. trails also counts the work: one that
+ * is used for many files, starting from zero, sets a limit on all of them
+ * together, and the files behind it are looked at only once.
  *
  * Returns 0 on success, or 1 when a flow may be missing because data is handed on
  * through so many functions or names that it still moved after 32 looks at the
- * whole tree. Returns -1 when memory runs out; map is then incomplete.
+ * whole tree, or when that limit was reached. Returns -1 when memory runs out; map
+ * is then incomplete.
  */
 int behaviour_add(behaviour_map *map, const unsigned char *code, size_t len, text_trails *trails);
 

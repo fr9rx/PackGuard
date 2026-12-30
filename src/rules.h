@@ -29,7 +29,8 @@ typedef enum {
     MISSED_UNDECODED,
     MISSED_NAMES,
     MISSED_STARTED,
-    MISSED_FLOWS
+    MISSED_FLOWS,
+    MISSED_CODE
 } rule_missed;
 
 /* A text a rule looks for: name, bytes or pattern, their place in the source, how, where, first equal pattern, trail or -1. */

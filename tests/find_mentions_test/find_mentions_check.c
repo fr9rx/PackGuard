@@ -1,6 +1,7 @@
 #include "jsloads.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define COUNT(a) (sizeof(a) / sizeof(a)[0])
@@ -78,10 +79,34 @@ static int check_long(void)
     return !right;
 }
 
+/* Checks that code of more than JAVASCRIPT_PROBE bytes is JavaScript wherever that cuts it. Returns how often that is wrong. */
+static int check_cut(void)
+{
+    static const char *const texts[] = {
+        "a\\u0041b = 1;", "a\\u{10FFF}b = 1;", "a\\u{000000000000000000000000041}b = 1;", "a = 1e+5;", "a = 0xffn;", "f(...a);", "a\n<!-- b\n", "a = 'b\\x41c';", "a = `b${c}d`;",
+        "a = /[b/]\\/c/g;", "/* a */ b;", "a ?\?= b?.c;", "class A { #b = 1; static { } }", "a = b => ({c});", "if (a) { } else b();",
+    };
+    size_t room = JAVASCRIPT_PROBE + 100;
+    char *code = malloc(room);
+    int failed = code == NULL;
+    for (size_t i = 0; code != NULL && i < COUNT(texts); i++) {
+        size_t n = strlen(texts[i]), wrong = 0;
+        for (size_t before = 0; before <= n; before++) {
+            memset(code, ' ', room);
+            memcpy(code + JAVASCRIPT_PROBE - before, texts[i], n);
+            wrong += is_javascript((const unsigned char *)code, room) != 1;
+        }
+        printf("%s %s cut anywhere\n", wrong == 0 ? "PASS" : "FAIL", texts[i]);
+        failed += wrong != 0;
+    }
+    free(code);
+    return failed;
+}
+
 /* Checks find_mentions() and is_javascript() with every case. */
 int main(void)
 {
-    int failed = check_long();
+    int failed = check_long() + check_cut();
     for (size_t i = 0; i < COUNT(cases); i++) {
         char shown[1000] = "";
         int rc = find_mentions((const unsigned char *)cases[i].code, strlen(cases[i].code), write_shown, shown);

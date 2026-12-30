@@ -9,10 +9,11 @@
 
 #include <stddef.h>
 
-/* What is read of a package: install commands and what they start, JavaScript, its map, files too large for one, finds, bundled files. */
+/* What is read of a package: install commands, JavaScript or if it is too much, its map, files too large for one, finds, bundled files. */
 typedef struct {
     install_trace trace;
     file_list code;
+    int is_too_large;
     behaviour_map map;
     size_t in_parts;
     rule_finds finds;
@@ -82,8 +83,10 @@ int follow_scripts(install_trace *trace, const file_list *targets, const char *p
  * files of more than BEHAVIOUR_PART_BYTES. With rules, which may be NULL, it
  * makes that map too, without the facts, and looks for the texts of the rules in
  * that code, in the install commands, in the names of the files and in
- * package.json; out->finds then belongs to rules. May run on several threads at
- * once, each with its own out.
+ * package.json; out->finds then belongs to rules. With rules, a package of more
+ * than 64 MiB of JavaScript, or with more files than fit in a list of names, has
+ * none of it read: out->is_too_large is 1 then, and rules_unfinished() says why.
+ * May run on several threads at once, each with its own out.
  *
  * Returns 0 on success, -1 (with a message) on failure; free out with
  * free_package_text() in both cases.

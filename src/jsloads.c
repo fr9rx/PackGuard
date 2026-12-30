@@ -9,7 +9,7 @@
 #include <string.h>
 
 #define MAX_NESTING 32
-#define PROBE_MOST  ((size_t)8 << 20)
+#define CUT_BYTES   (JAVASCRIPT_PROBE / 2)
 
 /* A name that code puts together: its text so far, if it starts at the folder of the file, and if "$x" may stand for unknown parts. */
 typedef struct {
@@ -389,15 +389,13 @@ int find_mentions(const unsigned char *code, size_t len, mention_sink sink, void
 int is_javascript(const unsigned char *code, size_t len)
 {
     js_tree tree;
-    size_t most = len < PROBE_MOST ? len : PROBE_MOST, errors = 0;
-    if (len > 0 && (code[0] == 0x7f || (code[0] < ' ' && (code[0] < '\t' || code[0] > '\r'))))
-        return 0;
+    size_t most = len < JAVASCRIPT_PROBE ? len : JAVASCRIPT_PROBE, errors = 0;
     if (len > BIG_WORK_BYTES)
         big_work_begin();
     int rc = js_parse(code, most, &tree);
     if (rc == 0) {
         for (uint32_t i = 1; i < tree.count && !tree.is_too_deep; i++)
-            errors += tree.nodes[i].type == JS_ERROR && (most == len || tree.nodes[i].end < most);
+            errors += tree.nodes[i].type == JS_ERROR && (most == len || tree.nodes[i].end + CUT_BYTES < most);
         js_tree_free(&tree);
     }
     if (len > BIG_WORK_BYTES)

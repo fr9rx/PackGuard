@@ -20,7 +20,7 @@ cp models/packguard.model "$out/"
 one() {
     local name="$1"
     shift
-    gcc $flags -Wno-unused-function -o "$out/run/$name" "$@" $parts "$xz/lib/liblzma.a" -lm
+    if ! gcc $flags -Wno-unused-function -o "$out/run/$name" "$@" $parts "$xz/lib/liblzma.a" -lm; then echo "FAIL $name does not build"; return; fi
     if "$out/run/$name" > "$out/run/$name.txt" 2>&1; then echo "PASS $name"; else echo "FAIL $name"; grep -v ^PASS "$out/run/$name.txt" | head -5; fi
 }
 gcc $flags -o "$out/run/export_tables" experiments/v21/src/export_tables.c $parts "$xz/lib/liblzma.a" -lm
@@ -56,4 +56,4 @@ for name in build_light_test run_rule_tool_test rules_parse_test scan_light_test
     if python3 "tests/$name/check.py" "$out/packguard" > "$out/run/$name.txt" 2>&1; then echo "PASS $name"; else echo "FAIL $name"; grep -v ^PASS "$out/run/$name.txt" | tail -5; fi
 done
 "$out/packguard" rules --model tests/build_light_test/made/few-malware.model --set rules/light.txt -o "$out/run/rules.model"
-python3 experiments/v21/scripts/hostile.py "$out/packguard" "$out/run/rules.model" tests/build_light_test/made/few-harmless.model --work "$out/run/hostile" --threads "${JOBS:-3}" --seconds 120
+python3 experiments/v21/scripts/hostile.py "$out/packguard" "$out/run/rules.model" tests/build_light_test/made/few-harmless.model --work "$out/run/hostile" --threads "${JOBS:-3}" --seconds "$([ "${SAN:-0}" = 1 ] && echo 900 || echo 120)"

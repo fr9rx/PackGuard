@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define MOST_PACKAGE_CODE (UINT64_C(64) << 20)
+
 static const char *const script_files[] = {"install_scripts.txt", "package.json"};
 
 /* What the names of an npm package file are used for: counting bundled files and, unless names is NULL, a list of all. */
@@ -276,6 +278,24 @@ static int list_disk(name_list *names, const char *path)
     return names->failed ? -1 : 0;
 }
 
+/*
+ * Returns 1 when the package at path, or in files, has more than MOST_PACKAGE_CODE
+ * bytes of JavaScript with the files that its install scripts start, and also
+ * when names, which lists its files, had no room for all of them. Otherwise
+ * returns 0.
+ */
+static int has_too_much_code(const char *path, const archive *files, const name_list *names, const archive *started)
+{
+    uint64_t bytes = files == NULL && path_type(path) == PATH_FILE ? path_size(path) : 0;
+    for (size_t i = 0; files != NULL && i < files->count; i++)
+        bytes += is_scanned_js(files->files[i].path) ? files->files[i].size : 0;
+    for (size_t i = 0; files == NULL && i < names->count; i++)
+        bytes += is_scanned_js(names->items[i].name) ? names->items[i].size : 0;
+    for (size_t i = 0; i < started->count; i++)
+        bytes += started->files[i].size;
+    return names->is_full || bytes > MOST_PACKAGE_CODE;
+}
+
 /* Looks for the texts of the rules in out in names, those of the files of the package. Returns 0 or -1. */
 static int search_names(package_text *out, const name_list *names)
 {
@@ -335,7 +355,7 @@ static int look_at_manifest(package_text *out, const char *path, const archive *
 static int look_beside_code(package_text *out, const char *path, const archive *files, name_list *names, int has_map)
 {
     const rule_set *rules = out->finds.rules;
-    int rc = files == NULL && path_type(path) == PATH_DIR ? list_disk(names, path) : 0;
+    int rc = 0;
     sort_names(names);
     if (names->is_full)
         rules_miss(&out->finds, MISSED_NAMES);
@@ -374,15 +394,21 @@ int read_package_text(package_text *out, const char *path, const archive *files,
         rc = files != NULL ? scripts_in_archive(&scripts, files, path) : scripts_on_disk(&scripts, path);
     if (rc == 0)
         rc = follow_scripts(&out->trace, &scripts, path, files, &names, 2);
-    if (rc == 0)
+    if (rc == 0 && (has_map || rules != NULL) && files == NULL && path_type(path) == PATH_DIR && (rc = list_disk(&names, path)) != 0)
+        complain("%s: out of memory", path);
+    out->is_too_large = rc == 0 && rules != NULL && has_too_much_code(path, files, &names, &out->trace.started);
+    int is_searched = !out->is_too_large;
+    if (!is_searched)
+        rules_miss(&out->finds, names.is_full ? MISSED_NAMES : MISSED_CODE);
+    if (rc == 0 && is_searched)
         rc = files != NULL ? collect_archive(&out->code, files, path, view) : collect_files_ex(&out->code, path, view);
-    if (rc == 0)
+    if (rc == 0 && is_searched)
         rc = collect_started(&out->code, &out->trace.started, path, view);
     if (rc == 0 && (has_map || rules != NULL))
         rc = look_beside_code(out, path, files, &names, has_map);
-    if (rc == 0 && (has_map || rules != NULL))
+    if (rc == 0 && is_searched && (has_map || rules != NULL))
         rc = map_package(out, path, files);
-    if (rc == 0 && rules != NULL && rules->has_place[IN_ORIGINAL] && (rc = search_original(out, path, files)) != 0)
+    if (rc == 0 && is_searched && rules != NULL && rules->has_place[IN_ORIGINAL] && (rc = search_original(out, path, files)) != 0)
         complain("%s: out of memory", path);
     drop_scripts(&out->code);
     free_files(&scripts);

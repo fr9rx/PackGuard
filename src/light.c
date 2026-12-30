@@ -312,7 +312,10 @@ static int is_flagged(const light_verdict *verdict)
            || verdict->map_flagged || verdict->rules_flagged;
 }
 
-/* Pool body: reads and judges one package of the batch after another, and reads the code of a flagged one for its report. */
+/*
+ * Pool body: reads and judges one package of the batch after another, and reads
+ * the code of a flagged one for its report, unless that is too much.
+ */
 static void judge_worker(void *arg, size_t worker)
 {
     light_batch *batch = arg;
@@ -323,7 +326,7 @@ static void judge_worker(void *arg, size_t worker)
         forget_complaint();
         job->failed = light_read(batch->model, &job->text, job->path, NULL) != 0
                       || light_judge(batch->model, &job->text, job->path, &job->verdict) != 0
-                      || (is_flagged(&job->verdict) && read_package_code(&job->code, job->path) != 0);
+                      || (is_flagged(&job->verdict) && !job->text.is_too_large && read_package_code(&job->code, job->path) != 0);
         if (job->failed) {
             size_t len = strlen(last_complaint()) + 1;
             job->problem = malloc(len);

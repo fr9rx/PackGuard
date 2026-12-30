@@ -114,6 +114,28 @@ def flagged_cases():
     for name, run in {"letters": "require('./f$1.dat')", "stars": "const n = './f$1.dat'; require(n)"}.items():
         yield "flagged_wallets_by_" + name, {"package.json": node, "f1.js": run, "f$1.dat": wallets}
     yield "flagged_wallets_by_a_quoted_name", {"package.json": node.replace("f1.js", "'f$1.dat'"), "f$1.dat": wallets}
+    yield "flagged_wallets_in_an_odd_folder", {"package.json": '{"name": "a", "scripts": {"postinstall": "cd \'d$\' && sh f.sh"}}', "d$/f.sh": "node f.dat", "d$/f.dat": wallets}
+    yield "flagged_wallets_named_like_a_variable", {"package.json": node.replace("f1.js", "'$PWD/f.dat'"), "$PWD/f.dat": wallets}
+    for name, place in {"pwd": "$PWD/", "cd": "%CD%/", "batch": "%~dp0"}.items():
+        yield "flagged_wallets_behind_" + name, {"package.json": node, "f1.js": "const r = require('child_process').execSync; r('node %sf.dat')" % place, "f.dat": wallets}
+    yield "flagged_wallets_by_a_broken_address", {"package.json": node, "f1.js": "import('./f.\\ndat')", "f.dat": wallets}
+    much = ("a,\n" * (8 * MB // 3)) + "a"
+    texts = {"t%d.txt" % i: much for i in range(40)}
+    started = '{"name": "a", "scripts": {"postinstall": "%s"}}'
+    yield "flagged_many_large_texts", {"package.json": started % " && ".join("node " + name for name in texts), **texts}
+    yield "flagged_many_named_texts", {"package.json": node, "f1.js": "x = [%s]" % ",".join("'./%s'" % name for name in texts), **texts}
+    yield "flagged_much_code", {"package.json": PLAIN, **{name.replace(".txt", ".js"): text for name, text in texts.items()}}
+    yield "finished_much_code", {"package.json": PLAIN, **{"t%d.js" % i: much for i in range(8)}}
+    chained = "function s0(d) { return d; }\n" + "".join("function s%d(d) { return s%d(d); }\n" % (i, i - 1) for i in range(1, 60))
+    for depth in (59, 25):
+        passed = chained + "s%d(a)," % depth * (7 * MB // 7) + "a"
+        yield ("flagged_" if depth == 59 else "") + "flows_in_large_files_%d" % depth, {"package.json": PLAIN, **{"t%d.js" % i: passed for i in range(8)}}
+    yield "short_statements", {"package.json": PLAIN, **{"t%d.js" % i: "x=y;" * (2 * MB) for i in range(8)}}
+    programs = {"a.exe": "MZ\x02\0\x03", "b.exe": "MZP\0\x02", "c": "\x7fELF\x02\x01\x01\0", "d": "\udccf\udcfa\udced\udcfe\x07\0", "e.zip": "PK\x03\x04\x14\0", "f.gz": "\x1f\udc8b\x08\0"}
+    programs = {name: start + "a b c d " * (9 * MB // 8) for name, start in programs.items()}
+    yield "finished_with_programs", {"package.json": node, "f1.js": "x = [%s]" % ",".join("'./%s'" % name for name in programs), **programs}
+    zeros = "var \\u{%s41}b;" % ("0" * 100)
+    yield "flagged_wallets_before_a_cut_name", {"package.json": node, "f1.js": "const n = './f.dat'; require(n)", "f.dat": wallets + " " * ((8 << 20) - len(wallets) - 60) + zeros + " " * MB}
     named = "const n = './f.dat'; require(n)"
     yield "flagged_wallets_behind_a_zero_byte", {"package.json": node, "f1.js": named, "f.dat": "/*\0*/" + wallets}
     nested = "function a() { if (b) { c(function () { " + "x = 'some text';\n" * (9 * MB // 17) + "}); } }\n"
@@ -200,6 +222,7 @@ def main():
     parser.add_argument("--work", default="hostile")
     parser.add_argument("--seconds", type=float, default=20)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--only", default="", help="only packages with this in their name")
     given = parser.parse_args()
     shutil.rmtree(given.work, ignore_errors=True)
     os.makedirs(given.work)
@@ -218,12 +241,14 @@ def main():
             wrong = None if report.get("mode") == "light" else done.stderr[-600:].decode("utf-8", "replace")
             if wrong is None and not report["flagged"] and (name.startswith("flagged_") or report["rules"].get("unfinished")):
                 wrong = "is called clean"
+            if wrong is None and name.startswith("finished_") and report["rules"].get("unfinished"):
+                wrong = "is not searched completely, because " + report["rules"]["because"]
         except (subprocess.TimeoutExpired, ValueError) as e:
             wrong = str(e)[-300:]
         return name, time.monotonic() - begin, wrong
 
     with concurrent.futures.ThreadPoolExecutor(given.threads) as pool:
-        results = list(pool.map(scan, packages()))
+        results = list(pool.map(scan, (p for p in packages() if given.only in p[0])))
     for name, seconds, wrong in results:
         if wrong is not None:
             print("FAIL %s: %.1f s, %s" % (name, seconds, wrong))

@@ -15,6 +15,7 @@
 #define NAME_MOST   64u
 #define LONG_TEXT   200u
 #define PASSES      32
+#define MOST_LOOKS  (UINT64_C(1) << 28)
 #define DEEPEST     12
 #define PROPS       1024u
 #define STEP_LEAST  5u
@@ -1111,11 +1112,19 @@ static int look_at_texts(file_state *m, uint32_t nodes)
     return found != 0;
 }
 
-/* Follows the data through the tree in m until nothing new flows, at most PASSES times, and notes in m when that was too few. */
-static void follow_data(file_state *m)
+/*
+ * Follows the data through the tree in m until nothing new flows, at most PASSES
+ * times, and only once when the work counted in work, unless that is NULL, has
+ * reached MOST_LOOKS. Notes in m when something may still flow.
+ */
+static void follow_data(file_state *m, text_trails *work)
 {
     m->changed = 1;
     for (int pass = 0; pass < PASSES && m->changed; pass++) {
+        if (work != NULL && pass > 0 && work->looks > MOST_LOOKS)
+            break;
+        if (work != NULL)
+            work->looks += m->names.node_count;
         m->changed = 0;
         for (uint32_t i = 0; i < m->names.node_count; i++) {
             uint32_t n = m->names.order[i];
@@ -1140,7 +1149,7 @@ static int follow_texts(file_state *m, uint32_t nodes, text_trails *trails)
     memset(m->poured, 0, ((size_t)nodes + 1) * sizeof *m->poured);
     memset(m->held, 0, ((size_t)m->names.binding_count + 1) * sizeof *m->held);
     memset(m->props, 0, sizeof m->props);
-    follow_data(m);
+    follow_data(m, trails);
     free(m->flow);
     m->flow = m->first_flow;
     return 0;
@@ -1180,7 +1189,7 @@ static int add_slice(behaviour_map *map, const unsigned char *code, size_t len, 
         look_at_texts(m, tree.count);
         find_functions(m);
         find_meanings(m);
-        follow_data(m);
+        follow_data(m, trails);
         if (trails != NULL && trails->count > 0)
             rc = follow_texts(m, tree.count, trails);
     }
